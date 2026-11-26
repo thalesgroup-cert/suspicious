@@ -62,6 +62,16 @@ from 1.8.2 (what production runs): read "Upgrading" below first.
   RustFS, `ai_inference`, ChromaDB and Valkey; a short list for MariaDB, the ChromaDB nginx proxy, Vault and
   Traefik (table in `docs/operations/deploy.md`). MariaDB (primary and replica) and `ai_inference` gain
   `no-new-privileges`. Sec-Gemini roadmap item 3.2.
+### Security
+
+- New `docker_policy_cortex` service between Cortex and the Docker socket proxy: it reads container
+  create and image pull request bodies and refuses privileged containers, host binds outside the
+  job directory, images not in the analyzer catalogs and endpoints analyzers do not use
+  (Sec-Gemini VULN-01 residue). It ships in `DOCKER_POLICY_MODE=log` (forward and log what it would
+  refuse); set `enforce` once the log shows no `would_deny`. `docker_proxy_cortex` now answers to the
+  alias `docker-proxy-upstream`, and Cortex's `docker-proxy-cortex` name points at the new service, so
+  Cortex's configuration is unchanged. New optional `.env` keys: `DOCKER_POLICY_MODE`,
+  `DOCKER_POLICY_EXTRA_IMAGES`, `DOCKER_POLICY_PATH`. See `docs/operations/deploy.md`.
 
 ### Added
 
