@@ -64,7 +64,7 @@ export type SubmissionAnalyzerReport = {
   categories: string[];
   report_summary: unknown;
   report_taxonomy: unknown;
-  report_full: unknown;
+  report_full?: unknown;
   target: {
     kind: AnalyzerTargetKind;
     id: number | null;

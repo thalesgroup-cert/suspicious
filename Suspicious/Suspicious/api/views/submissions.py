@@ -59,14 +59,14 @@ CASE_DETAIL_SELECT_RELATED = CASE_LIST_SELECT_RELATED + (
 AI_SELECT_RELATED = ("ai_assessment", "campaign_membership__campaign")
 
 
-def case_analyzer_reports(case) -> list:
+def case_analyzer_reports(case, *, defer_full: bool = False) -> list:
     """Newest AnalyzerReport per (analyzer, target) across every observable of a
     case. Shared by the submission detail and ticket views.
 
     Byte-equivalent to what the investigation detail builds: same targets, same
     select_related, same ``-creation_date, -pk`` order, same Python dedup.
     """
-    return _dedup_analyzer_reports(reports_for_case(case))
+    return _dedup_analyzer_reports(reports_for_case(case, defer_full=defer_full))
 
 
 class SubmissionPagination(PageNumberPagination):
@@ -203,22 +203,24 @@ class SubmissionDetailsView(RetrieveAPIView):
         self.check_object_permissions(self.request, obj)
         return obj
 
-    def _get_analyzer_reports_queryset(self, obj: Case):
+    def _get_analyzer_reports_queryset(self, obj: Case, *, defer_full: bool = False):
         # No .distinct() needed: every filter is a plain equality/IN on
         # AnalyzerReport's own FK columns, and every select_related() relation
         # is forward FK/O2O: structurally can't fan out into duplicate rows.
-        return case_analyzer_reports(obj)
+        return case_analyzer_reports(obj, defer_full=defer_full)
 
     @extend_schema(summary="Retrieve submission details")
     def retrieve(self, request, *args, **kwargs):
         obj = self.get_object()
-        analyzer_reports = list(self._get_analyzer_reports_queryset(obj))
+        include_full = "report_full" in request.query_params.get("include", "").split(",")
+        analyzer_reports = list(self._get_analyzer_reports_queryset(obj, defer_full=not include_full))
 
         serializer = self.get_serializer(
             obj,
             context={
                 **self.get_serializer_context(),
                 "analyzer_reports": analyzer_reports,
+                "include_report_full": include_full,
             },
         )
         return Response(serializer.data)
