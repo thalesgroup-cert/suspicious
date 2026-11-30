@@ -1,0 +1,8 @@
+apiVersion: v2
+name: valkey
+description: >
+  Minimal Valkey (Redis-compatible) StatefulSet with an optional password. Used twice via alias
+  (broker and cache) by the parent chart.
+type: application
+version: 1.0.0
+appVersion: "9"

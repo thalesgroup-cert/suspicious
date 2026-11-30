@@ -37,12 +37,30 @@ suspicious.mysqlHost - primary DB service name, depends on architecture
 {{- end -}}
 
 {{/*
-suspicious.brokerHost / suspicious.cacheHost - bitnami/redis standalone master service names
+suspicious.brokerHost / suspicious.cacheHost - Service names of the valkey subchart (charts/valkey): <release>-<nameOverride>
 */}}
 {{- define "suspicious.brokerHost" -}}
-{{- printf "%s-broker-master" .Release.Name -}}
+{{- printf "%s-%s" .Release.Name .Values.broker.nameOverride -}}
 {{- end -}}
 
 {{- define "suspicious.cacheHost" -}}
-{{- printf "%s-cache-master" .Release.Name -}}
+{{- printf "%s-%s" .Release.Name .Values.cache.nameOverride -}}
+{{- end -}}
+
+{{/*
+suspicious.generated - internal passwords as a JSON dict of plain strings. Computed once per render
+and memoized in .Values._generated: settings.json and the <release>-generated Secret must see the same
+random value on a first install, and two randAlphaNum calls would differ. Each value is the live
+<release>-generated value, else random. Letters and digits only: they go into a redis:// URL.
+*/}}
+{{- define "suspicious.generated" -}}
+{{- if not (hasKey .Values "_generated") -}}
+{{- $current := (lookup "v1" "Secret" .Release.Namespace (printf "%s-generated" .Release.Name)).data | default dict -}}
+{{- $gen := dict -}}
+{{- range $key := list "REDIS_BROKER_PASSWORD" "REDIS_CACHE_PASSWORD" -}}
+{{- $_ := set $gen $key (index $current $key | default "" | b64dec | default (randAlphaNum 32)) -}}
+{{- end -}}
+{{- $_ := set .Values "_generated" $gen -}}
+{{- end -}}
+{{- toJson .Values._generated -}}
 {{- end -}}

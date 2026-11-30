@@ -3,7 +3,7 @@ name: suspicious
 description: Thales CERT Suspicious — AI-powered phishing and threat-analysis platform
 type: application
 version: 0.1.0
-appVersion: "1.0.0"
+appVersion: "1.9.0"
 home: https://github.com/thalesgroup-cert/suspicious
 
 dependencies:
@@ -12,13 +12,16 @@ dependencies:
     repository: "oci://registry-1.docker.io/bitnamicharts"
     alias: mysql
     condition: mysql.enabled
-  - name: redis
-    version: "28.0.2"
-    repository: "oci://registry-1.docker.io/bitnamicharts"
+  # Hand-rolled Valkey (charts/valkey, used twice via alias): the app needs a Redis-compatible
+  # server with a password, and the Bitnami Redis chart does not run the upstream valkey image
+  # reliably. requirepass comes from the <release>-generated Secret.
+  - name: valkey
+    version: "1.0.0"
+    repository: "file://charts/valkey"
     alias: broker
     condition: broker.enabled
-  - name: redis
-    version: "28.0.2"
-    repository: "oci://registry-1.docker.io/bitnamicharts"
+  - name: valkey
+    version: "1.0.0"
+    repository: "file://charts/valkey"
     alias: cache
     condition: cache.enabled

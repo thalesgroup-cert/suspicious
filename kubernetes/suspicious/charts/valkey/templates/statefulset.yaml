@@ -1,0 +1,79 @@
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ include "valkey.fullname" . }}
+  labels:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: {{ .Values.nameOverride | default "valkey" }}
+spec:
+  serviceName: {{ include "valkey.fullname" . }}
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: {{ .Values.nameOverride | default "valkey" }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: {{ .Values.nameOverride | default "valkey" }}
+        app.kubernetes.io/part-of: {{ .Release.Name }}
+    spec:
+      # uid 999 / gid 1000 are the image's valkey user. Our command skips the image's
+      # entrypoint (the one that starts as root and switches user), so it can run as that user directly.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: valkey
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          securityContext:
+            {{- mergeOverwrite (deepCopy .Values.containerSecurityContext) (dict "capabilities" (dict "drop" (list "ALL"))) | toYaml | nindent 12 }}
+          {{- if .Values.auth.secretKey }}
+          # requirepass on stdin keeps the password out of the process list;
+          # REDISCLI_AUTH also authenticates the valkey-cli probes below.
+          command:
+            - sh
+            - -c
+            - printf 'requirepass %s\n' "$REDISCLI_AUTH" | exec valkey-server -
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-generated
+                  key: {{ .Values.auth.secretKey }}
+          {{- end }}
+          ports:
+            - containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["valkey-cli", "ping"]
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["valkey-cli", "ping"]
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          {{- if .Values.persistence.enabled }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          {{- end }}
+  {{- if .Values.persistence.enabled }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- if .Values.persistence.storageClassName }}
+        storageClassName: {{ .Values.persistence.storageClassName }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.persistence.size }}
+  {{- end }}

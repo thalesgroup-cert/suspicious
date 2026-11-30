@@ -50,41 +50,32 @@ mysql:
   image:
     tag: "8.0.42"
 
+# Valkey (charts/valkey), twice: the Celery broker and the Django cache. Each password is generated
+# once into <release>-generated (kept on upgrade and uninstall) and written to settings.json as
+# redis.broker_password / redis.cache_password: since 1.7.0 the app refuses a Redis without one.
 broker:
   enabled: true
-  architecture: standalone
-  # scoped to this alias only (not the umbrella's true global:) — this
-  # subchart's image.repository below is valkey/valkey, not bitnami/redis,
-  # which trips the chart's built-in image-provenance check. mysql doesn't
-  # need this: it only overrides .tag, still within the recognized repo.
-  global:
-    security:
-      allowInsecureImages: true
+  nameOverride: broker
   image:
     repository: valkey/valkey
     tag: "9-alpine"
-  auth:
-    # Suspicious's Django app builds redis://{host}:6379/0 with no
-    # credentials anywhere (suspicious/settings.py) — same as the
-    # existing docker-compose deployment. A generated Bitnami/Redis
-    # password here would just cause NOAUTH errors with no code path
-    # to consume it, so auth stays off until the app gains one.
+  persistence:
     enabled: false
-    password: ""
+  resources: {}
+  auth:
+    secretKey: REDIS_BROKER_PASSWORD
 
 cache:
   enabled: true
-  architecture: standalone
-  # see broker's comment above — same reason, scoped to this alias only.
-  global:
-    security:
-      allowInsecureImages: true
+  nameOverride: cache
   image:
     repository: valkey/valkey
     tag: "9-alpine"
-  auth:
+  persistence:
     enabled: false
-    password: ""
+  resources: {}
+  auth:
+    secretKey: REDIS_CACHE_PASSWORD
 
 tlsBundle:
   certfile: ""
