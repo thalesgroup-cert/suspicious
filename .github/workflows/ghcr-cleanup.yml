@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "0 3 * * 0" # weekly, Sunday 03:00 UTC
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only log what would be deleted"
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -12,28 +17,27 @@ permissions:
 jobs:
   prune-untagged:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        package: [suspicious, suspicious-ui, suspicious-feeder, suspicious-mail-renderer]
     steps:
-      # Every image push (release.yml, on every main-branch push) also pushes
-      # a SLSA provenance attestation as a separate, untagged package version
-      # (0 downloads — it's only ever referenced, never pulled directly).
-      # min-versions-to-keep: 0 + delete-only-untagged-versions: true is the
-      # standard idiom for "delete every untagged version, touch nothing
-      # tagged" — latest/semver/sha-* versions are never candidates.
+      # Every image push (release.yml) creates package versions that carry no tag of their own: the
+      # per-platform image manifest and the SLSA provenance attestation. The tagged version is only the
+      # index that points to them. Deleting "every untagged version" (what this job did with
+      # actions/delete-package-versions) therefore deletes the content of every tagged multi-platform
+      # image: the tag still resolves, but pulling it fails with "manifest unknown". This action reads
+      # those relations and only deletes untagged images that no tagged image uses.
       #
-      # GITHUB_TOKEN can't delete versions of org-owned GHCR packages (no
-      # delete scope for org packages). Add a classic PAT with read:packages
-      # + delete:packages as the GHCR_CLEANUP_TOKEN repo secret, or this job
-      # fails with a 403.
-      - name: Delete untagged versions
-        uses: actions/delete-package-versions@v5
+      # older-than: a release push creates the untagged children a moment before the index that
+      # references them; a day is far longer than that window.
+      #
+      # GITHUB_TOKEN can't delete versions of org-owned GHCR packages (no delete scope for org
+      # packages). Add a classic PAT with read:packages + delete:packages as the GHCR_CLEANUP_TOKEN repo
+      # secret, or this job fails with a 403. Run it once by hand with dry_run on and read the log.
+      - name: Delete untagged images that no tagged image uses
+        uses: dataaxiom/ghcr-cleanup-action@v1.2.2
         with:
-          package-name: ${{ matrix.package }}
-          package-type: container
-          org: thalesgroup-cert
           token: ${{ secrets.GHCR_CLEANUP_TOKEN }}
-          min-versions-to-keep: 0
-          delete-only-untagged-versions: "true"
+          owner: thalesgroup-cert
+          packages: suspicious,suspicious-ui,suspicious-feeder,suspicious-mail-renderer
+          delete-untagged: true
+          older-than: 1 day
+          validate: true
+          dry-run: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
