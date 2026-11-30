@@ -16,6 +16,7 @@ from api.serializers.settings import (
     EmailFeederStateUpdateSerializer,
     ListChangeLogSerializer,
     SettingsListBulkCreateSerializer,
+    SettingsListItemPatchSerializer,
 )
 from api.utils.settings_service import SettingsListSectionService
 from cortex_job.models import Analyzer, AnalyzerReport
@@ -104,9 +105,18 @@ class SettingsListView(generics.GenericAPIView):
 class SettingsListItemDeleteView(generics.GenericAPIView):
     """
     DELETE /api/settings/list/<section>/<item_id>/
+    PATCH  /api/settings/list/<section>/<item_id>/   ({"include_subdomains": bool}, domains_allow only)
     """
 
     permission_classes = [IsAdminOrCERT]
+
+    def patch(self, request, section: str, item_id: str, *args, **kwargs):
+        if section in READ_ONLY_SECTIONS:
+            raise ValidationError({"detail": f"Section '{section}' is read-only."})
+        serializer = SettingsListItemPatchSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        return Response(SettingsListSectionService.update_item(
+            section, item_id, serializer.validated_data, request.user))
 
     def delete(self, request, section: str, item_id: str, *args, **kwargs):
         if section in READ_ONLY_SECTIONS:

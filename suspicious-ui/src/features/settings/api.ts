@@ -19,13 +19,15 @@ export type ListItem = {
   created_at?: string;
   /** Username of whoever added the entry; null when unknown or the list is read-only. */
   added_by?: string | null;
+  /** Only the domain allow-list has it: the entry also covers every subdomain. Off unless chosen. */
+  include_subdomains?: boolean;
 };
 
 /** One add or remove recorded by the backend audit trail (starts when the feature was deployed). */
 type ListChange = {
   id: number;
   value: string;
-  action: "added" | "removed";
+  action: "added" | "removed" | "changed";
   /** Snapshot of the acting user's name; may be empty. */
   username: string;
   created_at: string;
@@ -130,6 +132,15 @@ export async function addItems(
   values: string[]
 ): Promise<AddItemsResult> {
   const res = await api.post<AddItemsResult>(`/settings/list/${section}/`, { values });
+  return res.data;
+}
+
+export async function setIncludeSubdomains(
+  section: EditableListSection,
+  id: string,
+  include: boolean
+) {
+  const res = await api.patch(`/settings/list/${section}/${id}/`, { include_subdomains: include });
   return res.data;
 }
 

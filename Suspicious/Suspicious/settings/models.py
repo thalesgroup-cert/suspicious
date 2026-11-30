@@ -23,6 +23,8 @@ class AllowListDomain(models.Model):
         null=True,
         blank=True,
     )
+    # Off by default: allow-listing a shared host (github.io) must not clear every subdomain under it.
+    include_subdomains = models.BooleanField(default=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     creation_date = models.DateTimeField(auto_now_add=True)
     last_update = models.DateTimeField(auto_now=True)
@@ -220,7 +222,7 @@ class ListChangeLog(models.Model):
     History starts when this table is deployed; earlier changes are not known.
     """
 
-    ACTION_CHOICES = (("added", "added"), ("removed", "removed"))
+    ACTION_CHOICES = (("added", "added"), ("removed", "removed"), ("changed", "changed"))
 
     section = models.CharField(max_length=40)
     value = models.CharField(max_length=512)
