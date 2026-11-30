@@ -7,9 +7,12 @@ appVersion: "1.9.0"
 home: https://github.com/thalesgroup-cert/suspicious
 
 dependencies:
-  - name: mysql
-    version: "14.0.3"
-    repository: "oci://registry-1.docker.io/bitnamicharts"
+  # MariaDB, as in the Compose file. The Bitnami MySQL chart pinned an image (docker.io/bitnami/mysql:8.0.42) that
+  # no longer exists on Docker Hub, and its values and scripts only fit Bitnami's images. In-repo, so it is
+  # aliased to `mysql`: the values key and the Service name (<release>-mysql) stay what they were.
+  - name: mariadb
+    version: "1.0.0"
+    repository: "file://charts/mariadb"
     alias: mysql
     condition: mysql.enabled
   # Hand-rolled Valkey (charts/valkey, used twice via alias): the app needs a Redis-compatible

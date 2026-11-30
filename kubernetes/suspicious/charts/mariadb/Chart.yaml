@@ -1,0 +1,8 @@
+apiVersion: v2
+name: mariadb
+description: >
+  Minimal MariaDB StatefulSet (the database of the Compose file, mariadb:11.4), used by the parent chart as its
+  `mysql` dependency. The passwords come from the parent's <release>-generated Secret.
+type: application
+version: 1.0.0
+appVersion: "11.4"

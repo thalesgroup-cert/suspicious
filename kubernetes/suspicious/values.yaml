@@ -90,16 +90,37 @@ feeder:
   service:
     port: 9091
 
+# The database: MariaDB 11.4 (charts/mariadb), as in the Compose file. The passwords are generated once into
+# <release>-generated (kept on upgrade and uninstall) unless you set them here. A database that already exists
+# keeps the password it was created with: changing these later does not change it. mysql.enabled: false uses an
+# external database instead (settings.database).
 mysql:
   enabled: true
-  architecture: standalone   # or "replication" for a read replica
+  nameOverride: mysql   # the Service is <release>-mysql
+  image:
+    repository: mariadb
+    tag: "11.4"
+    pullPolicy: IfNotPresent
   auth:
     database: suspicious
     username: suspicious
-    password: ""             # required — set via -f or --set
-    rootPassword: ""         # required — set via -f or --set
-  image:
-    tag: "8.0.42"
+    password: ""        # empty: generated
+    rootPassword: ""    # empty: generated
+  # Server arguments; the Compose file's InnoDB tuning assumes a 2G buffer pool, this fits the limits below.
+  args:
+    - --innodb-buffer-pool-size=256M
+    - --innodb-change-buffering=none
+    - --innodb-stats-persistent=ON
+  persistence:
+    size: 10Gi
+    storageClassName: ""
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
 
 # Valkey (charts/valkey), twice: the Celery broker and the Django cache. Each password is generated
 # once into <release>-generated (kept on upgrade and uninstall) and written to settings.json as
