@@ -1,0 +1,146 @@
+suite: security contexts, resources and service-account tokens
+templates:
+  - suspicious/deployment.yaml
+  - celery/deployment.yaml
+  - celery-beat/deployment.yaml
+  - feeder/deployment.yaml
+  - ui/deployment.yaml
+  - chromadb/statefulset.yaml
+  - migrate-job.yaml
+  - secret-settings.yaml
+  - generated-secrets.yaml
+  - secret-feeder-config.yaml
+  - charts/broker/templates/statefulset.yaml
+  - charts/cache/templates/statefulset.yaml
+set:
+  mysql.auth.password: x
+  mysql.auth.rootPassword: y
+tests:
+  - it: "suspicious/deployment.yaml: no API token, uid 1000, every capability dropped"
+    template: suspicious/deployment.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.automountServiceAccountToken", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsNonRoot", value: true}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsUser", value: 1000}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsGroup", value: 1000}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.seccompProfile.type", value: RuntimeDefault}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL]}
+  - it: "celery/deployment.yaml: no API token, uid 1000, every capability dropped"
+    template: celery/deployment.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.automountServiceAccountToken", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsNonRoot", value: true}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsUser", value: 1000}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsGroup", value: 1000}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.seccompProfile.type", value: RuntimeDefault}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL]}
+  - it: "celery-beat/deployment.yaml: no API token, uid 1000, every capability dropped"
+    template: celery-beat/deployment.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.automountServiceAccountToken", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsNonRoot", value: true}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsUser", value: 1000}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsGroup", value: 1000}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.seccompProfile.type", value: RuntimeDefault}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL]}
+  - it: "feeder/deployment.yaml: no API token, uid 1000, every capability dropped"
+    template: feeder/deployment.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.automountServiceAccountToken", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsNonRoot", value: true}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsUser", value: 1000}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsGroup", value: 1000}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.seccompProfile.type", value: RuntimeDefault}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL]}
+  - it: "migrate-job.yaml: no API token, uid 1000, every capability dropped"
+    template: migrate-job.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.automountServiceAccountToken", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsNonRoot", value: true}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsUser", value: 1000}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsGroup", value: 1000}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.seccompProfile.type", value: RuntimeDefault}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL]}
+  - it: "ui/deployment.yaml: starts as root by design, so no uid and no capability change"
+    template: ui/deployment.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.automountServiceAccountToken", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.seccompProfile.type", value: RuntimeDefault}
+      - notExists: {path: "spec.template.spec.containers[0].securityContext.runAsUser"}
+      - notExists: {path: "spec.template.spec.containers[0].securityContext.capabilities"}
+  - it: "chromadb/statefulset.yaml: starts as root by design, so no uid and no capability change"
+    template: chromadb/statefulset.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.automountServiceAccountToken", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.seccompProfile.type", value: RuntimeDefault}
+      - notExists: {path: "spec.template.spec.containers[0].securityContext.runAsUser"}
+      - notExists: {path: "spec.template.spec.containers[0].securityContext.capabilities"}
+  - it: "suspicious/deployment.yaml: states requests and limits"
+    template: suspicious/deployment.yaml
+    asserts:
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.cpu"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.memory"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: "celery/deployment.yaml: states requests and limits"
+    template: celery/deployment.yaml
+    asserts:
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.cpu"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.memory"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: "celery-beat/deployment.yaml: states requests and limits"
+    template: celery-beat/deployment.yaml
+    asserts:
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.cpu"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.memory"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: "feeder/deployment.yaml: states requests and limits"
+    template: feeder/deployment.yaml
+    asserts:
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.cpu"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.memory"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: "ui/deployment.yaml: states requests and limits"
+    template: ui/deployment.yaml
+    asserts:
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.cpu"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.memory"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: "chromadb/statefulset.yaml: states requests and limits"
+    template: chromadb/statefulset.yaml
+    asserts:
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.cpu"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.memory"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: "charts/broker/templates/statefulset.yaml: states requests and limits"
+    template: charts/broker/templates/statefulset.yaml
+    asserts:
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.cpu"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.memory"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: "charts/cache/templates/statefulset.yaml: states requests and limits"
+    template: charts/cache/templates/statefulset.yaml
+    asserts:
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.cpu"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.requests.memory"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: gunicorn gets a fixed worker count, not the node core count
+    template: suspicious/deployment.yaml
+    asserts:
+      - contains: {path: "spec.template.spec.containers[0].env", content: {name: GUNICORN_WORKERS, value: "3"}}
+  - it: an empty gunicornWorkers leaves gunicorn its own default
+    template: suspicious/deployment.yaml
+    set: {suspicious.gunicornWorkers: ""}
+    asserts:
+      - notContains: {path: "spec.template.spec.containers[0].env", content: {name: GUNICORN_WORKERS, value: "3"}}
+  - it: Celery concurrency is set only when asked
+    template: celery/deployment.yaml
+    set: {celery.worker.concurrency: "2"}
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].command", value: [celery, -A, suspicious, worker, --loglevel=info, --concurrency=2]}

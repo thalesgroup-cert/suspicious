@@ -2,13 +2,31 @@
 imagePullSecrets: []
 fullnameOverride: ""
 
+# Applied to every container this chart defines (the Valkey subchart has its own). The backend, Celery
+# and feeder images also run as uid 1000 with every capability dropped (templates/_helpers.tpl). The UI
+# (nginx) and ChromaDB images start as root by design, so they only get this base.
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  seccompProfile:
+    type: RuntimeDefault
+
 suspicious:
   image:
     repository: ghcr.io/thalesgroup-cert/suspicious
     tag: ""
     pullPolicy: IfNotPresent
   replicas: 1
-  resources: {}
+  # gunicornWorkers sets GUNICORN_WORKERS. Empty means gunicorn's cpu_count()*2+1, which reads the
+  # node's cores and not the container limit: 9 workers on a 4-core node OOM-killed a 1Gi container.
+  # 3 = 2 * the 1 CPU limit + 1.
+  gunicornWorkers: "3"
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
   service:
     port: 9020
 
@@ -18,16 +36,36 @@ suspiciousUi:
     tag: ""
     pullPolicy: IfNotPresent
   replicas: 1
-  resources: {}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
   service:
     port: 80
 
 celery:
   worker:
     replicas: 1
-    resources: {}
+    # concurrency sets `--concurrency`; empty means Celery's cpu_count(), which reads the node's cores
+    concurrency: ""
+    resources:
+      requests:
+        cpu: 250m
+        memory: 512Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
   beat:
-    resources: {}   # NOTE: no `replicas` key here on purpose — see Global Constraints
+    resources:   # NOTE: no `replicas` key here on purpose — see Global Constraints
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
 
 feeder:
   image:
@@ -35,7 +73,13 @@ feeder:
     tag: ""
     pullPolicy: IfNotPresent
   replicas: 1
-  resources: {}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
   service:
     port: 9091
 
@@ -61,7 +105,13 @@ broker:
     tag: "9-alpine"
   persistence:
     enabled: false
-  resources: {}
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
   auth:
     secretKey: REDIS_BROKER_PASSWORD
 
@@ -73,7 +123,13 @@ cache:
     tag: "9-alpine"
   persistence:
     enabled: false
-  resources: {}
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi
   auth:
     secretKey: REDIS_CACHE_PASSWORD
 
@@ -106,7 +162,13 @@ chromadb:
     repository: chromadb/chroma
     tag: "1.5.9"
     pullPolicy: IfNotPresent
-  resources: {}
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
   service:
     port: 8000
   persistence:

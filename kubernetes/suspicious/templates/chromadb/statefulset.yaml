@@ -18,6 +18,7 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: chromadb
     spec:
+      automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -26,6 +27,7 @@ spec:
         - name: chromadb
           image: "{{ .Values.chromadb.image.repository }}:{{ .Values.chromadb.image.tag }}"
           imagePullPolicy: {{ .Values.chromadb.image.pullPolicy }}
+          {{- include "suspicious.containerSecurityContext" . | nindent 10 }}
           ports:
             - containerPort: 8000
           volumeMounts:

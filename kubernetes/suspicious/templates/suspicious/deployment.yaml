@@ -19,6 +19,7 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/secret-settings.yaml") . | sha256sum }}
     spec:
+      automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -27,12 +28,17 @@ spec:
         - name: suspicious
           image: "{{ .Values.suspicious.image.repository }}:{{ .Values.suspicious.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.suspicious.image.pullPolicy }}
+          {{- include "suspicious.containerSecurityContextNonRoot" . | nindent 10 }}
           command: ["gunicorn", "suspicious.wsgi:application", "--config", "/app/gunicorn.conf.py"]
           ports:
             - containerPort: 9020
           env:
             - name: SUSPICIOUS_CONFIG_PATH
               value: /app/settings.json
+            {{- with .Values.suspicious.gunicornWorkers }}
+            - name: GUNICORN_WORKERS
+              value: {{ . | quote }}
+            {{- end }}
           volumeMounts:
             - name: settings
               mountPath: /app/settings.json

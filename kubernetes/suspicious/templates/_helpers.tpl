@@ -64,3 +64,20 @@ random value on a first install, and two randAlphaNum calls would differ. Each v
 {{- end -}}
 {{- toJson .Values._generated -}}
 {{- end -}}
+
+{{/*
+suspicious.containerSecurityContext - applied to every container this chart defines: no privilege
+escalation and the runtime's default seccomp profile (values containerSecurityContext).
+suspicious.containerSecurityContextNonRoot - the same, plus every capability dropped and the fixed
+non-root uid/gid of the backend and feeder images (APP_UID/APP_GID 1000). A numeric user is needed:
+the images say `USER suspicious` by name, which runAsNonRoot cannot verify.
+*/}}
+{{- define "suspicious.containerSecurityContext" -}}
+securityContext:
+  {{- toYaml .Values.containerSecurityContext | nindent 2 }}
+{{- end -}}
+
+{{- define "suspicious.containerSecurityContextNonRoot" -}}
+securityContext:
+  {{- mergeOverwrite (deepCopy .Values.containerSecurityContext) (dict "runAsNonRoot" true "runAsUser" 1000 "runAsGroup" 1000 "capabilities" (dict "drop" (list "ALL"))) | toYaml | nindent 2 }}
+{{- end -}}

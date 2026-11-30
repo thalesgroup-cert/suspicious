@@ -17,6 +17,7 @@ spec:
         app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: migrate
     spec:
+      automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -26,6 +27,7 @@ spec:
         - name: migrate
           image: "{{ .Values.suspicious.image.repository }}:{{ .Values.suspicious.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.suspicious.image.pullPolicy }}
+          {{- include "suspicious.containerSecurityContextNonRoot" . | nindent 10 }}
           command: ["python", "manage.py", "migrate", "--no-input"]
           env:
             - name: SUSPICIOUS_CONFIG_PATH

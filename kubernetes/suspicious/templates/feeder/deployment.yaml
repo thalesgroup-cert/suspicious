@@ -19,6 +19,7 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/secret-feeder-config.yaml") . | sha256sum }}
     spec:
+      automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -27,6 +28,7 @@ spec:
         - name: feeder
           image: "{{ .Values.feeder.image.repository }}:{{ .Values.feeder.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.feeder.image.pullPolicy }}
+          {{- include "suspicious.containerSecurityContextNonRoot" . | nindent 10 }}
           command: ["python3", "main.py"]
           ports:
             - containerPort: 9091
