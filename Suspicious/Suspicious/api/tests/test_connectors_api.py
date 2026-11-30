@@ -225,6 +225,26 @@ class ConnectorsApiTest(APITestCase):
         state = ConnectorState.objects.get(name="dummy")
         self.assertTrue(state.last_health_ok)
 
+    def test_test_endpoint_says_when_a_ui_saved_secret_masks_settings(self):
+        ConnectorState.objects.create(name="dummy", enabled=True)
+        with mock.patch.object(
+            self.registry, "instantiate", return_value=DummyConnector({"url": "http://x"})
+        ), mock.patch("api.views.connectors.ui_overrides", return_value=["api_key"]) as overrides:
+            response = self.client.post("/api/connectors/dummy/test/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        self.assertIn("saved in the UI", response.json()["detail"])
+        self.assertIn("api_key", response.json()["detail"])
+        overrides.assert_called_once_with(["integrations.dummy.api_key", "integrations.dummy.nested.deep.token"])
+
+    def test_test_endpoint_detail_is_unchanged_without_an_override(self):
+        ConnectorState.objects.create(name="dummy", enabled=True)
+        with mock.patch.object(
+            self.registry, "instantiate", return_value=DummyConnector({"url": "http://x"})
+        ), mock.patch("api.views.connectors.ui_overrides", return_value=[]):
+            detail = self.client.post("/api/connectors/dummy/test/").json()["detail"]
+        self.assertNotIn("saved in the UI", detail)
+
     def test_deliveries_paginated(self):
         for _ in range(3):
             ConnectorDelivery.objects.create(

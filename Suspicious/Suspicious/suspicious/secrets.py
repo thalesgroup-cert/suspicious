@@ -30,6 +30,7 @@ _VAULT_MOUNT = "suspicious"
 _BOOT_CRITICAL = frozenset({"app.secret_key", "database.password"})
 
 _CACHE_TTL = 60
+_WARNED: set[str] = set()  # keys already reported as masking settings.json, once per process
 _CACHE: dict[str, Any] = {}
 _client_singleton: list = [None]
 
@@ -74,6 +75,44 @@ def _read_from_db(key: str) -> Any:
         raise RuntimeError(
             f"could not decrypt secret '{key}' ({type(exc).__name__}): is SECRETS_MASTER_KEY the key it was saved with?"
         ) from None
+
+
+def _prefer_settings() -> bool:
+    """SECRETS_PREFER_SETTINGS: a non-empty settings.json value (for example one rendered from Vault
+    at pod start) wins over a value saved in the UI, which is then only the fallback."""
+    return os.environ.get("SECRETS_PREFER_SETTINGS", "").strip().lower() in ("1", "true", "yes")
+
+
+def _db_secret(key: str, default: Any) -> Any:
+    """The value of a key with no Vault: stored row, else settings.json, in the order the deployment
+    chose. A stored row that differs from a non-empty settings.json value is logged once (key name
+    only) when it wins, because a later change to settings.json would otherwise be ignored silently."""
+    from_settings = settings_get(key, None)
+    if _prefer_settings() and from_settings not in (None, ""):
+        return from_settings
+    stored = _read_from_db(key)
+    if stored is None:
+        return from_settings if from_settings is not None else default
+    if from_settings not in (None, "", stored) and key not in _WARNED:
+        _WARNED.add(key)
+        logger.warning("secret '%s' saved in the UI overrides a different value in settings.json; "
+                       "a change made there is ignored (set SECRETS_PREFER_SETTINGS to reverse this)", key)
+    return stored
+
+
+def ui_overrides(keys) -> list[str]:
+    """The keys whose value saved in the UI masks a different non-empty settings.json value."""
+    if os.environ.get("VAULT_ADDR") or _fernet() is None or _prefer_settings():
+        return []
+    found = []
+    for key in keys:
+        if key in _BOOT_CRITICAL:
+            continue
+        stored = _read_from_db(key)
+        from_settings = settings_get(key, None)
+        if stored is not None and from_settings not in (None, "", stored):
+            found.append(key)
+    return found
 
 
 def _write_to_db(key: str, value: str) -> None:
@@ -139,10 +178,9 @@ def get_secret(key: str, default: Any = None, *, fail_fast: bool = False) -> Any
         return cached[0]
 
     if not os.environ.get("VAULT_ADDR"):
-        value = None
         if key not in _BOOT_CRITICAL and _fernet() is not None:
-            value = _read_from_db(key)
-        if value is None:
+            value = _db_secret(key, default)
+        else:
             value = settings_get(key, default)
         _cache_set(key, value)
         return value

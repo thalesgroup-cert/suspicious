@@ -881,7 +881,15 @@ the dev/CI fallback for both.
   - Vault wins when `VAULT_ADDR` is set; with neither Vault nor a master key, secrets stay read-only
     from `settings.json`, as before (the UI answers 409 "secret store not configured").
   - A stored value beats the `settings.json` value; with no stored row, `settings.json` is used, so
-    nothing changes until the first UI save. If the database is unreachable the `settings.json` value
+    nothing changes until the first UI save.
+    If a stored value differs from a non-empty `settings.json` value, the app logs a warning once per
+    process with the key name (never the values), and the connector's Test button adds "A value saved in
+    the UI overrides settings.json for ...", because a later change to `settings.json` (for example a
+    rotation in Vault that is rendered into it at pod start) is otherwise ignored silently.
+  - `SECRETS_PREFER_SETTINGS=1` (also `true` or `yes`) reverses the order: a non-empty `settings.json`
+    value wins and the stored value is only the fallback for keys `settings.json` leaves empty. Use it where
+    `settings.json` is rendered from Vault (GKE with the Vault Secrets Operator): Vault stays the source of
+    truth for the keys it provides, and the UI store only serves keys Vault does not. If the database is unreachable the `settings.json` value
     is used, with a warning.
   - `app.secret_key` and `database.password` are never kept in the database.
   - Generate a key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
