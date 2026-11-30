@@ -26,7 +26,13 @@ tags those cases so the KPIs can show them apart from real threats.
 - `GET /api/dashboard/summary/` has `exercises`: the number of exercise cases in the month and scope. They are still
   counted in `reports` and in the outcomes, so no existing figure changes; "real reports" is `reports - exercises`.
 
+## In the web UI
+
+Investigations show an **Exercise** chip, and the filters have a *Reports* choice (real only, exercises only). The
+case drawer has a *Phishing exercise* section with the matched campaign domain; investigators can mark or unmark the
+case and hand it back to the campaign list.
+
 ## Not done
 
-The web UI does not show the tag or the filter yet. Cases scored before this feature are tagged the next time they
+The dashboard UI does not chart `exercises` yet. Cases scored before this feature are tagged the next time they
 are scored; there is no backfill command.

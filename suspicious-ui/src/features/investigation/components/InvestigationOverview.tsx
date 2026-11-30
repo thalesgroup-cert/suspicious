@@ -14,9 +14,9 @@ import {
   Typography,
 } from "@mui/material";
 import { CloseOutlined, SaveOutlined } from "@mui/icons-material";
-import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type UseMutationResult, type UseQueryResult } from "@tanstack/react-query";
 
-import type { InvestigationDetails, InvestigationListResponse } from "@/features/investigation/api";
+import { setExercise, type InvestigationDetails, type InvestigationListResponse } from "@/features/investigation/api";
 import { AiAssessmentSection } from "@/features/submissions/components/AiAssessmentSection";
 import { AllowListSection } from "@/features/submissions/components/AllowListSection";
 import { VerdictExplanation } from "@/features/investigation/VerdictExplanation";
@@ -55,7 +55,50 @@ type InvestigationOverviewProps = {
   setEditConfidence: (v: string) => void;
   editClassification: string;
   setEditClassification: (v: string) => void;
+  /** Investigators may confirm, remove or reset the exercise tag. */
+  canEdit?: boolean;
 };
+
+/** The phishing-exercise tag: set by the campaign domain list, final once an analyst decides. */
+export function ExerciseSection({ caseId, d, canEdit }: { caseId: number; d?: InvestigationDetails; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: (v: boolean | null) => setExercise(caseId, v),
+    onSuccess: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ["investigationDetails"] }),
+      qc.invalidateQueries({ queryKey: ["investigation"] }),
+    ]),
+  });
+  const on = !!d?.is_exercise;
+  const ci = d?.case_infos;
+  const source = String(ci?.exercise_source ?? "");
+  const domain = String(ci?.exercise_domain ?? "");
+  if (!on && !canEdit) return null;
+  return (
+    <Section title="Phishing exercise">
+      <Stack spacing={1}>
+        <Typography variant="body2" color={on ? "text.primary" : "text.secondary"}>
+          {on
+            ? `Counted as a simulation${domain ? ` (campaign domain ${domain})` : ""}${source === "analyst" ? ", confirmed by an analyst" : ", matched automatically"}.`
+            : source === "analyst" ? "An analyst marked this as a real report." : "Not part of an exercise."}
+        </Typography>
+        {m.isError ? <Alert severity="warning" sx={{ py: 0.5 }}>Could not update the tag.</Alert> : null}
+        {canEdit ? (
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+            <Button size="small" variant="outlined" disabled={m.isPending} onClick={() => m.mutate(!on)} sx={{ textTransform: "none" }}>
+              {on ? "Not an exercise" : "Mark as exercise"}
+            </Button>
+            {source === "analyst" ? (
+              <Button size="small" disabled={m.isPending} onClick={() => m.mutate(null)} sx={{ textTransform: "none" }}>
+                Let the campaign list decide
+              </Button>
+            ) : null}
+          </Stack>
+        ) : null}
+      </Stack>
+    </Section>
+  );
+}
 
 /** A monospace value in a quiet box with a copy button: artifacts are pasted into other tools and compared character by character. */
 function CopyBlock({ text, title }: { text: string; title: string }) {
@@ -72,7 +115,7 @@ function CopyBlock({ text, title }: { text: string; title: string }) {
 
 export function InvestigationOverview({
   row, caseId, detailsQuery, multi, observableCount, noAnalyzersRan, verdictHex,
-  editMutation, editMode, onCancelEdit,
+  editMutation, editMode, onCancelEdit, canEdit = false,
   editScore, setEditScore, editConfidence, setEditConfidence, editClassification, setEditClassification,
 }: InvestigationOverviewProps) {
   const d = detailsQuery.data;
@@ -139,6 +182,8 @@ export function InvestigationOverview({
           </Stack>
         )}
       </Section>
+
+      <ExerciseSection caseId={caseId} d={d} canEdit={canEdit} />
 
       <AllowListSection reports={d?.analyzer_reports ?? []} />
 

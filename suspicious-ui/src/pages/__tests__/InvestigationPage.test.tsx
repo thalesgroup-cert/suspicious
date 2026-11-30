@@ -23,6 +23,7 @@ vi.mock("@/features/investigation/api", () => ({
   redoAnalysis: vi.fn(),
   bulkSetVerdict: vi.fn(),
   bulkRedoAnalysis: vi.fn(),
+  setExercise: vi.fn(),
   buildSortOrdering: vi.fn((field: string, dir: string) => `${dir === "asc" ? "" : "-"}${field}`),
 }));
 
