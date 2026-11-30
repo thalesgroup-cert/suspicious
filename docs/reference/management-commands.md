@@ -42,6 +42,23 @@ on stderr and skipped.
 | `--dry-run` | Capture but do not store; prints `would store N` |
 | `--limit N` | Stop after N reports |
 
+### strip_report_screenshots
+
+App `score_process`. A Lookyloo report keeps its screenshot as base64 inside `report_full`
+(about 70 KB on average, 41% of the stored report bytes on the dev stack) although the PNG is
+also in the object store. New reports are stripped when the PNG is stored; this command
+blanks the field on existing ones. It only strips a report whose stored image it can still
+find (`stat` on `screenshot_bucket` and `screenshot_key`) and counts the others as skipped.
+Safe to re-run. MariaDB does not give the space back until the table is rebuilt
+(`OPTIMIZE TABLE cortex_job_analyzerreport`, off peak).
+
+| Option | Meaning |
+|---|---|
+| `--dry-run` | Count what would be stripped, change nothing; prints `would strip N` |
+| `--limit N` | Stop after N reports |
+
+Prints `stripped X, Y skipped (stored image not found), about Z KB freed`.
+
 ### backfill_verdict_explanation
 
 App `score_process`. Fills `Case.verdict_explanation` for finalised cases that have

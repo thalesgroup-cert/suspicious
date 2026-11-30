@@ -184,6 +184,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Lookyloo screenshots are no longer kept as base64 in `report_full`.** Once the PNG is in the object store the field is blanked (about 41% of the stored report bytes on dev). Existing reports: `python manage.py strip_report_screenshots` (`--dry-run` first); it skips any report whose stored image is missing. Scoring and the case report are unchanged; the image is served from the object store as before.
+
 - Analysis engine layer (`connectors/engines.py`): every analysis job is started, fetched and
   announced through enabled `analysis` connectors (contract `catalog`, `start`, `fetch`, `webhook`;
   Cortex is the first). Disabling the `cortex` connector now stops new Cortex jobs; jobs already
