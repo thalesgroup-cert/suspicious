@@ -57,8 +57,8 @@ random value on a first install, and two randAlphaNum calls would differ. Each v
 {{- if not (hasKey .Values "_generated") -}}
 {{- $current := (lookup "v1" "Secret" .Release.Namespace (printf "%s-generated" .Release.Name)).data | default dict -}}
 {{- $gen := dict -}}
-{{- range $key := list "REDIS_BROKER_PASSWORD" "REDIS_CACHE_PASSWORD" -}}
-{{- $_ := set $gen $key (index $current $key | default "" | b64dec | default (randAlphaNum 32)) -}}
+{{- range $key, $length := dict "REDIS_BROKER_PASSWORD" 32 "REDIS_CACHE_PASSWORD" 32 "AI_INFERENCE_TOKEN" 48 -}}
+{{- $_ := set $gen $key (index $current $key | default "" | b64dec | default (randAlphaNum ($length | int))) -}}
 {{- end -}}
 {{- $_ := set .Values "_generated" $gen -}}
 {{- end -}}

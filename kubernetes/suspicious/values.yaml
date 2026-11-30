@@ -157,6 +157,36 @@ elasticsearch:
   username: ""
   password: ""
 
+# aiInference: the model server behind the AI vote (the ai_model connector calls it). Off: mails that need
+# the AI vote end Inconclusive. The image is not published: build it from this repository at the same tag
+# (Analyzers/AIMailAnalyzer/inference_server/Dockerfile) and push it to your registry. The weights (the five
+# .pth files, git-ignored) are not in the image: they go on the <fullname>-ai-models volume (see NOTES).
+# The token is generated into <release>-generated and written to settings.json. The ai_model connector is
+# off by default: enable it in Settings > Connectors.
+aiInference:
+  enabled: false
+  image:
+    repository: aimailanalyzer-inference
+    tag: ""
+    pullPolicy: IfNotPresent
+  # bundleHosts: host:port of storage.s3.endpoint (for example "storage.googleapis.com:443"). The server
+  # only follows presigned dataset and bundle URLs to these hosts. Required when enabled.
+  bundleHosts: ""
+  logLevel: INFO
+  persistence:
+    # The weights are small, but some default storage classes refuse a disk under 4Gi.
+    size: 4Gi
+    storageClassName: ""
+  # The encoder is about 0.8Gi idle and a training run needs several Gi more; Autopilot accepts at most
+  # 6.5Gi of memory per vCPU, so 4Gi needs 616m.
+  resources:
+    requests:
+      cpu: 700m
+      memory: 4Gi
+    limits:
+      cpu: "2"
+      memory: 8Gi
+
 # mailRenderer: headless Chromium that draws the preview image of a reported mail, isolated from the rest
 # (read-only root, no capabilities, no network egress). Off: mails are still analysed, they just have no
 # preview. runAsUser is the uid of pwuser in the Playwright image (docker run --rm <image> id -u).
