@@ -140,6 +140,18 @@ export function InvestigationOverview({
         )}
       </Section>
 
+      {ci?.watch_hits?.length ? (
+        <Section title="Watch rules">
+          <Stack spacing={0.75}>
+            {ci.watch_hits.map((h) => (
+              <Typography key={h.rule} variant="body2">
+                <strong>{h.rule}</strong> in {h.field}: <Box component="span" sx={{ fontFamily: monoStack }}>{h.excerpt}</Box>
+              </Typography>
+            ))}
+          </Stack>
+        </Section>
+      ) : null}
+
       <AllowListSection reports={d?.analyzer_reports ?? []} />
 
       {ci?.verdict_explanation ? (

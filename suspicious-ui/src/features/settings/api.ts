@@ -228,3 +228,36 @@ export async function addFromFile(
 
   return addItems(section, values);
 }
+
+export const WATCH_FIELDS = ["subject", "body", "sender", "url", "attachment"] as const;
+export type WatchField = (typeof WATCH_FIELDS)[number];
+
+export type WatchRule = {
+  id: number;
+  name: string;
+  pattern: string;
+  is_regex: boolean;
+  /** Empty means every field. */
+  fields: WatchField[];
+  enabled: boolean;
+  added_by: string | null;
+  created_at: string;
+};
+
+export type WatchRuleInput = Pick<WatchRule, "name" | "pattern" | "is_regex" | "fields">;
+
+export async function listWatchRules(): Promise<WatchRule[]> {
+  return fetchAllPages("/settings/watch-rules/") as Promise<WatchRule[]>;
+}
+
+export async function createWatchRule(input: WatchRuleInput): Promise<WatchRule> {
+  return (await api.post("/settings/watch-rules/", input)).data;
+}
+
+export async function updateWatchRule(id: number, patch: Partial<WatchRuleInput & { enabled: boolean }>): Promise<WatchRule> {
+  return (await api.patch(`/settings/watch-rules/${id}/`, patch)).data;
+}
+
+export async function deleteWatchRule(id: number): Promise<void> {
+  await api.delete(`/settings/watch-rules/${id}/`);
+}

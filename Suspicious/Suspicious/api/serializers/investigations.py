@@ -244,14 +244,19 @@ class InvestigationRowSerializer(serializers.ModelSerializer):
     result = serializers.SerializerMethodField()
     reporter_email = serializers.EmailField(source="reporter.email", read_only=True)
     mail_preview_url = serializers.SerializerMethodField()
+    watch_rules = serializers.SerializerMethodField()
 
     class Meta:
         model = Case
         fields = [
             "id", "reporter_email", "status", "info", "created_at",
             "tests_done", "type", "result", "is_challengeable", "is_challenged",
-            "mail_preview_url",
+            "mail_preview_url", "watch_rules",
         ]
+
+    def get_watch_rules(self, obj: Case) -> list[str]:
+        """Names of the watch rules this case matched (prefetched by the views)."""
+        return [h.rule_name for h in obj.watch_hits.all()]
 
     def get_mail_preview_url(self, obj: Case):
         """Relative URL to the rendered eml→png preview, or null."""
@@ -351,6 +356,10 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
             "classification_ai": normalize_result_to_api(obj.results_ai),
             "category_ai": obj.category_ai,
             "verdict_explanation": obj.verdict_explanation,
+            "watch_hits": [
+                {"rule": h.rule_name, "field": h.field, "excerpt": h.excerpt}
+                for h in obj.watch_hits.all()
+            ],
         }
 
     def get_reporter_note(self, obj: Case) -> str:

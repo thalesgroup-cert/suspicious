@@ -198,6 +198,7 @@ class InvestigationAccessMixin:
                 "observable_group__artifacts__ip",
                 "observable_group__artifacts__hash",
                 "observable_group__artifacts__domain",
+                "watch_hits",
             ),
             self.request.user,
         )
@@ -216,6 +217,7 @@ class InvestigationAccessMixin:
                 "fileOrMail__mail__mail_artifacts__artifactIsHash",
                 "fileOrMail__mail__mail_artifacts__artifactIsDomain",
                 "fileOrMail__mail__mail_artifacts__artifactIsMailAddress",
+                "watch_hits",
             ),
             self.request.user,
         )

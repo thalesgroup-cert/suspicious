@@ -696,9 +696,18 @@ export default function InvestigationPage() {
                       </TableCell>
 
                       <TableCell sx={{ maxWidth: 360 }}>
-                        <Typography noWrap title={r.info || undefined} sx={{ minWidth: 0 }}>
-                          {r.info || "—"}
-                        </Typography>
+                        <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", minWidth: 0 }}>
+                          {r.watch_rules?.length ? (
+                            <Chip
+                              label={`Watch: ${r.watch_rules.length === 1 ? r.watch_rules[0] : `${r.watch_rules.length} rules`}`}
+                              title={r.watch_rules.join(", ")}
+                              size="small" color="warning" variant="outlined" sx={{ fontSize: 11, flexShrink: 0 }}
+                            />
+                          ) : null}
+                          <Typography noWrap title={r.info || undefined} sx={{ minWidth: 0 }}>
+                            {r.info || "—"}
+                          </Typography>
+                        </Stack>
                       </TableCell>
 
                       <TableCell sx={{ whiteSpace: "nowrap" }}>{fmtDate(r.created_at)}</TableCell>

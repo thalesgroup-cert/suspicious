@@ -4,7 +4,8 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from settings.models import EmailFeederState, ListChangeLog
+from connectors.contrib.pattern_watch.matcher import validate_rule
+from settings.models import EmailFeederState, ListChangeLog, WatchRule
 from profiles.models import CISOProfile
 from cortex_job.models import Analyzer
 
@@ -113,3 +114,21 @@ class WatcherDomainListItemSerializer(serializers.Serializer):
     id = serializers.CharField()
     value = serializers.CharField()
     created_at = serializers.DateTimeField()
+
+class WatchRuleSerializer(serializers.ModelSerializer):
+    added_by = serializers.CharField(source="user.username", read_only=True, default=None)
+    created_at = serializers.DateTimeField(source="creation_date", read_only=True)
+
+    class Meta:
+        model = WatchRule
+        fields = ["id", "name", "pattern", "is_regex", "fields", "enabled", "added_by", "created_at"]
+
+    def validate(self, attrs):
+        inst = self.instance
+        pattern = attrs.get("pattern", inst.pattern if inst else "")
+        is_regex = attrs.get("is_regex", inst.is_regex if inst else False)
+        fields = attrs.get("fields", inst.fields if inst else [])
+        problem = validate_rule(pattern, is_regex, fields)
+        if problem:
+            raise serializers.ValidationError({"pattern": problem})
+        return attrs

@@ -11,6 +11,7 @@ import {
   PsychologyOutlined,
   RouterOutlined,
   TuneOutlined,
+  VisibilityOutlined,
 } from "@mui/icons-material";
 
 import type { EditableListSection, SettingsSection } from "@/features/settings/api";
@@ -22,11 +23,12 @@ import { DomainPairPanel } from "@/features/settings/components/ReadOnlyListPane
 import { EditableListPanel } from "@/features/settings/components/EditableListPanel";
 import { FeederPanel } from "@/features/settings/components/FeederPanel";
 import { ScoringTable } from "@/features/settings/components/ScoringTable";
+import { WatchRulesPanel } from "@/features/settings/components/WatchRulesPanel";
 
-type SectionKind = "list" | "toggle" | "scoring" | "ciso_users" | "domain_pair" | "connectors" | "ai_model";
+export type SectionKind = "list" | "toggle" | "scoring" | "ciso_users" | "domain_pair" | "connectors" | "ai_model" | "watch_rules";
 
 /** Sidebar keys: backend settings sections plus UI-only panels. */
-export type SectionKey = SettingsSection | "connectors" | "ai_model";
+export type SectionKey = SettingsSection | "connectors" | "ai_model" | "watch_rules";
 
 type SectionGroupKey = "lists" | "access" | "ingestion" | "scoring" | "integrations";
 
@@ -99,6 +101,8 @@ export function SectionContent({ section }: { section: SectionMeta }) {
       return <ConnectorsPanel />;
     case "ai_model":
       return <AiModelPanel />;
+    case "watch_rules":
+      return <WatchRulesPanel />;
     default:
       return null;
   }
@@ -152,6 +156,14 @@ export const SECTIONS: SectionMeta[] = [
     subtitle: "Allow known safe file extensions.",
     icon: <ExtensionOutlined />,
     kind: "list",
+  },
+  {
+    key: "watch_rules",
+    group: "lists",
+    title: "Watch rules",
+    subtitle: "Be told when a submission contains a pattern.",
+    icon: <VisibilityOutlined />,
+    kind: "watch_rules",
   },
   {
     key: "ciso_users",
