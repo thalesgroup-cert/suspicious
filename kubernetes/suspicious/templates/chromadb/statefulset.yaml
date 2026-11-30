@@ -23,16 +23,24 @@ spec:
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+      # Chroma as uid 1000 (it only needs to write /data) and the proxy's nginx as uid 101, so nothing here is
+      # root. fsGroup makes the data volume, created by root, group-writable at mount (once: OnRootMismatch).
+      securityContext:
+        fsGroup: 1000
+        fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: chromadb
           image: "{{ .Values.chromadb.image.repository }}:{{ .Values.chromadb.image.tag }}"
           imagePullPolicy: {{ .Values.chromadb.image.pullPolicy }}
-          {{- include "suspicious.containerSecurityContext" . | nindent 10 }}
+          {{- include "suspicious.containerSecurityContextUid" (dict "ctx" $ "uid" 1000) | nindent 10 }}
           ports:
             - containerPort: 8000
           volumeMounts:
+            # Chroma 1.x persists to /data (persist_path in the image's /config.yaml). The volume used to sit at
+            # /chroma/chroma, the path of the 0.x image: Chroma wrote to the container's own filesystem and lost
+            # its data at every restart.
             - name: data
-              mountPath: /chroma/chroma
+              mountPath: /data
           readinessProbe:
             httpGet:
               path: /api/v2/heartbeat
@@ -46,6 +54,49 @@ spec:
             failureThreshold: 3
           resources:
             {{- toYaml .Values.chromadb.resources | nindent 12 }}
+        # Chroma has no token authentication, and the app sends one (common/clients.py requires it). This nginx
+        # checks the X-Chroma-Token header and a fixed list of routes, then forwards to Chroma on localhost.
+        # The Service points here; the NetworkPolicy closes Chroma's own port.
+        - name: token-proxy
+          image: "{{ .Values.chromadb.proxy.image.repository }}:{{ .Values.chromadb.proxy.image.tag }}"
+          imagePullPolicy: {{ .Values.chromadb.proxy.image.pullPolicy }}
+          {{- include "suspicious.containerSecurityContextUid" (dict "ctx" $ "uid" 101) | nindent 10 }}
+          env:
+            - name: CHROMA_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-generated
+                  key: CHROMA_TOKEN
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.chromadb.proxy.resources | nindent 12 }}
+          volumeMounts:
+            - name: proxy-template
+              mountPath: /etc/nginx/templates
+              readOnly: true
+            # nginx's entrypoint renders the template into conf.d, and nginx keeps its cache and pid file
+            # here: writable emptyDirs, so the container needs no root.
+            - name: proxy-conf
+              mountPath: /etc/nginx/conf.d
+            - name: proxy-cache
+              mountPath: /var/cache/nginx
+            - name: proxy-run
+              mountPath: /run
+      volumes:
+        - name: proxy-template
+          configMap:
+            name: {{ include "suspicious.fullname" . }}-chromadb-proxy
+        - name: proxy-conf
+          emptyDir: {sizeLimit: 1Mi}
+        - name: proxy-cache
+          emptyDir: {sizeLimit: 64Mi}
+        - name: proxy-run
+          emptyDir: {medium: Memory, sizeLimit: 1Mi}
   volumeClaimTemplates:
     - metadata:
         name: data

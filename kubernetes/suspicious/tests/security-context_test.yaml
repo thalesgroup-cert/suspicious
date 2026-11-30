@@ -74,14 +74,14 @@ tests:
       - equal: {path: "spec.template.spec.containers[0].securityContext.seccompProfile.type", value: RuntimeDefault}
       - notExists: {path: "spec.template.spec.containers[0].securityContext.runAsUser"}
       - notExists: {path: "spec.template.spec.containers[0].securityContext.capabilities"}
-  - it: "chromadb/statefulset.yaml: starts as root by design, so no uid and no capability change"
+  - it: "chromadb/statefulset.yaml: Chroma runs as uid 1000 with every capability dropped"
     template: chromadb/statefulset.yaml
     asserts:
       - equal: {path: "spec.template.spec.automountServiceAccountToken", value: false}
-      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
-      - equal: {path: "spec.template.spec.containers[0].securityContext.seccompProfile.type", value: RuntimeDefault}
-      - notExists: {path: "spec.template.spec.containers[0].securityContext.runAsUser"}
-      - notExists: {path: "spec.template.spec.containers[0].securityContext.capabilities"}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsUser", value: 1000}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.runAsNonRoot", value: true}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL]}
+      - equal: {path: "spec.template.spec.securityContext.fsGroup", value: 1000}
   - it: "suspicious/deployment.yaml: states requests and limits"
     template: suspicious/deployment.yaml
     asserts:

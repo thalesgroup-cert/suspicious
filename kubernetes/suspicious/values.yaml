@@ -220,8 +220,23 @@ chromadb:
     limits:
       cpu: "1"
       memory: 1Gi
+  # The token proxy in front of Chroma (see the StatefulSet): nginx started as uid 101.
+  proxy:
+    image:
+      repository: nginx
+      tag: "1.29-alpine"
+      pullPolicy: IfNotPresent
+    resources:
+      requests:
+        cpu: 25m
+        memory: 32Mi
+      limits:
+        cpu: 100m
+        memory: 64Mi
   service:
-    port: 8000
+    # The port of the token proxy (nginx), not Chroma's own 8000. The Service is headless, so DNS returns the
+    # pod address and a targetPort is not applied: the app must connect to the proxy's port itself.
+    port: 8080
   persistence:
     size: 10Gi
     storageClassName: ""

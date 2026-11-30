@@ -60,6 +60,8 @@ suspicious-ui/public/brand/*.svg
 
 # ===== Service data / runtime volumes =====
 chromadb
+# the Helm chart's templates for ChromaDB are code, not data
+!kubernetes/**/chromadb/
 elasticsearch
 cortex
 !Suspicious/Suspicious/connectors/contrib/cortex/

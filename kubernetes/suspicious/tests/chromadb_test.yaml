@@ -15,12 +15,12 @@ tests:
       - equal:
           path: spec.template.spec.containers[0].readinessProbe.httpGet.path
           value: /api/v2/heartbeat
-  - it: mounts persistent data at /chroma/chroma (the image's default persist_directory)
+  - it: mounts persistent data at /data (persist_path of Chroma 1.x; /chroma/chroma was the 0.x path and lost the data at every restart)
     template: chromadb/statefulset.yaml
     asserts:
       - equal:
           path: spec.template.spec.containers[0].volumeMounts[0].mountPath
-          value: /chroma/chroma
+          value: /data
   - it: sets imagePullSecrets when configured
     template: chromadb/statefulset.yaml
     set:
@@ -31,9 +31,9 @@ tests:
           path: spec.template.spec.imagePullSecrets
           value:
             - name: my-registry-secret
-  - it: service targets port 8000
+  - it: service is on the token proxy's port 8080 (the Service is headless, Chroma's 8000 stays closed)
     template: chromadb/service.yaml
     asserts:
       - equal:
           path: spec.ports[0].port
-          value: 8000
+          value: 8080
