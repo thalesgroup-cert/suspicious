@@ -30,14 +30,13 @@ from typing import Optional
 
 import nh3
 import requests
-from django.conf import settings
 
 from common.storage import get_store
+from common.storage.buckets import bucket_name
 from mail_feeder.utils.email_preview.html_sanitizer import sanitize_email_html
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_PREVIEW_BUCKET = "mail-previews"
 
 
 _RENDER_WIDTH_PX = 900
@@ -97,7 +96,7 @@ class Eml2PngRenderer:
             )
             return
 
-        bucket = getattr(settings, "MAIL_PREVIEW_BUCKET", _DEFAULT_PREVIEW_BUCKET)
+        bucket = bucket_name("previews")
         key = f"{mail.pk}.png"
 
         _ensure_bucket(client, bucket)

@@ -423,13 +423,21 @@ names from `storage.s3`. Keep a `storage.s3` section when selecting `gcs`.
 Bucket names are global on GCS. Set explicit, unique names and never keep the
 defaults, which anyone could claim; the system check `storage.W001` warns while
 they are in use. `suspicious-media` and `suspicious-avatars` are set with
-`storage.s3.media_bucket` and `storage.s3.avatars_bucket`. `mail-previews` and
-`analyzer-screenshots` are only the Django settings `MAIL_PREVIEW_BUCKET` and
-`SCREENSHOT_BUCKET`, which cannot be set from `settings.json` or the
-environment today (known limitation): the warning for those two cannot be
-cleared until a later stage adds configuration for them. Web submissions still create one
-bucket per submission until a prefix mode is added (known limitation, on the
-backlog).
+`storage.s3.media_bucket` and `storage.s3.avatars_bucket`. The other four are set with
+`storage.s3` keys too (or an environment variable of the same purpose, which wins):
+
+| Purpose | `storage.s3` key | Environment variable | Default |
+|---|---|---|---|
+| Mail preview images | `previews_bucket` | `MAIL_PREVIEW_BUCKET` | `mail-previews` |
+| URL screenshots | `screenshots_bucket` | `SCREENSHOT_BUCKET` | `analyzer-screenshots` |
+| AI model bundles | `ai_models_bucket` | `AI_MODELS_BUCKET` | `ai-models` |
+| AI training datasets | `ai_datasets_bucket` | `AI_DATASETS_BUCKET` | `ai-datasets` |
+
+A Django setting of the same name as the variable is read as well (before the key), and the preview
+retention sweep uses the configured preview bucket. A bucket name left empty keeps the default, so
+nothing changes for existing deployments; `storage.W001` lists any of the six still on its default.
+Web submissions still create one bucket per submission until a prefix mode is added (known limitation,
+on the backlog).
 
 | Key | Default | Meaning |
 |---|---|---|

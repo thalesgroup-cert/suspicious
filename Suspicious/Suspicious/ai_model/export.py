@@ -91,11 +91,11 @@ def export_ledger(job_id: str) -> LedgerExport:
                             .values_list("campaign__ref", flat=True))))
     registry.ensure_dataset_bucket()
     store = registry.get_store()
-    store.put(registry.DATASET_BUCKET, key, io.BytesIO(data), length=len(data),
+    store.put(registry.datasets_bucket(), key, io.BytesIO(data), length=len(data),
               content_type="application/octet-stream")
     return LedgerExport(
         key=key,
-        url=store.presign_get(registry.DATASET_BUCKET, key, registry.PRESIGN_EXPIRY),
+        url=store.presign_get(registry.datasets_bucket(), key, registry.PRESIGN_EXPIRY),
         rows=len(values),
         excluded=excluded,
         ledger_digest=training_data.digest((h, label) for label, _, _, _, h in values),
