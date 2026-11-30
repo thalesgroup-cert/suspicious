@@ -157,6 +157,24 @@ elasticsearch:
   username: ""
   password: ""
 
+# mailRenderer: headless Chromium that draws the preview image of a reported mail, isolated from the rest
+# (read-only root, no capabilities, no network egress). Off: mails are still analysed, they just have no
+# preview. runAsUser is the uid of pwuser in the Playwright image (docker run --rm <image> id -u).
+mailRenderer:
+  enabled: true
+  image:
+    repository: ghcr.io/thalesgroup-cert/suspicious-mail-renderer
+    tag: ""
+    pullPolicy: IfNotPresent
+  runAsUser: 1001
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: "1"
+      memory: 1Gi
+
 chromadb:
   image:
     repository: chromadb/chroma

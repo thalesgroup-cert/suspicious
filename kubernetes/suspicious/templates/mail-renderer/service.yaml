@@ -1,0 +1,16 @@
+{{- if .Values.mailRenderer.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "suspicious.fullname" . }}-mail-renderer
+  labels:
+    {{- include "suspicious.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mail-renderer
+spec:
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: mail-renderer
+  ports:
+    - port: 8080
+      targetPort: 8080
+{{- end }}

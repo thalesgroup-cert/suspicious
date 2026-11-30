@@ -33,6 +33,10 @@ spec:
           env:
             - name: SUSPICIOUS_CONFIG_PATH
               value: /app/settings.json
+            {{- if .Values.mailRenderer.enabled }}
+            - name: MAIL_RENDERER_URL
+              value: "http://{{ include "suspicious.fullname" . }}-mail-renderer:8080"
+            {{- end }}
           volumeMounts:
             - name: settings
               mountPath: /app/settings.json
