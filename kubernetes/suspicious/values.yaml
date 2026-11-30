@@ -71,6 +71,10 @@ celery:
         memory: 256Mi
 
 feeder:
+  # The email feeder polls the mailboxes in feederConfig and writes to the object store, so it cannot start
+  # without a mail connector and storage.s3 ("You must provide a configuration for 'S3 Bucket'"). Switch it off
+  # to install the rest first.
+  enabled: true
   image:
     repository: ghcr.io/thalesgroup-cert/suspicious-feeder
     tag: ""

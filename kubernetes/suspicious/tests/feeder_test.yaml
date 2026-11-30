@@ -33,3 +33,18 @@ tests:
     asserts:
       - exists:
           path: spec.template.metadata.annotations["checksum/config"]
+  - it: switched off, no feeder Deployment, Service or config Secret is rendered
+    set: {feeder.enabled: false}
+    template: feeder/deployment.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: switched off, no feeder Service
+    set: {feeder.enabled: false}
+    template: feeder/service.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: switched off, no feeder config Secret
+    set: {feeder.enabled: false}
+    template: secret-feeder-config.yaml
+    asserts:
+      - hasDocuments: {count: 0}
