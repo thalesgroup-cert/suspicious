@@ -243,6 +243,8 @@ function mkDark(opts: {
   warning?: string;
   error?: string;
   text?: string;
+  /** Minimum contrast of a filled colour's label (MUI picks white or near-black text to reach it). */
+  contrastThreshold?: number;
   components?: ThemeOptions["components"];
   typography?: ThemeOptions["typography"];
   shape?: ThemeOptions["shape"];
@@ -254,6 +256,7 @@ function mkDark(opts: {
     ...(opts.typography ? { typography: mergeTypography(opts.typography) } : {}),
     palette: {
       mode: "dark",
+      contrastThreshold: opts.contrastThreshold ?? 4.5,
       background: { default: opts.bg, paper: opts.paper },
       primary: { main: opts.primary },
       secondary: { main: opts.secondary },
@@ -277,6 +280,8 @@ function mkLight(opts: {
   warning?: string;
   error?: string;
   text?: string;
+  /** Minimum contrast of a filled colour's label (MUI picks white or near-black text to reach it). */
+  contrastThreshold?: number;
   components?: ThemeOptions["components"];
   typography?: ThemeOptions["typography"];
   shape?: ThemeOptions["shape"];
@@ -288,6 +293,7 @@ function mkLight(opts: {
     ...(opts.typography ? { typography: mergeTypography(opts.typography) } : {}),
     palette: {
       mode: "light",
+      contrastThreshold: opts.contrastThreshold ?? 4.5,
       background: { default: opts.bg, paper: opts.paper },
       primary: { main: opts.primary },
       secondary: { main: opts.secondary },
@@ -1528,6 +1534,7 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
 
   // ── 6. HIGH CONTRAST — dark, WCAG AAA ────────────────────────────────
   high_contrast: mkDark({
+    contrastThreshold: 7,
     bg: "#000000",
     paper: "#0A0A0A",
     primary: "#FFD600",
@@ -1535,7 +1542,7 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
     info: "#00E5FF",
     success: "#00FF88",
     warning: "#FFD600",
-    error: "#FF3B30",
+    error: "#FF8A80",
     text: "#FFFFFF",
     shape: { borderRadius: 0 },
     // Sans, not mono: mono is the terminal-theme marker (spec 1) and this theme is "maximum legibility".
@@ -2880,6 +2887,7 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
       button: { textTransform: "uppercase", letterSpacing: 1.1, fontWeight: 900, fontFamily: monoStack },
     },
     palette: {
+      contrastThreshold: 4.5,
       mode: "dark",
       background: { default: "#06080C", paper: "#0A0F15" },
       primary:   { main: "#E1061B" },
@@ -4236,6 +4244,7 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
       },
     },
     palette: {
+      contrastThreshold: 4.5,
       mode: "dark",
       background: {
         default: "#0D0905",

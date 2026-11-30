@@ -111,7 +111,20 @@ export default function FeederHealthBadge({
         color={TONE_TO_COLOR[tone]}
         icon={<CircleIcon sx={{ fontSize: 10 }} />}
         label={`${label}: ${TONE_TO_LABEL[tone]}`}
-        sx={{ fontWeight: 800 }}
+        sx={(theme) => {
+          // Some themes restyle every chip with their own tint and text colour, which hides the tone.
+          const tonePalette = TONE_TO_COLOR[tone] === "default" ? null : theme.palette[TONE_TO_COLOR[tone] as "success"];
+          return {
+            fontWeight: 800,
+            ...(tonePalette && {
+              backgroundColor: tonePalette.main,
+              backgroundImage: "none",
+              borderColor: tonePalette.main,
+              color: tonePalette.contrastText,
+              "& .MuiChip-icon": { color: "inherit" },
+            }),
+          };
+        }}
       />
     </Tooltip>
   );

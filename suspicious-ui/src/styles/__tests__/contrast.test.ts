@@ -35,3 +35,16 @@ describe("theme contrast", () => {
     });
   }
 });
+
+describe("filled colour contrast", () => {
+  // The label of a filled chip, button or badge (MUI's contrastText on the main colour).
+  for (const [name, theme] of Object.entries(themes)) {
+    const floor = (name as ThemeName) === "high_contrast" ? 7 : 4.5;
+    for (const tone of ["primary", "success", "warning", "error", "info"] as const) {
+      it(`${name}: ${tone} label >= ${floor}:1 on its fill`, () => {
+        const { main, contrastText } = theme.palette[tone];
+        expect(ratio(blend(contrastText, main), main), `${contrastText} on ${main}`).toBeGreaterThanOrEqual(floor);
+      });
+    }
+  }
+});

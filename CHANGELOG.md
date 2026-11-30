@@ -221,6 +221,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - A reported mail with no sender no longer vanishes. Submitting a `.msg` whose sender could not be read raised `1 validation error for EmailDataModel` (`from` was None), the submission was dropped and no case was created. The sender is now optional in the parser, and the `.msg` converter takes the sender, `Date`, `Message-ID` and `Reply-To` from the message's own transport headers when it has them (before, it wrote only From, To, Cc and Subject, and the sender was often a bare display name).
+- **Theme contrast on filled colours.** Labels on filled primary, success, warning, error and info colours (chips, buttons, badges) now reach 4.5:1 in every theme (7:1 in High contrast); 17 of 90 combinations did not (for example white on orange in Summer, Autumn and Sunrise). The feeder status badge keeps its green, amber or red under themes that restyle chips, and Valentine is no longer reported as a dark theme.
+
 - A repeated finalisation of a case already in a campaign sends `campaign_updated` again, and
   TheHive's campaign sync is idempotent, so the alert is not duplicated. The run also stores the
   case's ChromaDB document if it is missing and tags the campaign's members, so a worker killed

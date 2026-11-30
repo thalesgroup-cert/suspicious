@@ -156,3 +156,11 @@ describe("Lure theme", () => {
     expect(screen.queryByTestId("glyph-smoke")).toBeNull();
   });
 });
+
+describe("THEME_CAPABILITIES", () => {
+  it("isDark matches the palette mode of every theme", () => {
+    for (const [name, caps] of Object.entries(THEME_CAPABILITIES)) {
+      expect(caps.isDark, name).toBe(themes[name as keyof typeof themes].palette.mode === "dark");
+    }
+  });
+});
