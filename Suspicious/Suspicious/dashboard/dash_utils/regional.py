@@ -70,6 +70,7 @@ def _counts(cases) -> dict:
         reporters=Count("reporter", distinct=True, filter=_not_service_account()),
         **{f"o_{k}": Count("pk", filter=Q(status__in=FINISHED, results=v)) for k, v in OUTCOMES.items()},
         **{f"t_{k}": Count("pk", filter=q) for k, q in BY_TYPE.items()},
+        exercises=Count("pk", filter=Q(is_exercise=True)),
     )
     return {
         "reports": agg["reports"],
@@ -77,6 +78,8 @@ def _counts(cases) -> dict:
         "in_progress": agg["in_progress"],
         "by_type": {k: agg[f"t_{k}"] for k in BY_TYPE},
         "reporters": agg["reporters"],
+        # Phishing exercises, already counted in "reports": the KPI "of which exercises".
+        "exercises": agg["exercises"],
     }
 
 

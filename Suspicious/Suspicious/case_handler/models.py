@@ -103,6 +103,14 @@ class Case(models.Model):
         max_length=255, blank=True, default="", db_index=True,
         verbose_name="External Reference",
     )
+    # A phishing exercise (an authorised simulation) is reported separately in the KPIs. Set by the scoring path
+    # when the case refers to a domain of the campaign list, or by an analyst; an analyst's choice is final.
+    is_exercise = models.BooleanField(default=False, db_index=True, verbose_name="Is Exercise")
+    exercise_domain = models.CharField(max_length=255, blank=True, default="", verbose_name="Exercise Domain")
+    exercise_source = models.CharField(
+        max_length=8, blank=True, default="", choices=[("auto", "auto"), ("analyst", "analyst")],
+        verbose_name="Exercise Source",
+    )
     is_allowlisted = models.BooleanField(default=False, verbose_name="Is Allowlisted")
     is_denylisted = models.BooleanField(default=False, verbose_name="Is Denylisted")
     list_reason = models.TextField(

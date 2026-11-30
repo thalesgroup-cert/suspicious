@@ -2,6 +2,7 @@
 The only place Case scoring fields are written by the scoring path."""
 import logging
 
+from case_handler.exercise import tag_exercise
 from score_process.scoring.bands import (
     _BAND_RANK, _BAND_TO_IOC_LEVEL, _DERIVED_SCORE, sticky_holds,
 )
@@ -32,6 +33,11 @@ def apply_verdict(case, verdict, explanation=None) -> None:
         case.verdict_explanation = explanation
         update_fields.append("verdict_explanation")
     case.save(update_fields=update_fields)
+
+    try:
+        tag_exercise(case)
+    except Exception:  # noqa: BLE001 -- the tag is reporting data; it must never fail a verdict
+        logger.exception("exercise tag failed for case %s", getattr(case, "pk", "?"))
 
     mail = getattr(case.fileOrMail, "mail", None) if case.fileOrMail else None
     save_case_results(case, mail)

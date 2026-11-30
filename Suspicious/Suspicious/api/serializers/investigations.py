@@ -141,6 +141,9 @@ class InvestigationListQuerySerializer(serializers.Serializer):
         required=False,
         default="ALL",
     )
+    exercise = serializers.ChoiceField(
+        choices=("ALL", "true", "false"), required=False, default="ALL",
+    )
     from_date = serializers.DateField(required=False, input_formats=["%Y-%m-%d"])
     to_date = serializers.DateField(required=False, input_formats=["%Y-%m-%d"])
     ordering = serializers.ChoiceField(
@@ -250,7 +253,7 @@ class InvestigationRowSerializer(serializers.ModelSerializer):
         fields = [
             "id", "reporter_email", "status", "info", "created_at",
             "tests_done", "type", "result", "is_challengeable", "is_challenged",
-            "mail_preview_url",
+            "is_exercise", "mail_preview_url",
         ]
 
     def get_mail_preview_url(self, obj: Case):
@@ -351,6 +354,9 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
             "classification_ai": normalize_result_to_api(obj.results_ai),
             "category_ai": obj.category_ai,
             "verdict_explanation": obj.verdict_explanation,
+            "is_exercise": obj.is_exercise,
+            "exercise_domain": obj.exercise_domain,
+            "exercise_source": obj.exercise_source,
         }
 
     def get_reporter_note(self, obj: Case) -> str:
@@ -400,6 +406,9 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
                 "confidence_ai": obj.confidence_ai,
                 "category_ai": obj.category_ai,
                 "is_challenged": obj.is_challenged,
+                "is_exercise": obj.is_exercise,
+                "exercise_domain": obj.exercise_domain,
+                "exercise_source": obj.exercise_source,
                 "is_challengeable": obj.is_challengeable,
                 "challenged_result": obj.challenged_result,
                 "creation_date": obj.creation_date,
@@ -411,3 +420,8 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
             "nonFileIocs": non_file_iocs,
             "analyzer_report_ids": list(ids),
         }
+
+class InvestigationExerciseSerializer(serializers.Serializer):
+    """An analyst's decision: true or false is final, null hands the case back to the automatic rule."""
+
+    is_exercise = serializers.BooleanField(allow_null=True, required=True)

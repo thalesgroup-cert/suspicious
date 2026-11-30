@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ai_model import ledger
+from case_handler.exercise import set_exercise
 from case_handler.lifecycle import IllegalTransition, LifecycleState, transition
 from case_handler.models import Case, Result
 from cortex_job.cortex_utils.case_targets import collect_case_targets
@@ -20,6 +21,7 @@ from tasp.tasks import dispatch_case_analysis
 from api.utils.analyzer_reports import reports_for_case
 from api.utils.investigation_pagination import InvestigationPagination
 from api.serializers.investigations import (
+    InvestigationExerciseSerializer,
     API_RESULT_TO_INTERNAL,
     API_STATUS_TO_INTERNAL,
     BulkCaseIdsSerializer,
@@ -239,6 +241,7 @@ class InvestigationAccessMixin:
         status_filter = validated_filters.get("status", "ALL")
         type_filter = validated_filters.get("type", "ALL")
         result_filter = validated_filters.get("result", "ALL")
+        exercise_filter = validated_filters.get("exercise", "ALL")
         from_date = validated_filters.get("from_date")
         to_date = validated_filters.get("to_date")
         ordering = validated_filters.get("ordering", "-creation_date")
@@ -277,6 +280,9 @@ class InvestigationAccessMixin:
                 queryset = queryset.exclude(status__in=API_STATUS_TO_INTERNAL.values())
             else:
                 queryset = queryset.filter(status=API_STATUS_TO_INTERNAL[status_filter])
+
+        if exercise_filter != "ALL":
+            queryset = queryset.filter(is_exercise=exercise_filter == "true")
 
         if type_filter != "ALL":
             if type_filter == "FILE":
@@ -505,3 +511,23 @@ class InvestigationBulkRedoView(_BulkView):
         if code == status.HTTP_202_ACCEPTED:
             return {"outcome": "queued"}
         return {"outcome": "skipped", "detail": body["detail"]}
+
+
+@extend_schema(
+    tags=["Investigations"],
+    request=InvestigationExerciseSerializer,
+    responses={200: InvestigationExerciseSerializer, 400: OpenApiResponse(description="Invalid payload."),
+               403: OpenApiResponse(description="Not authorized."), 404: OpenApiResponse(description="Not found.")},
+    description="Mark a case as a phishing exercise (true), as a real report (false), or hand it back to the "
+                "automatic rule (null: a link, sender or domain of the campaign list makes it an exercise).",
+)
+class InvestigationExerciseView(InvestigationAccessMixin, APIView):
+    permission_classes = [IsAuthenticated, IsInvestigator]
+
+    def put(self, request, case_id: int):
+        case = self.get_case_or_404(case_id)
+        body = InvestigationExerciseSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        set_exercise(case, body.validated_data["is_exercise"], request.user)
+        return Response({"is_exercise": case.is_exercise, "exercise_source": case.exercise_source,
+                         "exercise_domain": case.exercise_domain})
