@@ -212,6 +212,11 @@ class AiModelConnector(Connector):
             mismatch = None
         if mismatch:
             detail = f"{detail.rstrip('. ')}. {mismatch}" if detail else mismatch
+        if self.config.get("imap_host") and self.config.get("imap_use_ssl", True) is False \
+                and int(self.config.get("imap_port") or 993) == 993:
+            # Port 993 is implicit TLS: a plain client there hangs, then the label sync fails.
+            detail = (f"{detail.rstrip('. ')}. imap_use_ssl is false but port 993 is the TLS port: "
+                      "the label sync will fail; set imap_use_ssl to true")
         if ok:
             try:
                 if not serversync.server_matches(client):
