@@ -58,6 +58,7 @@ from 1.8.2 (what production runs): read "Upgrading" below first.
 
 ### Added
 
+- **Reviewed-by-an-analyst indicator** (`Case.reviewed_by`, `reviewed_at`; migration `case_handler` 0033). Saving a verdict on a case, one by one or in bulk, marks it; a redo of the analysis clears the mark. The investigations list shows a "Reviewed" chip and filters with `?reviewed=true|false`, and the case detail says who and when (`case_infos.reviewed_by`, `reviewed_at`).
 - `fixture_engine` connector (dev and tests only, inert until `confirm_fixture` is true): an instant fake analysis engine whose verdicts come from markers in the value, plus a "Running without Cortex (dev)" recipe in `docs/components/backend/connectors.md`.
 - `cortex` connector (category Analysis, provides `analysis`): Cortex config, health and the 60 s analyzer sync now live in the connector framework, using the existing `integrations.cortex` section. `Analyzer` gains a `source` column; disabling the last enabled analysis connector needs `force: true` (409 `last_analysis_connector` otherwise).
 - Settings "AI model" card for Admins, shown while the `ai_model` connector is enabled: connector

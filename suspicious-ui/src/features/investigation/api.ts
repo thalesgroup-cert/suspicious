@@ -51,6 +51,8 @@ type InvestigationRow = {
   is_challenged: boolean;
   /** A simulated phishing campaign, not a real report. */
   is_exercise?: boolean;
+  /** An analyst has saved a verdict on this case. */
+  is_reviewed?: boolean;
   /** Relative URL to the rendered .eml→png preview, or null when absent / not a mail. */
   mail_preview_url?: string | null;
 };
@@ -142,6 +144,7 @@ export type InvestigationDetails = {
   is_challengeable: boolean;
   is_challenged: boolean;
   is_exercise?: boolean;
+  is_reviewed?: boolean;
   ai_assessment?: AiAssessment | null;
   /** Relative URL to the rendered .eml→png preview, or null when absent / not a mail. */
   mail_preview_url?: string | null;
@@ -172,6 +175,7 @@ type InvestigationListParams = {
   type?: InvestigationType | "ALL";
   result?: InvestigationResult | "ALL";
   exercise?: "ALL" | "true" | "false";
+  reviewed?: "ALL" | "true" | "false";
   ordering?: string;
   from?: string;
   to?: string;
@@ -284,6 +288,7 @@ function normalizeRow(input: unknown): InvestigationRow {
     is_challengeable: asBoolean(row.is_challengeable, false),
     is_challenged: asBoolean(row.is_challenged, false),
     is_exercise: asBoolean(row.is_exercise, false),
+    is_reviewed: asBoolean(row.is_reviewed, false),
   };
 }
 
@@ -370,6 +375,7 @@ function normalizeDetails(input: unknown): InvestigationDetails {
     is_challengeable: asBoolean(data.is_challengeable, false),
     is_challenged: asBoolean(data.is_challenged, false),
     is_exercise: asBoolean(data.is_exercise, false),
+    is_reviewed: asBoolean(data.is_reviewed, false),
     is_allowlisted: asBoolean(data.is_allowlisted, false),
     is_denylisted: asBoolean(data.is_denylisted, false),
     list_reason: asString(data.list_reason),
@@ -423,6 +429,7 @@ function buildInvestigationListParams(params: InvestigationListParams) {
     type: params.type && params.type !== "ALL" ? params.type : undefined,
     result: params.result && params.result !== "ALL" ? params.result : undefined,
     exercise: params.exercise && params.exercise !== "ALL" ? params.exercise : undefined,
+    reviewed: params.reviewed && params.reviewed !== "ALL" ? params.reviewed : undefined,
     from_date: params.from || undefined,
     to_date: params.to || undefined,
     ordering: params.ordering ?? mapSort(params.sort),

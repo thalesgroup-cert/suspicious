@@ -234,6 +234,15 @@ describe("InvestigationDrawer - overview", () => {
     expect(screen.getByText("VirusTotal")).toBeInTheDocument();
   });
 
+  it("says who reviewed the case only when an analyst has", () => {
+    const { unmount } = renderWithProviders(<InvestigationDrawer {...props()} />);
+    expect(screen.queryByText(/^Reviewed by/)).toBeNull();
+    unmount();
+    const d = details({ is_reviewed: true, case_infos: { reviewed_by: "cert@x.test", reviewed_at: "2026-11-30T10:00:00Z" } });
+    renderWithProviders(<InvestigationDrawer {...props({ detailsQuery: loaded(d) })} />);
+    expect(screen.getByText(/^Reviewed by cert@x\.test on /)).toBeInTheDocument();
+  });
+
   it("score and confidence stats; AI with score 0 and confidence 0 reads Not classified", () => {
     renderWithProviders(<InvestigationDrawer {...props()} />);
     expect(screen.getByText("6/10")).toBeInTheDocument();

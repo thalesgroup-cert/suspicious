@@ -5,6 +5,7 @@ import logging
 
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound
@@ -75,6 +76,8 @@ def _apply_verdict(case: Case, user, validated: dict, *, notify_reporter: bool =
     case.final_confidence = validated["confidence"]
     case.results = API_RESULT_TO_INTERNAL[validated["classification"]]
     case.last_update_by = user
+    case.reviewed_by = user
+    case.reviewed_at = timezone.now()
     # The stored explanation described the previous verdict: drop it so a
     # stale "why" is never emailed / shown after an analyst override.
     case.verdict_explanation = None
@@ -85,6 +88,8 @@ def _apply_verdict(case: Case, user, validated: dict, *, notify_reporter: bool =
             "results",
             "verdict_explanation",
             "last_update_by",
+            "reviewed_by",
+            "reviewed_at",
             "last_update",
         ]
     )
@@ -123,8 +128,11 @@ def _redo_analysis(case: Case) -> tuple[int, dict]:
     case.final_score = 0
     case.description = ""
     case.verdict_explanation = None
+    case.reviewed_by = None  # the verdict a reviewer saw is gone
+    case.reviewed_at = None
     case.save(update_fields=[
         "results", "score", "final_score", "description", "verdict_explanation",
+        "reviewed_by", "reviewed_at",
     ])
 
     intents = [
@@ -318,6 +326,10 @@ class InvestigationAccessMixin:
                 queryset = queryset.exclude(results__in=API_RESULT_TO_INTERNAL.values())
             elif result_filter in API_RESULT_TO_INTERNAL:
                 queryset = queryset.filter(results=API_RESULT_TO_INTERNAL[result_filter])
+
+        reviewed = validated_filters.get("reviewed", "ALL")
+        if reviewed != "ALL":
+            queryset = queryset.filter(reviewed_at__isnull=(reviewed == "false"))
 
         if from_date:
             queryset = queryset.filter(creation_date__date__gte=from_date)
