@@ -28,11 +28,13 @@ tags those cases so the KPIs can show them apart from real threats.
 
 ## In the web UI
 
+The dashboard Reports tile adds a line "N phishing exercises, M real" when the month has exercises.
+
 Investigations show an **Exercise** chip, and the filters have a *Reports* choice (real only, exercises only). The
 case drawer has a *Phishing exercise* section with the matched campaign domain; investigators can mark or unmark the
 case and hand it back to the campaign list.
 
 ## Not done
 
-The dashboard UI does not chart `exercises` yet. Cases scored before this feature are tagged the next time they
+Cases scored before this feature are tagged the next time they
 are scored; there is no backfill command.

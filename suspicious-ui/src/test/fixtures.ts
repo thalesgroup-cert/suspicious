@@ -32,6 +32,7 @@ export const fixtureDashboardSummary: DashboardSummary = {
   year: 2026,
   scope: { key: "ALL", label: "Overall" },
   reports: 512,
+  exercises: 0,
   outcomes: { safe: 200, inconclusive: 80, suspicious: 150, dangerous: 60, failure: 1 },
   in_progress: 21,
   by_type: { MAIL: 400, FILE: 50, URL: 40, IP: 10, HASH: 5, IOC: 5, UNKNOWN: 2 },
