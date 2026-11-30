@@ -55,18 +55,36 @@ spec:
             httpGet:
               path: /api/health/
               port: 9020
+              # The kubelet calls the pod by its IP. Django refuses an unknown Host with a 400, and a plain
+              # HTTP request is redirected to HTTPS (the app forces it with debug off): send a Host the
+              # chart always allows and the header the app trusts for the original scheme.
+              httpHeaders:
+                - {name: Host, value: localhost}
+                - {name: X-Forwarded-Proto, value: https}
             failureThreshold: 12
             periodSeconds: 5
           readinessProbe:
             httpGet:
               path: /api/health/
               port: 9020
+              # The kubelet calls the pod by its IP. Django refuses an unknown Host with a 400, and a plain
+              # HTTP request is redirected to HTTPS (the app forces it with debug off): send a Host the
+              # chart always allows and the header the app trusts for the original scheme.
+              httpHeaders:
+                - {name: Host, value: localhost}
+                - {name: X-Forwarded-Proto, value: https}
             periodSeconds: 60
             timeoutSeconds: 10
           livenessProbe:
             httpGet:
               path: /api/health/
               port: 9020
+              # The kubelet calls the pod by its IP. Django refuses an unknown Host with a 400, and a plain
+              # HTTP request is redirected to HTTPS (the app forces it with debug off): send a Host the
+              # chart always allows and the header the app trusts for the original scheme.
+              httpHeaders:
+                - {name: Host, value: localhost}
+                - {name: X-Forwarded-Proto, value: https}
             periodSeconds: 60
             timeoutSeconds: 10
             failureThreshold: 3

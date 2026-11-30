@@ -1,0 +1,20 @@
+{{- if .Values.suspiciousUi.backendAlias }}
+{{- /* The UI image's nginx proxies /api/ to http://suspicious:9020 (the Compose container name) and refuses to
+start when that name does not resolve ("host not found in upstream"). A Service of that name makes it start.
+Behind an ingress that sends /api to the backend, the proxy itself is unused, but the name must exist.
+Off, or a name already taken in the namespace (a second release): switch it off and provide the name. */ -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: suspicious
+  labels:
+    {{- include "suspicious.labels" . | nindent 4 }}
+    app.kubernetes.io/component: suspicious
+spec:
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: suspicious
+  ports:
+    - port: {{ .Values.suspicious.service.port }}
+      targetPort: 9020
+{{- end }}

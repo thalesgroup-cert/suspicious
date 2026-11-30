@@ -31,6 +31,9 @@ suspicious:
     port: 9020
 
 suspiciousUi:
+  # backendAlias adds a Service named "suspicious": the UI image's nginx proxies /api/ to that name (the
+  # Compose container name) and does not start when it does not resolve. One per namespace.
+  backendAlias: true
   image:
     repository: ghcr.io/thalesgroup-cert/suspicious-ui
     tag: ""
