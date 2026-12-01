@@ -25,9 +25,15 @@ class EmailObservablesService:
     ) -> None:
         try:
             rich_observables = self.extract_observables(filename, email_data, workdir)
+            changed = []
             if rich_observables.link_mismatches:
                 mail_instance.link_mismatches = rich_observables.link_mismatches
-                mail_instance.save(update_fields=["link_mismatches"])
+                changed.append("link_mismatches")
+            if rich_observables.content_flags:
+                mail_instance.content_flags = rich_observables.content_flags
+                changed.append("content_flags")
+            if changed:
+                mail_instance.save(update_fields=changed)
             if rich_observables.artifacts:
                 artifact_service = ArtifactService()
                 artifact_service.handle_artifacts(rich_observables.artifacts, mail_instance)
@@ -60,7 +66,8 @@ class EmailObservablesService:
         attachment_id = add_file_attachment(files, processed_files, artifacts, filepath, attachment_id, ["reported email"])
         attachment_id = self._process_related_attachments(workdir, mail, attachment_id, artifacts, files, processed_files)
 
-        return ObservablesResult(artifacts=artifacts, files=files, link_mismatches=iocextract.get("link_mismatches") or [])
+        return ObservablesResult(artifacts=artifacts, files=files, link_mismatches=iocextract.get("link_mismatches") or [],
+                                 content_flags=iocextract.get("content_flags") or [])
 
     def _resolve_file_path(self, filename: str, workdir: str) -> str:
         for ext in [".eml", ".msg"]:

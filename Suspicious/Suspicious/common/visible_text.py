@@ -138,3 +138,46 @@ def neutralise(text: str) -> str:
     for rx in _AI_RX.values():
         clean = rx.sub(REDACTED, clean)
     return clean
+
+
+# --- what to tell the analyst -------------------------------------------------------------------------------------
+
+MIN_HIDDEN_CHARS = 40  # below this, hidden text is a preheader or padding, not content
+MIN_INVISIBLE_CHARS = 10  # a few zero-width characters are common in marketing mail
+_WORD = re.compile(r"\w{3,}", re.UNICODE)
+
+
+def _excerpt(text: str, limit: int = 160) -> str:
+    return " ".join(text.split())[:limit]
+
+
+def content_flags(html_parts: list[str], plain_parts: list[str]) -> list[dict[str, str]]:
+    """What is odd about the way a mail hides or splits its content, as [{"flag", "detail"}], never the verdict.
+
+    - ``ai_directed_text``: text (hidden or visible) that talks to an AI, with the pattern names. The strongest sign.
+    - ``hidden_text``: at least MIN_HIDDEN_CHARS of text a reader cannot see, with a short excerpt.
+    - ``unicode_tags``: Unicode tag characters, which have no place in mail text.
+    - ``invisible_characters``: MIN_INVISIBLE_CHARS or more zero-width or bidi characters.
+    - ``plain_html_differ``: both parts exist, each has at least 10 words, and they share under 30% of their words.
+    """
+    flags: list[dict[str, str]] = []
+    parsed = [html_to_visible(h) for h in html_parts if h]
+    hidden = " ".join(p.hidden for p in parsed if p.hidden)
+    visible = " ".join(p.visible for p in parsed if p.visible)
+    plain = " ".join(p for p in plain_parts if p)
+
+    names = sorted(set(ai_directed(hidden)) | set(ai_directed(visible)) | set(ai_directed(plain)))
+    if names:
+        flags.append({"flag": "ai_directed_text", "detail": ", ".join(names)})
+    if len(hidden.replace(" ", "")) >= MIN_HIDDEN_CHARS:
+        flags.append({"flag": "hidden_text", "detail": _excerpt(hidden)})
+    raw = "".join(html_parts) + "".join(plain_parts)
+    if re.search("[\U000e0000-\U000e007f]", raw):
+        flags.append({"flag": "unicode_tags", "detail": ""})
+    n = sum(p.invisible_chars for p in parsed) + strip_invisible(plain)[1]
+    if n >= MIN_INVISIBLE_CHARS:
+        flags.append({"flag": "invisible_characters", "detail": str(n)})
+    a, b = set(map(str.lower, _WORD.findall(plain))), set(map(str.lower, _WORD.findall(visible)))
+    if len(a) >= 10 and len(b) >= 10 and len(a & b) / len(a | b) < 0.3:
+        flags.append({"flag": "plain_html_differ", "detail": ""})
+    return flags
