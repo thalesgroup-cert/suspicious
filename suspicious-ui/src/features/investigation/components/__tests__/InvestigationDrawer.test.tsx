@@ -273,6 +273,18 @@ describe("InvestigationDrawer - overview", () => {
     expect(screen.getByText(/Contains 14 zero-width/)).toBeInTheDocument();
   });
 
+  it("shows a QR code found in the mail as text, apart from the hidden-content section", () => {
+    const d = details({ case_infos: { score: 6, confidence: 70, classification: "SUSPICIOUS", content_flags: [
+      { flag: "qr_code", detail: "https://qr.evil-pay.com/pay | tel:+33123456789" },
+    ] } });
+    renderWithProviders(<InvestigationDrawer {...props({ detailsQuery: loaded(d) })} />);
+    expect(screen.getByRole("heading", { name: "QR code in the mail" })).toBeInTheDocument();
+    expect(screen.getByText("https://qr.evil-pay.com/pay")).toBeInTheDocument();
+    expect(screen.getByText("tel:+33123456789")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Hidden content" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /evil-pay/ })).toBeNull();
+  });
+
   it("score and confidence stats; AI with score 0 and confidence 0 reads Not classified", () => {
     renderWithProviders(<InvestigationDrawer {...props()} />);
     expect(screen.getByText("6/10")).toBeInTheDocument();

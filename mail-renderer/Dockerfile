@@ -14,7 +14,8 @@ ARG HTTP_PROXY
 ARG HTTPS_PROXY
 
 WORKDIR /app
-RUN pip install --no-cache-dir "playwright==${PLAYWRIGHT_VERSION}"
+# zxing-cpp and Pillow serve /scan (QR codes in the rendered mail); both ship wheels with no system packages.
+RUN pip install --no-cache-dir "playwright==${PLAYWRIGHT_VERSION}" "zxing-cpp==3.1.1" "pillow==13.0.0"
 COPY server.py .
 
 USER pwuser
