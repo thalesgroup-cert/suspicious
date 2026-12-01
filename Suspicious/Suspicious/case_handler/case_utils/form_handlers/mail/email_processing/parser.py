@@ -8,7 +8,8 @@ from email.message import EmailMessage
 from email.parser import HeaderParser
 from email.utils import parseaddr, getaddresses
 import chardet
-from bs4 import BeautifulSoup
+
+from common.visible_text import html_to_visible, strip_invisible
 from dateutil import parser as dt_parser, tz
 
 from case_handler.case_utils.form_handlers.mail.email_processing.utils import (
@@ -106,7 +107,10 @@ class EmailParser:
         html = to_str(raw_html)
 
         if not plain and html:
-            plain = BeautifulSoup(html, "html.parser").get_text()
+            # The text the classifier reads: what a reader sees, not CSS-hidden text or script (common.visible_text).
+            plain = html_to_visible(html).visible
+        if plain:
+            plain = strip_invisible(plain)[0]
         if not html and plain:
             html = plain
 

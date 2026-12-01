@@ -6,7 +6,6 @@ which extracts the same archive for the Cortex analyzer."""
 from __future__ import annotations
 
 import email
-import html.parser
 import logging
 import os
 import tarfile
@@ -17,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 from common.storage import StoreError, get_store
+from common.visible_text import html_to_visible, strip_invisible
 from connectors.contrib.thehive.utils import parse_and_decode_defaultdict
 from connectors.providers import ProviderUnavailable
 from mail_feeder.models import MailArchive
@@ -171,25 +171,9 @@ def _read_tar(mail_archive) -> tuple[str, str]:
     return headers, text
 
 
-class _TextOnly(html.parser.HTMLParser):
-    def __init__(self):
-        super().__init__(convert_charrefs=True)
-        self.parts, self._skip = [], 0
-
-    def handle_starttag(self, tag, attrs):
-        self._skip += tag in ("script", "style")
-
-    def handle_endtag(self, tag):
-        self._skip = max(0, self._skip - (tag in ("script", "style")))
-
-    def handle_data(self, data):
-        if not self._skip:
-            self.parts.append(data)
-
-
 def text_from_message(message) -> str:
-    """The plain part of an EmailMessage (policy=default), else its HTML part reduced to text; "" when
-    neither is usable."""
+    """The plain part of an EmailMessage (policy=default), else the visible text of its HTML part; "" when
+    neither is usable. Invisible characters are removed from both."""
     for kind in ("plain", "html"):
         part = message.get_body(preferencelist=(kind,))
         if part is None:
@@ -203,10 +187,10 @@ def text_from_message(message) -> str:
             except (LookupError, ValueError, UnicodeError, AttributeError):
                 continue
         if kind == "html":
-            parser = _TextOnly()
-            parser.feed(text)
-            parser.close()
-            text = " ".join(" ".join(parser.parts).split())
+            # What a reader sees: CSS-hidden text, comments and invisible characters stay out (common.visible_text).
+            text = " ".join(html_to_visible(text).visible.split())
+        else:
+            text = strip_invisible(text)[0]
         text = text.strip()
         if text:
             return text

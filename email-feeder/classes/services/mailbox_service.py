@@ -17,7 +17,6 @@ import shutil
 import typing
 import uuid
 
-import bs4
 
 import classes.models.mail
 import classes.models.mail_attachment
@@ -25,6 +24,7 @@ import classes.models.mail_exceptions
 import classes.models.mail_tags
 import classes.models.configs.internals.imap
 import classes.services.mail_client_service as mail_client_service
+import classes.services.visible_text as visible_text
 
 
 # --- Configuration & Constants ---
@@ -731,7 +731,10 @@ class Mailbox:
         body_html = self.try_decode_bytes(raw_html)
 
         if body_plain is None and body_html is not None:
-            body_plain = bs4.BeautifulSoup(body_html, "html.parser").get_text()
+            # The text the classifier reads: what a reader sees, not CSS-hidden text or script.
+            body_plain = visible_text.html_to_visible(body_html).visible
+        if body_plain:
+            body_plain = visible_text.strip_invisible(body_plain)[0]
         if body_html is None and body_plain is not None:
             body_html = body_plain
 
