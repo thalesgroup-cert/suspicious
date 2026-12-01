@@ -237,6 +237,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Theme contrast on filled colours.** Labels on filled primary, success, warning, error and info colours (chips, buttons, badges) now reach 4.5:1 in every theme (7:1 in High contrast); 17 of 90 combinations did not (for example white on orange in Summer, Autumn and Sunrise). The feeder status badge keeps its green, amber or red under themes that restyle chips, and Valentine is no longer reported as a dark theme.
 
 - The sender of a reported mail is now saved. The parser calls it `from_addr` and the mail record read `mail_from`, so `Mail.mail_from` was empty on every mail. Existing mails stay empty; new ones fill the TheHive challenge's From, the SIEM export, and the planner's "same domain as the sender" ordering.
+- **Two mails from one reporter in the same second no longer collide.** The feeder named a submission's working folder `<sender>-submission-<YYMMDDHHMMSS>`, keeping only the one-second date part of the mail's reference, so two mails from the same sender in the same second shared a folder and the second failed with "Destination path ... already exists" (only one of three mails sent together was fetched). The folder now carries the whole reference.
+
 - A repeated finalisation of a case already in a campaign sends `campaign_updated` again, and
   TheHive's campaign sync is idempotent, so the alert is not duplicated. The run also stores the
   case's ChromaDB document if it is missing and tags the campaign's members, so a worker killed
