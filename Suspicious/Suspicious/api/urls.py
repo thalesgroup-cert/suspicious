@@ -57,6 +57,7 @@ from api.views.settings import (
     WatchRuleDetailView,
     WatchRuleListView,
 )
+from api.views.blocklist import BlocklistView
 from api.views.submit import (
     SubmitConfigView,
     SubmitFileView,
@@ -144,6 +145,7 @@ urlpatterns = [
 
     path("settings/watch-rules/", WatchRuleListView.as_view(), name="settings-watch-rules"),
     path("settings/watch-rules/<int:pk>/", WatchRuleDetailView.as_view(), name="settings-watch-rule"),
+    path("blocklist/<str:kind>/", BlocklistView.as_view(), name="blocklist"),
     path("settings/list/<str:section>/", SettingsListView.as_view(), name="settings-list"),
     path("settings/list/<str:section>/history/", SettingsListHistoryView.as_view(), name="settings-list-history"),
     path("settings/list/<str:section>/<int:item_id>/", SettingsListItemDeleteView.as_view(), name="settings-list-delete"),
