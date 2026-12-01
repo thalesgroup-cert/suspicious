@@ -70,6 +70,12 @@ def _fetch_report(api, job_id: str):
         return api.jobs.get_report(job_id)
 
 
+def _starting_weight(analyzer) -> float:
+    """A new analyzer row starts at 0.2; an engine's CatalogEntry may ask for another (a plain number only)."""
+    weight = getattr(analyzer, "weight", None)
+    return float(weight) if isinstance(weight, (int, float)) and not isinstance(weight, bool) else 0.2
+
+
 class CortexJob:
     def launch_cortex_jobs(self, value, data_type, case):
         """Start the analyzers every enabled analysis engine selects for ``value``.
@@ -334,7 +340,7 @@ class CortexJob:
                 return Analyzer.objects.create(
                     analyzer_cortex_id=analyzer.id,
                     name=analyzer.name,
-                    weight=0.2,
+                    weight=_starting_weight(analyzer),
                     tier=tier_for(analyzer.name),
                     source=source,
                 )
