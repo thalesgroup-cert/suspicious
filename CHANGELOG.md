@@ -237,6 +237,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Theme contrast on filled colours.** Labels on filled primary, success, warning, error and info colours (chips, buttons, badges) now reach 4.5:1 in every theme (7:1 in High contrast); 17 of 90 combinations did not (for example white on orange in Summer, Autumn and Sunrise). The feeder status badge keeps its green, amber or red under themes that restyle chips, and Valentine is no longer reported as a dark theme.
 
 - The sender of a reported mail is now saved. The parser calls it `from_addr` and the mail record read `mail_from`, so `Mail.mail_from` was empty on every mail. Existing mails stay empty; new ones fill the TheHive challenge's From, the SIEM export, and the planner's "same domain as the sender" ordering.
+- A site on a free host (`evil.pages.dev`, `alice.github.io`) is now its own domain, not the platform's. Reputation lookups, allow-lists and the same-domain-as-sender check no longer treat every tenant of a shared host as one site.
 - A repeated finalisation of a case already in a campaign sends `campaign_updated` again, and
   TheHive's campaign sync is idempotent, so the alert is not duplicated. The run also stores the
   case's ChromaDB document if it is missing and tags the campaign's members, so a worker killed
