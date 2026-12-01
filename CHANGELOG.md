@@ -206,6 +206,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unconfirmed, so they stop counting in the Settings weight guard; an engine reactivates an inactive row of
   its own when it uses it.
 
+- **The mail AI abstains on text the ingestion made up.** A mail with no body of its own (the "Encrypted email" placeholder, or a calendar-only mail rendered as its invitation) is no longer classified: the classifier was trained on mail prose, so a vote on it was a guess (a harmless holiday calendar was judged Suspicious, a calendar with a planted link Safe). The AI stays missing for that mail, like an unreadable archive, and the links and the other analyzers decide.
 - Analysis engine layer (`connectors/engines.py`): every analysis job is started, fetched and
   announced through enabled `analysis` connectors (contract `catalog`, `start`, `fetch`, `webhook`;
   Cortex is the first). Disabling the `cortex` connector now stops new Cortex jobs; jobs already

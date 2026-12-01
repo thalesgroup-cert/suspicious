@@ -9,6 +9,7 @@ import email
 import html.parser
 import logging
 import os
+import re
 import tarfile
 import zlib
 from collections import defaultdict
@@ -185,6 +186,19 @@ class _TextOnly(html.parser.HTMLParser):
     def handle_data(self, data):
         if not self._skip:
             self.parts.append(data)
+
+
+# Text the ingestion made up because the mail has none of its own: the placeholder for a mail it could not read, and
+# the readable rendering of a calendar invitation (common/calendar_text.py). The classifier was trained on mail prose,
+# so a vote on these is a guess.
+_PLACEHOLDERS = frozenset({"Encrypted email"})
+_INVITATION = re.compile(r"\ACalendar invitation\n(?:Subject|Organizer|Attendees|When|Where|Details): ")
+
+
+def is_synthetic_text(text: str | None) -> bool:
+    """True when ``text`` is a placeholder or the rendering of a calendar invitation, not something a person wrote."""
+    stripped = (text or "").strip()
+    return stripped in _PLACEHOLDERS or bool(_INVITATION.match(stripped))
 
 
 def text_from_message(message) -> str:
