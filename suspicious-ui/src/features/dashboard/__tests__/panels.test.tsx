@@ -52,7 +52,7 @@ describe("KpiTrendPanels", () => {
 
   it("says no data, with no arrow, when the previous month has no reports", () => {
     const empty = { safe: 0, inconclusive: 0, suspicious: 0, dangerous: 0, failure: 0 };
-    renderWithProviders(<KpiTrendPanels summary={{ ...summary, previous: { reports: 0, outcomes: empty } }} />);
+    renderWithProviders(<KpiTrendPanels summary={{ ...summary, previous: { reports: 0, outcomes: empty, triage: summary.previous.triage } }} />);
     expect(within(screen.getByRole("region", { name: "Reports" })).getByText("vs September: no data")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Dangerous" })).getByText("vs September: no data")).toBeInTheDocument();
     expect(document.querySelector('[data-testid^="Trending"]')).toBeNull();
