@@ -229,6 +229,7 @@ from 1.8.2 (what production runs): read "Upgrading" below first.
   its own when it uses it.
 
 - **The mail AI abstains on text the ingestion made up.** A mail with no body of its own (the "Encrypted email" placeholder, or a calendar-only mail rendered as its invitation) is no longer classified: the classifier was trained on mail prose, so a vote on it was a guess (a harmless holiday calendar was judged Suspicious, a calendar with a planted link Safe). The AI stays missing for that mail, like an unreadable archive, and the links and the other analyzers decide.
+- While the domain-age check reports a young domain, a "clean" vote from a trusted reputation source about it is counted as no data, so a days-old domain no longer turns Safe on a service's silence. Switch: `scoring.young_domain_clean_is_unknown`.
 - Analysis engine layer (`connectors/engines.py`): every analysis job is started, fetched and
   announced through enabled `analysis` connectors (contract `catalog`, `start`, `fetch`, `webhook`;
   Cortex is the first). Disabling the `cortex` connector now stops new Cortex jobs; jobs already
