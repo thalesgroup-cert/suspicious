@@ -121,6 +121,8 @@ type InvestigationCaseInfos = {
   id?: number;
   verdict_explanation?: VerdictExplanationDTO | null;
   watch_hits?: { rule: string; field: string; excerpt: string }[];
+  /** Links whose visible address differs from where they go (mails only). */
+  link_mismatches?: { shown: string; target: string }[];
   score?: number | null;
   confidence?: number | null;
   results?: string | null;

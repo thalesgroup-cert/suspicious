@@ -19,3 +19,4 @@ class ObservablesResult(BaseModel):
 
     artifacts: List[Artifact] = Field(default_factory=list)
     files: Dict[str, Any] = Field(default_factory=dict)
+    link_mismatches: List[Dict[str, str]] = Field(default_factory=list)

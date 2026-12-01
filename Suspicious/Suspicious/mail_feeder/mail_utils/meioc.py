@@ -18,6 +18,7 @@ from email import policy
 from bs4 import BeautifulSoup
 
 from common.calendar_text import parse_ics
+from mail_feeder.mail_utils.link_mismatch import find_link_mismatches
 from email.utils import parseaddr
 from email import message_from_bytes
 
@@ -82,6 +83,7 @@ def normalize_headers(raw_email_bytes):
 
 def email_analysis(filename, exclude_private_ip, check_spf, check_dkim, file_output):
     urls_list = []
+    link_mismatches = []
     body_Hash = []
     hops_list = []
     hops_list_ip = []
@@ -291,6 +293,7 @@ def email_analysis(filename, exclude_private_ip, check_spf, check_dkim, file_out
                         soup = BeautifulSoup(text, 'html.parser')
                         for a in soup.find_all('a', href=True):
                             candidates.append(a['href'])
+                        link_mismatches.extend(find_link_mismatches(text))
                         body_IP.extend(re.findall(r"[0-9]+(?:\.[0-9]+){3}", str(part.get_payload()), re.DOTALL | re.X))
 
                         body_email.extend(re.findall(r"[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~\-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,6}", part.get_content(),
@@ -346,6 +349,9 @@ def email_analysis(filename, exclude_private_ip, check_spf, check_dkim, file_out
         if urls_list:
             result_meioc["urls"] = dict(zip(range(len(urls_list)), urls_list))
             result_meioc["domains"] = dict(zip(range(len(domains_list)), domains_list))
+
+        if link_mismatches:
+            result_meioc["link_mismatches"] = link_mismatches
 
         if attachments_ist:
             result_meioc["attachments"] = attachments_ist
