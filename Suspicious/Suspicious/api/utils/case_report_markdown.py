@@ -87,6 +87,20 @@ def _ai_section(ai: dict) -> list[str]:
     return out
 
 
+def _watcher_section(w: dict) -> list[str]:
+    n = len(w["indicators"])
+    out = ["## Watcher", "",
+           f"{n} domain{'s' if n != 1 else ''} of this case {'are' if n != 1 else 'is'} known to Watcher, our external threat monitoring"
+           + (": the details below are for analysts." if w.get("elevated") else "."), ""]
+    for ind in w["indicators"]:
+        where = "; ".join(f"{_text(s['label'])}: {_code(s['value'])}" for s in ind["sources"])
+        out += [f"- {_code(ind['domain'])} ({where})"]
+        out += [f"  - {_text(line)}" for line in ind["lines"]]
+        for g in ind.get("groups") or []:
+            out += [f"  - *{_text(g.title)}*: " + "; ".join(f"{_text(k)}: {_text(v)}" for k, v in g.rows)]
+    return out + [""]
+
+
 def _block(b: IndicatorBlock, heading: str) -> list[str]:
     out = [heading, "", f"Verdict: {_verdict(b.band, b.confidence)}", ""]
     if b.why:
@@ -134,6 +148,8 @@ def build_markdown_report(report: CaseReport) -> str:
         out += ["## Why this verdict", ""] + [f"- {_text(w)}" for w in r.why] + [""]
     if r.ai:
         out += _ai_section(r.ai)
+    if r.watcher:
+        out += _watcher_section(r.watcher)
     if r.case_connectors:
         out += ["## Case analyzers", "", "**Legend** " + LEGEND, ""]
         out += [f"- {c.icon} {_text(c.name)}: {_text(c.label)}" for c in r.case_connectors] + [""]

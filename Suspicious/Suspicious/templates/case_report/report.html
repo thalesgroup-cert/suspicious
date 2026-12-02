@@ -260,6 +260,23 @@
   {% endwith %}
   {% endif %}
 
+  {% if report.watcher %}
+  <h2>Watcher</h2>
+  <p class="sub">Domains of this case that Watcher, our external threat monitoring, knows{% if report.watcher.elevated %}: the details are for analysts{% endif %}.</p>
+  {% for i in report.watcher.indicators %}
+  <div class="obs">
+    <h3 class="obs-head">{{ i.domain }}</h3>
+    <p class="sub">{% for s in i.sources %}{{ s.label }}: {{ s.value }}{% if not forloop.last %} &middot; {% endif %}{% endfor %}</p>
+    <ul>{% for l in i.lines %}<li>{{ l }}</li>{% endfor %}</ul>
+    {% for g in i.groups %}{% if g.rows %}
+    <table class="facts"><thead><tr><th colspan="2">{{ g.title }}</th></tr></thead><tbody>
+      {% for k, v in g.rows %}<tr><th>{{ k }}</th><td>{{ v }}</td></tr>{% endfor %}
+    </tbody></table>
+    {% endif %}{% endfor %}
+  </div>
+  {% endfor %}
+  {% endif %}
+
   {% if report.case_connectors %}
   <h2>Case analyzers</h2>
   <p class="sub"><b>Legend</b> {{ legend }}</p>
