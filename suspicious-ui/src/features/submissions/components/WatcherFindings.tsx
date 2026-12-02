@@ -48,7 +48,7 @@ export function WatcherFindings({ caseId }: { caseId: number }) {
   const data = useAboutDomains(caseId);
   if (!data?.enabled || data.indicators.length === 0) {
     return (
-      <Section title="Watcher findings">
+      <Section title="Watcher findings" plain>
         <Typography variant="body2" color="text.secondary">
           Watcher does not know any domain of this submission.
         </Typography>
@@ -56,7 +56,7 @@ export function WatcherFindings({ caseId }: { caseId: number }) {
     );
   }
   return (
-    <Section title="Watcher findings">
+    <Section title="Watcher findings" plain>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 1.25 }}>
         What Watcher, our external threat monitoring, knows about the domains of this submission
         {data.elevated ? ": the rating, registrar, dates, takedown and look-alike details are shown to analysts." : "."}

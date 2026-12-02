@@ -12,9 +12,32 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function Section({ title, children }: { title: string; children: React.ReactNode }) {
+/**
+ * A titled block of a case sheet. A card by default (a border, rounded corners and the same margins everywhere), so the sections of
+ * an Overview separate cleanly; `plain` drops the card for content that brings its own (the Watcher tab's domain cards).
+ */
+export function Section({ title, children, plain = false }: { title: string; children: React.ReactNode; plain?: boolean }) {
+  if (plain) {
+    return (
+      <Box component="section" sx={{ px: 2.25, py: 2 }}>
+        <SectionTitle>{title}</SectionTitle>
+        {children}
+      </Box>
+    );
+  }
   return (
-    <Box component="section" sx={{ px: 2.25, py: 2 }}>
+    <Box
+      component="section"
+      sx={{
+        mx: 2.25,
+        mt: 1.5,
+        p: 1.75,
+        border: 1,
+        borderColor: "divider",
+        borderRadius: 2.5,
+        bgcolor: (theme) => alpha(theme.palette.text.primary, theme.palette.mode === "dark" ? 0.04 : 0.02),
+      }}
+    >
       <SectionTitle>{title}</SectionTitle>
       {children}
     </Box>
