@@ -6,7 +6,7 @@ from django.test import TestCase
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from api.tests.test_url_ondemand import _build_case_with_non_file_ioc, _make_url
+from api.tests.test_url_ondemand import _build_case_with_mail_url, _build_case_with_non_file_ioc, _make_url
 from connectors.contrib.watcher import threats
 from connectors.models import ConnectorState
 from domain_process.models import Domain
@@ -87,9 +87,56 @@ class AboutDomainsTest(TestCase):
         for off in ("watcher", "watcher_context"):
             ConnectorState.objects.filter(name=off).update(enabled=False)
             body = self.get(self.analyst).data
-            self.assertEqual(body, {"enabled": False, "elevated": False, "domains": []}, off)
+            self.assertEqual(body, {"enabled": False, "elevated": False, "domains": [], "indicators": []}, off)
             ConnectorState.objects.filter(name=off).update(enabled=True)
 
     def test_anonymous_is_refused(self):
         self.client.force_authenticate(None)
         self.assertIn(self.client.get(reverse("submission-about-domains", args=[self.case.pk])).status_code, (401, 403))
+
+
+class IndicatorsTest(AboutDomainsTest):
+    """``indicators``: every host of the case (link, domain found in the mail, sender) with its sources, for the Watcher tab."""
+
+    def _mail_case(self, url, sender="Boss <boss@ours.test>"):
+        case = _build_case_with_mail_url(self.reporter, _make_url(url))
+        mail = case.fileOrMail.mail
+        mail.mail_from = sender
+        mail.save(update_fields=["mail_from"])
+        from mail_feeder.models import ArtifactIsDomain, MailArtifact
+
+        artifact = MailArtifact.objects.create(mail=mail, artifact_type="DOMAIN")
+        link = ArtifactIsDomain.objects.create(domain=Domain.objects.get_or_create(value="rated-two.test")[0], artifact=artifact)
+        artifact.artifactIsDomain = link
+        artifact.save(update_fields=["artifactIsDomain"])
+        return case
+
+    def test_the_sender_domain_and_a_domain_artifact_are_indicators_with_their_sources(self):
+        case = self._mail_case("https://login.rated-five.test/x")
+        body = self.get(self.analyst, case).data
+        by = {i["domain"]: i for i in body["indicators"]}
+        self.assertEqual(set(by), {"login.rated-five.test", "ours.test", "rated-two.test"})
+        self.assertEqual(by["ours.test"]["sources"], [{"kind": "sender", "value": "boss@ours.test"}])
+        self.assertEqual(by["rated-two.test"]["sources"], [{"kind": "domain", "value": "rated-two.test"}])
+        self.assertEqual(by["login.rated-five.test"]["sources"][0]["kind"], "url")
+        self.assertEqual(by["ours.test"]["lines"], ["This is one of our organisation's own domains."])
+        self.assertEqual(by["rated-two.test"]["details"][0]["rating"], 2)
+
+    def test_a_reporter_gets_the_same_indicators_without_details(self):
+        case = self._mail_case("https://login.rated-five.test/x")
+        body = self.get(self.reporter, case).data
+        self.assertEqual(len(body["indicators"]), 3)
+        self.assertTrue(all("details" not in i for i in body["indicators"]))
+        self.assertNotIn("Reg Inc", str(body))
+
+    def test_domains_keep_only_the_hosts_of_links_and_unknown_hosts_are_left_out(self):
+        case = self._mail_case("https://unknown.test/x", sender="x@unknown.test")
+        body = self.get(self.analyst, case).data
+        self.assertEqual([d["domain"] for d in body["domains"]], [])  # no known host among the links
+        self.assertEqual([i["domain"] for i in body["indicators"]], ["rated-two.test"])
+
+    def test_a_sender_in_plain_form_and_a_missing_sender_are_handled(self):
+        case = self._mail_case("https://rated-two.test/x", sender="boss@ours.test")
+        self.assertIn("ours.test", [i["domain"] for i in self.get(self.reporter, case).data["indicators"]])
+        case = self._mail_case("https://rated-two.test/x", sender="")
+        self.assertEqual(self.get(self.reporter, case).status_code, 200)

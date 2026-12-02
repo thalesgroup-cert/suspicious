@@ -6,7 +6,6 @@ import type { ObservableGroup } from "@/features/investigation/observableGroup";
 import { ObservableGroupPanel } from "@/features/investigation/ObservableGroupPanel";
 import { AnalyzerEnrichment } from "@/features/investigation/AnalyzerEnrichment";
 import { parseEnrichment } from "@/features/investigation/enrichment";
-import { AboutDomainsBar } from "@/features/submissions/components/AboutDomain";
 import { AnalyzerGroups } from "@/features/submissions/components/AnalyzerGroups";
 
 type Report = InvestigationDetails["analyzer_reports"][number];
@@ -29,8 +28,7 @@ function enrichmentDetails(report: Report) {
 }
 
 /** Rendered with key = case id by the drawer, so its expansion state starts fresh for every case and on reopen. */
-export function InvestigationAnalysisTab({ caseId, reports, observableGroup, isLoading, isError }: {
-  caseId: number;
+export function InvestigationAnalysisTab({ reports, observableGroup, isLoading, isError }: {
   reports: Report[];
   observableGroup?: ObservableGroup;
   isLoading: boolean;
@@ -38,8 +36,6 @@ export function InvestigationAnalysisTab({ caseId, reports, observableGroup, isL
 }) {
   return (
     <>
-      {/* What Watcher knows about the case's domains: sentences and, for an analyst, the details. Nothing unless both Watcher connectors are on. */}
-      <AboutDomainsBar caseId={caseId} />
       {/* IOC-group cases: the per-observable view first (what each indicator is), then the analyzer runs behind it. */}
       {observableGroup ? <ObservableGroupPanel group={observableGroup} /> : null}
       <AnalyzerGroups reports={reports} isLoading={isLoading} isError={isError} extraDetails={enrichmentDetails} listLabel="Analyzed items" />

@@ -233,7 +233,15 @@ export type AboutDomain = {
   details?: AboutDomainFact[];
 };
 
-export type AboutDomains = { enabled: boolean; elevated: boolean; domains: AboutDomain[] };
+/** One host of the case (a link, a domain found in the mail, or the sender) that Watcher knows, with where it came from. */
+export type AboutIndicator = {
+  domain: string;
+  sources: { kind: "url" | "domain" | "sender"; value: string }[];
+  lines: string[];
+  details?: AboutDomainFact[];
+};
+
+export type AboutDomains = { enabled: boolean; elevated: boolean; domains: AboutDomain[]; indicators: AboutIndicator[] };
 
 /** What Watcher knows about the domains of a submission's links; `enabled` is false unless both Watcher connectors are on. */
 export async function getAboutDomains(submissionId: number): Promise<AboutDomains> {
@@ -244,6 +252,10 @@ export async function getAboutDomains(submissionId: number): Promise<AboutDomain
     elevated: d.elevated === true,
     domains: Array.isArray(d.domains)
       ? d.domains.filter((x): x is AboutDomain => !!x && typeof x.domain === "string" && Array.isArray(x.url_ids))
+          .map((x) => ({ ...x, lines: Array.isArray(x.lines) ? x.lines : [] }))
+      : [],
+    indicators: Array.isArray(d.indicators)
+      ? d.indicators.filter((x): x is AboutIndicator => !!x && typeof x.domain === "string" && Array.isArray(x.sources))
           .map((x) => ({ ...x, lines: Array.isArray(x.lines) ? x.lines : [] }))
       : [],
   };

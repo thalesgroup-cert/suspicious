@@ -19,6 +19,7 @@ import { useMutation, useQueryClient, type UseMutationResult, type UseQueryResul
 import { setExercise, type InvestigationDetails, type InvestigationListResponse } from "@/features/investigation/api";
 import { AiAssessmentSection } from "@/features/submissions/components/AiAssessmentSection";
 import { AllowListSection } from "@/features/submissions/components/AllowListSection";
+import { WatcherPreview } from "@/features/submissions/components/WatcherPreview";
 import { VerdictExplanation } from "@/features/investigation/VerdictExplanation";
 import { ThreatBadge } from "@/features/investigation/ThreatBadge";
 import { AnalysisHealthBanner } from "@/features/investigation/AnalysisHealthBanner";
@@ -57,6 +58,8 @@ type InvestigationOverviewProps = {
   setEditClassification: (v: string) => void;
   /** Investigators may confirm, remove or reset the exercise tag. */
   canEdit?: boolean;
+  /** Opens the Watcher tab; the preview is left out without it. */
+  onOpenWatcher?: () => void;
 };
 
 /** The phishing-exercise tag: set by the campaign domain list, final once an analyst decides. */
@@ -116,7 +119,7 @@ function CopyBlock({ text, title }: { text: string; title: string }) {
 export function InvestigationOverview({
   row, caseId, detailsQuery, multi, observableCount, noAnalyzersRan, verdictHex,
   editMutation, editMode, onCancelEdit, canEdit = false,
-  editScore, setEditScore, editConfidence, setEditConfidence, editClassification, setEditClassification,
+  editScore, setEditScore, editConfidence, setEditConfidence, editClassification, setEditClassification, onOpenWatcher,
 }: InvestigationOverviewProps) {
   const d = detailsQuery.data;
   const ci = d?.case_infos;
@@ -202,6 +205,7 @@ export function InvestigationOverview({
       ) : null}
 
       <AllowListSection reports={d?.analyzer_reports ?? []} />
+      {onOpenWatcher ? <WatcherPreview caseId={caseId} onOpen={onOpenWatcher} /> : null}
 
       {ci?.verdict_explanation ? (
         <Section title="Why this verdict">
