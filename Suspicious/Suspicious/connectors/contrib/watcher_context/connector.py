@@ -1,13 +1,18 @@
 """What Watcher knows about a domain, as context. Watcher does not analyse a mail; this shows an analyst what its own
 monitoring says about the domains in a case, without saying what the verdict should be.
 
-One analyzer, ``Watcher_Context_1_0``. It reads what the ``watcher`` connector has already copied (the monitored and legitimate
+Two analyzers. ``Watcher_Context_1_0`` is context only. ``Watcher_Detection_1_0`` (tier 2) looks only at the look-alike detections
+Watcher has *confirmed*: it records them (level ``info``, with what it would have said) and, once an administrator turns on
+``detection_counts``, a confirmed detection counts as ``suspicious``. A ``suspected`` one never counts.
+
+The context analyzer It reads what the ``watcher`` connector has already copied (the monitored and legitimate
 domains, the confirmed and suspected detections), so it calls nothing and works while Watcher is down. The report is always level
 ``info``: it never votes. A domain Watcher does not mention gets no report.
 """
 from __future__ import annotations
 
 from connectors.base import (
+    ConfigField,
     FETCH_GONE,
     PROVIDER_KIND_ANALYSIS,
     CatalogEntry,
@@ -22,7 +27,9 @@ from connectors.contrib.domain_intel.names import registrable
 from connectors.contrib.watcher.threats import detection
 
 WATCHER_CONTEXT = "Watcher_Context_1_0"
+WATCHER_DETECTION = "Watcher_Detection_1_0"
 DEFAULT_WEIGHT = 0.1
+DETECTION_WEIGHT = 0.5  # tier 2 (see cortex_job/migrations/_tier_seed.py): a person at Watcher has confirmed it
 
 RATINGS = {
     1: "Unknown",
@@ -88,8 +95,15 @@ class WatcherContextConnector(Connector):
         ),
         provides=PROVIDER_KIND_ANALYSIS,
         enabled_by_default=False,
-        config_schema=(),
+        config_schema=(
+            ConfigField("detection_counts", "bool", default=False,
+                        help="Let a look-alike that Watcher has confirmed count as suspicious (tier 2). Off: it is only recorded, "
+                             "with what it would have said, so the reports can be reviewed first."),
+        ),
     )
+
+    def _counts(self) -> bool:
+        return self.config.get("detection_counts") is True
 
     def health_check(self) -> HealthStatus:
         from settings.models import WatcherLegitDomain, WatcherMonitoredDomain
@@ -100,7 +114,10 @@ class WatcherContextConnector(Connector):
         return HealthStatus(ok=True, detail=f"{monitored} monitored and {legit} legitimate domains copied from Watcher")
 
     def catalog(self, data_type: str | None = None, name: str | None = None) -> list[CatalogEntry]:
-        entries = [CatalogEntry(WATCHER_CONTEXT, WATCHER_CONTEXT, ("url", "domain", "mail"), weight=DEFAULT_WEIGHT)]
+        entries = [
+            CatalogEntry(WATCHER_CONTEXT, WATCHER_CONTEXT, ("url", "domain", "mail"), weight=DEFAULT_WEIGHT),
+            CatalogEntry(WATCHER_DETECTION, WATCHER_DETECTION, ("url", "domain", "mail"), weight=DETECTION_WEIGHT),
+        ]
         if name:
             return [e for e in entries if e.name == name]
         if data_type:
@@ -108,10 +125,12 @@ class WatcherContextConnector(Connector):
         return entries
 
     def start(self, analyzer: CatalogEntry, data_type: str, value) -> StartResult | None:
-        if analyzer.name != WATCHER_CONTEXT:
-            return None
         host = _host(data_type, str(value or ""))
         if not host:
+            return None
+        if analyzer.name == WATCHER_DETECTION:
+            return self._detection(data_type, host)
+        if analyzer.name != WATCHER_CONTEXT:
             return None
         facts = facts_for(host)
         if not facts:
@@ -119,6 +138,22 @@ class WatcherContextConnector(Connector):
         return _result(
             data_type, "info", "Watcher", "Context", _summary(facts),
             {"threat": "known to Watcher", "domain": host, "summary": _summary(facts), "facts": facts},
+        )
+
+    def _detection(self, data_type: str, host: str) -> StartResult | None:
+        hit, name = None, host
+        for name in _candidates(host):
+            hit = detection(name)
+            if hit:
+                break
+        if not hit or hit.get("status") != "confirmed":
+            return None  # suspected is for a person to look at; Watcher's other statuses are not kept
+        votes = self._counts()
+        # The report never names the domain it imitates in its summary (the summary is shown to reporters); the full report does.
+        return _result(
+            data_type, "suspicious" if votes else "info", "Watcher", "ConfirmedLookalike", "confirmed look-alike detection",
+            {"threat": "look-alike domain confirmed by Watcher", "domain": name, "status": hit["status"], "source": hit.get("source", ""),
+             "imitates": hit.get("corporate", ""), "counts": votes, "would_say": "suspicious"},
         )
 
     def fetch(self, job_id: str) -> FetchResult:
