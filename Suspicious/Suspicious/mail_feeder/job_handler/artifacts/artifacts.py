@@ -5,8 +5,8 @@ from pydantic import ValidationError
 from .models import ArtifactModel
 from .utils import safe_execution
 from connectors import engines
-from settings.models import AllowListFile, AllowListDomain, WatcherLegitDomain, DenyListDomain, WatcherMonitoredDomain
-from settings.allow_lists import is_ip_allow_listed, overrides_allow_list, subdomain_allow_listed
+from settings.models import AllowListFile, AllowListDomain, WatcherLegitDomain, DenyListDomain
+from settings.allow_lists import is_ip_allow_listed, is_watcher_denied, overrides_allow_list, subdomain_allow_listed
 from url_process.url_utils.url_handler import URLHandler
 
 fetch_mail_logger = logging.getLogger("tasp.cron.fetch_and_process_emails")
@@ -220,7 +220,7 @@ class ArtifactJobLauncherService:
         """
         Checks if a domain is deny-listed. Updates its and optionally related object's IOC attributes if it is.
         """
-        if domain_obj and DenyListDomain.objects.filter(domain=domain_obj).exists() or WatcherMonitoredDomain.objects.filter(domain=domain_obj).exists():
+        if domain_obj and (DenyListDomain.objects.filter(domain=domain_obj).exists() or is_watcher_denied(domain_obj)):
             fetch_mail_logger.info(f"Domain {domain_obj} is deny-listed")
             domain_obj.ioc_score = 100
             domain_obj.ioc_confidence = 100
