@@ -71,6 +71,7 @@ from api.views.submissions import (
     SubmissionListView,
     SubmissionTicketView,
     SubmissionVerdictView,
+    SubmissionDomainContextView,
 )
 from api.views.oidc import OIDCCallbackView, OIDCLoginView
 from api.views.cortex_webhook import ConnectorWebhookView, CortexWebhookView
@@ -136,6 +137,7 @@ urlpatterns = [
     path("submissions/<int:submission_id>/challenge/", SubmissionChallengeView.as_view(), name="submission-challenge"),
     path("submissions/<int:submission_id>/ticket/", SubmissionTicketView.as_view(), name="submission-ticket"),
     path("submissions/<int:submission_id>/verdict/", SubmissionVerdictView.as_view(), name="submission-verdict"),
+    path("submissions/<int:submission_id>/about-domains/", SubmissionDomainContextView.as_view(), name="submission-about-domains"),
     path("lookup/", ObservableLookupView.as_view(), name="observable-lookup"),
     path("submissions/<int:submission_id>/urls/<int:url_id>/analyze/",
          SubmissionUrlAnalyzeView.as_view(), name="submission-url-analyze"),

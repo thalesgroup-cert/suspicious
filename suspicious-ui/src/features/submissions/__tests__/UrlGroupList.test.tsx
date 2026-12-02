@@ -1,9 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import { renderWithProviders as render } from "@/test/utils";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/api/client", () => ({
-  api: { post: vi.fn().mockResolvedValue({ data: { status: "queued", url_id: 2 } }) },
+  api: {
+    post: vi.fn().mockResolvedValue({ data: { status: "queued", url_id: 2 } }),
+    get: vi.fn().mockResolvedValue({ data: { enabled: false, elevated: false, domains: [] } }), // "About this domain": Watcher off
+  },
 }));
 
 import { UrlGroupList } from "@/features/submissions/components/UrlGroupList";

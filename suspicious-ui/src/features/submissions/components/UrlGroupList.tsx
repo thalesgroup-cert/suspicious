@@ -14,6 +14,7 @@ import { ExpandMoreOutlined } from "@mui/icons-material";
 import { alpha, useTheme } from "@mui/material/styles";
 
 import { analyzeUrl, type UrlArtifact } from "@/features/submissions/api";
+import { AboutDomain } from "@/features/submissions/components/AboutDomain";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
 
 // Helpers
@@ -148,6 +149,7 @@ export function UrlGroupList({ submissionId, urls }: UrlGroupListProps) {
                   >
                     {items.length} URL{items.length !== 1 ? "s" : ""}
                   </Typography>
+                  <AboutDomain submissionId={submissionId} urlIds={items.map((u) => u.id)} />
                   {(
                     [
                       ["analyzed", counts.analyzed],

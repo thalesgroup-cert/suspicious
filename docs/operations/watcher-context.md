@@ -24,3 +24,14 @@ Besides the monitored and legitimate domains, the sync now keeps Watcher's `conf
 
 - Fields such as the registration date are only as fresh as the last sync and as complete as Watcher's own checks; a site created through Watcher's API stays without them until Watcher's registry check has run.
 - The domain match is exact on the host or its registered domain; a monitored subdomain does not match its parent.
+
+## "About this domain" in the case
+
+When **both** the `watcher` and the `watcher_context` connectors are enabled, each URL group of a submission (Analysis tab) gets a small **About this domain** button, only for a domain Watcher knows. It opens a panel read from `GET /api/submissions/<id>/about-domains/`:
+
+| Who | What the panel shows |
+|---|---|
+| The person who reported the mail (and anyone who can open the submission without analyst rights) | One plain sentence per fact: "Our security team has flagged this domain as suspicious", "...is keeping an eye on this domain", "This is one of our organisation's own domains", "This domain looks like one of ours. Our security monitoring has flagged it as a possible imitation." No rating, no registrar, no takedown or legal state, no name of the domain it imitates. |
+| An analyst (CERT or Admin, or a CISO acting in their scope, not on their own submission: the same rule as the other analyst extras) | The same sentences, plus the details: Watcher's rating and its meaning, registrar, registration and expiry dates, IP, web status, takedown, legal and blocking requests, UDRP status, and for a look-alike its status, source and what it imitates. |
+
+With either connector off, the endpoint answers `{"enabled": false}` and the button does not exist. A domain Watcher does not mention has no button. Another reporter's submission answers 404 as usual.
