@@ -32,6 +32,11 @@ class EmailService:
         """
         with safe_execution("creating mail instance"):
             try:
+                # The parser's model names the sender ``from_addr`` (alias "from"); this model reads ``mail_from``. Without this
+                # mapping the sender was never saved (``Mail.mail_from`` stayed empty on every mail).
+                email_data = {**email_data}
+                if not email_data.get("mail_from") and email_data.get("from_addr"):
+                    email_data["mail_from"] = email_data["from_addr"]
                 validated = EmailDataModel(**email_data)
                 subject = decode_subject(validated.reportedSubject)
                 decoded_subject = subject or f"Suspicious Mail by {validated.reportedBy}"
