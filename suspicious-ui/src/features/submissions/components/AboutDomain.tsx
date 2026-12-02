@@ -66,12 +66,8 @@ export function AboutDomain({ submissionId, urlIds }: AboutDomainProps) {
         size="small"
         variant="outlined"
         startIcon={<InfoOutlined sx={{ fontSize: 14 }} />}
-        onClick={(e) => {
-          e.stopPropagation(); // the button sits in the header of an accordion
-          setAnchor(e.currentTarget);
-        }}
-        onFocus={(e) => e.stopPropagation()}
-        sx={{ height: 20, fontSize: 10.5, fontWeight: 700, textTransform: "none", py: 0, px: 0.75 }}
+        onClick={(e) => setAnchor(e.currentTarget)}
+        sx={{ alignSelf: "flex-start", height: 22, fontSize: 10.5, fontWeight: 700, textTransform: "none", py: 0, px: 0.75 }}
       >
         About this domain
       </Button>
@@ -79,7 +75,6 @@ export function AboutDomain({ submissionId, urlIds }: AboutDomainProps) {
         open={!!anchor}
         anchorEl={anchor}
         onClose={() => setAnchor(null)}
-        onClick={(e) => e.stopPropagation()}
         slotProps={{ paper: { sx: { maxWidth: 420, p: 1.5 } } }}
       >
         <Stack spacing={1.25} aria-label="About this domain">

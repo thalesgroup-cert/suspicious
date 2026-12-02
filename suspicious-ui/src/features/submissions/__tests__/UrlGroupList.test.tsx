@@ -59,4 +59,17 @@ describe("UrlGroupList", () => {
       expect(api.post).toHaveBeenCalledWith("/submissions/5/urls/2/analyze/");
     });
   });
+
+  it("offers About this domain inside the group, not inside the header button, and opening it keeps the group open", async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: { enabled: true, elevated: false, domains: [{ domain: "shop.example.com", url_ids: [1], lines: ["Our security team monitors this domain."] }] },
+    });
+    const user = userEvent.setup();
+    render(<UrlGroupList submissionId={5} urls={urls} />);
+    const button = await screen.findByRole("button", { name: "About this domain" });
+    expect(button.closest("[aria-expanded]")).toBeNull();
+    await user.click(button);
+    expect(await screen.findByText("Our security team monitors this domain.")).toBeInTheDocument();
+    expect(screen.getByText("https://shop.example.com/product/a")).toBeInTheDocument();
+  });
 });

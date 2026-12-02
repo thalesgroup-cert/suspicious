@@ -149,7 +149,6 @@ export function UrlGroupList({ submissionId, urls }: UrlGroupListProps) {
                   >
                     {items.length} URL{items.length !== 1 ? "s" : ""}
                   </Typography>
-                  <AboutDomain submissionId={submissionId} urlIds={items.map((u) => u.id)} />
                   {(
                     [
                       ["analyzed", counts.analyzed],
@@ -179,6 +178,8 @@ export function UrlGroupList({ submissionId, urls }: UrlGroupListProps) {
 
               <AccordionDetails sx={{ p: 1.25 }}>
                 <Stack spacing={0.5}>
+                  {/* Not in the header: a button inside the header's button role is invalid */}
+                  <AboutDomain submissionId={submissionId} urlIds={items.map((u) => u.id)} />
                   {sorted.map((u) => {
                     const isBusy = busyIds.has(u.id);
                     const effectiveStatus =
