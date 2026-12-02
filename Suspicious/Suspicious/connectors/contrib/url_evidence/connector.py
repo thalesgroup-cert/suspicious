@@ -16,6 +16,7 @@ from connectors.base import (
     StartResult,
 )
 from connectors.contrib.domain_intel.connector import _result, _skipped, company_domains
+from connectors.contrib.domain_intel.names import registrable
 
 from .facts import evaluate, total
 
@@ -58,7 +59,8 @@ class UrlEvidenceConnector(Connector):
         from connectors.contrib.domain_intel.connector import _host
 
         host = _host("url", text)
-        if host and _skipped(host):
+        # An IP address or a single-label host has no registered domain, so it can be neither ours nor allow-listed: judge it.
+        if host and registrable(host) is not None and _skipped(host):
             return None  # the company's own site, or one an administrator allow-listed
         facts = evaluate(text, company_domains())
         if not facts:

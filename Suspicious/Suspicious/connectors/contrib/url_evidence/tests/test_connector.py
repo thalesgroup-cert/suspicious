@@ -39,3 +39,14 @@ class UrlEvidenceConnectorTest(SimpleTestCase):
         self.assertIsNone(run("https://a.b@evil.test/", data_type="domain"))
         self.assertIsNone(run("", ))
         self.assertIsNone(run("https://a.b@evil.test/", skipped=True))
+
+
+class HostWithoutADomainTest(SimpleTestCase):
+    """The skip helper of domain_intel skips a host with no registered domain; for URLs that must not hide an IP address."""
+
+    def test_an_ip_address_host_is_judged_even_with_the_real_skip_helper(self):
+        with mock.patch.object(mod, "company_domains", return_value=OURS):
+            out = UrlEvidenceConnector({}).start(ENTRY, "url", "http://0x7f000001/a")
+            plain = UrlEvidenceConnector({}).start(ENTRY, "url", "http://203.0.113.9/a")
+        self.assertEqual(out.finished.full["results"][0]["facts"][0]["key"], "ip_host_disguised")
+        self.assertEqual(plain.finished.full["results"][0]["facts"][0]["key"], "ip_host")
