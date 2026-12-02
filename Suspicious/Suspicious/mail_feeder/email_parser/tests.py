@@ -58,13 +58,25 @@ class EmailParserTests(TestCase):
 
         self.assertEqual(data.reportedBy, "override@example.com")
 
-    def test_missing_sender_fails_validation(self):
-        msg = self._build_basic_email()
-        del msg["From"]
+    def test_missing_sender_is_empty_and_the_mail_is_still_parsed(self):
+        # A mail without a usable From (a draft, an Exchange-style sender in a .msg) used to raise here, and the whole
+        # submission was dropped with no case. The content is still worth analysing.
+        for sender in (None, "", "   "):
+            msg = self._build_basic_email()
+            del msg["From"]
+            if sender is not None:
+                msg["From"] = sender
+            with tempfile.TemporaryDirectory() as tmpdir:
+                data = parse_email(msg, tmpdir, "ref-nosender", reported_by="reporter@example.com")
+            self.assertEqual(data.from_addr, "", sender)
+            self.assertIn("Plain text body", data.reportedText[0])
 
-        with tempfile.TemporaryDirectory() as tmpdir:
-            with self.assertRaises(ValidationError):
-                parse_email(msg, tmpdir, "ref-invalid", reported_by="reporter@example.com")
+    def test_the_model_accepts_a_missing_sender_and_still_rejects_a_missing_subject(self):
+        base = dict(reportedBy="r@example.com", reportedText=["x"], date="d", headers={}, id="1", attachments=[])
+        self.assertEqual(EmailDataModel(reportedSubject="s", **{"from": None}, **base).from_addr, "")
+        self.assertEqual(EmailDataModel(reportedSubject="s", **base).from_addr, "")
+        with self.assertRaises(ValidationError):
+            EmailDataModel(**{"from": "a@b.test"}, **base)
 
     def test_header_dict_decoding(self):
         msg = self._build_basic_email()

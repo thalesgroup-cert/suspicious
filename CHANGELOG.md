@@ -211,6 +211,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A reported mail with no sender no longer vanishes. Submitting a `.msg` whose sender could not be read raised `1 validation error for EmailDataModel` (`from` was None), the submission was dropped and no case was created. The sender is now optional in the parser, and the `.msg` converter takes the sender, `Date`, `Message-ID` and `Reply-To` from the message's own transport headers when it has them (before, it wrote only From, To, Cc and Subject, and the sender was often a bare display name).
 - A repeated finalisation of a case already in a campaign sends `campaign_updated` again, and
   TheHive's campaign sync is idempotent, so the alert is not duplicated. The run also stores the
   case's ChromaDB document if it is missing and tags the campaign's members, so a worker killed
