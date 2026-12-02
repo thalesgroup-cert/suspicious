@@ -2,7 +2,7 @@
 
 Kept in the cache for an hour and refreshed at every sync (no table). Only these two statuses are fetched: Watcher builds the
 whole list again for each page it serves, and its ``pending`` certificate-stream detections can number in the tens of
-thousands. A domain Watcher marked ``false_positive`` or ``resolved`` is deliberately not kept.
+thousands. A domain Watcher marked ``false_positive`` or ``resolved``, or (Watcher 4) one that is now a legitimate domain, is deliberately not kept.
 """
 from __future__ import annotations
 
@@ -18,6 +18,8 @@ def store(rows: list) -> int:
     for row in rows:
         if not isinstance(row, dict) or row.get("status") not in STATUSES:
             continue
+        if row.get("legitimate") is True:
+            continue  # Watcher 4 says the organisation has since adopted this domain; Watcher 3.8 does not send the flag
         name = str(row.get("domain_name") or "").strip().lower().rstrip(".")
         if name:
             kept[name] = {

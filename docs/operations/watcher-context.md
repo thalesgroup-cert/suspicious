@@ -18,7 +18,7 @@ A domain Watcher does not mention gets no report. **The level is always `info`: 
 
 ## What is copied from Watcher
 
-Besides the monitored and legitimate domains, the sync now keeps Watcher's `confirmed` and `suspected` detections (one request per status to `/api/dns_finder/threats_monitored/`), in the cache for an hour. `pending` detections are not copied: Watcher builds the whole list again for each page it serves and its certificate-stream detections can number in the tens of thousands. `false_positive` and `resolved` are deliberately not shown.
+Besides the monitored and legitimate domains, the sync now keeps Watcher's `confirmed` and `suspected` detections (one request per status to `/api/dns_finder/threats_monitored/`), in the cache for an hour. `pending` detections are not copied: Watcher builds the whole list again for each page it serves and its certificate-stream detections can number in the tens of thousands. `false_positive` and `resolved` are deliberately not shown, and neither is a detection that Watcher 4 reports as already adopted as a legitimate domain (`legitimate: true`).
 
 ## Limits
 

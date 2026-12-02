@@ -1,12 +1,12 @@
 from unittest import mock
 
 from django.core.cache import cache
-from django.test import SimpleTestCase
+from django.test import TestCase
 
 from connectors.contrib.watcher import brand, sync
 
 
-class WatcherBrandTest(SimpleTestCase):
+class WatcherBrandTest(TestCase):
     def setUp(self):
         cache.delete(brand.CACHE_KEY)
 
@@ -45,7 +45,7 @@ class WatcherBrandTest(SimpleTestCase):
         self.assertEqual(brand.watcher_brand(), (frozenset(), frozenset()))
 
 
-class WatcherThreatsTest(SimpleTestCase):
+class WatcherThreatsTest(TestCase):
     def setUp(self):
         from connectors.contrib.watcher import threats
 
@@ -62,6 +62,10 @@ class WatcherThreatsTest(SimpleTestCase):
         self.assertEqual(self.threats.detection("a.test")["corporate"], "ours.test")
         self.assertEqual(self.threats.detection("b.test")["corporate"], "ours")
         self.assertIsNone(self.threats.detection("c.test"))
+        self.assertEqual(self.threats.store([{"domain_name": "adopted.test", "status": "confirmed", "legitimate": True},
+                                             {"domain_name": "kept.test", "status": "confirmed", "legitimate": False, "monitored": True}]), 1)
+        self.assertIsNone(self.threats.detection("adopted.test"))
+        self.assertEqual(self.threats.detection("kept.test")["status"], "confirmed")
         self.assertIsNone(self.threats.detection("nope.test"))
 
     def test_sync_asks_for_the_two_statuses_and_keeps_them(self):

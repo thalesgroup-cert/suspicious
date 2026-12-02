@@ -94,10 +94,10 @@ class WatcherContextConnector(Connector):
     def health_check(self) -> HealthStatus:
         from settings.models import WatcherLegitDomain, WatcherMonitoredDomain
 
-        m, l = WatcherMonitoredDomain.objects.count(), WatcherLegitDomain.objects.count()
-        if not (m or l):
+        monitored, legit = WatcherMonitoredDomain.objects.count(), WatcherLegitDomain.objects.count()
+        if not (monitored or legit):
             return HealthStatus(ok=False, detail="nothing copied from Watcher yet: enable the watcher connector")
-        return HealthStatus(ok=True, detail=f"{m} monitored and {l} legitimate domains copied from Watcher")
+        return HealthStatus(ok=True, detail=f"{monitored} monitored and {legit} legitimate domains copied from Watcher")
 
     def catalog(self, data_type: str | None = None, name: str | None = None) -> list[CatalogEntry]:
         entries = [CatalogEntry(WATCHER_CONTEXT, WATCHER_CONTEXT, ("url", "domain", "mail"), weight=DEFAULT_WEIGHT)]
