@@ -289,6 +289,7 @@ export function InvestigationDrawer({
                 {/* Keyed by case: another case starts from the default expansion (the drawer unmounts on close). */}
                 <InvestigationAnalysisTab
                   key={drawerRow.id}
+                  caseId={caseId}
                   reports={analyzerReports}
                   observableGroup={observableGroup}
                   isLoading={detailsQuery.isLoading}

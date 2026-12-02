@@ -27,7 +27,7 @@ Besides the monitored and legitimate domains, the sync now keeps Watcher's `conf
 
 ## "About this domain" in the case
 
-When **both** the `watcher` and the `watcher_context` connectors are enabled, each URL group of a submission (Analysis tab) gets a small **About this domain** button, only for a domain Watcher knows. It opens a panel read from `GET /api/submissions/<id>/about-domains/`:
+When **both** the `watcher` and the `watcher_context` connectors are enabled, two places show what Watcher knows, only for a domain Watcher knows: each URL group of a submission (Analysis tab, in the group's content) has an **About this domain** button, and the Investigation page's case view has a **Known to Watcher** row with one button per known domain (that view has no URL groups). Both open a panel read from `GET /api/submissions/<id>/about-domains/`:
 
 | Who | What the panel shows |
 |---|---|

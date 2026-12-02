@@ -35,6 +35,7 @@ vi.mock("@/features/comments/api", () => ({
 vi.mock("@/features/submissions/api", () => ({
   pushSubmissionToTheHive: vi.fn(),
   challengeSubmission: vi.fn(),
+  getAboutDomains: vi.fn().mockResolvedValue({ enabled: false, elevated: false, domains: [] }),
 }));
 
 vi.mock("@/features/settings/components/connectors", () => ({

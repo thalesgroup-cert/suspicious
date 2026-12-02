@@ -3,7 +3,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/utils";
 import { api } from "@/api/client";
-import { AboutDomain } from "../AboutDomain";
+import { AboutDomain, AboutDomainsBar } from "../AboutDomain";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() } }));
 
@@ -77,5 +77,38 @@ describe("AboutDomain", () => {
     reply({ enabled: true, domains: [null, { nope: 1 }, { domain: "x", url_ids: [1] }] });
     renderWithProviders(<AboutDomain submissionId={7} urlIds={[1]} />);
     expect(await screen.findByRole("button", { name: /about this domain/i })).toBeInTheDocument();
+  });
+
+  describe("AboutDomainsBar (the Investigation view, no URL groups)", () => {
+    it("lists every domain Watcher knows, one button each, and opens the details for an analyst", async () => {
+      reply({
+        enabled: true, elevated: true,
+        domains: [
+          row({ details: [monitored] }),
+          { domain: "ours.test", url_ids: [3], lines: ["This is one of our organisation's own domains."], details: [{ kind: "legitimate", domain: "ours.test" }] },
+        ],
+      });
+      renderWithProviders(<AboutDomainsBar caseId={11} />);
+      expect(await screen.findByText("Known to Watcher")).toBeInTheDocument();
+      expect(api.get).toHaveBeenCalledWith("/submissions/11/about-domains/");
+      expect(screen.getByRole("button", { name: "About ours.test" })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "About evil.test" }));
+      expect(await screen.findByText("5: Malicious (registered)")).toBeInTheDocument();
+      expect(screen.getByText("Reg Inc")).toBeInTheDocument();
+      expect(screen.queryByText("This is one of our organisation's own domains.")).toBeNull(); // only the clicked domain
+    });
+
+    it("renders nothing while the connectors are off or Watcher knows none of the domains", async () => {
+      reply({ enabled: false, elevated: true, domains: [] });
+      const { container, unmount } = renderWithProviders(<AboutDomainsBar caseId={11} />);
+      await vi.waitFor(() => expect(api.get).toHaveBeenCalled());
+      expect(screen.queryByText("Known to Watcher")).toBeNull();
+      unmount();
+      reply({ enabled: true, elevated: true, domains: [] });
+      renderWithProviders(<AboutDomainsBar caseId={12} />);
+      await vi.waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+      expect(screen.queryByText("Known to Watcher")).toBeNull();
+      expect(container).toBeTruthy();
+    });
   });
 });
