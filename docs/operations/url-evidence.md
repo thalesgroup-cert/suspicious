@@ -25,6 +25,8 @@ Each group has a cap (obfuscation 15, host 12, brand 10, target 6, nested 12), s
 The point values are a starting proposal: about ten points make the odds ten times larger. Check them against real cases before
 anything counts.
 
+**Watcher's names.** With the `watcher` connector enabled, its corporate keywords (`/api/dns_finder/keyword_monitored/`) and corporate domains (`/api/dns_finder/dns_monitored/`) are read at every sync (5 minutes), kept in the cache for an hour and used by the brand check beside the company domains. A keyword is used only if it has at least 5 letters, digits or hyphens. Both endpoints exist in Watcher 3.8 and 4.0. Without them the check uses the company domains alone.
+
 The company's own domains (Watcher legit domains and your own) and allow-listed domains are skipped. Plain length, digit counts,
 `https`, punycode on its own and a short TLD list are deliberately not facts: they do not separate phishing from normal links.
 

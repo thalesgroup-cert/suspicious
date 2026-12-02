@@ -108,6 +108,12 @@ class WatcherClient:
     def get_legitimates(self) -> list[dict[str, Any]]:
         return self._get_paginated("/api/common/legitimate_domains/")
 
+    def get_keywords(self) -> list[dict[str, Any]]:
+        return self._get_paginated("/api/dns_finder/keyword_monitored/")
+
+    def get_corporate_dns(self) -> list[dict[str, Any]]:
+        return self._get_paginated("/api/dns_finder/dns_monitored/")
+
 
 def extract_domain_value(value: str) -> str:
     value = (value or "").strip().lower()
@@ -310,6 +316,14 @@ def run_watcher_sync() -> None:
                     logger.exception("Failed to sync legit payload: %s", legit_payload)
         except requests.RequestException:
             logger.exception("Failed to fetch legitimate domains from Watcher")
+
+        try:
+            from .brand import store
+
+            kw, dns = store(client.get_keywords(), client.get_corporate_dns())
+            logger.info("Kept %s corporate keywords and %s corporate domains from Watcher", kw, dns)
+        except requests.RequestException:
+            logger.exception("Failed to fetch the corporate keywords and domains from Watcher")
 
         logger.info("Watcher sync completed")
 

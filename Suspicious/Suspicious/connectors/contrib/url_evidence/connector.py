@@ -18,6 +18,8 @@ from connectors.base import (
 from connectors.contrib.domain_intel.connector import _result, _skipped, company_domains
 from connectors.contrib.domain_intel.names import registrable
 
+from connectors.contrib.watcher.brand import watcher_brand
+
 from .facts import evaluate, total
 
 URL_EVIDENCE = "Suspicious_URL_Evidence"
@@ -41,8 +43,9 @@ class UrlEvidenceConnector(Connector):
     )
 
     def health_check(self) -> HealthStatus:
-        n = len(company_domains())
-        return HealthStatus(ok=True, detail=f"recording only; {n} company domains for the brand check")
+        keywords, domains = watcher_brand()
+        n = len(company_domains() | domains)
+        return HealthStatus(ok=True, detail=f"recording only; {n} company domains and {len(keywords)} Watcher keywords for the brand check")
 
     def catalog(self, data_type: str | None = None, name: str | None = None) -> list[CatalogEntry]:
         entries = [CatalogEntry(URL_EVIDENCE, URL_EVIDENCE, ("url",), weight=DEFAULT_WEIGHT)]
@@ -62,7 +65,8 @@ class UrlEvidenceConnector(Connector):
         # An IP address or a single-label host has no registered domain, so it can be neither ours nor allow-listed: judge it.
         if host and registrable(host) is not None and _skipped(host):
             return None  # the company's own site, or one an administrator allow-listed
-        facts = evaluate(text, company_domains())
+        keywords, watcher_domains = watcher_brand()
+        facts = evaluate(text, company_domains() | watcher_domains, keywords)
         if not facts:
             return None  # nothing to say is not a verdict
         points = total(facts)
