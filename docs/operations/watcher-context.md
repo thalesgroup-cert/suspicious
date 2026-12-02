@@ -1,0 +1,26 @@
+# Watcher as context
+
+Watcher does not analyse a mail. It watches the outside: domains that imitate yours, the sites you have chosen to monitor, the domains you own. The `watcher_context` connector shows an analyst what Watcher knows about the domains in a case, **without saying what the verdict should be**.
+
+It has one analyzer, `Watcher_Context_1_0`. Enable it in Settings > Connectors (off by default). It needs the `watcher` connector enabled and synced: it reads what that connector copies every 5 minutes, calls nothing, and keeps working while Watcher is down.
+
+## What a report says
+
+For each URL, domain, or sender address of a case, one report when Watcher mentions the domain (or its registered domain):
+
+| Watcher knows it as | The report shows |
+|---|---|
+| A monitored site | its rating (1 Unknown, 2 Suspicious not harmful, 3 and 4 likely harmful, 5 and 6 Malicious) and, when set, the registrar, registration and expiry dates, IP, web status, takedown, legal and blocking requests, UDRP status |
+| A legitimate domain | "listed as a legitimate domain" |
+| A confirmed or suspected look-alike | its status, the source (dnstwist, certificate stream) and what it imitates |
+
+A domain Watcher does not mention gets no report. **The level is always `info`: the report never votes and cannot change a verdict.** A site rated 5 appears here as context; whether it denies the link is decided by the deny list rules (see [Allow lists](allow-lists.md): ratings 3 to 6 deny, 1 and 2 do not).
+
+## What is copied from Watcher
+
+Besides the monitored and legitimate domains, the sync now keeps Watcher's `confirmed` and `suspected` detections (one request per status to `/api/dns_finder/threats_monitored/`), in the cache for an hour. `pending` detections are not copied: Watcher builds the whole list again for each page it serves and its certificate-stream detections can number in the tens of thousands. `false_positive` and `resolved` are deliberately not shown.
+
+## Limits
+
+- Fields such as the registration date are only as fresh as the last sync and as complete as Watcher's own checks; a site created through Watcher's API stays without them until Watcher's registry check has run.
+- The domain match is exact on the host or its registered domain; a monitored subdomain does not match its parent.

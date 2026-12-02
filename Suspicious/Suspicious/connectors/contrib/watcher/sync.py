@@ -111,6 +111,9 @@ class WatcherClient:
     def get_keywords(self) -> list[dict[str, Any]]:
         return self._get_paginated("/api/dns_finder/keyword_monitored/")
 
+    def get_threats(self, status: str) -> list[dict[str, Any]]:
+        return self._get_paginated(f"/api/dns_finder/threats_monitored/?status={status}")
+
     def get_corporate_dns(self) -> list[dict[str, Any]]:
         return self._get_paginated("/api/dns_finder/dns_monitored/")
 
@@ -324,6 +327,14 @@ def run_watcher_sync() -> None:
             logger.info("Kept %s corporate keywords and %s corporate domains from Watcher", kw, dns)
         except requests.RequestException:
             logger.exception("Failed to fetch the corporate keywords and domains from Watcher")
+
+        try:
+            from .threats import STATUSES, store as store_threats
+
+            kept = store_threats([row for status in STATUSES for row in client.get_threats(status)])
+            logger.info("Kept %s confirmed or suspected detections from Watcher", kept)
+        except requests.RequestException:
+            logger.exception("Failed to fetch the detections from Watcher")
 
         logger.info("Watcher sync completed")
 

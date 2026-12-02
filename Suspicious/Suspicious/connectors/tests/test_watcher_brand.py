@@ -43,3 +43,36 @@ class WatcherBrandTest(SimpleTestCase):
         with mock.patch.object(sync, "get_watcher_config", return_value=object()), mock.patch.object(sync, "WatcherClient", return_value=client):
             sync.run_watcher_sync()  # must not raise
         self.assertEqual(brand.watcher_brand(), (frozenset(), frozenset()))
+
+
+class WatcherThreatsTest(SimpleTestCase):
+    def setUp(self):
+        from connectors.contrib.watcher import threats
+
+        self.threats = threats
+        cache.delete(threats.CACHE_KEY)
+
+    def test_only_confirmed_and_suspected_are_kept(self):
+        n = self.threats.store([
+            {"domain_name": "A.Test.", "status": "confirmed", "source": "dnstwist", "corporate_dns": "ours.test"},
+            {"domain_name": "b.test", "status": "suspected", "corporate_keyword": "ours"},
+            {"domain_name": "c.test", "status": "pending"}, {"domain_name": "d.test", "status": "false_positive"},
+            {"domain_name": "", "status": "confirmed"}, "junk"])
+        self.assertEqual(n, 2)
+        self.assertEqual(self.threats.detection("a.test")["corporate"], "ours.test")
+        self.assertEqual(self.threats.detection("b.test")["corporate"], "ours")
+        self.assertIsNone(self.threats.detection("c.test"))
+        self.assertIsNone(self.threats.detection("nope.test"))
+
+    def test_sync_asks_for_the_two_statuses_and_keeps_them(self):
+        client = mock.Mock()
+        client.get_sites.return_value = []
+        client.get_legitimates.return_value = []
+        client.get_keywords.return_value = []
+        client.get_corporate_dns.return_value = []
+        client.get_threats.side_effect = lambda status: [{"domain_name": f"{status}.test", "status": status, "source": "dnstwist"}]
+        with mock.patch.object(sync, "get_watcher_config", return_value=object()), mock.patch.object(sync, "WatcherClient", return_value=client):
+            sync.run_watcher_sync()
+        self.assertEqual([c.args[0] for c in client.get_threats.call_args_list], ["confirmed", "suspected"])
+        self.assertEqual(self.threats.detection("confirmed.test")["status"], "confirmed")
+        self.assertEqual(self.threats.detection("suspected.test")["status"], "suspected")
