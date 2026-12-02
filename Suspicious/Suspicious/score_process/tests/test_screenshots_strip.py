@@ -127,7 +127,8 @@ class StripCommandTest(TestCase):
         a = _report()  # no screenshot_key
         b = self._stored(name="Urlscan.io_Scan", full={"screenshot": B64})
         self._run()
-        a.refresh_from_db(); b.refresh_from_db()
+        a.refresh_from_db()
+        b.refresh_from_db()
         self.assertEqual(a.report_full["screenshot"], B64)
         self.assertEqual(b.report_full["screenshot"], B64)
 
