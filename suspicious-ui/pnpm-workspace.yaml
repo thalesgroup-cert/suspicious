@@ -46,3 +46,10 @@ overrides:
   # crash / prototype write when fed untrusted browserslist-stats.json
   # custom stats (GHSA-c83g-rgw3-j3cx). 4.28.7 fixes both.
   browserslist: 4.28.7
+  # cross-spawn 7.0.x (via eslint, cross-env, dev-only): command injection on
+  # Windows when spawning batch files (GHSA-ghv9-86vm-4v8m), fixed in 7.1.0;
+  # 7.1.2 is the newest 7.x, which every consumer here accepts.
+  cross-spawn: 7.1.2
+  # ws <8.23.0 (via @vitest/browser, dev-only): memory exhaustion through
+  # unbounded automatic pong responses (GHSA-37g9-w4hg-h9qr).
+  ws: 8.23.1
