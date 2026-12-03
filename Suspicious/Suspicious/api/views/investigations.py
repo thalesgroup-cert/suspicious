@@ -5,6 +5,7 @@ import logging
 
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound
@@ -13,6 +14,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ai_model import ledger
+from case_handler.exercise import set_exercise
 from case_handler.lifecycle import IllegalTransition, LifecycleState, transition
 from case_handler.models import Case, Result
 from cortex_job.cortex_utils.case_targets import collect_case_targets
@@ -20,6 +22,7 @@ from tasp.tasks import dispatch_case_analysis
 from api.utils.analyzer_reports import reports_for_case
 from api.utils.investigation_pagination import InvestigationPagination
 from api.serializers.investigations import (
+    InvestigationExerciseSerializer,
     API_RESULT_TO_INTERNAL,
     API_STATUS_TO_INTERNAL,
     BulkCaseIdsSerializer,
@@ -73,6 +76,8 @@ def _apply_verdict(case: Case, user, validated: dict, *, notify_reporter: bool =
     case.final_confidence = validated["confidence"]
     case.results = API_RESULT_TO_INTERNAL[validated["classification"]]
     case.last_update_by = user
+    case.reviewed_by = user
+    case.reviewed_at = timezone.now()
     # The stored explanation described the previous verdict: drop it so a
     # stale "why" is never emailed / shown after an analyst override.
     case.verdict_explanation = None
@@ -83,6 +88,8 @@ def _apply_verdict(case: Case, user, validated: dict, *, notify_reporter: bool =
             "results",
             "verdict_explanation",
             "last_update_by",
+            "reviewed_by",
+            "reviewed_at",
             "last_update",
         ]
     )
@@ -121,8 +128,11 @@ def _redo_analysis(case: Case) -> tuple[int, dict]:
     case.final_score = 0
     case.description = ""
     case.verdict_explanation = None
+    case.reviewed_by = None  # the verdict a reviewer saw is gone
+    case.reviewed_at = None
     case.save(update_fields=[
         "results", "score", "final_score", "description", "verdict_explanation",
+        "reviewed_by", "reviewed_at",
     ])
 
     intents = [
@@ -241,6 +251,7 @@ class InvestigationAccessMixin:
         status_filter = validated_filters.get("status", "ALL")
         type_filter = validated_filters.get("type", "ALL")
         result_filter = validated_filters.get("result", "ALL")
+        exercise_filter = validated_filters.get("exercise", "ALL")
         from_date = validated_filters.get("from_date")
         to_date = validated_filters.get("to_date")
         ordering = validated_filters.get("ordering", "-creation_date")
@@ -280,6 +291,9 @@ class InvestigationAccessMixin:
             else:
                 queryset = queryset.filter(status=API_STATUS_TO_INTERNAL[status_filter])
 
+        if exercise_filter != "ALL":
+            queryset = queryset.filter(is_exercise=exercise_filter == "true")
+
         if type_filter != "ALL":
             if type_filter == "FILE":
                 queryset = queryset.filter(fileOrMail__file_id__isnull=False)
@@ -314,6 +328,10 @@ class InvestigationAccessMixin:
                 queryset = queryset.exclude(results__in=API_RESULT_TO_INTERNAL.values())
             elif result_filter in API_RESULT_TO_INTERNAL:
                 queryset = queryset.filter(results=API_RESULT_TO_INTERNAL[result_filter])
+
+        reviewed = validated_filters.get("reviewed", "ALL")
+        if reviewed != "ALL":
+            queryset = queryset.filter(reviewed_at__isnull=(reviewed == "false"))
 
         if from_date:
             queryset = queryset.filter(creation_date__date__gte=from_date)
@@ -507,3 +525,23 @@ class InvestigationBulkRedoView(_BulkView):
         if code == status.HTTP_202_ACCEPTED:
             return {"outcome": "queued"}
         return {"outcome": "skipped", "detail": body["detail"]}
+
+
+@extend_schema(
+    tags=["Investigations"],
+    request=InvestigationExerciseSerializer,
+    responses={200: InvestigationExerciseSerializer, 400: OpenApiResponse(description="Invalid payload."),
+               403: OpenApiResponse(description="Not authorized."), 404: OpenApiResponse(description="Not found.")},
+    description="Mark a case as a phishing exercise (true), as a real report (false), or hand it back to the "
+                "automatic rule (null: a link, sender or domain of the campaign list makes it an exercise).",
+)
+class InvestigationExerciseView(InvestigationAccessMixin, APIView):
+    permission_classes = [IsAuthenticated, IsInvestigator]
+
+    def put(self, request, case_id: int):
+        case = self.get_case_or_404(case_id)
+        body = InvestigationExerciseSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        set_exercise(case, body.validated_data["is_exercise"], request.user)
+        return Response({"is_exercise": case.is_exercise, "exercise_source": case.exercise_source,
+                         "exercise_domain": case.exercise_domain})

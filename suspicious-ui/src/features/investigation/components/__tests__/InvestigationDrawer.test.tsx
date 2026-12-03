@@ -223,7 +223,7 @@ describe("InvestigationDrawer - overview", () => {
     expect(text.indexOf("deny list")).toBeLessThan(text.indexOf("analyzers failed"));
     expect(text.indexOf("analyzers failed")).toBeLessThan(text.indexOf("Verdict"));
     expect(headings()).toEqual([
-      "Verdict", "Why this verdict", "AI classifier", "Reporter's challenge", "Reporter's context", "Artifact", "Reported by",
+      "Verdict", "Phishing exercise", "Why this verdict", "AI classifier", "Reporter's challenge", "Reporter's context", "Artifact", "Reported by",
     ]);
   });
 
@@ -239,6 +239,15 @@ describe("InvestigationDrawer - overview", () => {
     renderWithProviders(<InvestigationDrawer {...props({ detailsQuery: loaded(d) })} />);
     expect(screen.getByRole("heading", { name: "Watch rules" })).toBeInTheDocument();
     expect(screen.getByText("about project falcon")).toBeInTheDocument();
+  });
+
+  it("says who reviewed the case only when an analyst has", () => {
+    const { unmount } = renderWithProviders(<InvestigationDrawer {...props()} />);
+    expect(screen.queryByText(/^Reviewed by/)).toBeNull();
+    unmount();
+    const d = details({ is_reviewed: true, case_infos: { reviewed_by: "cert@x.test", reviewed_at: "2026-11-30T10:00:00Z" } });
+    renderWithProviders(<InvestigationDrawer {...props({ detailsQuery: loaded(d) })} />);
+    expect(screen.getByText(/^Reviewed by cert@x\.test on /)).toBeInTheDocument();
   });
 
   it("score and confidence stats; AI with score 0 and confidence 0 reads Not classified", () => {

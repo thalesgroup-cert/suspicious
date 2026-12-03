@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Phishing exercise tag** (`Case.is_exercise`, `exercise_domain`, `exercise_source`; migration `case_handler` 0033). A case that refers to a domain of the campaign list (sender, URL host, domain or mail address) is tagged when it is scored; an analyst can set or clear it with `PUT /api/investigations/<id>/exercise/` and an analyst's choice is final. `GET /api/investigations/?exercise=true|false` filters, and `GET /api/dashboard/summary/` reports `exercises` (already counted in `reports`). See [phishing exercises](docs/operations/phishing-exercises.md).
+
+## [1.9.0] - 2026-11-26
+
+This section also holds the changes of 1.7.1 to 1.8.2, which never got sections of their own. Upgrading
+from 1.8.2 (what production runs): read "Upgrading" below first.
+
 ### Upgrading
 
 - **`connectors.tasks.run_provider_analysis` is removed** (it was a one-release forwarder). Upgrade from
@@ -49,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Reviewed-by-an-analyst indicator** (`Case.reviewed_by`, `reviewed_at`; migration `case_handler` 0033). Saving a verdict on a case, one by one or in bulk, marks it; a redo of the analysis clears the mark. The investigations list shows a "Reviewed" chip and filters with `?reviewed=true|false`, and the case detail says who and when (`case_infos.reviewed_by`, `reviewed_at`).
+- **Challenge triage** (rules only, no model): each challenge is classified `ALERT` or `ANALYST` with a reason code, stored in `ChallengeTriage`. Mode `integrations.thehive.challenge_triage`: `log` (default, alerts exactly as before), `enforce` (an `ANALYST` challenge sends no alert) or `off`. See [challenge triage](docs/operations/challenge-triage.md).
 - **Allow-list entries can include their subdomains.** Each entry of the domain allow-list has a "Subdomains" switch (`AllowListDomain.include_subdomains`, off for every existing and new entry; migration `settings` 0015). When on, names below the entry are allow-listed at job launch, in scoring, for the mail trusted-sender rule and in what is shared to MISP; deny-listed, Watcher-monitored and campaign domains still override. `PATCH /api/settings/list/domains_allow/<id>/` with `{"include_subdomains": true}` changes it and the list history records it as "changed".
 - **Pattern watch connector** (off by default; migration `settings` 0015). Admin and CERT define watch rules in Settings > Watch rules (keyword or regex, optional fields: subject, body, sender, URL, attachment name). When a case is finalised, each match is stored on the case, shown as a chip in the investigations list and a section of the case, and mailed once to the connector's `recipients`. It never changes the verdict. API: `/api/settings/watch-rules/`; `watch_rules` on investigation rows, `case_infos.watch_hits` on the detail. See [pattern watch](docs/operations/pattern-watch.md).
 - **Connector secrets can be saved from the UI without Vault.** Set `SECRETS_MASTER_KEY` and the secrets are stored encrypted in the database (`StoredSecret`, migration `settings` 0015). Vault still wins when configured; nothing changes until a secret is saved. See CONFIG.md, "Runtime config + secrets".

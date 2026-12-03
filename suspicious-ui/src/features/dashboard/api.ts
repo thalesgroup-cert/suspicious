@@ -15,6 +15,8 @@ export type DashboardSummary = {
   scope: ScopeOption;
   /** Cases created in the month, in the scope. */
   reports: number;
+  /** Of `reports`, the simulated phishing exercises. */
+  exercises: number;
   /** Finished cases only (a verdict exists). */
   outcomes: Outcomes;
   in_progress: number;
@@ -69,6 +71,7 @@ function normalizeDashboardSummary(data: Raw): DashboardSummary {
     year: num(d.year),
     scope: scopeOption(d.scope) ?? OVERALL,
     reports: num(d.reports),
+    exercises: num(d.exercises),
     outcomes: counts(OUTCOME_KEYS, d.outcomes),
     in_progress: num(d.in_progress),
     by_type: counts(TYPE_KEYS, d.by_type),

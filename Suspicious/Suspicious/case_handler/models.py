@@ -75,6 +75,12 @@ class Case(models.Model):
     creation_date = models.DateTimeField(auto_now_add=True, db_index=True)
     last_update = models.DateTimeField(auto_now=True)
     last_update_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='cases_last_update_by', null=True, blank=True)
+    # Set when an analyst saves a verdict (single or bulk); a redo of the analysis clears it.
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, related_name="cases_reviewed",
+        null=True, blank=True,
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True, db_index=True)
     lifecycle_state = models.CharField(
         max_length=20, choices=LifecycleState.choices,
         default=LifecycleState.CREATED, db_index=True,
@@ -102,6 +108,14 @@ class Case(models.Model):
     external_ref = models.CharField(
         max_length=255, blank=True, default="", db_index=True,
         verbose_name="External Reference",
+    )
+    # A phishing exercise (an authorised simulation) is reported separately in the KPIs. Set by the scoring path
+    # when the case refers to a domain of the campaign list, or by an analyst; an analyst's choice is final.
+    is_exercise = models.BooleanField(default=False, db_index=True, verbose_name="Is Exercise")
+    exercise_domain = models.CharField(max_length=255, blank=True, default="", verbose_name="Exercise Domain")
+    exercise_source = models.CharField(
+        max_length=8, blank=True, default="", choices=[("auto", "auto"), ("analyst", "analyst")],
+        verbose_name="Exercise Source",
     )
     is_allowlisted = models.BooleanField(default=False, verbose_name="Is Allowlisted")
     is_denylisted = models.BooleanField(default=False, verbose_name="Is Denylisted")
@@ -428,3 +442,23 @@ class CampaignMember(models.Model):
 
     class Meta:
         ordering = ["joined_at", "id"]
+
+
+class ChallengeTriage(models.Model):
+    """What the challenge triage decided for a challenge, and whether it was acted on.
+
+    ``applied`` is False in log mode: the alert went out as before and this row only
+    shows what enforce mode would have done.
+    """
+
+    case = models.ForeignKey(Case, on_delete=models.CASCADE, related_name="challenge_triages")
+    decision = models.CharField(max_length=10)
+    reason_code = models.CharField(max_length=40)
+    ruleset = models.CharField(max_length=20)
+    mode = models.CharField(max_length=10)
+    applied = models.BooleanField(default=False)
+    facts = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
