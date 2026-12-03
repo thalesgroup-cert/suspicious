@@ -5,7 +5,7 @@ import logging
 
 from file_process.models import File
 from domain_process.models import Domain
-from settings.allow_lists import is_ip_allow_listed, overrides_allow_list
+from settings.allow_lists import is_ip_allow_listed, overrides_allow_list, subdomain_allow_listed
 from settings.models import (
     AllowListDomain,
     AllowListFile,
@@ -58,6 +58,9 @@ def check_allow_list(data: str, data_type: str) -> AllowListResult:
 
                 elif WatcherLegitDomain.objects.filter(domain__value__in=names).exists():
                     result.DomainAllowList = SAFE_WL
+
+                elif subdomain_allow_listed(host):
+                    result.DomainAllowList = SAFE_DW
 
         elif data_type == "ip":
             if is_ip_allow_listed(data):

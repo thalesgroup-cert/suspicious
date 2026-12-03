@@ -15,7 +15,7 @@ How the Settings lists change what Suspicious does with an observable. Manage th
 An allow-listed observable gets its Safe verdict at submission time and no Cortex analyzer runs for it. This applies to submissions from the web form and to artifacts extracted from an ingested email.
 
 - **IPs** are matched on the parsed address, so `2606:4700:4700:0:0:0:0:1111` and `2606:4700:4700::1111` are the same entry.
-- **Domains** are matched exactly. Allow-listing `google.com` does not allow `sites.google.com`, `google.com.evil.tld` or `evil-google.com`. List the subdomain itself if you want it skipped.
+- **Domains** are matched exactly. Allow-listing `google.com` does not allow `sites.google.com`, `google.com.evil.tld` or `evil-google.com`. List the subdomain itself if you want it skipped, or turn on **Subdomains** for the entry (Settings > Domains allowlist): every name below it is then skipped too (`mail.corp.example`, `a.b.corp.example`; still not `evilcorp.example`). It is off for every entry unless you turn it on. Do not use it on a shared host such as `github.io` or `sharepoint.com`: it would clear every attacker's subdomain there. A deny-listed, Watcher-monitored or campaign subdomain, or a parent in one of those lists, is still never skipped. Turning it on or off is recorded in the list history.
 - **Precedence**: an allow-list entry never beats a deny-listed domain, a Watcher monitored domain or a campaign domain. A domain on both an allow list and the deny list is marked dangerous and not analysed; a domain on both an allow list and the campaign list is analysed as usual.
 
 ## MISP: what is not shared
@@ -23,11 +23,11 @@ An allow-listed observable gets its Safe verdict at submission time and no Corte
 The MISP connector withholds these indicators from shared events:
 
 - Campaign (phishing-simulation) domains: domain objects, URL hosts and email-address objects. Subdomains are included.
-- Domains and URLs whose host is exactly on the domain allow list (subdomains are not covered, so allow-listing `sharepoint.com` never hides `evil.sharepoint.com`). Company and Watcher legit domains keep the subdomain rule.
+- Domains and URLs whose host is exactly on the domain allow list (subdomains are not covered unless the entry has **Subdomains** on, so allow-listing `sharepoint.com` never hides `evil.sharepoint.com`). Company and Watcher legit domains keep the subdomain rule.
 - Hashes on the file allow list.
 - IPs on the IP allow list.
 
-Filtering is per IOC: a case from a campaign sender still shares its other IOCs. Company, Watcher legit and campaign domains are matched with their subdomains; allow-listed domains are matched exactly, like launch.
+Filtering is per IOC: a case from a campaign sender still shares its other IOCs. Company, Watcher legit and campaign domains are matched with their subdomains; allow-listed domains are matched exactly, like launch, unless the entry has **Subdomains** on.
 
 Hash skips compare the stored value of the allow-listed hash only: an md5 entry does not cover the same file's sha256 IOC.
 
@@ -48,7 +48,7 @@ The AI's finding can then be overruled, through the usual majority, only when al
 
 - It has exactly one `From` address, on a company domain (own domains from the contact email, SMTP login and `email.content.global_domain`, plus Watcher legit domains, subdomains included).
 - An `Authentication-Results` header whose authserv-id is in `scoring.trusted_authserv_ids` reports `dmarc=pass` (with `header.from` equal to the `From` domain when present). Results from any other authserv-id are ignored, because everything else in a forwarded mail can be written by the sender.
-- Every URL, domain, IP and address in the mail is allow-listed (exact match) or on a company domain. A mail with an attachment never qualifies.
+- Every URL, domain, IP and address in the mail is allow-listed (exact match, or below an entry with **Subdomains** on) or on a company domain. A mail with an attachment never qualifies.
 
 Any failure to read the stored headers or evaluate these conditions counts as "not satisfied". Your gateway must strip or replace `Authentication-Results` headers that arrive from outside under its own authserv-id, as RFC 8601 requires.
 - Reports with no recheckable target (hash, mail address, mail body, mail header) never carry a marker, so they never vote as allow-listed.
