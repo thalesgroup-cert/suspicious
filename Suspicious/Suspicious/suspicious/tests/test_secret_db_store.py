@@ -153,14 +153,14 @@ class PrecedenceAndDivergenceTest(TestCase):
                 sec.set_secret(self.KEY, "ui")
                 self.assertEqual(self._read("vault"), "vault" if settings_win else "ui")
 
-    def test_a_divergence_is_logged_once_with_the_name_and_never_the_values(self):
+    def test_a_divergence_is_logged_once_and_never_the_name_or_the_values(self):
         self._env()
         sec.set_secret(self.KEY, "ui-secret-1")
         with self.assertLogs("suspicious.secrets", "WARNING") as logs:
             self._read("vault-secret-2")
             self._read("vault-secret-2")
         self.assertEqual(len(logs.output), 1)
-        self.assertIn(self.KEY, logs.output[0])
+        self.assertNotIn(self.KEY, logs.output[0])
         for value in ("ui-secret-1", "vault-secret-2"):
             self.assertNotIn(value, logs.output[0])
 

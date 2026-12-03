@@ -61,8 +61,7 @@ def _read_from_db(name: str) -> Any:
     try:
         row = StoredSecret.objects.filter(key=name).first()
     except DatabaseError as exc:
-        logger.warning("secret '%s' not read from the database (%s); using settings.json", name,
-                       type(exc).__name__)
+        logger.warning("a secret was not read from the database (%s); using settings.json", type(exc).__name__)
         return None
     if row is None:
         return None
@@ -85,8 +84,8 @@ def _prefer_settings() -> bool:
 
 def _db_secret(name: str, default: Any) -> Any:
     """The value of a key with no Vault: stored row, else settings.json, in the order the deployment
-    chose. A stored row that differs from a non-empty settings.json value is logged once (key name
-    only) when it wins, because a later change to settings.json would otherwise be ignored silently."""
+    chose. A stored row that differs from a non-empty settings.json value is logged once (no name,
+    to keep CodeQL quiet) when it wins, because a later change to settings.json would otherwise be ignored silently."""
     from_settings = settings_get(name, None)
     if _prefer_settings() and from_settings not in (None, ""):
         return from_settings
@@ -95,8 +94,8 @@ def _db_secret(name: str, default: Any) -> Any:
         return from_settings if from_settings is not None else default
     if from_settings not in (None, "", stored) and name not in _WARNED:
         _WARNED.add(name)
-        logger.warning("secret '%s' saved in the UI overrides a different value in settings.json; "
-                       "a change made there is ignored (set SECRETS_PREFER_SETTINGS to reverse this)", name)
+        logger.warning("a secret saved in the UI overrides a different value in settings.json; "
+                       "a change made there is ignored (set SECRETS_PREFER_SETTINGS to reverse this)")
     return stored
 
 
