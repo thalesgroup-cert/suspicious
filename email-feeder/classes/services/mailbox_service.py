@@ -24,6 +24,7 @@ import classes.models.mail_attachment
 import classes.models.mail_exceptions
 import classes.models.mail_tags
 import classes.models.configs.internals.imap
+import classes.services.calendar_text as calendar_text
 import classes.services.mail_client_service as mail_client_service
 
 
@@ -735,6 +736,11 @@ class Mailbox:
         if body_html is None and body_plain is not None:
             body_html = body_plain
 
+        if body_plain is None and body_html is None:
+            invitation = self._calendar_text(msg)
+            if invitation:
+                return invitation, invitation
+
         ctype = msg.get_content_type()
         if ctype in {"application/pkcs7-mime", "multipart/encrypted"} or (
             body_plain is None and body_html is None
@@ -743,6 +749,16 @@ class Mailbox:
             return placeholder, placeholder
 
         return body_plain or "", body_html or ""
+
+    @staticmethod
+    def _calendar_text(msg: email.message.EmailMessage) -> str:
+        """The readable text of the invitation of a mail whose only body is a calendar part ("" when there is none)."""
+        for part in msg.walk():
+            if part.get_content_type() in ("text/calendar", "application/ics"):
+                text = calendar_text.render(calendar_text.parse_ics(part.get_payload(decode=True)))
+                if text:
+                    return text
+        return ""
 
     def process_recipients_field(self, raw: typing.Optional[str]) -> list[str]:
         """
