@@ -21,6 +21,7 @@ vi.mock("@/features/settings/api", () => ({
   listItems: vi.fn(),
   addItems: vi.fn(),
   removeItem: vi.fn(),
+  setIncludeSubdomains: vi.fn(),
   addFromFile: vi.fn(),
   fetchListHistory: vi.fn(),
   getFeederStatus: vi.fn(),

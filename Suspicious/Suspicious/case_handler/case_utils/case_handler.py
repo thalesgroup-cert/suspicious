@@ -13,7 +13,7 @@ from url_process.url_utils.url_handler import URLHandler
 
 from case_handler.case_utils.form_handlers.mail.mail_form import MailFormHandler
 
-from settings.allow_lists import is_ip_allow_listed, overrides_allow_list
+from settings.allow_lists import is_ip_allow_listed, overrides_allow_list, subdomain_allow_listed
 from settings.models import (
     AllowListDomain,
     AllowListFile,
@@ -137,7 +137,8 @@ class CaseHandler:
             url_inst, domain = URLHandler().handle_url(url)
             if url_inst and domain:
                 listed = (AllowListDomain.objects.filter(domain=domain).exists()
-                          or WatcherLegitDomain.objects.filter(domain=domain).exists())
+                          or WatcherLegitDomain.objects.filter(domain=domain).exists()
+                          or subdomain_allow_listed(domain.value))
                 if not listed or overrides_allow_list(domain):
                     self._launch_analysis(url_inst, None, data_type="url")
                     return url_inst, False, ""

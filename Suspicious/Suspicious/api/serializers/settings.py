@@ -14,6 +14,11 @@ class SettingsListItemSerializer(serializers.Serializer):
     value = serializers.CharField()
     created_at = serializers.DateTimeField()
     added_by = serializers.CharField(allow_null=True)
+    include_subdomains = serializers.BooleanField(required=False)
+
+
+class SettingsListItemPatchSerializer(serializers.Serializer):
+    include_subdomains = serializers.BooleanField(required=False)
 
 
 class ListChangeLogSerializer(serializers.ModelSerializer):
