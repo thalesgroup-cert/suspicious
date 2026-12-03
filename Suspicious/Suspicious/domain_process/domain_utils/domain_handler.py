@@ -14,6 +14,7 @@ extractor = tldextract.TLDExtract(
     cache_dir=None,
     suffix_list_urls=(PSL_FILE.as_uri(),) if PSL_FILE.is_file() else (),
     fallback_to_snapshot=True,
+    include_psl_private_domains=True,  # alice.github.io is its own domain, not github.io
 )
 
 def normalize_domain(domain: str) -> str | None:

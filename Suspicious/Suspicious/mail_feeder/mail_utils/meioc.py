@@ -16,6 +16,8 @@ import tldextract
 from pathlib import Path
 from email import policy
 from bs4 import BeautifulSoup
+
+from common.calendar_text import parse_ics
 from email.utils import parseaddr
 from email import message_from_bytes
 
@@ -36,6 +38,7 @@ tldcache = tldextract.TLDExtract(
     cache_dir=None,
     suffix_list_urls=(PSL_FILE.as_uri(),) if PSL_FILE.is_file() else (),
     fallback_to_snapshot=True,
+    include_psl_private_domains=True,  # alice.github.io is its own domain, not github.io
 )
 fetch_mail_logger = logging.getLogger('tasp.cron.fetch_and_process_emails')
 
@@ -266,6 +269,12 @@ def email_analysis(filename, exclude_private_ip, check_spf, check_dkim, file_out
                 if not payload:
                     continue
                 text = payload.decode('utf-8', errors='ignore')
+
+                # An invitation hides its payload in LOCATION, DESCRIPTION, URL and the people: no body text shows them.
+                if part.get_content_type() in ("text/calendar", "application/ics") or (part.get_filename() or "").lower().endswith(".ics"):
+                    invite = parse_ics(payload)
+                    candidates.extend(invite.urls)
+                    body_email.extend(invite.emails)
 
                 if part.get_content_type() == "text/plain":
                     candidates.extend(re.findall(r'(?:https?://|www\.)[^\s<>"]+', text))
