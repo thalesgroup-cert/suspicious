@@ -6,7 +6,7 @@ from .models import ArtifactModel
 from .utils import safe_execution
 from connectors import engines
 from settings.models import AllowListFile, AllowListDomain, WatcherLegitDomain, DenyListDomain, WatcherMonitoredDomain
-from settings.allow_lists import is_ip_allow_listed, overrides_allow_list
+from settings.allow_lists import is_ip_allow_listed, overrides_allow_list, subdomain_allow_listed
 from url_process.url_utils.url_handler import URLHandler
 
 fetch_mail_logger = logging.getLogger("tasp.cron.fetch_and_process_emails")
@@ -200,6 +200,7 @@ class ArtifactJobLauncherService:
         if domain_obj and (
             AllowListDomain.objects.filter(domain=domain_obj).exists()
             or WatcherLegitDomain.objects.filter(domain=domain_obj).exists()
+            or subdomain_allow_listed(domain_obj.value)
         ) and not overrides_allow_list(domain_obj):
             fetch_mail_logger.info(f"Domain {domain_obj} is allow-listed")
             domain_obj.ioc_score = 0
