@@ -11,7 +11,6 @@ import chardet
 
 from common.visible_text import html_to_visible, strip_invisible
 from common.calendar_text import parse_ics, render
-from bs4 import BeautifulSoup
 from dateutil import parser as dt_parser, tz
 
 from case_handler.case_utils.form_handlers.mail.email_processing.utils import (
