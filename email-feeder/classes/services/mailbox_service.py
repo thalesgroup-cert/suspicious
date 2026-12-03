@@ -423,9 +423,9 @@ class Mailbox:
             email_from.split("@")[0], 0, default_base="submitter"
         )
         folder_name = f"{safe_local}-submission"
-        safe_ref = self._sanitize_filename(
-            source_ref.split("-", maxsplit=1)[0], 0, default_base="ref"
-        )
+        # The whole reference, random part included: its date part has a one-second resolution, so two mails from
+        # one sender in the same second would otherwise share a folder and collide when it is moved.
+        safe_ref = self._sanitize_filename(source_ref, 0, default_base="ref")
 
         processing_root_dir = pathlib.Path(
             self.__tmp_path, f"{folder_name}-{safe_ref}"
