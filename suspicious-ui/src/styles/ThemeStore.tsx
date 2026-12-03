@@ -151,7 +151,7 @@ export const THEME_CAPABILITIES: Record<ThemeName, ThemeCapabilities> = {
   valentine: {
     label:       "Valentine",
     description: "Rose crystal glass, crimson hearts, bloom petals.",
-    isDark: true,
+    isDark: false,
     utilityClasses: [],
     cssVars:        [],
     effects:        { hasGlassEffect: true },
