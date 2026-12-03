@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Phishing exercise tag** (`Case.is_exercise`, `exercise_domain`, `exercise_source`; migration `case_handler` 0033). A case that refers to a domain of the campaign list (sender, URL host, domain or mail address) is tagged when it is scored; an analyst can set or clear it with `PUT /api/investigations/<id>/exercise/` and an analyst's choice is final. `GET /api/investigations/?exercise=true|false` filters, and `GET /api/dashboard/summary/` reports `exercises` (already counted in `reports`). See [phishing exercises](docs/operations/phishing-exercises.md).
+
+## [1.9.0] - 2026-11-26
+
+This section also holds the changes of 1.7.1 to 1.8.2, which never got sections of their own. Upgrading
+from 1.8.2 (what production runs): read "Upgrading" below first.
+
 ### Upgrading
 
 - **`connectors.tasks.run_provider_analysis` is removed** (it was a one-release forwarder). Upgrade from

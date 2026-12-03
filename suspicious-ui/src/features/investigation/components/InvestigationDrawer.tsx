@@ -272,6 +272,7 @@ export function InvestigationDrawer({
                   noAnalyzersRan={noAnalyzersRan}
                   verdictHex={verdictHex}
                   editMutation={editMutation}
+                  canEdit={canEdit}
                   // No form (so no Save) without this case's own details: the page also leaves edit mode on a case change.
                   editMode={editMode && detailsReady}
                   onCancelEdit={() => { setEditMode(false); editMutation.reset(); }}

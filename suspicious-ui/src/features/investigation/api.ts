@@ -49,6 +49,8 @@ type InvestigationRow = {
   result: InvestigationResult | string;
   is_challengeable: boolean;
   is_challenged: boolean;
+  /** A simulated phishing campaign, not a real report. */
+  is_exercise?: boolean;
   /** Relative URL to the rendered .eml→png preview, or null when absent / not a mail. */
   mail_preview_url?: string | null;
 };
@@ -139,6 +141,7 @@ export type InvestigationDetails = {
   result: InvestigationResult | string;
   is_challengeable: boolean;
   is_challenged: boolean;
+  is_exercise?: boolean;
   ai_assessment?: AiAssessment | null;
   /** Relative URL to the rendered .eml→png preview, or null when absent / not a mail. */
   mail_preview_url?: string | null;
@@ -168,6 +171,7 @@ type InvestigationListParams = {
   status?: InvestigationStatus | "ALL";
   type?: InvestigationType | "ALL";
   result?: InvestigationResult | "ALL";
+  exercise?: "ALL" | "true" | "false";
   ordering?: string;
   from?: string;
   to?: string;
@@ -279,6 +283,7 @@ function normalizeRow(input: unknown): InvestigationRow {
     result: normalizeResult(row.result),
     is_challengeable: asBoolean(row.is_challengeable, false),
     is_challenged: asBoolean(row.is_challenged, false),
+    is_exercise: asBoolean(row.is_exercise, false),
   };
 }
 
@@ -364,6 +369,7 @@ function normalizeDetails(input: unknown): InvestigationDetails {
     result: normalizeResult(data.result),
     is_challengeable: asBoolean(data.is_challengeable, false),
     is_challenged: asBoolean(data.is_challenged, false),
+    is_exercise: asBoolean(data.is_exercise, false),
     is_allowlisted: asBoolean(data.is_allowlisted, false),
     is_denylisted: asBoolean(data.is_denylisted, false),
     list_reason: asString(data.list_reason),
@@ -416,6 +422,7 @@ function buildInvestigationListParams(params: InvestigationListParams) {
     status: params.status && params.status !== "ALL" ? params.status : undefined,
     type: params.type && params.type !== "ALL" ? params.type : undefined,
     result: params.result && params.result !== "ALL" ? params.result : undefined,
+    exercise: params.exercise && params.exercise !== "ALL" ? params.exercise : undefined,
     from_date: params.from || undefined,
     to_date: params.to || undefined,
     ordering: params.ordering ?? mapSort(params.sort),
@@ -447,6 +454,14 @@ export async function editGlobalCase(
   const payload: EditGlobalCasePayload = { score, confidence, classification };
   const res = await api.patch(`/investigations/${caseId}/edit-global/`, payload);
   return normalizeDetails(res.data);
+}
+
+export type ExerciseState = { is_exercise: boolean; exercise_source: string; exercise_domain: string };
+
+/** true/false is the analyst's final word; null hands the case back to the automatic rule. */
+export async function setExercise(caseId: number, isExercise: boolean | null): Promise<ExerciseState> {
+  const res = await api.put(`/investigations/${caseId}/exercise/`, { is_exercise: isExercise });
+  return res.data;
 }
 
 export async function redoAnalysis(

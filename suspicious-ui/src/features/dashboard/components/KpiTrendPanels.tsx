@@ -61,6 +61,9 @@ export default function KpiTrendPanels({ summary: s }: { summary: DashboardSumma
     >
       <Kpi title="Reports" value={s.reports}>
         <Line>{delta(prevMonth, s.reports, s.previous.reports, s.previous.reports > 0)}</Line>
+        {s.exercises > 0 ? (
+          <Line>{`${s.exercises} phishing exercise${s.exercises === 1 ? "" : "s"}, ${s.reports - s.exercises} real`}</Line>
+        ) : null}
         {s.trend.length > 1 ? (
           // The visible caption names the line; the SVG's own label carries the values.
           <Stack direction="row" spacing={1.5} sx={{ alignItems: "flex-end", pt: 0.5 }}>

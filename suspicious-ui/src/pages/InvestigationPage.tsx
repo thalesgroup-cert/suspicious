@@ -92,6 +92,7 @@ export default function InvestigationPage() {
   const [status, setStatus] = React.useState<InvestigationStatus | "ALL">("ALL");
   const [type, setType] = React.useState<InvestigationType | "ALL">("ALL");
   const [result, setResult] = React.useState<InvestigationResult | "ALL">("ALL");
+  const [exercise, setExercise] = React.useState<"ALL" | "true" | "false">("ALL");
   const [from, setFrom] = React.useState("");
   const [to, setTo] = React.useState("");
   const [sortField, setSortField] = React.useState<"creation_date" | "id" | "status" | "result">("creation_date");
@@ -116,11 +117,11 @@ export default function InvestigationPage() {
 
   // Narrowing (search or a filter) makes the server count a match count; sort never narrows.
   const anyFilterActive =
-    !!qDebounced || status !== "ALL" || type !== "ALL" || result !== "ALL" || !!from || !!to;
+    !!qDebounced || status !== "ALL" || type !== "ALL" || result !== "ALL" || exercise !== "ALL" || !!from || !!to;
   const [pageSize, setPageSize] = React.useState(10);
 
   const sortActive = sortField !== "creation_date" || sortDir !== "desc";
-  const activeCount = [status !== "ALL", type !== "ALL", result !== "ALL", from !== "", to !== "", sortActive].filter(Boolean).length;
+  const activeCount = [status !== "ALL", type !== "ALL", result !== "ALL", exercise !== "ALL", from !== "", to !== "", sortActive].filter(Boolean).length;
   const filtersActive = q !== "" || activeCount > 0;
   const [filtersOpen, setFiltersOpen] = React.useState(false);
 
@@ -129,6 +130,7 @@ export default function InvestigationPage() {
     setStatus("ALL");
     setType("ALL");
     setResult("ALL");
+    setExercise("ALL");
     setFrom("");
     setTo("");
     setSortField("creation_date");
@@ -174,6 +176,7 @@ export default function InvestigationPage() {
       status,
       type,
       result,
+      exercise,
       from,
       to,
       sort: needsRawOrdering ? "date_desc" : sort,
@@ -181,7 +184,7 @@ export default function InvestigationPage() {
         ? buildSortOrdering(sortField, sortDir)
         : undefined,
     };
-  }, [page, pageSize, qDebounced, status, type, result, from, to, sort, sortField, sortDir]);
+  }, [page, pageSize, qDebounced, status, type, result, exercise, from, to, sort, sortField, sortDir]);
 
   // Bulk selection is per view: a new page, filter or sort starts empty so no one acts on rows they can't see.
   const viewKey = JSON.stringify(investigationListParams);
@@ -301,7 +304,7 @@ export default function InvestigationPage() {
     }
   }
 
-  const filterKey = [qDebounced, status, type, result, from, to, sort, pageSize].join("|");
+  const filterKey = [qDebounced, status, type, result, exercise, from, to, sort, pageSize].join("|");
   const [prevFilterKey, setPrevFilterKey] = React.useState(filterKey);
   if (filterKey !== prevFilterKey) { setPrevFilterKey(filterKey); setPage(0); }
 
@@ -507,6 +510,20 @@ export default function InvestigationPage() {
                       ))}
                     </Select>
                   </FormControl>
+
+                  <FormControl fullWidth>
+                    <InputLabel id="exercise-label">Reports</InputLabel>
+                    <Select
+                      labelId="exercise-label"
+                      label="Reports"
+                      value={exercise}
+                      onChange={(e) => setExercise(e.target.value as "ALL" | "true" | "false")}
+                    >
+                      <MenuItem value="ALL">Real and exercises</MenuItem>
+                      <MenuItem value="false">Real reports only</MenuItem>
+                      <MenuItem value="true">Phishing exercises only</MenuItem>
+                    </Select>
+                  </FormControl>
                 </Stack>
 
                 <Stack direction={{ xs: "column", md: "row" }} spacing={1.25} sx={{ alignItems: "stretch" }} >
@@ -696,9 +713,12 @@ export default function InvestigationPage() {
                       </TableCell>
 
                       <TableCell sx={{ maxWidth: 360 }}>
-                        <Typography noWrap title={r.info || undefined} sx={{ minWidth: 0 }}>
-                          {r.info || "—"}
-                        </Typography>
+                        <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", minWidth: 0 }}>
+                          {r.is_exercise ? <Chip label="Exercise" size="small" color="info" variant="outlined" sx={{ fontSize: 11, flexShrink: 0 }} /> : null}
+                          <Typography noWrap title={r.info || undefined} sx={{ minWidth: 0 }}>
+                            {r.info || "—"}
+                          </Typography>
+                        </Stack>
                       </TableCell>
 
                       <TableCell sx={{ whiteSpace: "nowrap" }}>{fmtDate(r.created_at)}</TableCell>

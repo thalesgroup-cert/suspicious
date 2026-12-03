@@ -76,6 +76,7 @@ class DashboardSummaryResponseSerializer(serializers.Serializer):
     in_progress = serializers.IntegerField(min_value=0)
     by_type = DashboardByTypeSerializer()
     reporters = serializers.IntegerField(min_value=0)
+    exercises = serializers.IntegerField(min_value=0, default=0)
     new_users = serializers.IntegerField(min_value=0)
     previous = DashboardPreviousSerializer()
     trend = DashboardTrendPointSerializer(many=True)
