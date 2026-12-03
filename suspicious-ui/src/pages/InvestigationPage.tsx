@@ -93,6 +93,7 @@ export default function InvestigationPage() {
   const [type, setType] = React.useState<InvestigationType | "ALL">("ALL");
   const [result, setResult] = React.useState<InvestigationResult | "ALL">("ALL");
   const [exercise, setExercise] = React.useState<"ALL" | "true" | "false">("ALL");
+  const [reviewed, setReviewed] = React.useState<"ALL" | "true" | "false">("ALL");
   const [from, setFrom] = React.useState("");
   const [to, setTo] = React.useState("");
   const [sortField, setSortField] = React.useState<"creation_date" | "id" | "status" | "result">("creation_date");
@@ -117,11 +118,11 @@ export default function InvestigationPage() {
 
   // Narrowing (search or a filter) makes the server count a match count; sort never narrows.
   const anyFilterActive =
-    !!qDebounced || status !== "ALL" || type !== "ALL" || result !== "ALL" || exercise !== "ALL" || !!from || !!to;
+    !!qDebounced || status !== "ALL" || type !== "ALL" || result !== "ALL" || exercise !== "ALL" || reviewed !== "ALL" || !!from || !!to;
   const [pageSize, setPageSize] = React.useState(10);
 
   const sortActive = sortField !== "creation_date" || sortDir !== "desc";
-  const activeCount = [status !== "ALL", type !== "ALL", result !== "ALL", exercise !== "ALL", from !== "", to !== "", sortActive].filter(Boolean).length;
+  const activeCount = [status !== "ALL", type !== "ALL", result !== "ALL", exercise !== "ALL", reviewed !== "ALL", from !== "", to !== "", sortActive].filter(Boolean).length;
   const filtersActive = q !== "" || activeCount > 0;
   const [filtersOpen, setFiltersOpen] = React.useState(false);
 
@@ -131,6 +132,7 @@ export default function InvestigationPage() {
     setType("ALL");
     setResult("ALL");
     setExercise("ALL");
+    setReviewed("ALL");
     setFrom("");
     setTo("");
     setSortField("creation_date");
@@ -177,6 +179,7 @@ export default function InvestigationPage() {
       type,
       result,
       exercise,
+      reviewed,
       from,
       to,
       sort: needsRawOrdering ? "date_desc" : sort,
@@ -184,7 +187,7 @@ export default function InvestigationPage() {
         ? buildSortOrdering(sortField, sortDir)
         : undefined,
     };
-  }, [page, pageSize, qDebounced, status, type, result, exercise, from, to, sort, sortField, sortDir]);
+  }, [page, pageSize, qDebounced, status, type, result, exercise, reviewed, from, to, sort, sortField, sortDir]);
 
   // Bulk selection is per view: a new page, filter or sort starts empty so no one acts on rows they can't see.
   const viewKey = JSON.stringify(investigationListParams);
@@ -304,7 +307,7 @@ export default function InvestigationPage() {
     }
   }
 
-  const filterKey = [qDebounced, status, type, result, exercise, from, to, sort, pageSize].join("|");
+  const filterKey = [qDebounced, status, type, result, exercise, reviewed, from, to, sort, pageSize].join("|");
   const [prevFilterKey, setPrevFilterKey] = React.useState(filterKey);
   if (filterKey !== prevFilterKey) { setPrevFilterKey(filterKey); setPage(0); }
 
@@ -524,6 +527,20 @@ export default function InvestigationPage() {
                       <MenuItem value="true">Phishing exercises only</MenuItem>
                     </Select>
                   </FormControl>
+
+                  <FormControl fullWidth>
+                    <InputLabel id="reviewed-label">Review</InputLabel>
+                    <Select
+                      labelId="reviewed-label"
+                      label="Review"
+                      value={reviewed}
+                      onChange={(e) => setReviewed(e.target.value as "ALL" | "true" | "false")}
+                    >
+                      <MenuItem value="ALL">All cases</MenuItem>
+                      <MenuItem value="true">Reviewed by an analyst</MenuItem>
+                      <MenuItem value="false">Not reviewed yet</MenuItem>
+                    </Select>
+                  </FormControl>
                 </Stack>
 
                 <Stack direction={{ xs: "column", md: "row" }} spacing={1.25} sx={{ alignItems: "stretch" }} >
@@ -715,6 +732,7 @@ export default function InvestigationPage() {
                       <TableCell sx={{ maxWidth: 360 }}>
                         <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", minWidth: 0 }}>
                           {r.is_exercise ? <Chip label="Exercise" size="small" color="info" variant="outlined" sx={{ fontSize: 11, flexShrink: 0 }} /> : null}
+                          {r.is_reviewed ? <Chip label="Reviewed" size="small" color="success" variant="outlined" sx={{ fontSize: 11, flexShrink: 0 }} /> : null}
                           <Typography noWrap title={r.info || undefined} sx={{ minWidth: 0 }}>
                             {r.info || "—"}
                           </Typography>

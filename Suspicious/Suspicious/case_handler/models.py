@@ -75,6 +75,12 @@ class Case(models.Model):
     creation_date = models.DateTimeField(auto_now_add=True, db_index=True)
     last_update = models.DateTimeField(auto_now=True)
     last_update_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='cases_last_update_by', null=True, blank=True)
+    # Set when an analyst saves a verdict (single or bulk); a redo of the analysis clears it.
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, related_name="cases_reviewed",
+        null=True, blank=True,
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True, db_index=True)
     lifecycle_state = models.CharField(
         max_length=20, choices=LifecycleState.choices,
         default=LifecycleState.CREATED, db_index=True,
