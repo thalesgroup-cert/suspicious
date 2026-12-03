@@ -37,6 +37,18 @@ class NormalizeDomainTests(TestCase):
     def test_normalize_invalid(self):
         self.assertIsNone(normalize_domain("not a domain"))
 
+    def test_free_host_tenant_is_its_own_domain(self):
+        self.assertEqual(normalize_domain("www.alice.github.io"), "alice.github.io")
+        self.assertEqual(normalize_domain("evil.pages.dev"), "evil.pages.dev")
+
+    def test_free_host_platform_alone_is_not_a_domain(self):
+        self.assertIsNone(normalize_domain("github.io"))
+
+    def test_url_planner_sees_the_tenant(self):
+        from url_process.url_utils.url_planner import _registered_domain_lower
+
+        self.assertEqual(_registered_domain_lower("evil.pages.dev"), "evil.pages.dev")
+
 
 class DomainHandlerValidateTests(TestCase):
     def setUp(self):
