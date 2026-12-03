@@ -278,6 +278,23 @@ class EnginePathTest(EnginePathMixin, TestCase):
         self.assert_no_answer(self.run_task(self.queue()), "no model_version (archive_unreadable)")
         self.classify.assert_not_called()
 
+    def _no_vote_for(self, synthetic):
+        self.body = synthetic
+        self.assert_no_answer(self.run_task(self.queue()), "no model_version (no_readable_body)")
+        self.classify.assert_not_called()  # a placeholder or a rendered invitation is not mail prose
+
+    def test_the_placeholder_for_an_unreadable_mail_gets_no_vote(self):
+        self._no_vote_for("Encrypted email")
+
+    def test_a_rendered_calendar_invitation_gets_no_vote(self):
+        self._no_vote_for("Calendar invitation\nSubject: Payroll review\nWhere: https://x.example/join")
+
+    def test_a_real_mail_that_mentions_a_calendar_invitation_is_still_classified(self):
+        self.body = "Hello,\nthe Calendar invitation for Monday is attached.\nRegards"
+        self.classify.return_value = payload()
+        self.run_task(self.queue())
+        self.classify.assert_called_once()
+
     def test_a_server_refusal_is_a_failure_and_never_trips_the_breaker(self):
         self.breaker = BREAKERS["ai_model"] = pybreaker.CircuitBreaker(fail_max=1, reset_timeout=60)
         self.classify.side_effect = ValueError("HTTP 422: bad body")

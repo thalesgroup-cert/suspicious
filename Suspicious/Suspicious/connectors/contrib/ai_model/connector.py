@@ -36,7 +36,7 @@ from connectors.base import (
 from connectors.contrib.ai_model import imap_sync
 from connectors.contrib.ai_model.campaigns import collection_mismatch
 from connectors.contrib.ai_model.client import AiInferenceClient
-from connectors.contrib.ai_model.mailtext import mail_archive_for, read_archive_body
+from connectors.contrib.ai_model.mailtext import is_synthetic_text, mail_archive_for, read_archive_body
 from connectors.tasks import run_campaign_detection, run_shadow_campaign
 from cortex_job.cortex_utils.cortex_and_job_management import ai_analyzer_name
 
@@ -256,6 +256,9 @@ class AiModelConnector(Connector):
         body = read_archive_body(archive)
         if body is None:
             return _inconclusive("archive_unreadable")
+        if is_synthetic_text(body):
+            # Nothing a person wrote: no vote. The links and the other analyzers decide, and the AI stays missing.
+            return _inconclusive("no_readable_body")
         client = self._client()
         has_shadow = ModelVersion.objects.filter(status=ModelVersion.Status.SHADOW).exists()
         # Always the case itself: smaller than a ledger lookup, and a no-op when it is not in
