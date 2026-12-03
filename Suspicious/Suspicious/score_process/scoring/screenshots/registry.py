@@ -50,4 +50,11 @@ def store(report, png: bytes) -> None:
     store.put(bucket, key, io.BytesIO(png), length=len(png), content_type="image/png")
     report.screenshot_bucket = bucket
     report.screenshot_key = key
-    report.save(update_fields=["screenshot_bucket", "screenshot_key"])
+    fields = ["screenshot_bucket", "screenshot_key"]
+    if "lookyloo" in (getattr(getattr(report, "analyzer", None), "name", "") or "").lower():
+        # The PNG is in the object store now; keeping its base64 in report_full only bloats the table.
+        stripped = lookyloo.strip(report.report_full)
+        if stripped != report.report_full:
+            report.report_full = stripped
+            fields.append("report_full")
+    report.save(update_fields=fields)

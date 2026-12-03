@@ -14,7 +14,8 @@ _PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 _KEYS = ("screenshot", "raw")
 
 
-def _b64_field(report_full: Any) -> Optional[str]:
+def _locate(report_full: Any):
+    """(container, key) of the base64 image, the first non-empty field extract() reads."""
     if not isinstance(report_full, dict):
         return None
     for container in (report_full, report_full.get("results")):
@@ -22,8 +23,27 @@ def _b64_field(report_full: Any) -> Optional[str]:
             for k in _KEYS:
                 v = container.get(k)
                 if isinstance(v, str) and v:
-                    return v
+                    return container, k
     return None
+
+
+def _b64_field(report_full: Any) -> Optional[str]:
+    found = _locate(report_full)
+    return found[0][found[1]] if found else None
+
+
+def strip(report_full: Any) -> Any:
+    """``report_full`` without the base64 image (it lives in the object store), same shape.
+    Blanks only the field extract() reads; the input is not modified."""
+    found = _locate(report_full)
+    if not found:
+        return report_full
+    out = dict(report_full)
+    if isinstance(out.get("results"), dict):
+        out["results"] = dict(out["results"])
+    container = out if found[0] is report_full else out["results"]
+    container[found[1]] = ""
+    return out
 
 
 def extract(report_full: Any, data_type: str, value: Optional[str]) -> Optional[bytes]:
