@@ -176,6 +176,11 @@ export function InvestigationOverview({
               )}
               <Stat label="Confidence" value={confidence != null ? `${confidence}%` : null} pct={Math.min(100, confidence ?? 0)} hex={verdictHex} />
             </Box>
+            {d?.is_reviewed ? (
+              <Typography variant="body2" color="text.secondary">
+                {`Reviewed by ${String(ci?.reviewed_by || "an analyst")}${ci?.reviewed_at ? ` on ${new Date(String(ci.reviewed_at)).toLocaleString()}` : ""}.`}
+              </Typography>
+            ) : null}
             {noAnalyzersRan ? (
               <Typography variant="body2" color="text.secondary">No analyzers ran for this submission.</Typography>
             ) : null}
