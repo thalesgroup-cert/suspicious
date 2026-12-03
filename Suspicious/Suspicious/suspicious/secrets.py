@@ -52,28 +52,28 @@ def _fernet():
         raise RuntimeError("SECRETS_MASTER_KEY is not a valid Fernet key list") from exc
 
 
-def _read_from_db(key: str) -> Any:
+def _read_from_db(name: str) -> Any:
     """The decrypted value, None when there is no row (or the database is unreachable)."""
     from django.db import DatabaseError
 
     from settings.models import StoredSecret
 
     try:
-        row = StoredSecret.objects.filter(key=key).first()
+        row = StoredSecret.objects.filter(key=name).first()
     except DatabaseError as exc:
-        logger.warning("secret '%s' not read from the database (%s); using settings.json", key,
+        logger.warning("secret '%s' not read from the database (%s); using settings.json", name,
                        type(exc).__name__)
         return None
     if row is None:
         return None
     try:
         payload = json.loads(_fernet().decrypt(row.ciphertext.encode()))
-        if payload["k"] != key:
+        if payload["k"] != name:
             raise ValueError("sealed under another key")
         return payload["v"]
     except Exception as exc:  # noqa: BLE001 -- never echo ciphertext or value
         raise RuntimeError(
-            f"could not decrypt secret '{key}' ({type(exc).__name__}): is SECRETS_MASTER_KEY the key it was saved with?"
+            f"could not decrypt secret '{name}' ({type(exc).__name__}): is SECRETS_MASTER_KEY the key it was saved with?"
         ) from None
 
 
@@ -83,20 +83,20 @@ def _prefer_settings() -> bool:
     return os.environ.get("SECRETS_PREFER_SETTINGS", "").strip().lower() in ("1", "true", "yes")
 
 
-def _db_secret(key: str, default: Any) -> Any:
+def _db_secret(name: str, default: Any) -> Any:
     """The value of a key with no Vault: stored row, else settings.json, in the order the deployment
     chose. A stored row that differs from a non-empty settings.json value is logged once (key name
     only) when it wins, because a later change to settings.json would otherwise be ignored silently."""
-    from_settings = settings_get(key, None)
+    from_settings = settings_get(name, None)
     if _prefer_settings() and from_settings not in (None, ""):
         return from_settings
-    stored = _read_from_db(key)
+    stored = _read_from_db(name)
     if stored is None:
         return from_settings if from_settings is not None else default
-    if from_settings not in (None, "", stored) and key not in _WARNED:
-        _WARNED.add(key)
+    if from_settings not in (None, "", stored) and name not in _WARNED:
+        _WARNED.add(name)
         logger.warning("secret '%s' saved in the UI overrides a different value in settings.json; "
-                       "a change made there is ignored (set SECRETS_PREFER_SETTINGS to reverse this)", key)
+                       "a change made there is ignored (set SECRETS_PREFER_SETTINGS to reverse this)", name)
     return stored
 
 
