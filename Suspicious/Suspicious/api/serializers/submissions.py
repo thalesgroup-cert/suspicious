@@ -203,7 +203,6 @@ class SubmissionAnalyzerReportSerializer(serializers.ModelSerializer):
             "categories",
             "report_summary",
             "report_taxonomy",
-            "report_full",
             "target",
             "created_at",
             "allow_listed",
@@ -220,6 +219,14 @@ class SubmissionAnalyzerReportSerializer(serializers.ModelSerializer):
     @extend_schema_field(AnalyzerReportTargetSerializer)
     def get_target(self, obj):
         return resolve_analyzer_report_target(obj)
+
+
+class SubmissionAnalyzerReportFullSerializer(SubmissionAnalyzerReportSerializer):
+    """The same report plus the raw analyzer output (``?include=report_full``). Large: a screenshot
+    or VirusTotal report makes a response of megabytes, and the UI does not read it."""
+
+    class Meta(SubmissionAnalyzerReportSerializer.Meta):
+        fields = [*SubmissionAnalyzerReportSerializer.Meta.fields, "report_full"]
 
 
 class BaseSubmissionSerializer(serializers.ModelSerializer):
@@ -342,7 +349,9 @@ class SubmissionDetailsSerializer(SubmissionRowSerializer):
 
     def get_analyzer_reports(self, obj):
         reports = self.context.get("analyzer_reports", [])
-        return SubmissionAnalyzerReportSerializer(reports, many=True).data
+        serializer = SubmissionAnalyzerReportFullSerializer if self.context.get("include_report_full") \
+            else SubmissionAnalyzerReportSerializer
+        return serializer(reports, many=True).data
 
     def get_url_artifacts(self, obj):
         """

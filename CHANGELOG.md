@@ -192,6 +192,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Lookyloo screenshots are no longer kept as base64 in `report_full`.** Once the PNG is in the object store the field is blanked (about 41% of the stored report bytes on dev). Existing reports: `python manage.py strip_report_screenshots` (`--dry-run` first); it skips any report whose stored image is missing. Scoring and the case report are unchanged; the image is served from the object store as before.
+- **`GET /api/submissions/<id>/` no longer returns `report_full` in `analyzer_reports`.** It is the raw analyzer output (a screenshot, VirusTotal or passive DNS report made a response of 2 MB) and the UI never read it. Ask for it with `?include=report_full`. The summary, taxonomy, level, score and target fields are unchanged.
 
 - Analysis engine layer (`connectors/engines.py`): every analysis job is started, fetched and
   announced through enabled `analysis` connectors (contract `catalog`, `start`, `fetch`, `webhook`;
