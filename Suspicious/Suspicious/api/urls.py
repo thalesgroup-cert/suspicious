@@ -54,6 +54,8 @@ from api.views.settings import (
     SettingsListHistoryView,
     SettingsListItemDeleteView,
     SettingsListView,
+    WatchRuleDetailView,
+    WatchRuleListView,
 )
 from api.views.submit import (
     SubmitConfigView,
@@ -138,6 +140,8 @@ urlpatterns = [
     path("submissions/<int:submission_id>/urls/<int:url_id>/analyze/",
          SubmissionUrlAnalyzeView.as_view(), name="submission-url-analyze"),
 
+    path("settings/watch-rules/", WatchRuleListView.as_view(), name="settings-watch-rules"),
+    path("settings/watch-rules/<int:pk>/", WatchRuleDetailView.as_view(), name="settings-watch-rule"),
     path("settings/list/<str:section>/", SettingsListView.as_view(), name="settings-list"),
     path("settings/list/<str:section>/history/", SettingsListHistoryView.as_view(), name="settings-list-history"),
     path("settings/list/<str:section>/<int:item_id>/", SettingsListItemDeleteView.as_view(), name="settings-list-delete"),

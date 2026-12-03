@@ -238,3 +238,40 @@ class ListChangeLog(models.Model):
 
     def __str__(self):
         return f"{self.action} {self.section}:{self.value}"
+
+
+
+WATCH_FIELDS = ("subject", "body", "sender", "url", "attachment")
+
+
+class WatchRule(models.Model):
+    """A pattern the SOC wants to hear about when a submission contains it (``pattern_watch`` connector)."""
+
+    name = models.CharField(max_length=120, unique=True)
+    pattern = models.CharField(max_length=500)
+    is_regex = models.BooleanField(default=False)
+    # Subset of WATCH_FIELDS; empty means all of them.
+    fields = models.JSONField(default=list, blank=True)
+    enabled = models.BooleanField(default=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
+    creation_date = models.DateTimeField(auto_now_add=True)
+    last_update = models.DateTimeField(auto_now=True)
+
+    def __str__(self) -> str:
+        return self.name
+
+
+class CaseWatchHit(models.Model):
+    """One rule matched in one case. Unique per case and rule name, so a redelivery never alerts twice."""
+
+    case = models.ForeignKey("case_handler.Case", on_delete=models.CASCADE, related_name="watch_hits")
+    rule = models.ForeignKey(WatchRule, null=True, on_delete=models.SET_NULL, related_name="hits")
+    rule_name = models.CharField(max_length=120)
+    field = models.CharField(max_length=20)
+    excerpt = models.CharField(max_length=200, blank=True)
+    # True once the SOC mail for this hit went out; a retry sends only the hits still False.
+    alerted = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["case", "rule_name"], name="uniq_watchhit_case_rule")]

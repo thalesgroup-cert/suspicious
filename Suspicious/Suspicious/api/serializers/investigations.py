@@ -248,6 +248,7 @@ class InvestigationRowSerializer(serializers.ModelSerializer):
     result = serializers.SerializerMethodField()
     reporter_email = serializers.EmailField(source="reporter.email", read_only=True)
     mail_preview_url = serializers.SerializerMethodField()
+    watch_rules = serializers.SerializerMethodField()
     is_reviewed = serializers.SerializerMethodField()
 
     class Meta:
@@ -255,8 +256,12 @@ class InvestigationRowSerializer(serializers.ModelSerializer):
         fields = [
             "id", "reporter_email", "status", "info", "created_at",
             "tests_done", "type", "result", "is_challengeable", "is_challenged",
-            "is_exercise", "mail_preview_url", "is_reviewed",
+            "is_exercise", "mail_preview_url", "watch_rules", "is_reviewed",
         ]
+
+    def get_watch_rules(self, obj: Case) -> list[str]:
+        """Names of the watch rules this case matched (prefetched by the views)."""
+        return [h.rule_name for h in obj.watch_hits.all()]
 
     def get_is_reviewed(self, obj: Case) -> bool:
         return obj.reviewed_at is not None
@@ -362,6 +367,10 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
             "is_exercise": obj.is_exercise,
             "exercise_domain": obj.exercise_domain,
             "exercise_source": obj.exercise_source,
+            "watch_hits": [
+                {"rule": h.rule_name, "field": h.field, "excerpt": h.excerpt}
+                for h in obj.watch_hits.all()
+            ],
             "reviewed_at": obj.reviewed_at,
             "reviewed_by": getattr(obj.reviewed_by, "email", "") or getattr(obj.reviewed_by, "username", ""),
         }

@@ -732,6 +732,13 @@ export default function InvestigationPage() {
                       <TableCell sx={{ maxWidth: 360 }}>
                         <Stack direction="row" spacing={0.75} sx={{ alignItems: "center", minWidth: 0 }}>
                           {r.is_exercise ? <Chip label="Exercise" size="small" color="info" variant="outlined" sx={{ fontSize: 11, flexShrink: 0 }} /> : null}
+                          {r.watch_rules?.length ? (
+                            <Chip
+                              label={`Watch: ${r.watch_rules.length === 1 ? r.watch_rules[0] : `${r.watch_rules.length} rules`}`}
+                              title={r.watch_rules.join(", ")}
+                              size="small" color="warning" variant="outlined" sx={{ fontSize: 11, flexShrink: 0 }}
+                            />
+                          ) : null}
                           {r.is_reviewed ? <Chip label="Reviewed" size="small" color="success" variant="outlined" sx={{ fontSize: 11, flexShrink: 0 }} /> : null}
                           <Typography noWrap title={r.info || undefined} sx={{ minWidth: 0 }}>
                             {r.info || "—"}

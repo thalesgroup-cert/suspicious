@@ -9,6 +9,7 @@ from rest_framework.response import Response
 
 from api.permissions.settings import IsAdminOrCERT
 from api.serializers.settings import (
+    WatchRuleSerializer,
     AnalyzerSettingsSerializer,
     AnalyzerUpdateSerializer,
     CISOUserSerializer,
@@ -21,7 +22,7 @@ from api.serializers.settings import (
 from api.utils.settings_service import SettingsListSectionService
 from cortex_job.models import Analyzer, AnalyzerReport
 from profiles.models import CISOProfile
-from settings.models import EmailFeederState
+from settings.models import EmailFeederState, WatchRule
 
 
 READ_ONLY_SECTIONS = {
@@ -236,3 +237,34 @@ class AnalyzerSettingsDetailView(generics.UpdateAPIView):
             analyzer.save(update_fields=update_fields)
 
         return Response(AnalyzerSettingsSerializer(analyzer).data)
+
+
+class WatchRuleListView(generics.ListCreateAPIView):
+    """GET, POST /api/settings/watch-rules/ (Admin and CERT). Every change lands in the list history."""
+
+    permission_classes = [IsAdminOrCERT]
+    serializer_class = WatchRuleSerializer
+    pagination_class = SettingsPagination
+    queryset = WatchRule.objects.select_related("user").order_by("-creation_date")
+
+    def perform_create(self, serializer):
+        rule = serializer.save(user=self.request.user)
+        SettingsListSectionService._log("watch_rules", "added", [rule.name], self.request.user)
+
+
+class WatchRuleDetailView(generics.RetrieveUpdateDestroyAPIView):
+    """GET, PATCH, DELETE /api/settings/watch-rules/<id>/"""
+
+    permission_classes = [IsAdminOrCERT]
+    serializer_class = WatchRuleSerializer
+    queryset = WatchRule.objects.select_related("user")
+    http_method_names = ["get", "patch", "delete", "head", "options"]
+
+    def perform_update(self, serializer):
+        rule = serializer.save()
+        SettingsListSectionService._log("watch_rules", "changed", [f"{rule.name} ({'on' if rule.enabled else 'off'})"], self.request.user)
+
+    def perform_destroy(self, instance):
+        name = instance.name
+        instance.delete()
+        SettingsListSectionService._log("watch_rules", "removed", [name], self.request.user)

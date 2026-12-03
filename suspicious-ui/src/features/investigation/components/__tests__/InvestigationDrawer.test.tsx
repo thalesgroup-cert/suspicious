@@ -234,6 +234,13 @@ describe("InvestigationDrawer - overview", () => {
     expect(screen.getByText("VirusTotal")).toBeInTheDocument();
   });
 
+  it("lists the watch rules a case matched, with the excerpt", () => {
+    const d = details({ case_infos: { score: 6, confidence: 70, classification: "SUSPICIOUS", watch_hits: [{ rule: "Falcon", field: "body", excerpt: "about project falcon" }] } });
+    renderWithProviders(<InvestigationDrawer {...props({ detailsQuery: loaded(d) })} />);
+    expect(screen.getByRole("heading", { name: "Watch rules" })).toBeInTheDocument();
+    expect(screen.getByText("about project falcon")).toBeInTheDocument();
+  });
+
   it("says who reviewed the case only when an analyst has", () => {
     const { unmount } = renderWithProviders(<InvestigationDrawer {...props()} />);
     expect(screen.queryByText(/^Reviewed by/)).toBeNull();
