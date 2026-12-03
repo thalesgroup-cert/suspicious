@@ -27,7 +27,7 @@ from connectors.models import ConnectorDelivery, ConnectorState
 from connectors.registry import registry
 from settings.config import SECRET_FIELDS, get_section, invalidate_cache
 from suspicious._config_common import settings_get
-from suspicious.secrets import SecretStoreUnavailable, get_secret, set_secret
+from suspicious.secrets import SecretStoreUnavailable, get_secret, set_secret, ui_overrides
 
 logger = logging.getLogger("api.connectors")
 
@@ -311,6 +311,11 @@ class ConnectorConfigView(APIView):
         return Response({"config": _mask_secret_leaves(payload, schema)})
 
 
+def cls_schema(name: str):
+    cls = _connector_or_none(name)
+    return cls.manifest.config_schema if cls else ()
+
+
 class ConnectorTestView(APIView):
     permission_classes = [IsAuthenticated, IsAdminOrCERT]
 
@@ -328,6 +333,14 @@ class ConnectorTestView(APIView):
                 health = connector.health_check()
         except Exception as exc: # noqa: BLE001  # surface as failed health
             health = HealthStatus(ok=False, detail=str(exc))
+        try:
+            masked = ui_overrides([f"integrations.{name}.{f.key}" for f in cls_schema(name) if f.type == "secret"])
+        except Exception:  # noqa: BLE001: a note must never fail the test button
+            masked = []
+        if masked:
+            fields = ", ".join(k.rsplit(".", 1)[-1] for k in masked)
+            health = HealthStatus(ok=health.ok, detail=f"{health.detail}. A value saved in the UI overrides "
+                                  f"settings.json for {fields}".lstrip(". "))
         state = get_state(name)
         state.last_health_ok = health.ok
         state.last_health_detail = health.detail

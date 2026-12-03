@@ -126,6 +126,24 @@ class ConnectorsApiTest(APITestCase):
         self.assertEqual(response.status_code, 409)
         self.assertIn("api_key", response.json()["errors"])
 
+    def test_config_put_stores_the_secret_encrypted_when_there_is_no_vault(self):
+        import os
+        from cryptography.fernet import Fernet
+        from settings.models import StoredSecret
+        from suspicious import secrets as sec
+        sec._CACHE.clear()
+        self.addCleanup(sec._CACHE.clear)
+        with mock.patch.dict(os.environ, {"VAULT_ADDR": "", "SECRETS_MASTER_KEY": Fernet.generate_key().decode()}):
+            response = self.client.put(
+                "/api/connectors/dummy/config/",
+                {"url": "http://x", "api_key": "topsecret"}, format="json",
+            )
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["config"]["api_key"], "********")
+            self.assertEqual(sec.get_secret("integrations.dummy.api_key"), "topsecret")
+        row = StoredSecret.objects.get(key="integrations.dummy.api_key")
+        self.assertNotIn("topsecret", row.ciphertext)
+
     def test_config_put_secret_write_failure_returns_502(self):
         with mock.patch("api.views.connectors.set_secret",
                         side_effect=RuntimeError("permission denied")):
@@ -206,6 +224,26 @@ class ConnectorsApiTest(APITestCase):
         self.assertTrue(response.json()["ok"])
         state = ConnectorState.objects.get(name="dummy")
         self.assertTrue(state.last_health_ok)
+
+    def test_test_endpoint_says_when_a_ui_saved_secret_masks_settings(self):
+        ConnectorState.objects.create(name="dummy", enabled=True)
+        with mock.patch.object(
+            self.registry, "instantiate", return_value=DummyConnector({"url": "http://x"})
+        ), mock.patch("api.views.connectors.ui_overrides", return_value=["api_key"]) as overrides:
+            response = self.client.post("/api/connectors/dummy/test/")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+        self.assertIn("saved in the UI", response.json()["detail"])
+        self.assertIn("api_key", response.json()["detail"])
+        overrides.assert_called_once_with(["integrations.dummy.api_key", "integrations.dummy.nested.deep.token"])
+
+    def test_test_endpoint_detail_is_unchanged_without_an_override(self):
+        ConnectorState.objects.create(name="dummy", enabled=True)
+        with mock.patch.object(
+            self.registry, "instantiate", return_value=DummyConnector({"url": "http://x"})
+        ), mock.patch("api.views.connectors.ui_overrides", return_value=[]):
+            detail = self.client.post("/api/connectors/dummy/test/").json()["detail"]
+        self.assertNotIn("saved in the UI", detail)
 
     def test_deliveries_paginated(self):
         for _ in range(3):
