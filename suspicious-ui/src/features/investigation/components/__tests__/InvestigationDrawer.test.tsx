@@ -223,7 +223,7 @@ describe("InvestigationDrawer - overview", () => {
     expect(text.indexOf("deny list")).toBeLessThan(text.indexOf("analyzers failed"));
     expect(text.indexOf("analyzers failed")).toBeLessThan(text.indexOf("Verdict"));
     expect(headings()).toEqual([
-      "Verdict", "Why this verdict", "AI classifier", "Reporter's challenge", "Reporter's context", "Artifact", "Reported by",
+      "Verdict", "Phishing exercise", "Why this verdict", "AI classifier", "Reporter's challenge", "Reporter's context", "Artifact", "Reported by",
     ]);
   });
 
