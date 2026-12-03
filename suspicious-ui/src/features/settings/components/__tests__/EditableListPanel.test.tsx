@@ -7,11 +7,12 @@ vi.mock("@/features/settings/api", () => ({
   listItems: vi.fn(),
   addItems: vi.fn(),
   removeItem: vi.fn(),
+  setIncludeSubdomains: vi.fn(),
   addFromFile: vi.fn(),
   fetchListHistory: vi.fn(),
 }));
 
-import { addItems, listItems, removeItem } from "@/features/settings/api";
+import { addItems, listItems, removeItem, setIncludeSubdomains } from "@/features/settings/api";
 import { EditableListPanel } from "@/features/settings/components/EditableListPanel";
 
 const mockList = vi.mocked(listItems);
@@ -39,6 +40,32 @@ describe("EditableListPanel", () => {
     expect(await screen.findByText("evil.com")).toBeInTheDocument();
     expect(screen.getByText("phish.net")).toBeInTheDocument();
     expect(screen.getByText("2 total")).toBeInTheDocument();
+  });
+
+  it("shows a subdomains switch only on the domain allow-list, off unless the row says so", async () => {
+    const user = userEvent.setup();
+    mockList.mockResolvedValue([
+      { id: "1", value: "corp.example", include_subdomains: true },
+      { id: "2", value: "github.io", include_subdomains: false },
+    ]);
+    vi.mocked(setIncludeSubdomains).mockResolvedValue({});
+    renderWithProviders(
+      <EditableListPanel section="domains_allow" title="Domains allowlist" placeholder="Add domains" />
+    );
+    expect(await screen.findByRole("switch", { name: "Include subdomains of corp.example" })).toBeChecked();
+    const shared = screen.getByRole("switch", { name: "Include subdomains of github.io" });
+    expect(shared).not.toBeChecked();
+    await user.click(shared);
+    await waitFor(() => expect(setIncludeSubdomains).toHaveBeenCalledWith("domains_allow", "2", true));
+  });
+
+  it("shows no subdomains switch on other lists", async () => {
+    mockList.mockResolvedValue([{ id: "1", value: "evil.com", include_subdomains: false }]);
+    renderWithProviders(
+      <EditableListPanel section="domains_deny" title="Domains denylist" placeholder="Add domains" />
+    );
+    await screen.findByText("evil.com");
+    expect(screen.queryByRole("switch", { name: /Include subdomains/ })).toBeNull();
   });
 
   it("shows the empty state when the list has no items", async () => {

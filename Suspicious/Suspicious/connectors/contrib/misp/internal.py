@@ -21,11 +21,18 @@ def company_domains() -> frozenset[str]:
 
 
 def allow_listed_domains() -> frozenset[str]:
-    """Allow-listed domains; matched exactly (see is_allow_listed)."""
+    """Allow-listed domains, matched exactly (see is_allow_listed). An entry that opted in to
+    "include subdomains" also adds "*.<domain>", which matches the names below it."""
     from settings.models import AllowListDomain
 
-    values = AllowListDomain.objects.values_list("domain__value", flat=True)
-    return frozenset(v.strip().lower().rstrip(".") for v in values if v)
+    out: set[str] = set()
+    for value, include in AllowListDomain.objects.values_list("domain__value", "include_subdomains"):
+        if value:
+            name = value.strip().lower().rstrip(".")
+            out.add(name)
+            if include:
+                out.add("*." + name)
+    return frozenset(out)
 
 
 def campaign_domains() -> frozenset[str]:
@@ -57,8 +64,12 @@ def is_company_domain(domain: str, domains) -> bool:
 
 
 def is_allow_listed(domain: str, allow_listed) -> bool:
-    """Exact match, like launch: allow-listing sharepoint.com must not hide evil.sharepoint.com."""
-    return (domain or "").strip().lower().rstrip(".") in allow_listed
+    """Exact match, like launch: allow-listing sharepoint.com must not hide evil.sharepoint.com,
+    unless that entry opted in to subdomains ("*.sharepoint.com" in the set)."""
+    from settings.allow_lists import parent_domains
+
+    name = (domain or "").strip().lower().rstrip(".")
+    return name in allow_listed or any("*." + p in allow_listed for p in parent_domains(name))
 
 
 def url_host(address: str | None) -> str:

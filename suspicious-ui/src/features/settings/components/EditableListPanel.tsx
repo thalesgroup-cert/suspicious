@@ -6,9 +6,11 @@ import {
   Chip,
   Checkbox,
   CircularProgress,
+  FormControlLabel,
   IconButton,
   InputAdornment,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from "@mui/material";
@@ -30,6 +32,7 @@ import {
   addItems,
   listItems,
   removeItem,
+  setIncludeSubdomains,
   type EditableListSection,
   type ListItem,
 } from "@/features/settings/api";
@@ -52,6 +55,7 @@ const ListItemRow = React.memo(function ListItemRow({
   deleting,
   deleteDisabled,
   checkColor,
+  onToggleSubdomains,
 }: {
   item: ListItem;
   selected: boolean;
@@ -63,6 +67,8 @@ const ListItemRow = React.memo(function ListItemRow({
   deleteDisabled: boolean;
   /** Checked-box colour, computed once by the parent so rows stay cheap and memoised. */
   checkColor: string;
+  /** Given only for the domain allow-list; the row then shows its "subdomains" switch. */
+  onToggleSubdomains?: (item: ListItem) => void;
 }) {
   const theme = useTheme();
   const { enqueueSnackbar } = useSnackbar();
@@ -74,9 +80,9 @@ const ListItemRow = React.memo(function ListItemRow({
         display: "grid",
         alignItems: "center",
         columnGap: 0.5,
-        gridTemplateColumns: "auto minmax(0, 1fr) auto auto",
+        gridTemplateColumns: "auto minmax(0, 1fr) auto auto auto",
         // Added-by sits on its own line under the value, on every width.
-        gridTemplateAreas: '"check value copy del" ". date date date"',
+        gridTemplateAreas: '"check value sub copy del" ". date date date date"',
         pl: 0.5,
         pr: 1,
         py: 0.25,
@@ -107,6 +113,22 @@ const ListItemRow = React.memo(function ListItemRow({
         by={item.added_by}
         sx={{ gridArea: "date", pb: 0.5, pl: 0.5 }}
       />
+
+      {onToggleSubdomains && item.include_subdomains !== undefined ? (
+        <FormControlLabel
+          sx={{ gridArea: "sub", m: 0, mr: 0.5 }}
+          label={<Typography variant="caption">Subdomains</Typography>}
+          title="Also treat every subdomain of this entry as allow-listed. Leave off for shared hosts such as github.io."
+          control={
+            <Switch
+              size="small"
+              checked={item.include_subdomains}
+              onChange={() => onToggleSubdomains(item)}
+              slotProps={{ input: { "aria-label": `Include subdomains of ${item.value}` } }}
+            />
+          }
+        />
+      ) : null}
 
       <IconButton
         size="small"
@@ -456,6 +478,15 @@ export function EditableListPanel({
     removeMutate(item);
   }, [removeMutate]);
 
+  const toggleSubdomains = React.useCallback(async (item: ListItem) => {
+    try {
+      await setIncludeSubdomains(section, item.id, !item.include_subdomains);
+      await qc.invalidateQueries({ queryKey: ["settings", "list", section] });
+    } catch {
+      enqueueSnackbar(`Could not change ${item.value}.`, { variant: "error" });
+    }
+  }, [section, qc, enqueueSnackbar]);
+
   function handleSelectAll() {
     setBulkStatus(null);
     setSelectedIds(new Set(allVisibleIds));
@@ -600,6 +631,7 @@ export function EditableListPanel({
                   deleting={deletingId === it.id && (removeMutation.isPending || bulkRunning)}
                   deleteDisabled={bulkRunning || removeMutation.isPending}
                   checkColor={accent.mark}
+                  onToggleSubdomains={section === "domains_allow" ? toggleSubdomains : undefined}
                 />
               ))}
             </Box>
