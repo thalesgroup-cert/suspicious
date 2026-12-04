@@ -2,7 +2,7 @@
 mapping has one source of truth. Match is by case-insensitive name prefix."""
 
 TIER_1_PREFIXES = ("VirusTotal", "MISP", "GoogleThreatIntelligence", "GTI")
-TIER_2_PREFIXES = ("AI_Mail_Analyzer", "Yara", "ThreatGrid", "CIRCLHashlookup", "Cuckoo", "Hybrid")
+TIER_2_PREFIXES = ("AI_Mail_Analyzer", "Yara", "ThreatGrid", "CIRCLHashlookup", "Cuckoo", "Hybrid", "Watcher_Detection")
 
 
 def tier_for(analyzer_name: str) -> int:

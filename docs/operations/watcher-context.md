@@ -35,3 +35,9 @@ When **both** the `watcher` and the `watcher_context` connectors are enabled, tw
 | An analyst (CERT or Admin, or a CISO acting in their scope, not on their own submission: the same rule as the other analyst extras) | The same sentences, plus the details: Watcher's rating and its meaning, registrar, registration and expiry dates, IP, web status, takedown, legal and blocking requests, UDRP status, and for a look-alike its status, source and what it imitates. |
 
 With either connector off, the endpoint answers `{"enabled": false}` and the button does not exist. A domain Watcher does not mention has no button. Another reporter's submission answers 404 as usual.
+## Confirmed look-alikes as evidence (`Watcher_Detection_1_0`)
+
+A second analyzer in the same connector, **tier 2**, looks only at the look-alike detections Watcher has **confirmed** (never `suspected`). It starts in **recording mode**: the report is level `info` and its full report says what it would have said (`would_say: suspicious`, `counts: false`, the domain it imitates), so the SOC can review the reports on real mail first. Its summary never names the domain it imitates (a summary can reach a reporter).
+
+Once you are satisfied, turn on the connector setting **`detection_counts`**: a confirmed detection then counts as `suspicious` at tier 2. It can never make a link Dangerous alone, but a trusted flag stops a tier-1 "clean" from making the link Safe (without it, a link to a confirmed imitation of your domain finishes Safe if reputation services have not heard of it). Sender domains are checked too. Statuses `false_positive`, `resolved`, `pending`, and (Watcher 4) already-adopted legitimate domains are never used.
+
