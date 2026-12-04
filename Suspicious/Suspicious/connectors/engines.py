@@ -558,9 +558,8 @@ def sync_connector_catalog(name: str, connector) -> int:
                 log_sync.error("%s analyzer %r: id too long; skipped.", name, entry.name)
                 continue
             defaults = {"analyzer_cortex_id": analyzer_id, "is_active": True, "source": name}
-            Analyzer.objects.update_or_create(
-                name=entry.name, defaults=defaults, create_defaults={**defaults, "tier": tier_for(entry.name)},
-            )
+            create = {**defaults, "tier": tier_for(entry.name), **({} if entry.weight is None else {"weight": entry.weight})}
+            Analyzer.objects.update_or_create(name=entry.name, defaults=defaults, create_defaults=create)
             synced.append(entry.name)
         # The AI vote's row (ai_model connector) is no engine analyzer: leave it active.
         Analyzer.objects.filter(source=name).exclude(name__in=[*synced, ai_name]).update(is_active=False)

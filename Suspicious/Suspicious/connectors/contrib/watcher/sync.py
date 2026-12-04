@@ -258,6 +258,26 @@ def sync_legit(legit_payload: dict[str, Any]) -> None:
     )
 
 
+def prune_missing(model, payloads: list, label: str) -> int:
+    """Delete the rows Watcher no longer lists, so a domain removed in Watcher is removed here too.
+
+    Only rows that came from Watcher (they have a ``watcher_id``) are touched; rows added by hand are kept. Run it
+    before the upserts: a domain deleted and added again in Watcher has a new id, and the old row would block it
+    (one row per domain). An empty answer from Watcher deletes nothing: one empty page must not clear the list.
+    """
+    ids = {p.get("id") for p in payloads if isinstance(p, dict) and p.get("id") is not None}
+    stale = model.objects.filter(watcher_id__isnull=False).exclude(watcher_id__in=ids)
+    count = stale.count()
+    if not count:
+        return 0
+    if not ids:
+        logger.warning("Watcher listed no %s but %s are held here: nothing removed", label, count)
+        return 0
+    stale.delete()
+    logger.info("Removed %s %s that Watcher no longer lists", count, label)
+    return count
+
+
 def run_watcher_sync() -> None:
     config = get_watcher_config()
     if config is None:
@@ -270,6 +290,7 @@ def run_watcher_sync() -> None:
     try:
         sites = client.get_sites()
         logger.info("Fetched %s sites from Watcher", len(sites))
+        prune_missing(WatcherMonitoredDomain, sites, "monitored domains")
 
         for site_payload in sites:
             try:
@@ -280,6 +301,7 @@ def run_watcher_sync() -> None:
         try:
             legits = client.get_legitimates()
             logger.info("Fetched %s legitimate domains from Watcher", len(legits))
+            prune_missing(WatcherLegitDomain, legits, "legitimate domains")
 
             for legit_payload in legits:
                 try:

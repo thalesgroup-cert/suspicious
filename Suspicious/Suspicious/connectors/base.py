@@ -180,6 +180,7 @@ class CatalogEntry:
     id: str
     name: str
     data_types: tuple[str, ...]
+    weight: float | None = None  # starting weight of a new analyzer row; None keeps the default
 
 
 @dataclass(frozen=True)
