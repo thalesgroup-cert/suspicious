@@ -32,7 +32,7 @@ jobs:
       # packages). Add a classic PAT with read:packages + delete:packages as the GHCR_CLEANUP_TOKEN repo
       # secret, or this job fails with a 403. Run it once by hand with dry_run on and read the log.
       - name: Delete untagged images that no tagged image uses
-        uses: dataaxiom/ghcr-cleanup-action@v1.2.2
+        uses: dataaxiom/ghcr-cleanup-action@v1.3.0
         with:
           token: ${{ secrets.GHCR_CLEANUP_TOKEN }}
           owner: thalesgroup-cert
