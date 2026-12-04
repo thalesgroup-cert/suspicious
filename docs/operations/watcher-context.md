@@ -48,3 +48,11 @@ A second analyzer in the same connector, **tier 2**, looks only at the look-alik
 
 Once you are satisfied, turn on the connector setting **`detection_counts`**: a confirmed detection then counts as `suspicious` at tier 2. It can never make a link Dangerous alone, but a trusted flag stops a tier-1 "clean" from making the link Safe (without it, a link to a confirmed imitation of your domain finishes Safe if reputation services have not heard of it). Sender domains are checked too. Statuses `false_positive`, `resolved`, `pending`, and (Watcher 4) already-adopted legitimate domains are never used.
 
+## In the downloadable case report (HTML and Markdown)
+
+Both formats of the case report (`GET /api/cases/<id>/report/` and `report.md`) carry what the connectors add:
+
+- a **Watcher** section, when both Watcher connectors are on and Watcher knows a domain of the case: each domain, where it appears, and what Watcher says. The same split as the Watcher tab: a reporter who downloads the report gets the sentences; an analyst also gets the details (rating, registrar, dates, takedown, UDRP, what a look-alike imitates);
+- in each flagged indicator's block, small tables and a line in the key findings for the built-in connectors that reported on it: **Address checks** (`url_evidence`: the points and the reason for each), **Look-alike of our domains** and **Domain age** (`domain_intel`), and **Watcher detection** (status, source, whether it counts in the verdict; the imitated domain for analysts only).
+
+Both formats use the same data and the same escaping rules: in Markdown every outside value is escaped or in a code span, in HTML it is autoescaped.
