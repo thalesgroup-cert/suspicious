@@ -29,6 +29,10 @@ event) is no report at all, never a failure.
 It is **off by default** (`rdap_enabled`): it sends the analysed domain, and only that, from the platform to its registry. Company
 and allow-listed domains are not looked up. If your deployment sends outbound traffic through a proxy, that proxy applies.
 
+### A young domain and reputation "clean"
+
+A reputation service answering "clean" about a domain registered a few days ago usually has not heard of it yet. While `Domain_Age_RDAP_1_0` reports a young domain, a "clean" vote from a trusted (tier 1 or 2) source is counted as no data, and the verdict says so. Flags are never discounted. Set `scoring.young_domain_clean_is_unknown` to `false` to turn this off. It has no effect while RDAP is off.
+
 ## Weight
 
 Both analyzers start at weight **0.1** (tier 3), under the 0.2 of a new analyzer: they inform the verdict and do not drive it.
