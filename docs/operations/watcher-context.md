@@ -24,3 +24,10 @@ Besides the monitored and legitimate domains, the sync now keeps Watcher's `conf
 
 - Fields such as the registration date are only as fresh as the last sync and as complete as Watcher's own checks; a site created through Watcher's API stays without them until Watcher's registry check has run.
 - The domain match is exact on the host or its registered domain; a monitored subdomain does not match its parent.
+
+## Confirmed look-alikes as evidence (`Watcher_Detection_1_0`)
+
+A second analyzer in the same connector, **tier 2**, looks only at the look-alike detections Watcher has **confirmed** (never `suspected`). It starts in **recording mode**: the report is level `info` and its full report says what it would have said (`would_say: suspicious`, `counts: false`, the domain it imitates), so the SOC can review the reports on real mail first. Its summary never names the domain it imitates (a summary can reach a reporter).
+
+Once you are satisfied, turn on the connector setting **`detection_counts`**: a confirmed detection then counts as `suspicious` at tier 2. It can never make a link Dangerous alone, but a trusted flag stops a tier-1 "clean" from making the link Safe (without it, a link to a confirmed imitation of your domain finishes Safe if reputation services have not heard of it). Sender domains are checked too. Statuses `false_positive`, `resolved`, `pending`, and (Watcher 4) already-adopted legitimate domains are never used.
+
