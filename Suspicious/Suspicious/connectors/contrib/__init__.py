@@ -17,4 +17,5 @@ BUILTIN_CONNECTOR_PATHS: tuple[str, ...] = (
     "connectors.contrib.pattern_watch.connector:PatternWatchConnector",
     "connectors.contrib.hypercare.connector:HypercareConnector",
     "connectors.contrib.domain_intel.connector:DomainIntelConnector",
+    "connectors.contrib.url_evidence.connector:UrlEvidenceConnector",
 )
