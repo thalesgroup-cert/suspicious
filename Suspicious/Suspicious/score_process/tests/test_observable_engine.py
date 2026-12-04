@@ -75,6 +75,28 @@ class ScoreObservableTests(SimpleTestCase):
         v = score_observable([sv("clean", tier=1), sv("malicious", tier=3)])
         self.assertEqual(v.band, "Suspicious")
 
+    # --- a young domain: reputation "clean" is not evidence ---
+    def test_young_domain_beats_a_tier1_clean(self):
+        v = score_observable([sv("clean", tier=1), sv("suspicious", name="Domain_Age_RDAP_1_0")])
+        self.assertEqual(v.band, "Suspicious")
+        self.assertEqual(v.counts["clean"], 0)
+        self.assertIn("newly registered", v.rationale[-1])
+
+    def test_young_domain_does_not_touch_other_flags_or_tier3_clean(self):
+        v = score_observable([sv("clean", tier=1), sv("clean", tier=3), sv("suspicious", name="Domain_Age_RDAP_1_0")])
+        self.assertEqual(v.counts["clean"], 1)
+
+    def test_established_domain_keeps_its_clean(self):
+        v = score_observable([sv("clean", tier=1), sv("no-data", name="Domain_Age_RDAP_1_0")])
+        self.assertEqual(v.band, "Safe")
+
+    def test_young_domain_discount_can_be_switched_off(self):
+        from unittest.mock import patch
+
+        with patch("settings.config.get_config", return_value=False):
+            v = score_observable([sv("clean", tier=1), sv("suspicious", name="Domain_Age_RDAP_1_0")])
+        self.assertEqual(v.band, "Safe")
+
 
 def ov(band, confidence=80):
     return ObservableVerdict(band, confidence, None, {}, [])

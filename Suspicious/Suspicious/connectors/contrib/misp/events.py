@@ -13,6 +13,7 @@ from common.locks import cache_lock
 from .client import MISPClient
 from .config_loader import load_misp_settings
 from .utils import (
+    add_analysis_link_attribute,
     add_case_number_attribute,
     current_month_event_name,
     first_day_of_month,
@@ -76,6 +77,7 @@ class MISPEventManager:
                 logger.info("Found existing MISP event %s for %r.", event_id, event_name)
                 event_data = self._misp.get_event(event_id)
                 add_case_number_attribute(self._misp, event_data["Event"]["id"], case.id)
+                add_analysis_link_attribute(self._misp, event_data["Event"]["id"], case.id)
                 event_obj = MISPEvent()
                 event_obj.load(event_data["Event"])
                 tag = get_detection_level_tag(case.results or "")
@@ -94,6 +96,7 @@ class MISPEventManager:
             created = self._misp.add_event(event)
             if "Event" in created and "id" in created["Event"]:
                 add_case_number_attribute(self._misp, created["Event"]["id"], case.id)
+                add_analysis_link_attribute(self._misp, created["Event"]["id"], case.id)
                 event_obj = MISPEvent()
                 event_obj.load(created["Event"])
                 tag = get_detection_level_tag(case.results or "")
