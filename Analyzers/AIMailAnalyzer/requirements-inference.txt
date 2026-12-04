@@ -4,7 +4,7 @@
 -r requirements.txt
 
 fastapi>=0.163.1
-uvicorn[standard]>=0.54.0
+uvicorn[standard]>=0.55.0
 # The retrain recipe (training/) runs in this image: class weights, groups, temperature fit.
 scikit-learn>=1.9.1
 scipy>=1.18.1
