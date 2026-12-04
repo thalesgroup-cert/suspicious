@@ -14,6 +14,7 @@ import { ExpandMoreOutlined } from "@mui/icons-material";
 import { alpha, useTheme } from "@mui/material/styles";
 
 import { analyzeUrl, type UrlArtifact } from "@/features/submissions/api";
+import { AboutDomain } from "@/features/submissions/components/AboutDomain";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
 
 // Helpers
@@ -177,6 +178,8 @@ export function UrlGroupList({ submissionId, urls }: UrlGroupListProps) {
 
               <AccordionDetails sx={{ p: 1.25 }}>
                 <Stack spacing={0.5}>
+                  {/* Not in the header: a button inside the header's button role is invalid */}
+                  <AboutDomain submissionId={submissionId} urlIds={items.map((u) => u.id)} />
                   {sorted.map((u) => {
                     const isBusy = busyIds.has(u.id);
                     const effectiveStatus =

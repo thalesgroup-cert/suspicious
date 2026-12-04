@@ -378,6 +378,28 @@ class SubmissionVerdictView(APIView):
         return Response(build_verdict(case))
 
 
+class SubmissionDomainContextView(APIView):
+    """What Watcher knows about the domains of a submission's links ("About this domain"). Open to whoever can open the
+    submission; the details (rating, registrar, takedown...) are for analysts only, a reporter gets plain sentences."""
+
+    permission_classes = [IsAuthenticated, CanAccessSubmission]
+
+    @extend_schema(summary="What Watcher knows about the domains of a submission's links")
+    def get(self, request, submission_id: int):
+        from api.utils.domain_context import domain_context_for
+
+        queryset = submission_queryset(
+            Case.objects.select_related(*CASE_DETAIL_SELECT_RELATED).prefetch_related(
+                "fileOrMail__mail__mail_artifacts__artifactIsUrl__url"
+            ),
+            request.user,
+        )
+        case = get_object_or_404(queryset, pk=submission_id)
+        self.check_object_permissions(request, case)
+        urls = SubmissionDetailsSerializer().get_url_artifacts(case)
+        return Response(domain_context_for(case, request, urls))
+
+
 class SubmissionTicketView(APIView):
     """GET: the ticket-shaped SOAR payload for a case (verdict, per-IOC
     verdicts, analyzer summary). POST: push that payload to TheHive as an
