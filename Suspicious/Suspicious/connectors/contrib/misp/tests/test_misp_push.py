@@ -51,6 +51,45 @@ class EventManagerTest(SimpleTestCase):
         self.assertIn("level::SUSPICIOUS", [t.name for t in event.tags])
 
 
+_LINKS = {"links": {"submissions": "https://suspicious.example/submissions/"}}
+
+
+class AnalysisLinkTest(SimpleTestCase):
+    def test_a_new_event_gets_a_link_to_the_analysis(self):
+        mgr, misp = _manager([])
+        with patch("settings.config.get_section", return_value=_LINKS), \
+                patch("connectors.contrib.misp.events.add_case_number_attribute"):
+            mgr.get_or_create_event(SimpleNamespace(id=5, results="Suspicious"))
+        attr = misp.add_attribute.call_args.args[1]
+        self.assertEqual(misp.add_attribute.call_args.args[0], "9")
+        self.assertEqual(attr["type"], "link")
+        self.assertEqual(attr["value"], "https://suspicious.example/investigation?open=5")
+        self.assertFalse(attr["to_ids"])
+
+    def test_an_existing_event_gets_it_too(self):
+        mgr, misp = _manager([{"Event": {"id": "7", "info": "Email Analysis - Case 5"}}])
+        with patch("settings.config.get_section", return_value=_LINKS), \
+                patch("connectors.contrib.misp.events.add_case_number_attribute"):
+            mgr.get_or_create_event(SimpleNamespace(id=5, results="Safe"))
+        self.assertEqual(misp.add_attribute.call_args.args[0], "7")
+
+    def test_no_public_url_means_no_link_and_no_error(self):
+        mgr, misp = _manager([])
+        with patch("settings.config.get_section", return_value={}), \
+                patch("connectors.contrib.misp.events.add_case_number_attribute"):
+            event = mgr.get_or_create_event(SimpleNamespace(id=5, results="Safe"))
+        misp.add_attribute.assert_not_called()
+        self.assertIsNotNone(event)
+
+    def test_a_refused_attribute_does_not_lose_the_event(self):
+        mgr, misp = _manager([])
+        misp.add_attribute.side_effect = RuntimeError("attribute already exists")
+        with patch("settings.config.get_section", return_value=_LINKS), \
+                patch("connectors.contrib.misp.events.add_case_number_attribute"):
+            event = mgr.get_or_create_event(SimpleNamespace(id=5, results="Safe"))
+        self.assertEqual(str(event.id), "9")
+
+
 class HashObjectTest(SimpleTestCase):
     def test_hashtype_spellings_in_use_are_accepted(self):
         for spelling, relation in (("sha256 hash", "sha256"), ("SHA-256", "sha256"), ("md5", "md5")):

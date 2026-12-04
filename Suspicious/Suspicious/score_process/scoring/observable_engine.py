@@ -9,7 +9,7 @@ the 5 GTI-comparison cases).
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional
 
 from score_process.scoring.sources import SourceVerdict
@@ -20,6 +20,33 @@ MIN_TRUSTED_COVERAGE = 1
 TIER_MULTIPLIER = {1: 4, 2: 2, 3: 1}
 
 _FLAGGED = ("malicious", "suspicious")
+
+# The domain_intel report that says "registered less than N days ago".
+YOUNG_DOMAIN_SOURCE = "Domain_Age_RDAP_1_0"
+
+
+def _young_domain_discount_on() -> bool:
+    """Kill switch: ``scoring.young_domain_clean_is_unknown`` (default on)."""
+    try:
+        from settings.config import get_config
+
+        return get_config("scoring.young_domain_clean_is_unknown", True) is not False
+    except Exception:  # noqa: BLE001 (scoring must never raise)
+        return True
+
+
+def _discount_young_domain(sources: list) -> tuple[list, bool]:
+    """A reputation service saying "clean" about a days-old domain has simply not heard of it yet.
+
+    When the domain-age source reports a young domain, a trusted (tier 1 or 2) "clean" vote
+    becomes "no-data". Flags are never touched: this only removes false comfort.
+    """
+    if not any(s.name == YOUNG_DOMAIN_SOURCE and s.verdict == "suspicious" for s in sources):
+        return sources, False
+    if not _young_domain_discount_on():
+        return sources, False
+    out = [replace(s, verdict="no-data") if s.verdict == "clean" and s.tier in (1, 2) else s for s in sources]
+    return out, out != list(sources)
 
 
 @dataclass(frozen=True)
@@ -51,6 +78,15 @@ def _confidence(sources, split: Optional[float] = None) -> int:
 
 
 def score_observable(sources: list) -> ObservableVerdict:
+    sources, young = _discount_young_domain(sources)
+    v = _score_observable(sources)
+    if young:
+        v = replace(v, rationale=list(v.rationale) + [
+            "The domain is newly registered, so a reputation \"clean\" about it is not counted: no service has had time to judge it."])
+    return v
+
+
+def _score_observable(sources: list) -> ObservableVerdict:
     counts = {"malicious": 0, "suspicious": 0, "clean": 0, "no-data": 0}
     for s in sources:
         counts[s.verdict] = counts.get(s.verdict, 0) + 1
