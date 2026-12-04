@@ -5,6 +5,7 @@ import { prettyResult, reportSucceeded, riskPalette } from "@/features/submissio
 import { RiskChip } from "@/features/submissions/components/AnalyzerReportCard";
 import { AiAssessmentSection } from "@/features/submissions/components/AiAssessmentSection";
 import { AllowListSection } from "@/features/submissions/components/AllowListSection";
+import { WatcherPreview } from "@/features/submissions/components/WatcherPreview";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
 import MailPreview from "@/shared/components/MailPreview";
 import { Section, Stat } from "@/shared/components/SheetSection";
@@ -21,9 +22,11 @@ type OverviewTabProps = {
   verdictHex?: string;
   aiAssessment?: AiAssessment | null;
   onSeeAll: () => void;
+  /** Opens the Watcher tab; the preview is left out without it. */
+  onOpenWatcher?: () => void;
 };
 
-export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyzersRan, verdictHex, aiAssessment, onSeeAll }: OverviewTabProps) {
+export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyzersRan, verdictHex, aiAssessment, onSeeAll, onOpenWatcher }: OverviewTabProps) {
   // Highest-risk successful analyzers above "Low risk": a failed run carries no verdict signal.
   const topRisks = React.useMemo(
     () =>
@@ -82,6 +85,7 @@ export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyz
       ) : null}
 
       <AllowListSection reports={reports} />
+      {onOpenWatcher ? <WatcherPreview caseId={row.id} onOpen={onOpenWatcher} /> : null}
 
       {ci ? (
         <Section title="Sources">

@@ -390,7 +390,8 @@ class SubmissionDomainContextView(APIView):
 
         queryset = submission_queryset(
             Case.objects.select_related(*CASE_DETAIL_SELECT_RELATED).prefetch_related(
-                "fileOrMail__mail__mail_artifacts__artifactIsUrl__url"
+                "fileOrMail__mail__mail_artifacts__artifactIsUrl__url",
+                "fileOrMail__mail__mail_artifacts__artifactIsDomain__domain",
             ),
             request.user,
         )

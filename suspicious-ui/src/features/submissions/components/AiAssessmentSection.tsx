@@ -1,6 +1,7 @@
 import { Alert, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import type { AiAssessment } from "../api";
 import { relativeTime } from "@/features/settings/connectorConfig";
+import { Section } from "@/shared/components/SheetSection";
 
 const TIER_MEANING = {
   high: "The model is confident",
@@ -23,8 +24,8 @@ const humanise = (s: string) => {
 // Similarity is a raw number server-side; never print it, only the rows.
 export function AiAssessmentSection({ assessment: a }: { assessment: AiAssessment }) {
   return (
+    <Section title="AI model assessment">
     <Stack spacing={1}>
-      <Typography variant="subtitle1" component="h3">AI model assessment</Typography>
       <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap>
         <Typography variant="subtitle2">{a.result}</Typography>
         {a.sub_class && <Chip size="small" variant="outlined" label={humanise(a.sub_class)} />}
@@ -77,5 +78,6 @@ export function AiAssessmentSection({ assessment: a }: { assessment: AiAssessmen
         </Table>
       )}
     </Stack>
+    </Section>
   );
 }

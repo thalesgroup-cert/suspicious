@@ -26,6 +26,8 @@ import { Heading } from "@/features/submissions/components/AnalyzerGroups";
 import { flatten } from "@/shared/lib/contrast";
 import { humanStatus } from "@/shared/lib/scoreUtils";
 import { InvestigationAnalysisTab } from "@/features/investigation/components/InvestigationAnalysisTab";
+import { WatcherFindings } from "@/features/submissions/components/WatcherFindings";
+import { useWatcherTab } from "@/features/submissions/useAboutDomains";
 import { MoreActions, PrimaryActions } from "@/features/investigation/components/InvestigationActions";
 import { InvestigationOverview, type EditPayload } from "@/features/investigation/components/InvestigationOverview";
 import { CommentThread } from "@/features/comments/CommentThread";
@@ -40,7 +42,7 @@ import {
 
 const BADGE_W = 132;
 
-const TABS = ["overview", "analysis", "discussion", "raw"] as const;
+const TABS = ["overview", "analysis", "watcher", "discussion", "raw"] as const;
 type TabKey = (typeof TABS)[number];
 
 function Panel({ value, tab, children }: { value: TabKey; tab: TabKey; children: React.ReactNode }) {
@@ -130,7 +132,11 @@ export function InvestigationDrawer({
     setPrevOpen(open);
     if (!open) setTabState({ tab: "overview" });
   }
-  const tab: TabKey = tabState.id === drawerRow?.id ? tabState.tab : "overview";
+  // The Watcher tab exists only when both Watcher connectors are on and Watcher knows a domain of this case.
+  const watcher = useWatcherTab(drawerRow?.id);
+  const pickedTab: TabKey = tabState.id === drawerRow?.id ? tabState.tab : "overview";
+  const tab: TabKey = pickedTab === "watcher" && !watcher.show ? "overview" : pickedTab;
+  const tabs = TABS.filter((t) => t !== "watcher" || watcher.show);
   // After Previous/Next the pressed button may become disabled (end of the page) and drop focus: hand it to the other one.
   const stepped = React.useRef<"prev" | "next" | null>(null);
   const prevBtn = React.useRef<HTMLButtonElement>(null);
@@ -148,6 +154,7 @@ export function InvestigationDrawer({
   const tabLabel = (t: TabKey) =>
     t === "overview" ? "Overview"
     : t === "analysis" ? (detailsQuery.data ? `Analysis (${analyzerReports.length})` : "Analysis")
+    : t === "watcher" ? `Watcher (${watcher.count})`
     : t === "discussion" ? (commentsQuery.data ? `Discussion (${commentsQuery.data.length})` : "Discussion")
     : "Raw";
 
@@ -246,7 +253,7 @@ export function InvestigationDrawer({
                   };
                 }}
               >
-                {TABS.map((t) => (
+                {tabs.map((t) => (
                   <Tab key={t} value={t} id={`investigation-tab-${t}`} aria-controls={`investigation-tabpanel-${t}`} label={tabLabel(t)} />
                 ))}
               </Tabs>
@@ -282,6 +289,10 @@ export function InvestigationDrawer({
                   setEditConfidence={setEditConfidence}
                   editClassification={editClassification}
                   setEditClassification={setEditClassification}
+                  onOpenWatcher={() => {
+                    setTabState({ id: drawerRow.id, tab: "watcher" });
+                    requestAnimationFrame(() => document.getElementById("investigation-tab-watcher")?.focus());
+                  }}
                 />
               </Panel>
 
@@ -289,12 +300,15 @@ export function InvestigationDrawer({
                 {/* Keyed by case: another case starts from the default expansion (the drawer unmounts on close). */}
                 <InvestigationAnalysisTab
                   key={drawerRow.id}
-                  caseId={caseId}
                   reports={analyzerReports}
                   observableGroup={observableGroup}
                   isLoading={detailsQuery.isLoading}
                   isError={detailsQuery.isError}
                 />
+              </Panel>
+
+              <Panel value="watcher" tab={tab}>
+                <WatcherFindings caseId={caseId} />
               </Panel>
 
               <Panel value="discussion" tab={tab}>

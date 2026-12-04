@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Box, Button, Divider, Popover, Stack, Typography } from "@mui/material";
 import { InfoOutlined } from "@mui/icons-material";
-import { useQuery } from "@tanstack/react-query";
 
-import { getAboutDomains, type AboutDomain as AboutDomainRow, type AboutDomainFact } from "@/features/submissions/api";
+import type { AboutDomain as AboutDomainRow, AboutDomainFact } from "@/features/submissions/api";
+import { useAboutDomains } from "@/features/submissions/useAboutDomains";
 
 const DETAIL_LABELS: Record<string, string> = {
   registrar: "Registrar",
@@ -38,6 +38,34 @@ function factRows(fact: AboutDomainFact): [string, string][] {
   return rows;
 }
 
+/** What Watcher holds on a domain, as small tables: for analysts only (the caller decides). */
+export function FactDetails({ facts }: { facts: AboutDomainFact[] }) {
+  return (
+    <Stack spacing={0.75} sx={{ mt: 1 }}>
+      {facts.map((fact, j) => {
+        const rows = factRows(fact);
+        return (
+          <Box key={`${fact.kind}-${j}`}>
+            <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 800, textTransform: "uppercase", fontSize: 10 }}>
+              {KIND_TITLE[fact.kind]}
+            </Typography>
+            {rows.length ? (
+              <Box component="dl" sx={{ m: 0, display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 1.5, rowGap: 0.25 }}>
+                {rows.map(([k, v]) => (
+                  <Box key={k} sx={{ display: "contents" }}>
+                    <Typography component="dt" variant="caption" color="text.secondary">{k}</Typography>
+                    <Typography component="dd" variant="caption" sx={{ m: 0 }}>{v}</Typography>
+                  </Box>
+                ))}
+              </Box>
+            ) : null}
+          </Box>
+        );
+      })}
+    </Stack>
+  );
+}
+
 /** The content of the panel for the domains of one row group: sentences for everyone, details for an analyst. */
 function AboutDomainContent({ rows, elevated }: { rows: AboutDomainRow[]; elevated: boolean }) {
   return (
@@ -53,43 +81,11 @@ function AboutDomainContent({ rows, elevated }: { rows: AboutDomainRow[]; elevat
               {line}
             </Typography>
           ))}
-          {elevated && row.details?.length ? (
-            <Stack spacing={0.75} sx={{ mt: 1 }}>
-              {row.details.map((fact, j) => {
-                const facts = factRows(fact);
-                return (
-                  <Box key={`${fact.kind}-${j}`}>
-                    <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 800, textTransform: "uppercase", fontSize: 10 }}>
-                      {KIND_TITLE[fact.kind]}
-                    </Typography>
-                    {facts.length ? (
-                      <Box component="dl" sx={{ m: 0, display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 1.5, rowGap: 0.25 }}>
-                        {facts.map(([k, v]) => (
-                          <Box key={k} sx={{ display: "contents" }}>
-                            <Typography component="dt" variant="caption" color="text.secondary">{k}</Typography>
-                            <Typography component="dd" variant="caption" sx={{ m: 0 }}>{v}</Typography>
-                          </Box>
-                        ))}
-                      </Box>
-                    ) : null}
-                  </Box>
-                );
-              })}
-            </Stack>
-          ) : null}
+          {elevated && row.details?.length ? <FactDetails facts={row.details} /> : null}
         </Box>
       ))}
     </Stack>
   );
-}
-
-function useAboutDomains(submissionId: number) {
-  return useQuery({
-    queryKey: ["aboutDomains", submissionId],
-    queryFn: () => getAboutDomains(submissionId),
-    retry: false,
-    staleTime: 5 * 60 * 1000,
-  }).data;
 }
 
 function PanelButton({ label, rows, elevated, name }: { label: string; rows: AboutDomainRow[]; elevated: boolean; name?: string }) {
@@ -129,25 +125,4 @@ export function AboutDomain({ submissionId, urlIds }: AboutDomainProps) {
   const rows = data.domains.filter((d) => d.url_ids.some((id) => urlIds.includes(id)));
   if (rows.length === 0) return null;
   return <PanelButton label="About this domain" name="About this domain" rows={rows} elevated={data.elevated} />;
-}
-
-/**
- * The same panel for the whole case, one button per domain Watcher knows: for the Investigation view, which has no URL groups.
- * Nothing at all while the Watcher connectors are off or when Watcher knows none of the case's domains.
- */
-export function AboutDomainsBar({ caseId }: { caseId: number }) {
-  const data = useAboutDomains(caseId);
-  if (!data?.enabled || data.domains.length === 0) return null;
-  return (
-    <Box component="section" aria-label="Known to Watcher" sx={{ px: 2.25, pt: 2, pb: 0.5 }}>
-      <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 800, textTransform: "uppercase", fontSize: 10, letterSpacing: 0.4 }}>
-        Known to Watcher
-      </Typography>
-      <Stack direction="row" spacing={0.75} useFlexGap sx={{ flexWrap: "wrap", mt: 0.75 }}>
-        {data.domains.map((row) => (
-          <PanelButton key={row.domain} label={row.domain} name={`About ${row.domain}`} rows={[row]} elevated={data.elevated} />
-        ))}
-      </Stack>
-    </Box>
-  );
 }
