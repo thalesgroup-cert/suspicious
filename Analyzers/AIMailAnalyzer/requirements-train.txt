@@ -6,7 +6,7 @@
 # Usage: pip install -r requirements.txt -r requirements-train.txt
 -r requirements.txt
 
-pandas>=3.1.1
+pandas>=3.1.2
 pyarrow>=26.0.1
 scikit-learn>=1.9.1
 imbalanced-learn>=0.14.2
