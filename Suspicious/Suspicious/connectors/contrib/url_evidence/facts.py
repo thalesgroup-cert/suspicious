@@ -76,7 +76,7 @@ def _brand_labels(company: frozenset[str]) -> dict[str, str]:
     return out
 
 
-def _outer_facts(url: str, company: frozenset[str]) -> list[Fact]:
+def _outer_facts(url: str, company: frozenset[str], brands: frozenset[str]) -> list[Fact]:
     facts: list[Fact] = []
     try:
         parts = urlsplit(url if "//" in url else f"//{url}")
@@ -105,11 +105,12 @@ def _outer_facts(url: str, company: frozenset[str]) -> list[Fact]:
             facts.append(Fact("dynamic_dns", "host", 6, "a dynamic DNS name"))
         mine = {d.lower() for d in company}
         registered = ext.registered_domain.lower()
-        if mine and registered not in mine:
+        if (mine or brands) and registered not in mine:
             subdomains = host[: -len(registered)] if registered and host.endswith(registered) else host
-            for label, reg in _brand_labels(frozenset(mine)).items():
+            labels = {**{b: "" for b in brands}, **_brand_labels(frozenset(mine))}
+            for label, reg in labels.items():
                 if label in subdomains.replace("-", ".") or label in ext.domain.lower():
-                    facts.append(Fact("brand_on_other_host", "brand", 10, f"the name {label} appears on a host that is not {reg}"))
+                    facts.append(Fact("brand_on_other_host", "brand", 10, f"the name {label} appears on a host that is not {reg or 'one of ours'}"))
                     break
     rest = unquote(parts.path or "") + "?" + unquote(parts.query or "") + "#" + unquote(parts.fragment or "")
     if _email_in(rest) or _email_in((parts.path or "") + (parts.query or "") + (parts.fragment or "")):
@@ -130,15 +131,15 @@ def _inner_url(url: str) -> str | None:
     return None
 
 
-def evaluate(url: str, company: frozenset[str] = frozenset(), _depth: int = 0) -> list[Fact]:
+def evaluate(url: str, company: frozenset[str] = frozenset(), brands: frozenset[str] = frozenset(), _depth: int = 0) -> list[Fact]:
     """Every fact found in ``url`` and in the URLs hidden inside it, up to three layers deep."""
     if not url or len(url) > MAX_URL:
         return []
-    facts = _outer_facts(url, company)
+    facts = _outer_facts(url, company, brands)
     if _depth < MAX_DEPTH:
         inner = _inner_url(url)
         if inner and inner != url:
-            nested = evaluate(inner, company, _depth + 1)
+            nested = evaluate(inner, company, brands, _depth + 1)
             for f in nested:
                 facts.append(Fact(f"inner_{f.key}", "nested", min(f.points, NESTED_CAP), f"in a URL inside the link: {f.note}"))
     return facts

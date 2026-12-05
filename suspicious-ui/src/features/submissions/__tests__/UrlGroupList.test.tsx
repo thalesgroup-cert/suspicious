@@ -1,9 +1,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
+import { renderWithProviders as render } from "@/test/utils";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("@/api/client", () => ({
-  api: { post: vi.fn().mockResolvedValue({ data: { status: "queued", url_id: 2 } }) },
+  api: {
+    post: vi.fn().mockResolvedValue({ data: { status: "queued", url_id: 2 } }),
+    get: vi.fn().mockResolvedValue({ data: { enabled: false, elevated: false, domains: [] } }), // "About this domain": Watcher off
+  },
 }));
 
 import { UrlGroupList } from "@/features/submissions/components/UrlGroupList";
@@ -54,5 +58,18 @@ describe("UrlGroupList", () => {
     await waitFor(() => {
       expect(api.post).toHaveBeenCalledWith("/submissions/5/urls/2/analyze/");
     });
+  });
+
+  it("offers About this domain inside the group, not inside the header button, and opening it keeps the group open", async () => {
+    vi.mocked(api.get).mockResolvedValue({
+      data: { enabled: true, elevated: false, domains: [{ domain: "shop.example.com", url_ids: [1], lines: ["Our security team monitors this domain."] }] },
+    });
+    const user = userEvent.setup();
+    render(<UrlGroupList submissionId={5} urls={urls} />);
+    const button = await screen.findByRole("button", { name: "About this domain" });
+    expect(button.closest("[aria-expanded]")).toBeNull();
+    await user.click(button);
+    expect(await screen.findByText("Our security team monitors this domain.")).toBeInTheDocument();
+    expect(screen.getByText("https://shop.example.com/product/a")).toBeInTheDocument();
   });
 });

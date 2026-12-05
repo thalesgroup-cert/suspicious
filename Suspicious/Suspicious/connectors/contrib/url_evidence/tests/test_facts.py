@@ -38,6 +38,14 @@ class FactsTest(SimpleTestCase):
         self.assertEqual(keys("https://mail.meridiangroup.com/"), [])
         self.assertEqual(keys("https://meridiangroup.evil-site.com/login", frozenset()), [])
 
+    def test_watcher_keywords_count_as_names_of_ours(self):
+        brands = frozenset({"meridian"})
+        found = [f.key for f in evaluate("https://meridian-payroll.evil-site.com/login", frozenset(), brands)]
+        self.assertEqual(found, ["brand_on_other_host"])
+        self.assertIn("one of ours", evaluate("https://meridian.evil-site.com/", frozenset(), brands)[0].note)
+        self.assertEqual(evaluate("https://example.com/", frozenset(), brands), [])
+        self.assertEqual(evaluate("https://meridian.evil-site.com/", frozenset(), frozenset()), [])
+
     def test_an_address_in_the_link_plain_or_encoded(self):
         self.assertEqual(keys("https://example.com/p?e=jordan.kim@meridian.example"), ["address_in_url"])
         self.assertEqual(keys("https://example.com/p?e=jordan.kim%40meridian.example"), ["address_in_url"])

@@ -9,6 +9,7 @@ vi.mock("@/features/settings/components/connectors", () => ({
 }));
 vi.mock("@/features/submissions/api", () => ({
   pushSubmissionToTheHive: vi.fn(),
+  getAboutDomains: vi.fn().mockResolvedValue({ enabled: false, elevated: false, domains: [] }),
 }));
 
 import { getEnabledConnectors } from "@/features/settings/components/connectors";

@@ -22,6 +22,8 @@ import { CopyIconButton } from "@/shared/components/CopyIconButton";
 import { AnalysisTab } from "@/features/submissions/components/AnalysisTab";
 import { DrawerActions } from "@/features/submissions/components/DrawerActions";
 import { OverviewTab } from "@/features/submissions/components/OverviewTab";
+import { WatcherFindings } from "@/features/submissions/components/WatcherFindings";
+import { useWatcherTab } from "@/features/submissions/useAboutDomains";
 import { CommentThread } from "@/features/comments/CommentThread";
 import { fmtDate, groupReportsByArtifact } from "@/features/submissions/utils";
 import { humanStatus } from "@/shared/lib/scoreUtils";
@@ -29,7 +31,7 @@ import { tabLabelColors } from "@/features/submissions/tabColors";
 
 const BADGE_W = 132;
 
-const TABS = ["overview", "analysis", "comments"] as const;
+const TABS = ["overview", "analysis", "watcher", "comments"] as const;
 type TabKey = (typeof TABS)[number];
 
 // Case types, not report target kinds: kindLabel maps targets (there MAIL means "Email address").
@@ -99,7 +101,11 @@ export function SubmissionDrawer({
 
   // The tab belongs to the submission it was picked on: another submission opens on Overview.
   const [tabState, setTabState] = React.useState<{ id?: number; tab: TabKey }>({ tab: "overview" });
-  const tab: TabKey = tabState.id === selectedRow?.id ? tabState.tab : "overview";
+  // The Watcher tab exists only when both Watcher connectors are on and Watcher knows a domain of this submission.
+  const watcher = useWatcherTab(selectedRow?.id);
+  const pickedTab: TabKey = tabState.id === selectedRow?.id ? tabState.tab : "overview";
+  const tab: TabKey = pickedTab === "watcher" && !watcher.show ? "overview" : pickedTab;
+  const tabs = TABS.filter((t) => t !== "watcher" || watcher.show);
   // After Previous/Next the pressed button may become disabled (end of the page) and drop focus: hand it to the other one.
   const stepped = React.useRef<"prev" | "next" | null>(null);
   const prevBtn = React.useRef<HTMLButtonElement>(null);
@@ -114,6 +120,7 @@ export function SubmissionDrawer({
   const tabLabel = (t: TabKey) =>
     t === "overview" ? "Overview"
     : t === "analysis" ? (detailsQuery.data ? `Analysis (${analyzerReports.length})` : "Analysis")
+    : t === "watcher" ? `Watcher (${watcher.count})`
     : commentsQuery.data ? `Comments (${commentsQuery.data.length})` : "Comments";
 
   return (
@@ -196,7 +203,7 @@ export function SubmissionDrawer({
                   };
                 }}
               >
-                {TABS.map((t) => (
+                {tabs.map((t) => (
                   <Tab key={t} value={t} id={`submission-tab-${t}`} aria-controls={`submission-tabpanel-${t}`}
                     label={tabLabel(t)} />
                 ))}
@@ -214,6 +221,10 @@ export function SubmissionDrawer({
                   noAnalyzersRan={noAnalyzersRan}
                   verdictHex={verdictHex}
                   aiAssessment={detailsQuery.data?.ai_assessment}
+                  onOpenWatcher={() => {
+                    setTabState({ id: selectedRow.id, tab: "watcher" });
+                    requestAnimationFrame(() => document.getElementById("submission-tab-watcher")?.focus());
+                  }}
                   onSeeAll={() => {
                     setTabState({ id: selectedRow.id, tab: "analysis" });
                     // The button that was focused unmounts with the Overview panel; keep focus in the tablist.
@@ -232,6 +243,10 @@ export function SubmissionDrawer({
                   isError={detailsQuery.isError}
                   hideReports={noAnalyzersRan && !detailsQuery.isLoading && !detailsQuery.isError}
                 />
+              </Panel>
+
+              <Panel value="watcher" tab={tab}>
+                <WatcherFindings caseId={selectedRow.id} />
               </Panel>
 
               <Panel value="comments" tab={tab}>
