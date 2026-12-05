@@ -38,6 +38,7 @@ import { DashboardLoading } from "@/features/dashboard/components/StatePanels";
 import KpiTrendPanels from "@/features/dashboard/components/KpiTrendPanels";
 import OutcomesPanel from "@/features/dashboard/components/OutcomesPanel";
 import ByTypePanel from "@/features/dashboard/components/ByTypePanel";
+import TriagePanel from "@/features/dashboard/components/TriagePanel";
 import { EmptyState } from "@/shared/components/EmptyState";
 
 const OVERALL_ONLY: DashboardScopes = { default: "ALL", options: [{ key: "ALL", label: "Overall" }] };
@@ -411,6 +412,7 @@ export default function DashboardPage() {
   const panels: Array<[string, React.ReactNode]> = data
     ? [
         [PANEL_KEYS.KPI_TRENDS, <KpiTrendPanels summary={data} />],
+        [PANEL_KEYS.TRIAGE, <TriagePanel summary={data} />],
         [PANEL_KEYS.OUTCOMES, <OutcomesPanel outcomes={data.outcomes} inProgress={data.in_progress} reports={data.reports} />],
         [PANEL_KEYS.BY_TYPE, <ByTypePanel byType={data.by_type} />],
         // Names reach the page only for elevated users; null means no panel at all.
