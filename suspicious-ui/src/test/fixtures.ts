@@ -38,9 +38,25 @@ export const fixtureDashboardSummary: DashboardSummary = {
   by_type: { MAIL: 400, FILE: 50, URL: 40, IP: 10, HASH: 5, IOC: 5, UNKNOWN: 2 },
   reporters: 128,
   new_users: 4,
+  triage: {
+    time_to_verdict: { median: 540, p90: 5400, n: 440 },
+    time_to_report: { median: 7200, p90: 86400, n: 380 },
+    finished: 491,
+    handled_without_analyst: 400,
+    challenged: 12,
+    campaigns: { count: 9, largest: 31, cases: 120 },
+  },
   previous: {
     reports: 480,
     outcomes: { safe: 190, inconclusive: 70, suspicious: 140, dangerous: 55, failure: 2 },
+    triage: {
+      time_to_verdict: { median: 780, p90: 7200, n: 400 },
+      time_to_report: { median: null, p90: null, n: 0 },
+      finished: 457,
+      handled_without_analyst: 380,
+      challenged: 10,
+      campaigns: { count: 7, largest: 22, cases: 90 },
+    },
   },
   trend: [
     { week_start: "2026-09-28", reports: 90 },

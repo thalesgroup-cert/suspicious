@@ -9,6 +9,19 @@ export type ByType = Record<(typeof TYPE_KEYS)[number], number>;
 export type ScopeOption = { key: string; label: string };
 export type LabelValue = { label: string; value: number };
 
+/** Seconds; null when no case of the month could be measured. */
+export type Spread = { median: number | null; p90: number | null; n: number };
+
+/** How fast and how hands-free triage was. */
+export type Triage = {
+  time_to_verdict: Spread;
+  time_to_report: Spread;
+  finished: number;
+  handled_without_analyst: number;
+  challenged: number;
+  campaigns: { count: number; largest: number; cases: number };
+};
+
 export type DashboardSummary = {
   month: number;
   year: number;
@@ -23,7 +36,8 @@ export type DashboardSummary = {
   by_type: ByType;
   reporters: number;
   new_users: number;
-  previous: { reports: number; outcomes: Outcomes };
+  previous: { reports: number; outcomes: Outcomes; triage: Triage };
+  triage: Triage;
   trend: Array<{ week_start: string; reports: number }>;
   /** Reporter names: only for CERT/Admin/CISO, null for everyone else. */
   top_reporters: LabelValue[] | null;
@@ -46,6 +60,25 @@ function num(value: unknown): number {
 function counts<K extends string>(keys: readonly K[], raw: unknown): Record<K, number> {
   const src = (raw ?? {}) as Record<string, unknown>;
   return Object.fromEntries(keys.map((k) => [k, num(src[k])])) as Record<K, number>;
+}
+
+function spread(raw: unknown): Spread {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const sec = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return { median: sec(o.median), p90: sec(o.p90), n: num(o.n) };
+}
+
+function triage(raw: unknown): Triage {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const c = (o.campaigns ?? {}) as Record<string, unknown>;
+  return {
+    time_to_verdict: spread(o.time_to_verdict),
+    time_to_report: spread(o.time_to_report),
+    finished: num(o.finished),
+    handled_without_analyst: num(o.handled_without_analyst),
+    challenged: num(o.challenged),
+    campaigns: { count: num(c.count), largest: num(c.largest), cases: num(c.cases) },
+  };
 }
 
 function labelValues(raw: unknown): LabelValue[] {
@@ -77,7 +110,8 @@ function normalizeDashboardSummary(data: Raw): DashboardSummary {
     by_type: counts(TYPE_KEYS, d.by_type),
     reporters: num(d.reporters),
     new_users: num(d.new_users),
-    previous: { reports: num(previous?.reports), outcomes: counts(OUTCOME_KEYS, previous?.outcomes) },
+    triage: triage(d.triage),
+    previous: { reports: num(previous?.reports), outcomes: counts(OUTCOME_KEYS, previous?.outcomes), triage: triage(previous?.triage) },
     trend: trend
       .filter((p) => typeof p?.week_start === "string")
       .map((p) => ({ week_start: p.week_start as string, reports: num(p.reports) })),

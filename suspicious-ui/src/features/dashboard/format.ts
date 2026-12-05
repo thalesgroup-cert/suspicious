@@ -77,3 +77,24 @@ export function delta(prevLabel: string, current: number, previous: number, hasP
   const pct = previous > 0 ? ` (${sign}${Math.round((d / previous) * 100)}%)` : "";
   return `vs ${prevLabel}: ${sign}${d.toLocaleString()}${pct} from ${previous.toLocaleString()}`;
 }
+
+
+/** A duration in seconds as people read it: "45 s", "12 min", "3 h 20 min", "2 d 4 h"; "-" when there is none. */
+export function duration(seconds: number | null): string {
+  if (seconds === null) return "-";
+  const s = Math.round(seconds);
+  if (s < 60) return `${s} s`;
+  const min = Math.round(s / 60);
+  if (min < 60) return `${min} min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return min % 60 ? `${h} h ${min % 60} min` : `${h} h`;
+  const d = Math.floor(h / 24);
+  return h % 24 ? `${d} d ${h % 24} h` : `${d} d`;
+}
+
+/** A share as a whole percent; "<1%" for a small non-zero share, "-" when there is no base. */
+export function share(part: number, whole: number): string {
+  if (whole <= 0) return "-";
+  const pct = (part / whole) * 100;
+  return part > 0 && pct < 1 ? "<1%" : `${Math.round(pct)}%`;
+}

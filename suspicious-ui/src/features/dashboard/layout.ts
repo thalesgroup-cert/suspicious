@@ -4,6 +4,7 @@ export type ResponsiveLayouts = Partial<Record<string, Layout>>;
 
 export const PANEL_KEYS = {
   KPI_TRENDS: "kpi-trends",
+  TRIAGE: "triage",
   OUTCOMES: "outcomes",
   BY_TYPE: "by-type",
   TOP_REPORTERS: "top-reporters",
@@ -17,6 +18,7 @@ export const ROW_HEIGHT = 32;
 // ~180px, outcomes and by-type ~330px, ten reporters ~420px in one column and
 // ~250px in the two columns a full-width panel gets.
 const KPI_H = 5;
+const TRIAGE_H = 5;
 const MID_H = 8;
 const REPORTERS_H = 10;
 const REPORTERS_WIDE_H = 7;
@@ -24,9 +26,10 @@ const REPORTERS_WIDE_H = 7;
 function stacked(cols: number): Layout {
   return [
     { i: PANEL_KEYS.KPI_TRENDS, x: 0, y: 0, w: cols, h: KPI_H, minH: 4 },
-    { i: PANEL_KEYS.OUTCOMES, x: 0, y: KPI_H, w: cols, h: MID_H, minH: 6 },
-    { i: PANEL_KEYS.BY_TYPE, x: 0, y: KPI_H + MID_H, w: cols, h: MID_H, minH: 4 },
-    { i: PANEL_KEYS.TOP_REPORTERS, x: 0, y: KPI_H + 2 * MID_H, w: cols, h: REPORTERS_H, minH: 4 },
+    { i: PANEL_KEYS.TRIAGE, x: 0, y: KPI_H, w: cols, h: TRIAGE_H, minH: 4 },
+    { i: PANEL_KEYS.OUTCOMES, x: 0, y: KPI_H + TRIAGE_H, w: cols, h: MID_H, minH: 6 },
+    { i: PANEL_KEYS.BY_TYPE, x: 0, y: KPI_H + TRIAGE_H + MID_H, w: cols, h: MID_H, minH: 4 },
+    { i: PANEL_KEYS.TOP_REPORTERS, x: 0, y: KPI_H + TRIAGE_H + 2 * MID_H, w: cols, h: REPORTERS_H, minH: 4 },
   ];
 }
 
@@ -34,9 +37,10 @@ function stacked(cols: number): Layout {
 // user without the reporters panel gets no hole in the grid.
 const WIDE: Layout = [
   { i: PANEL_KEYS.KPI_TRENDS, x: 0, y: 0, w: 12, h: KPI_H, minW: 6, minH: 4 },
-  { i: PANEL_KEYS.OUTCOMES, x: 0, y: KPI_H, w: 6, h: MID_H, minW: 4, minH: 6 },
-  { i: PANEL_KEYS.BY_TYPE, x: 6, y: KPI_H, w: 6, h: MID_H, minW: 4, minH: 4 },
-  { i: PANEL_KEYS.TOP_REPORTERS, x: 0, y: KPI_H + MID_H, w: 12, h: REPORTERS_WIDE_H, minW: 4, minH: 4 },
+  { i: PANEL_KEYS.TRIAGE, x: 0, y: KPI_H, w: 12, h: TRIAGE_H, minW: 6, minH: 4 },
+  { i: PANEL_KEYS.OUTCOMES, x: 0, y: KPI_H + TRIAGE_H, w: 6, h: MID_H, minW: 4, minH: 6 },
+  { i: PANEL_KEYS.BY_TYPE, x: 6, y: KPI_H + TRIAGE_H, w: 6, h: MID_H, minW: 4, minH: 4 },
+  { i: PANEL_KEYS.TOP_REPORTERS, x: 0, y: KPI_H + TRIAGE_H + MID_H, w: 12, h: REPORTERS_WIDE_H, minW: 4, minH: 4 },
 ];
 
 export const DEFAULT_LAYOUTS: ResponsiveLayouts = { lg: WIDE, md: WIDE, sm: stacked(6), xs: stacked(1) };

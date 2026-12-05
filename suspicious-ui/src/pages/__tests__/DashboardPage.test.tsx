@@ -321,7 +321,7 @@ describe("DashboardPage - Test Suite", () => {
       renderWithProviders(<DashboardPage />, { initialPath: "/dashboard" });
       await screen.findByRole("region", { name: "Top reporters" }, { timeout: 5000 });
       const headings = screen.getAllByRole("heading");
-      expect(headings.map((h) => Number(h.tagName.slice(1)))).toEqual([1, 2, 2, 2, 2, 2, 2]);
+      expect(headings.map((h) => Number(h.tagName.slice(1)))).toEqual([1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]);
       expect(headings[0]).toHaveTextContent("Dashboard");
       expect(screen.queryByText(/overview/i)).not.toBeInTheDocument();
       const names = screen.getAllByRole("region").map((r) => r.getAttribute("aria-labelledby"));
@@ -380,7 +380,7 @@ describe("DashboardPage - Test Suite", () => {
       vi.mocked(getDashboardSummary).mockResolvedValue({ ...fixtureDashboardSummary, top_reporters: null });
       renderWithProviders(<DashboardPage />, { initialPath: "/dashboard" });
       await screen.findByRole("region", { name: "Outcomes" }, { timeout: 5000 });
-      await waitFor(() => expect(document.querySelectorAll(".react-grid-item").length).toBe(3));
+      await waitFor(() => expect(document.querySelectorAll(".react-grid-item").length).toBe(4));
       expect(screen.queryByRole("region", { name: "Top reporters" })).not.toBeInTheDocument();
       expect(screen.queryByText(/top reporters/i)).not.toBeInTheDocument();
       expect(screen.queryByText("phishing-corp")).not.toBeInTheDocument();
@@ -403,7 +403,7 @@ describe("DashboardPage - Test Suite", () => {
         expect(heading.tagName).toBe("H2");
         return heading.textContent;
       });
-      expect(names).toEqual(["Reports", "Dangerous", "Reporters", "Outcomes", "What was reported", "Top reporters"]);
+      expect(names).toEqual(["Reports", "Dangerous", "Reporters", "Time to verdict", "Time to report", "Handled without an analyst", "Challenged by reporters", "Campaigns", "Outcomes", "What was reported", "Top reporters"]);
     });
 
     it("still renders every panel from an older saved layout that lacks the new panels", async () => {
@@ -420,7 +420,7 @@ describe("DashboardPage - Test Suite", () => {
       vi.mocked(getMe).mockResolvedValue({ ...plainUser, id: 1 });
       renderWithProviders(<DashboardPage />, { initialPath: "/dashboard" });
       await screen.findByRole("region", { name: "Outcomes" }, { timeout: 5000 });
-      await waitFor(() => expect(document.querySelectorAll(".react-grid-item").length).toBe(4));
+      await waitFor(() => expect(document.querySelectorAll(".react-grid-item").length).toBe(5));
       expect(screen.getByRole("region", { name: "What was reported" })).toBeInTheDocument();
     });
   });
@@ -434,7 +434,7 @@ describe("DashboardPage - Test Suite", () => {
       await screen.findByRole("region", { name: "Outcomes" }, { timeout: 5000 });
       const stack = screen.getByTestId("dashboard-stack");
       const order = screen.getAllByRole("region").map((r) => document.getElementById(r.getAttribute("aria-labelledby")!)!.textContent);
-      expect(order).toEqual(["Reports", "Dangerous", "Reporters", "Outcomes", "What was reported", "Top reporters"]);
+      expect(order).toEqual(["Reports", "Dangerous", "Reporters", "Time to verdict", "Time to report", "Handled without an analyst", "Challenged by reporters", "Campaigns", "Outcomes", "What was reported", "Top reporters"]);
       expect(stack).toBeInTheDocument();
       expect(screen.queryByTestId("dashboard-grid")).not.toBeInTheDocument();
       expect(document.querySelector(".react-grid-item")).toBeNull();
@@ -469,7 +469,7 @@ describe("DashboardPage - Test Suite", () => {
 
     it("shows no Reset layout button while the layout is the default", async () => {
       renderWithProviders(<DashboardPage />, { initialPath: "/dashboard" });
-      await waitFor(() => expect(document.querySelectorAll(".react-grid-item").length).toBe(4), { timeout: 5000 });
+      await waitFor(() => expect(document.querySelectorAll(".react-grid-item").length).toBe(5), { timeout: 5000 });
       expect(screen.queryByRole("button", { name: "Reset layout" })).not.toBeInTheDocument();
     });
 
@@ -486,7 +486,7 @@ describe("DashboardPage - Test Suite", () => {
       await user.click(reset);
       await waitFor(() => expect(screen.queryByRole("button", { name: "Reset layout" })).not.toBeInTheDocument());
       expect(localStorage.getItem("dashboard:layouts:1")).toBeNull();
-      expect(document.querySelectorAll(".react-grid-item").length).toBe(4);
+      expect(document.querySelectorAll(".react-grid-item").length).toBe(5);
     });
   });
 
@@ -495,7 +495,7 @@ describe("DashboardPage - Test Suite", () => {
       const setItem = vi.spyOn(Storage.prototype, "setItem");
       const consoleError = vi.spyOn(console, "error");
       renderWithProviders(<DashboardPage />, { initialPath: "/dashboard" });
-      await waitFor(() => expect(document.querySelectorAll(".react-grid-item").length).toBe(4), { timeout: 5000 });
+      await waitFor(() => expect(document.querySelectorAll(".react-grid-item").length).toBe(5), { timeout: 5000 });
       await act(async () => {
         window.dispatchEvent(
           new CustomEvent("suspicious:theme-hydrate", { detail: { theme: "paper", autoSeasonal: false } })

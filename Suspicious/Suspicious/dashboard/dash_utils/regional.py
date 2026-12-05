@@ -5,6 +5,8 @@ profiles.profiles_utils.scope).
 A report counts in the month its case was created, in the server timezone:
 the same bucket as the Investigation list's from/to date filter.
 """
+import math
+import statistics
 from collections import defaultdict
 from datetime import datetime, timedelta
 
@@ -14,7 +16,7 @@ from django.db.models import Count, Q
 from django.db.models.functions import TruncWeek
 from django.utils import timezone
 
-from case_handler.models import Case, Result, Status
+from case_handler.models import Case, CampaignMember, Result, Status
 from profiles.profiles_utils.scope import restrict_to_groups
 
 FINISHED = (Status.DONE, Status.CHALLENGED)  # a verdict exists
@@ -83,6 +85,61 @@ def _counts(cases) -> dict:
     }
 
 
+MAX_DWELL = timedelta(days=30)  # a mail "Date" further back than this is a forwarded old mail or a wrong clock
+
+
+def _spread(seconds: list[float]) -> dict:
+    """Median and 90th percentile, in whole seconds; None when there is nothing to measure."""
+    if not seconds:
+        return {"median": None, "p90": None, "n": 0}
+    ordered = sorted(seconds)
+    return {
+        "median": round(statistics.median(ordered)),
+        "p90": round(ordered[max(0, math.ceil(0.9 * len(ordered)) - 1)]),
+        "n": len(ordered),
+    }
+
+
+def _kpis(cases) -> dict:
+    """How fast and how hands-free triage was for the cases of a month.
+
+    - time_to_verdict: created to first finalised, finished cases whose analysis did not fail.
+    - time_to_report: the mail's own Date header to the case creation (mail cases only; 0 to 30 days; the header is the
+      sender's clock, so read it as an indication).
+    - handled_without_analyst: finished, not challenged, no analyst ever saved a verdict on it (``last_update_by`` empty).
+    - challenged: finished cases the reporter challenged.
+    - campaigns: campaigns that have a case of the month, and how many of the month's cases they hold.
+    """
+    finished = cases.filter(status__in=FINISHED)
+    verdict = [
+        (done - created).total_seconds()
+        for created, done in finished.exclude(results=Result.FAILURE).filter(finalized_at__isnull=False)
+        .values_list("creation_date", "finalized_at")
+    ]
+    report = [
+        (created - sent).total_seconds()
+        for created, sent in cases.filter(fileOrMail__mail__date__isnull=False).values_list("creation_date", "fileOrMail__mail__date")
+        if timedelta(0) <= created - sent <= MAX_DWELL
+    ]
+    agg = finished.aggregate(
+        total=Count("pk"),
+        touched=Count("pk", filter=Q(last_update_by__isnull=False)),
+        challenged=Count("pk", filter=Q(is_challenged=True)),
+        untouched=Count("pk", filter=Q(last_update_by__isnull=True, is_challenged=False)),
+    )
+    sizes = list(
+        CampaignMember.objects.filter(case__in=cases.values("pk")).values("campaign_id").annotate(n=Count("pk")).values_list("n", flat=True)
+    )
+    return {
+        "time_to_verdict": _spread(verdict),
+        "time_to_report": _spread(report),
+        "finished": agg["total"],
+        "handled_without_analyst": agg["untouched"],
+        "challenged": agg["challenged"],
+        "campaigns": {"count": len(sizes), "largest": max(sizes, default=0), "cases": sum(sizes)},
+    }
+
+
 def _trend(cases, month, year) -> list[dict]:
     """Reports per ISO week (Monday start) touching the month, up to today; [] when empty."""
     per_week = {
@@ -142,10 +199,12 @@ def summarise(month: int, year: int, group_names: list[str] | None, include_name
     cases = _cases(month, year, group_names)
     summary = _counts(cases)
     prev_month, prev_year = (12, year - 1) if month == 1 else (month - 1, year)
-    previous = _counts(_cases(prev_month, prev_year, group_names))
+    prev_cases = _cases(prev_month, prev_year, group_names)
+    previous = _counts(prev_cases)
     summary.update(
         new_users=_new_users(month, year, group_names),
-        previous={"reports": previous["reports"], "outcomes": previous["outcomes"]},
+        triage=_kpis(cases),
+        previous={"reports": previous["reports"], "outcomes": previous["outcomes"], "triage": _kpis(prev_cases)},
         trend=_trend(cases, month, year),
         top_reporters=_top_reporters(cases) if include_names else None,
     )
