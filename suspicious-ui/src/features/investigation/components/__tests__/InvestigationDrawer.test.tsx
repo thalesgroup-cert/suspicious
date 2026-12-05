@@ -251,6 +251,15 @@ describe("InvestigationDrawer - overview", () => {
     expect(screen.getByText(/^Reviewed by cert@x\.test on /)).toBeInTheDocument();
   });
 
+  it("shows links that go elsewhere as text, never as a link", () => {
+    const d = details({ case_infos: { score: 6, confidence: 70, classification: "SUSPICIOUS", link_mismatches: [{ shown: "bank.example/login", target: "https://evil.test/x" }] } });
+    renderWithProviders(<InvestigationDrawer {...props({ detailsQuery: loaded(d) })} />);
+    expect(screen.getByRole("heading", { name: "Links that go elsewhere" })).toBeInTheDocument();
+    expect(screen.getByText("bank.example/login")).toBeInTheDocument();
+    expect(screen.getByText("https://evil.test/x")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /evil\.test/ })).toBeNull();
+  });
+
   it("score and confidence stats; AI with score 0 and confidence 0 reads Not classified", () => {
     renderWithProviders(<InvestigationDrawer {...props()} />);
     expect(screen.getByText("6/10")).toBeInTheDocument();
