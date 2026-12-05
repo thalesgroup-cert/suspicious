@@ -213,6 +213,7 @@ Created by `make init` from `settings-sample.json` if absent.
 | `debug` | `false` in production. **Set `true` for local development** — with `false`, Django redirects to HTTPS, so `http://localhost:9020` is unreachable without Traefik. |
 | `allowed_hosts` | Hostnames Django responds to (it always adds `localhost` and `127.0.0.1`). **For the Traefik/HTTPS path, include your `DOMAIN_CORP`** or requests return `DisallowedHost`. |
 | `csrf_trusted_origins` | Full origins allowed to POST (scheme + host), e.g. `http://localhost:9020` for local and `https://<DOMAIN_CORP>` for the proxy. |
+| `secure_redirect_exempt` | Optional list of regular expressions (Django `SECURE_REDIRECT_EXEMPT`, matched against the path without its leading slash) served over plain HTTP although `debug` is false and HTTPS is otherwise forced. Default empty. For callers inside a trusted network that cannot use HTTPS, for example the email feeder reading `GET /api/config/feeder/` through a cluster Service: `["^api/config/"]`. Keep it as narrow as the path you need; an invalid regular expression stops startup with the key named. |
 | `timezone` | Django timezone — affects timestamps and scheduled tasks |
 | `log_level` | `DEBUG` / `INFO` / `WARNING` / `ERROR` |
 

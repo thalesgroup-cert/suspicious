@@ -33,6 +33,7 @@ Add `score_process/scoring/cortex_analyzers/contrib/<name>.py` with an `Analyzer
 
 ## 5. Check before enabling in production
 
+0. Check the source's licence for a corporate CERT first: [data source licences](data-source-licences.md). Several free tiers are for non-commercial use only.
 1. Enable the analyzer on a test Cortex, then run it over a few known cases.
 2. Run `python manage.py backtest_scoring` before and after. It replays finalised cases through the engine and reports verdict changes; look closely at any case that moves between Safe and Dangerous.
 3. Enable it in production Cortex, check that the new analyzer appears in the Settings scoring panel, and watch the next cases for unexpected failures.
