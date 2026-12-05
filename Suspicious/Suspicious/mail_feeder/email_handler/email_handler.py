@@ -181,6 +181,27 @@ class EmailHandlerService:
                 return
 
             self.preview_renderer.save_preview_to_mail(mail_instance, png_bytes)
+            self._record_qr_codes(mail_instance, png_bytes)
+
+    def _record_qr_codes(self, mail_instance: Mail, png_bytes: bytes) -> None:
+        """QR codes drawn in the rendered mail (table cells, block characters, inline images) never exist as an image
+        attachment. Their web addresses become URL artifacts of the mail, so they are analysed like any link, and the
+        case shows a "QR code" flag. The decoded text is only stored and shown, never fetched here."""
+        texts = self.preview_renderer.scan_qr(png_bytes)
+        if not texts:
+            return
+        urls = [t for t in texts if t.lower().startswith(("http://", "https://"))]
+        if urls:
+            from mail_feeder.utils.email_observables.models import Artifact
+            from mail_feeder.utils.process_artifacts.artifacts import ArtifactService
+
+            ArtifactService().handle_artifacts(
+                [Artifact(dataType="url", data=u, tags=["QR code in the mail"]) for u in urls], mail_instance)
+        flags = [f for f in (mail_instance.content_flags or []) if f.get("flag") != "qr_code"]
+        flags.append({"flag": "qr_code", "detail": " | ".join(texts)[:500]})
+        mail_instance.content_flags = flags
+        mail_instance.save(update_fields=["content_flags"])
+        fetch_mail_logger.info("preview: mail_id=%s has %d QR code(s)", mail_instance.mail_id, len(texts))
 
     def _resolve_file_path(self, filename: str, workdir: str) -> str:
         for ext in [".eml", ".msg"]:

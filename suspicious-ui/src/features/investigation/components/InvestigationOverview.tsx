@@ -227,13 +227,26 @@ export function InvestigationOverview({
         </Section>
       ) : null}
 
-      {ci?.content_flags?.length ? (
+      {ci?.content_flags?.some((f) => f.flag === "qr_code") ? (
+        <Section title="QR code in the mail">
+          <Stack spacing={0.75}>
+            <Typography variant="body2" color="text.secondary">
+              Found in the rendered mail, where it is drawn with page elements or an inline image. Shown as text on purpose: do not scan or open it.
+            </Typography>
+            {ci.content_flags.filter((f) => f.flag === "qr_code").flatMap((f) => f.detail.split(" | ")).map((t) => (
+              <Typography key={t} variant="body2" sx={{ fontFamily: monoStack, overflowWrap: "anywhere" }}>{t}</Typography>
+            ))}
+          </Stack>
+        </Section>
+      ) : null}
+
+      {ci?.content_flags?.some((f) => f.flag !== "qr_code") ? (
         <Section title="Hidden content">
           <Stack spacing={0.75}>
             <Typography variant="body2" color="text.secondary">
               Found when the mail was read. This does not change the verdict.
             </Typography>
-            {ci.content_flags.map((f) => (
+            {ci.content_flags.filter((f) => f.flag !== "qr_code").map((f) => (
               <Typography key={f.flag} variant="body2">
                 {(CONTENT_FLAG_TEXT[f.flag] ?? (() => f.flag))(f.detail)}
                 {f.flag === "hidden_text" && f.detail ? (

@@ -30,7 +30,10 @@ class EmailObservablesService:
                 mail_instance.link_mismatches = rich_observables.link_mismatches
                 changed.append("link_mismatches")
             if rich_observables.content_flags:
-                mail_instance.content_flags = rich_observables.content_flags
+                # Merged by name: the QR flag from the rendered preview is already there.
+                merged = {f["flag"]: f for f in (mail_instance.content_flags or [])}
+                merged.update({f["flag"]: f for f in rich_observables.content_flags})
+                mail_instance.content_flags = list(merged.values())
                 changed.append("content_flags")
             if changed:
                 mail_instance.save(update_fields=changed)
