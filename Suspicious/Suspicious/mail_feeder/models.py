@@ -28,6 +28,8 @@ class Mail(models.Model):
     mail_id = models.CharField(max_length=255, db_index=True)
     times_sent = models.PositiveIntegerField(default=0)
     reporterNote = models.TextField(blank=True, default="")
+    # [{"shown": text, "target": address}]: links whose visible address differs from where they go.
+    link_mismatches = models.JSONField(default=list, blank=True)
     creation_date = models.DateTimeField(auto_now_add=True, db_index=True)
     last_update = models.DateTimeField(auto_now=True)
 
