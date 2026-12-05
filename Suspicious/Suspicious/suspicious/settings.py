@@ -78,6 +78,10 @@ CSRF_TRUSTED_ORIGINS = _app.get("csrf_trusted_origins", ["https://localhost"])
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST   = True
 
+# Paths served over plain HTTP although SECURE_SSL_REDIRECT is on, for callers inside a trusted
+# network that cannot speak HTTPS (the feeder reading /api/config/ through a cluster Service).
+SECURE_REDIRECT_EXEMPT = list(_app.get("secure_redirect_exempt", []))
+
 if not DEBUG:
     SECURE_SSL_REDIRECT            = True
     SECURE_HSTS_SECONDS            = 31_536_000
