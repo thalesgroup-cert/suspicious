@@ -35,9 +35,12 @@ _DEFAULT_BUCKETS = {
     "media_bucket": "suspicious-media",
     "avatars_bucket": "suspicious-avatars",
 }
+# Django setting or environment variable: (storage.s3 key, default)
 _SETTING_DEFAULT_BUCKETS = {
-    "MAIL_PREVIEW_BUCKET": "mail-previews",
-    "SCREENSHOT_BUCKET": "analyzer-screenshots",
+    "MAIL_PREVIEW_BUCKET": ("previews_bucket", "mail-previews"),
+    "SCREENSHOT_BUCKET": ("screenshots_bucket", "analyzer-screenshots"),
+    "AI_MODELS_BUCKET": ("ai_models_bucket", "ai-models"),
+    "AI_DATASETS_BUCKET": ("ai_datasets_bucket", "ai-datasets"),
 }
 
 
@@ -48,8 +51,9 @@ def check_gcs_default_buckets(app_configs, **kwargs):
         return []
     used = [name for key, name in _DEFAULT_BUCKETS.items()
             if (settings_get(f"storage.s3.{key}", None) or name) == name]
-    used += [default for key, default in _SETTING_DEFAULT_BUCKETS.items()
-             if getattr(django_settings, key, default) == default]
+    used += [default for key, (s3_key, default) in _SETTING_DEFAULT_BUCKETS.items()
+             if (os.environ.get(key) or getattr(django_settings, key, None)
+                 or settings_get(f"storage.s3.{s3_key}", None) or default) == default]
     if not used:
         return []
     return [Warning(

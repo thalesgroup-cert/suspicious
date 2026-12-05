@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Phishing exercise tag** (`Case.is_exercise`, `exercise_domain`, `exercise_source`; migration `case_handler` 0033). A case that refers to a domain of the campaign list (sender, URL host, domain or mail address) is tagged when it is scored; an analyst can set or clear it with `PUT /api/investigations/<id>/exercise/` and an analyst's choice is final. `GET /api/investigations/?exercise=true|false` filters, and `GET /api/dashboard/summary/` reports `exercises` (already counted in `reports`). See [phishing exercises](docs/operations/phishing-exercises.md).
+- The preview, screenshot and AI model and dataset bucket names are configurable (`storage.s3.previews_bucket`, `screenshots_bucket`, `ai_models_bucket`, `ai_datasets_bucket`, or `MAIL_PREVIEW_BUCKET`, `SCREENSHOT_BUCKET`, `AI_MODELS_BUCKET`, `AI_DATASETS_BUCKET`); the defaults are unchanged. Needed where bucket names are global (GCS, S3NS) and for AI retraining there. The mail preview retention sweep now cleans the configured preview bucket, not always `mail-previews`.
 
 ## [1.9.0] - 2026-11-26
 

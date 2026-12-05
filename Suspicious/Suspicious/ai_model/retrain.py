@@ -347,7 +347,7 @@ def _delete_bundle(job):
 
 
 def _delete_dataset(job_id):
-    _delete_under(registry.DATASET_BUCKET, registry.dataset_key_for(job_id))
+    _delete_under(registry.datasets_bucket(), registry.dataset_key_for(job_id))
 
 
 def cancel_retrain():

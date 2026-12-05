@@ -26,7 +26,7 @@ from typing import Optional
 from django.utils import timezone
 
 from common.storage import get_store
-from mail_feeder.utils.email_preview.eml2png_renderer import _DEFAULT_PREVIEW_BUCKET
+from common.storage.buckets import bucket_name
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +56,7 @@ def purge_mail_previews(
         raise ValueError("purge_mail_previews requires older_than_days and/or min_size_mb")
 
     client = get_store()
-    bucket = bucket or _DEFAULT_PREVIEW_BUCKET
+    bucket = bucket or bucket_name("previews")
 
     if not client.bucket_exists(bucket):
         logger.info("purge_mail_previews: bucket %s does not exist, nothing to do", bucket)
