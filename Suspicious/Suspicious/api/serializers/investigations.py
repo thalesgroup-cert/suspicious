@@ -374,6 +374,7 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
             "reviewed_at": obj.reviewed_at,
             "reviewed_by": getattr(obj.reviewed_by, "email", "") or getattr(obj.reviewed_by, "username", ""),
             "link_mismatches": getattr(getattr(getattr(obj, "fileOrMail", None), "mail", None), "link_mismatches", None) or [],
+            "content_flags": getattr(getattr(getattr(obj, "fileOrMail", None), "mail", None), "content_flags", None) or [],
         }
 
     def get_reporter_note(self, obj: Case) -> str:

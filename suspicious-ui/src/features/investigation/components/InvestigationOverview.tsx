@@ -103,6 +103,14 @@ export function ExerciseSection({ caseId, d, canEdit }: { caseId: number; d?: In
   );
 }
 
+const CONTENT_FLAG_TEXT: Record<string, (detail: string) => string> = {
+  ai_directed_text: () => "Contains text written for an AI assistant or scanner. It tries to influence automated analysis, which a normal mail never does.",
+  hidden_text: () => "Contains text a reader cannot see:",
+  unicode_tags: () => "Contains invisible Unicode tag characters, used to hide text from readers.",
+  invisible_characters: (n) => `Contains ${n} zero-width or direction-control characters.`,
+  plain_html_differ: () => "The plain-text and the HTML versions of the mail say different things.",
+};
+
 /** A monospace value in a quiet box with a copy button: artifacts are pasted into other tools and compared character by character. */
 function CopyBlock({ text, title }: { text: string; title: string }) {
   return (
@@ -214,6 +222,24 @@ export function InvestigationOverview({
                 <Typography variant="body2">Shows <Box component="span" sx={{ fontFamily: monoStack, overflowWrap: "anywhere" }}>{l.shown}</Box></Typography>
                 <Typography variant="body2">Goes to <Box component="span" sx={{ fontFamily: monoStack, overflowWrap: "anywhere" }}>{l.target}</Box></Typography>
               </Box>
+            ))}
+          </Stack>
+        </Section>
+      ) : null}
+
+      {ci?.content_flags?.length ? (
+        <Section title="Hidden content">
+          <Stack spacing={0.75}>
+            <Typography variant="body2" color="text.secondary">
+              Found when the mail was read. This does not change the verdict.
+            </Typography>
+            {ci.content_flags.map((f) => (
+              <Typography key={f.flag} variant="body2">
+                {(CONTENT_FLAG_TEXT[f.flag] ?? (() => f.flag))(f.detail)}
+                {f.flag === "hidden_text" && f.detail ? (
+                  <> <Box component="span" sx={{ fontFamily: monoStack, overflowWrap: "anywhere" }}>{f.detail}</Box></>
+                ) : null}
+              </Typography>
             ))}
           </Stack>
         </Section>
