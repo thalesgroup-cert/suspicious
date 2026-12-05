@@ -123,6 +123,8 @@ type InvestigationCaseInfos = {
   watch_hits?: { rule: string; field: string; excerpt: string }[];
   /** Links whose visible address differs from where they go (mails only). */
   link_mismatches?: { shown: string; target: string }[];
+  /** Hidden or split content found in the mail (mails only). Advice: it does not change the verdict. */
+  content_flags?: { flag: string; detail: string }[];
   score?: number | null;
   confidence?: number | null;
   results?: string | null;

@@ -30,6 +30,8 @@ class Mail(models.Model):
     reporterNote = models.TextField(blank=True, default="")
     # [{"shown": text, "target": address}]: links whose visible address differs from where they go.
     link_mismatches = models.JSONField(default=list, blank=True)
+    # [{"flag": name, "detail": text}]: hidden or split content (common.visible_text.content_flags). Advice only.
+    content_flags = models.JSONField(default=list, blank=True)
     creation_date = models.DateTimeField(auto_now_add=True, db_index=True)
     last_update = models.DateTimeField(auto_now=True)
 
