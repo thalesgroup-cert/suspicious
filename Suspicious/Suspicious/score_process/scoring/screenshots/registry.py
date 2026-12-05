@@ -5,10 +5,10 @@ import io
 import logging
 from typing import Optional
 
-from django.conf import settings
 
 from cortex_job.cortex_utils.report_target import analyzer_report_target_value
 from common.storage import get_store
+from common.storage.buckets import bucket_name
 from score_process.scoring.screenshots import lookyloo, urlscan
 
 logger = logging.getLogger(__name__)
@@ -38,7 +38,7 @@ def capture(report) -> Optional[bytes]:
 
 def store(report, png: bytes) -> None:
     store = get_store()
-    bucket = getattr(settings, "SCREENSHOT_BUCKET", _DEFAULT_BUCKET)
+    bucket = bucket_name("screenshots")
     try:
         store.ensure_bucket(bucket)
     except Exception as exc:  # noqa: BLE001

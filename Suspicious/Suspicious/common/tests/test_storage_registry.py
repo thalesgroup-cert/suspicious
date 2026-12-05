@@ -179,5 +179,19 @@ class GcsDefaultBucketWarningTests(SimpleTestCase):
         self.assertNotIn("mail-previews", msg)
         self.assertNotIn("analyzer-screenshots", msg)
 
+    def test_the_new_storage_keys_clear_the_warning_and_the_ai_buckets_are_listed_by_default(self):
+        msg = self._check("gcs")[0].msg
+        for name in ("ai-models", "ai-datasets"):
+            self.assertIn(name, msg)
+        msg = self._check("gcs", {"previews_bucket": "p", "screenshots_bucket": "s",
+                                  "ai_models_bucket": "m", "ai_datasets_bucket": "d"})[0].msg
+        for name in ("mail-previews", "analyzer-screenshots", "ai-models", "ai-datasets"):
+            self.assertNotIn(name, msg)
+
+    def test_an_environment_variable_clears_the_warning_too(self):
+        with patch.dict(os.environ, {"MAIL_PREVIEW_BUCKET": "acme-prev"}):
+            msg = self._check("gcs")[0].msg
+        self.assertNotIn("mail-previews", msg)
+
     def test_s3_does_not_warn(self):
         self.assertEqual(self._check("s3"), [])

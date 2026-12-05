@@ -15,11 +15,20 @@ from django.db.models import Q
 from django.utils import timezone
 
 from common.storage import get_store
+from common.storage.buckets import bucket_name
 
 from .models import ModelEvent, ModelVersion
 
-BUCKET = "ai-models"
-DATASET_BUCKET = "ai-datasets"  # the ledger exports the training jobs download (ai_model.export)
+BUCKET = "ai-models"  # the default; models_bucket() is the configured name
+DATASET_BUCKET = "ai-datasets"  # the default; datasets_bucket() is the configured name (the ledger exports)
+
+
+def models_bucket() -> str:
+    return bucket_name("ai_models")
+
+
+def datasets_bucket() -> str:
+    return bucket_name("ai_datasets")
 PRESIGN_EXPIRY = timedelta(minutes=15)
 # ponytail: a copy of training.bundle.BUNDLE_FILES + manifest.json (Django cannot import torch);
 # Analyzers/AIMailAnalyzer/tests/test_registry_names.py compares it. Upgrade: a shared module.
@@ -56,13 +65,13 @@ def _check_id(value, what):
 
 
 def bundle_prefix_for(version_id: str, job_id: str) -> str:
-    return f"{BUCKET}/{_check_id(version_id, 'version_id')}/{_check_id(job_id, 'job_id')}/"
+    return f"{models_bucket()}/{_check_id(version_id, 'version_id')}/{_check_id(job_id, 'job_id')}/"
 
 
 def ensure_bucket() -> None:
     """Create the bucket if absent (there is no deployment-time bootstrap for buckets).
     Callers that presign PUT urls (the retrain start) must call this first."""
-    get_store().ensure_bucket(BUCKET)
+    get_store().ensure_bucket(models_bucket())
 
 
 def dataset_key_for(job_id: str) -> str:
@@ -72,7 +81,7 @@ def dataset_key_for(job_id: str) -> str:
 
 def ensure_dataset_bucket() -> None:
     """ensure_bucket for DATASET_BUCKET."""
-    get_store().ensure_bucket(DATASET_BUCKET)
+    get_store().ensure_bucket(datasets_bucket())
 
 
 def _event(version, action, user, note=""):
