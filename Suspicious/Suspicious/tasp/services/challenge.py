@@ -60,11 +60,24 @@ class CaseChallengeService:
             else:
                 self.case.status = "Challenged"
                 self.case.save(update_fields=["status"])
-            body = f"Challenged the {was} verdict{self._on_behalf()}"
-            body += f", proposing {proposed}" if proposed else ""
             CaseComment.objects.create(case=self.case, author=self.challenger,
-                                       body=body + (f": {reason}" if reason else "."))
+                                       body=self._timeline_body(was, proposed, reason))
         self._record_proposal(proposed)
+
+    def _timeline_body(self, was: str, proposed: str, reason: str) -> str:
+        body = f"Challenged the {was} verdict{self._on_behalf()}"
+        body += f", proposing {proposed}" if proposed else ""
+        return body + (f": {reason}" if reason else ".")
+
+    def _notify_header(self) -> str:
+        mail_header = f"Case ID {self.case.id} challenged by {self.challenger.username}{self._on_behalf()}"
+        proposed = getattr(self.case, "challenge_proposed_result", "")
+        if proposed:
+            mail_header += f" (reporter says it should be {proposed})"
+            reason = getattr(self.case, "challenge_reason", "")
+            if reason:
+                mail_header += f" (reason: {reason})"
+        return mail_header
 
     def _record_proposal(self, proposed: str) -> None:
         """The reporter's proposal in the label ledger; never fails the challenge. Runs after the
@@ -82,9 +95,13 @@ class CaseChallengeService:
     def update_user_stats(self):
         _update_case_challenge_stats(self.case.reporter)
 
+    # A subclass whose alert must always go out (hypercare) sets this False: triage may only advise on a
+    # reporter's own challenge.
+    use_triage = True
+
     def notify(self):
         try:
-            row = triage(self.case)
+            row = triage(self.case) if self.use_triage else None
         except Exception as exc:  # noqa: BLE001 -- triage is advice; a failure alerts as before
             logger.warning("challenge triage failed for case %s: %s", self.case.pk, type(exc).__name__)
             row = None
@@ -93,13 +110,7 @@ class CaseChallengeService:
                              self.case.id, row.reason_code)
             return
         send_to_thehive = _load_thehive_config().get("enabled", False)
-        mail_header = f"Case ID {self.case.id} challenged by {self.challenger.username}{self._on_behalf()}"
-        proposed = getattr(self.case, "challenge_proposed_result", "")
-        if proposed:
-            mail_header += f" (reporter says it should be {proposed})"
-            reason = getattr(self.case, "challenge_reason", "")
-            if reason:
-                mail_header += f" (reason: {reason})"
+        mail_header = self._notify_header()
         self.logger.info(
             "Notifying about challenge for case ID %s. Send to TheHive: %s",
             self.case.id,
@@ -113,6 +124,34 @@ class CaseChallengeService:
             cert_users = User.objects.filter(groups__name="CERT", is_active=True).exclude(email="")
             for cert_user in cert_users:
                 ChallengeToTheHiveService(self.case, cert_user, mail_header).send()
+
+
+HYPERCARE_REASON = "Hypercare: the reporter is on the hypercare list."
+
+
+class HypercareChallengeService(CaseChallengeService):
+    """The automatic challenge of a hypercare reporter's case: same marking and same TheHive or CERT alert as a
+    reporter's challenge, but worded as automatic and not counted in the reporter's own challenge statistics."""
+
+    use_triage = False  # the SOC asked to see every case of this reporter: never suppressed as ANALYST
+
+    def _timeline_body(self, was: str, proposed: str, reason: str) -> str:
+        return f"Sent to the SOC automatically (hypercare): the {was} verdict is to be reviewed because the reporter is on the hypercare list."
+
+    def _notify_header(self) -> str:
+        return f"Case ID {self.case.id} sent by hypercare reporter {self.case.reporter.username}"
+
+
+def run_hypercare_challenge(case, logger) -> bool:
+    """Challenge ``case`` for its hypercare reporter. False when it was already challenged."""
+    service = HypercareChallengeService(case, logger)
+    try:
+        service.validate()
+        service.mark_challenged("", HYPERCARE_REASON)
+    except ValueError:
+        return False
+    service.notify()
+    return True
 
 
 def send_challenge_to_thehive(case, mail_header: str) -> None:
