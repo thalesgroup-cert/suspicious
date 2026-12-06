@@ -109,11 +109,18 @@ class NotesTest(SimpleTestCase):
                                          "Authentication-Results: mx.corp.test; spf=pass; dkim=pass; dmarc=pass"))
         self.assertEqual([n for n in sig.notes(plain) if "authenticated submission" not in n], [])
 
-    def test_the_unusual_things_are_said_in_words(self):
+    def test_a_message_id_from_another_domain_alone_is_not_said(self):
+        relayed = sig.collect_signals(_msg(*CHAIN, "From: Bob <bob@corp.test>", "Message-ID: <a@relay.example>",
+                                           "Subject: hello"))
+        self.assertFalse(any("Message-ID" in n for n in sig.notes(relayed)))
+
+    def test_it_is_said_next_to_another_unusual_fact_and_failures_come_first(self):
         odd = sig.collect_signals(_msg(
             "From: =?utf-8?q?P=D0=B0yPal?= <pay@evil.test>", "Subject: RE: invoice", "Message-ID: <1@mailer.example>",
             "Authentication-Results: mx.corp.test; spf=fail; dmarc=fail", "Auto-Submitted: auto-generated"))
-        text = " ".join(sig.notes(odd))
-        for expected in ("Message-ID was made by mailer.example", "reply", "program", "mixes alphabets",
-                         "SPF fail, DMARC fail according to mx.corp.test", "no Received header"):
+        found = sig.notes(odd)
+        self.assertTrue(found[0].startswith("SPF fail, DMARC fail according to mx.corp.test"))
+        text = " ".join(found)
+        for expected in ("Message-ID was made by mailer.example", "reply", "program", "mixes alphabets", "no Received header"):
             self.assertIn(expected, text)
+        self.assertTrue(found[-1].startswith("The mail says it was generated"))

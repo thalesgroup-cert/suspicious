@@ -19,7 +19,7 @@ It reads the real header block of the reported mail from the object store (the `
 | `automation` | Auto-Submitted (RFC 3834), List-Unsubscribe (RFC 2369, 8058), Precedence, X-Mailer |
 | `text` | invisible characters and words mixing alphabets in the subject and the sender's name, more than one From |
 
-The report's `notes` list says in words what is unusual. The Message-ID note is frequent on legitimate mail sent through a provider: read it with the others.
+The report's `notes` list says in words what is unusual. Failed SPF, DKIM or DMARC come first. A Message-ID made by another domain is stated only next to another unusual fact, because a relay or mailing provider does it on most legitimate mail (17 of 27 mails in a test corpus).
 
 ## How it is stored
 
