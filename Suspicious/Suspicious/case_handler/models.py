@@ -184,6 +184,34 @@ class CaseVerdict(models.Model):
         return f"Case #{self.case_id:06d} {self.reason}: {self.results}"
 
 
+class CaseRecheck(models.Model):
+    """One planned re-analysis of a finalised case (living verdict). Rows are planned when the case is
+    finalised, one per stage, and a Celery beat task starts the due ones. ``outcome`` holds what the
+    re-analysis found: the verdict before and the verdict it would give now, and whether it changed."""
+
+    class State(models.TextChoices):
+        PLANNED = "planned", "Planned"
+        RUNNING = "running", "Running"
+        DONE = "done", "Done"
+        SKIPPED = "skipped", "Skipped"
+
+    case = models.ForeignKey(Case, on_delete=models.CASCADE, related_name="rechecks")
+    stage = models.PositiveSmallIntegerField()
+    due_at = models.DateTimeField(db_index=True)
+    state = models.CharField(max_length=10, choices=State.choices, default=State.PLANNED, db_index=True)
+    started_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    outcome = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["case_id", "stage"]
+        constraints = [models.UniqueConstraint(fields=["case", "stage"], name="caserecheck_case_stage_uniq")]
+        indexes = [models.Index(fields=["state", "due_at"], name="caserecheck_state_due_idx")]
+
+    def __str__(self):
+        return f"Case #{self.case_id:06d} recheck {self.stage} ({self.state})"
+
+
 def record_verdict(case, reason: str = CaseVerdict.Reason.INITIAL, sources: dict | None = None) -> CaseVerdict:
     """Write the case's current verdict (results, final_score, final_confidence) to its history."""
     return CaseVerdict.objects.create(

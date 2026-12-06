@@ -83,7 +83,7 @@ def ledger_ids(connector: str, ext_job_id: str, ext_analyzer_id: str) -> tuple[s
     return ids
 
 
-def dispatch(value, data_type: str, case) -> list[str]:
+def dispatch(value, data_type: str, case, *, force: bool = False) -> list[str]:
     """Start the selected analyzers of every enabled engine on ``value``; returns the
     ledger job ids. One engine or analyzer failing never stops the others, and dispatch
     never raises (callers rely on it, as on launch_cortex_jobs) except TypeError for no case."""
@@ -91,7 +91,7 @@ def dispatch(value, data_type: str, case) -> list[str]:
         raise TypeError("dispatch requires a non-None case")
     job_ids: list[str] = []
     try:
-        _dispatch(value, data_type, case, job_ids)
+        _dispatch(value, data_type, case, job_ids, force)
     except Exception:  # noqa: BLE001
         logger.exception("Dispatch of %s failed (case=%s)", data_type, case.id)
     return job_ids
@@ -113,7 +113,7 @@ def _roles() -> dict:
     return roles
 
 
-def _dispatch(value, data_type, case, job_ids) -> None:
+def _dispatch(value, data_type, case, job_ids, force=False) -> None:
     names = enabled_engines()
     if not names:
         logger.warning("no analysis engine enabled; %s on case %s not analysed", data_type, case.id)
@@ -133,12 +133,12 @@ def _dispatch(value, data_type, case, job_ids) -> None:
     roles = _roles()
     for name in names:
         try:
-            _dispatch_engine(name, value, data_type, data_value, case, roles, job_ids)
+            _dispatch_engine(name, value, data_type, data_value, case, roles, job_ids, force)
         except Exception as exc:  # noqa: BLE001  # one engine must not stop the others
             logger.error("Engine %s failed to dispatch %s: %s", name, data_type, type(exc).__name__)
 
 
-def _dispatch_engine(name, value, data_type, data_value, case, roles, job_ids) -> None:
+def _dispatch_engine(name, value, data_type, data_value, case, roles, job_ids, force=False) -> None:
     from cortex_job.models import Analyzer
 
     connector = registry.instantiate(name)
@@ -159,7 +159,7 @@ def _dispatch_engine(name, value, data_type, data_value, case, roles, job_ids) -
             logger.error("Engine %s offers analyzer %r, owned by another source: skipped", name, entry.name)
             continue
         try:
-            job_id = _start(connector, name, entry, value, data_type, data_value, case)
+            job_id = _start(connector, name, entry, value, data_type, data_value, case, force)
         except Exception as exc:  # noqa: BLE001  # one analyzer must not stop the others
             logger.error("Error running analyzer %s on %s: %s", entry.name, name, type(exc).__name__)
             continue
@@ -207,7 +207,7 @@ def _failed_start(name, case, analyzer_name, reason) -> None:
     )
 
 
-def _start(connector, name, entry, value, data_type, data_value, case) -> str | None:
+def _start(connector, name, entry, value, data_type, data_value, case, force=False) -> str | None:
     from cortex_job.cortex_utils.cortex_and_job_management import CortexJob
     from cortex_job.models import AnalyzerReport, CaseAnalyzerJob
 
@@ -219,7 +219,9 @@ def _start(connector, name, entry, value, data_type, data_value, case) -> str | 
         return None
 
     try:
-        started = connector.start(entry, data_type, data_value)
+        # A re-analysis must not get the engine's cached answer: an engine that caches offers start_forced.
+        run = getattr(connector, "start_forced", connector.start) if force else connector.start
+        started = run(entry, data_type, data_value)
     except Exception as exc:  # noqa: BLE001  # the class name only, never a URL or secret
         logger.warning("Engine %s failed to start %s on %s: %s", name, entry.name, data_type, type(exc).__name__)
         _failed_start(name, case, entry.name, type(exc).__name__)

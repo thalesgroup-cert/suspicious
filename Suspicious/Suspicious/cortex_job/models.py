@@ -158,6 +158,11 @@ class CaseAnalyzerJob(models.Model):
         related_name="case_jobs",
         null=True, blank=True,
     )
+    # The re-analysis that started this row (living verdict); null for the first analysis.
+    recheck = models.ForeignKey(
+        "case_handler.CaseRecheck", on_delete=models.SET_NULL, related_name="analyzer_jobs",
+        null=True, blank=True,
+    )
     status = models.CharField(
         max_length=20, choices=STATUS_CHOICES, default=STATUS_INPROGRESS
     )

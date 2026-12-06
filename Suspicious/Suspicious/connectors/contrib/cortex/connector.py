@@ -169,6 +169,14 @@ class CortexConnector(Connector):
         return [CatalogEntry(a.id, a.name, ()) for a in found]  # the sync needs no data types
 
     def start(self, analyzer: CatalogEntry, data_type: str, value: str) -> StartResult | None:
+        return self._start(analyzer, data_type, value)
+
+    def start_forced(self, analyzer: CatalogEntry, data_type: str, value: str) -> StartResult | None:
+        """Start a job that skips Cortex's job cache (``force=1``): a re-analysis within ``cache.job``
+        (10 minutes by default) would otherwise get the previous job back."""
+        return self._start(analyzer, data_type, value, force=True)
+
+    def _start(self, analyzer: CatalogEntry, data_type: str, value: str, force: bool = False) -> StartResult | None:
         if not value or not str(value).strip():
             return None
         payload = {
@@ -187,7 +195,7 @@ class CortexConnector(Connector):
         api = self._api()
         with get_breaker("cortex").calling():
             try:
-                report = api.analyzers.run_by_name(analyzer.name, payload)
+                report = api.analyzers.run_by_name(analyzer.name, payload, **({"force": 1} if force else {}))
             except InvalidInputError as exc:  # an answer, not an outage: never counted
                 logger.warning("Analyzer %r rejected %s input: %s", analyzer.name, data_type, type(exc).__name__)
                 return None

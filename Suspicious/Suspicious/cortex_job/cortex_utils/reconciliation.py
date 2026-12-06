@@ -43,6 +43,7 @@ def finalise(case) -> None:
 
 from case_handler.lifecycle import LifecycleState, transition
 from case_handler.models import record_verdict
+from case_handler.recheck import plan_safely as plan_rechecks
 from cortex_job.cortex_utils.derived_observables import ingest_derived_observables
 from cortex_job.models import CaseAnalyzerJob
 
@@ -94,4 +95,5 @@ def reconcile_case_core(case) -> None:
     finalise(case)
     record_verdict(case)
     transition(case, LifecycleState.FINALIZED)
+    plan_rechecks(case)
     emit_connector_event("case_finalised", case)
