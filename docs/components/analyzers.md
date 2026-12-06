@@ -524,6 +524,14 @@ with SMOTE and random oversampling when `v0` is active). The six checks:
 The version's manifest records `eligible` (all six passed) and every check's value, threshold and
 detail. A candidate that failed a check is still registered, with `eligible: false`.
 
+The gate report also carries `ranking`, which no check reads: for the candidate and the baseline,
+per class (one against the rest, averaged over the three repeats), the area under the
+precision-recall curve (`pr_auc`, fair when classes are unbalanced), the Brier score (`brier`, lower
+is better) and `recall_at_precision`: the share of the class caught while precision stays at or above
+0.95, which is what a SOC can promise. It is 0 when the class never reaches that precision, and
+`null` for a class with no mail in the dataset. Use it to compare a candidate with the active version
+beyond the six checks.
+
 The stored tier cutoffs: Medium at 0.60, High at `max(0.85, t)`, where `t` is the smallest
 probability whose held-out rows at or above it are 0.95 precise. When no probability reaches 0.95,
 High is 1.01 (unreachable).
