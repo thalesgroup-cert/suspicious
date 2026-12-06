@@ -51,6 +51,10 @@ from 1.8.2 (what production runs): read "Upgrading" below first.
   worker rejects the new `connectors.tasks.run_engine_job` task as unregistered; the mail's AI row
   then waits for `fail_stale_jobs` (up to 2 h) and the mail finalises with the AI missing.
 
+### Removed
+
+- `email-feeder/.local/` (476 files of a `pip install --user` tree: pytest, pygments and their dependencies) was committed by mistake on 2026-11-09 and is no longer tracked. Nothing in the image build or the tests used it; `.local/` is now ignored.
+
 ### Security
 
 - Every service now drops all Linux capabilities and adds back only what it needs: none for Elasticsearch,
