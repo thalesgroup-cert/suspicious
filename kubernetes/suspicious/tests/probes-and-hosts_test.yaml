@@ -1,0 +1,53 @@
+suite: probes, allowed hosts and the UI's backend name
+templates:
+  - suspicious/deployment.yaml
+  - suspicious/service-alias.yaml
+  - secret-settings.yaml
+  - generated-secrets.yaml
+set:
+  mysql.auth.password: x
+  mysql.auth.rootPassword: y
+release:
+  namespace: ns1
+tests:
+  - it: the app's probes send an allowed Host and the forwarded scheme (the kubelet calls the pod by its IP)
+    template: suspicious/deployment.yaml
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].startupProbe.httpGet.httpHeaders"
+          content: {name: Host, value: localhost}
+      - contains:
+          path: "spec.template.spec.containers[0].readinessProbe.httpGet.httpHeaders"
+          content: {name: X-Forwarded-Proto, value: https}
+      - contains:
+          path: "spec.template.spec.containers[0].livenessProbe.httpGet.httpHeaders"
+          content: {name: Host, value: localhost}
+  - it: allows localhost and the Service names the chart itself uses
+    template: secret-settings.yaml
+    asserts:
+      - matchRegex:
+          path: stringData["settings.json"]
+          pattern: '"allowed_hosts":\[[^\]]*"localhost"[^\]]*"RELEASE-NAME-suspicious"[^\]]*"RELEASE-NAME-suspicious\.ns1\.svc"[^\]]*"suspicious"'
+  - it: keeps the user's hosts and adds the ingress host, each once
+    template: secret-settings.yaml
+    set:
+      settings.app.allowed_hosts: ["mail.example.com", "localhost"]
+      ingress.host: "mail.example.com"
+    asserts:
+      - matchRegex:
+          path: stringData["settings.json"]
+          pattern: '"allowed_hosts":\["mail\.example\.com","localhost",'
+      - notMatchRegex:
+          path: stringData["settings.json"]
+          pattern: '"mail\.example\.com"[^\]]*"mail\.example\.com"'
+  - it: the Service named suspicious exists for the UI image's nginx upstream
+    template: suspicious/service-alias.yaml
+    asserts:
+      - equal: {path: metadata.name, value: suspicious}
+      - equal: {path: "spec.ports[0].targetPort", value: 9020}
+      - equal: {path: "spec.selector[\"app.kubernetes.io/component\"]", value: suspicious}
+  - it: and can be switched off
+    template: suspicious/service-alias.yaml
+    set: {suspiciousUi.backendAlias: false}
+    asserts:
+      - hasDocuments: {count: 0}

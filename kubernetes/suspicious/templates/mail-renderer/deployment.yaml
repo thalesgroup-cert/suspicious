@@ -1,0 +1,71 @@
+{{- if .Values.mailRenderer.enabled }}
+{{- /* Headless Chromium that draws the PNG preview of a reported mail. Kept apart so a browser bug cannot
+reach the rest of the stack: read-only root, no capabilities, no way out of the network (networkpolicy.yaml).
+seccomp RuntimeDefault: compose loads Playwright's own profile (mail-renderer/seccomp_profile.json), but a
+managed cluster cannot load a custom one. Chromium starts and renders under the default profile (tested with
+the image: read-only root, every capability dropped, uid 1001, no network). */ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "suspicious.fullname" . }}-mail-renderer
+  labels:
+    {{- include "suspicious.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mail-renderer
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: mail-renderer
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: mail-renderer
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: {{ .Values.mailRenderer.runAsUser }} # the image's USER is the name pwuser, which the kubelet cannot verify
+      containers:
+        - name: mail-renderer
+          image: "{{ .Values.mailRenderer.image.repository }}:{{ .Values.mailRenderer.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.mailRenderer.image.pullPolicy }}
+          securityContext:
+            {{- mergeOverwrite (deepCopy .Values.containerSecurityContext) (dict "readOnlyRootFilesystem" true "capabilities" (dict "drop" (list "ALL"))) | toYaml | nindent 12 }}
+          env:
+            - name: HOME
+              value: /tmp
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 15
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            periodSeconds: 30
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.mailRenderer.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: shm
+              mountPath: /dev/shm
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+        - name: shm
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Gi
+{{- end }}

@@ -1,0 +1,16 @@
+{{- if .Values.aiInference.enabled }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "suspicious.fullname" . }}-ai-inference
+  labels:
+    {{- include "suspicious.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ai-inference
+spec:
+  selector:
+    app.kubernetes.io/instance: {{ .Release.Name }}
+    app.kubernetes.io/component: ai-inference
+  ports:
+    - port: 8090
+      targetPort: 8090
+{{- end }}

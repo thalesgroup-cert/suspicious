@@ -1,0 +1,20 @@
+{{- if .Values.aiInference.enabled }}
+{{- /* Holds the five .pth weight files (about 26 MB). They are not in the image and are git-ignored upstream:
+copy them in once (see NOTES). keep: an uninstall must not lose them. */ -}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "suspicious.fullname" . }}-ai-models
+  labels:
+    {{- include "suspicious.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.aiInference.persistence.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.aiInference.persistence.size }}
+{{- end }}

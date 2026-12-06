@@ -9,6 +9,18 @@ This chart does NOT deploy, and assumes already reachable:
   - S3-compatible storage (values: storage.s3.*)
   - Vault / any secret manager (this chart uses plain k8s Secrets)
 
+{{- if .Values.aiInference.enabled }}
+AI inference is enabled. Two steps remain, once:
+  1. Copy the five model weight files (.pth, git-ignored upstream) onto the volume
+     {{ include "suspicious.fullname" . }}-ai-models, with the server stopped (the volume is ReadWriteOnce):
+       kubectl -n {{ .Release.Namespace }} scale deploy/{{ include "suspicious.fullname" . }}-ai-inference --replicas=0
+       # run a throwaway pod of the inference image that mounts the volume at /models, `kubectl cp` the
+       # files into it, delete the pod, then scale the server back to 1.
+     The server answers /health 503 until the vectorizer and the weights are loaded.
+  2. Enable the ai_model connector in Settings > Connectors (it is off by default). Its URL and token are
+     already in settings.json. Without it mails get no AI vote and end Inconclusive.
+
+{{ end -}}
 Set an explicit django.secretKey (rather than leaving it unset) to avoid a
 one-time cosmetic pod restart on the first `helm upgrade` after a keyless
 install — see values.yaml's django.secretKey comment.

@@ -1,0 +1,25 @@
+# nameOverride distinguishes the two aliased instances (broker/cache) of this
+# chart, since Helm aliases don't change .Chart.Name inside the subchart.
+nameOverride: ""
+
+image:
+  repository: valkey/valkey
+  tag: "9-alpine"
+  pullPolicy: IfNotPresent
+
+resources: {}
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  seccompProfile:
+    type: RuntimeDefault
+
+# auth.secretKey: key of the parent chart's <release>-generated Secret that holds this
+# instance's password. Empty: no password (the app refuses that since 1.7.0).
+auth:
+  secretKey: ""
+
+persistence:
+  enabled: false
+  size: 1Gi
+  storageClassName: ""

@@ -8,6 +8,11 @@ useDefault = true
 
 [allowlist]
 description = "documented placeholders and deliberately wrong test credentials"
+# the chart's unit tests stand in an "existing" Secret with made-up base64 values (b2xk... is "old...") to check that
+# an upgrade keeps what a live Secret holds; there is no real credential in them
+paths = [
+  '''kubernetes/suspicious/tests/.*_test\.yaml''',
+]
 regexes = [
   # settings.json example and sample: the Django secret key placeholder
   '''replace-with-vault-or-a-real-64-char-random-key-0123456789abcdef''',

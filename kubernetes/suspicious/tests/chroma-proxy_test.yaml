@@ -1,0 +1,97 @@
+suite: ChromaDB token proxy (the app sends X-Chroma-Token; Chroma has no authentication of its own)
+templates:
+  - chromadb/statefulset.yaml
+  - chromadb/service.yaml
+  - chromadb/proxy-configmap.yaml
+  - chromadb/networkpolicy.yaml
+  - secret-settings.yaml
+  - generated-secrets.yaml
+set:
+  mysql.auth.password: x
+  mysql.auth.rootPassword: y
+tests:
+  - it: the proxy is a second container, nginx as uid 101, with the token from the generated Secret
+    template: chromadb/statefulset.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.containers[1].name", value: token-proxy}
+      - equal: {path: "spec.template.spec.containers[1].image", value: "nginx:1.29-alpine"}
+      - equal: {path: "spec.template.spec.containers[1].securityContext.runAsUser", value: 101}
+      - equal: {path: "spec.template.spec.containers[1].securityContext.capabilities.drop", value: [ALL]}
+      - contains:
+          path: "spec.template.spec.containers[1].env"
+          content:
+            name: CHROMA_TOKEN
+            valueFrom: {secretKeyRef: {name: RELEASE-NAME-generated, key: CHROMA_TOKEN}}
+      - equal: {path: "spec.template.spec.containers[1].ports[0].containerPort", value: 8080}
+  - it: nginx gets the template read-only and writable emptyDirs for what it writes, so it needs no root
+    template: chromadb/statefulset.yaml
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[1].volumeMounts"
+          content: {name: proxy-template, mountPath: /etc/nginx/templates, readOnly: true}
+      - contains:
+          path: "spec.template.spec.containers[1].volumeMounts"
+          content: {name: proxy-conf, mountPath: /etc/nginx/conf.d}
+      - contains:
+          path: "spec.template.spec.containers[1].volumeMounts"
+          content: {name: proxy-run, mountPath: /run}
+  - it: the Service is headless, so the app must be given the proxy's port itself, not Chroma's 8000
+    template: chromadb/service.yaml
+    asserts:
+      - equal: {path: spec.clusterIP, value: None}
+      - equal: {path: "spec.ports[0].port", value: 8080}
+      - equal: {path: "spec.ports[0].targetPort", value: 8080}
+  - it: the port the app connects to in settings.json is the proxy's
+    template: secret-settings.yaml
+    asserts:
+      - matchRegex:
+          path: stringData["settings.json"]
+          pattern: '"chromadb":\{"host":\s*"RELEASE-NAME-suspicious-chromadb","port":\s*8080,'
+      - notMatchRegex:
+          path: stringData["settings.json"]
+          pattern: '"chromadb":\{[^}]*"port":\s*8000'
+  - it: the proxy listens where the Service sends the app, never on Chroma's own port
+    template: chromadb/proxy-configmap.yaml
+    asserts:
+      - matchRegex:
+          path: data["default.conf.template"]
+          pattern: 'listen 8080;'
+      - notMatchRegex:
+          path: data["default.conf.template"]
+          pattern: 'listen 8000;'
+  - it: the proxy checks the token, allows only the routes the app uses and forwards to Chroma on localhost
+    template: chromadb/proxy-configmap.yaml
+    asserts:
+      - matchRegex:
+          path: data["default.conf.template"]
+          pattern: 'if \(\$http_x_chroma_token != "\$\{CHROMA_TOKEN\}"\) \{ return 401; \}'
+      - matchRegex:
+          path: data["default.conf.template"]
+          pattern: 'if \(\$chroma_route_ok = 0\) \{ return 403; \}'
+      - matchRegex:
+          path: data["default.conf.template"]
+          pattern: 'proxy_pass http://127\.0\.0\.1:8000;'
+      - matchRegex:
+          path: data["default.conf.template"]
+          pattern: 'listen 8080;'
+      - notMatchRegex:
+          path: data["default.conf.template"]
+          pattern: 'resolver 127\.0\.0\.11'
+      - matchRegex:
+          path: data["default.conf.template"]
+          pattern: 'GET /api/v2/\(heartbeat\|version\|auth/identity\|pre-flight-checks\)'
+      - notMatchRegex:
+          path: data["default.conf.template"]
+          pattern: '\^(PUT|DELETE|PATCH) '
+  - it: only the proxy port is open, and only to pods of the release
+    template: chromadb/networkpolicy.yaml
+    asserts:
+      - equal: {path: spec.policyTypes, value: [Ingress]}
+      - equal: {path: "spec.ingress[0].ports[0].port", value: 8080}
+      - equal: {path: "spec.ingress[0].from[0].podSelector.matchLabels[\"app.kubernetes.io/instance\"]", value: RELEASE-NAME}
+  - it: the app gets the same generated token
+    template: secret-settings.yaml
+    asserts:
+      - matchRegex:
+          path: stringData["settings.json"]
+          pattern: '"token":\s*"[A-Za-z0-9]{48}"'

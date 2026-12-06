@@ -1,0 +1,80 @@
+suite: mail renderer (isolated headless Chromium for the mail preview)
+templates:
+  - mail-renderer/deployment.yaml
+  - mail-renderer/service.yaml
+  - mail-renderer/networkpolicy.yaml
+  - suspicious/deployment.yaml
+  - celery/deployment.yaml
+  - secret-settings.yaml
+  - secret-feeder-config.yaml
+  - generated-secrets.yaml
+set:
+  mysql.auth.password: x
+  mysql.auth.rootPassword: y
+tests:
+  - it: runs read-only, as uid 1001, with every capability dropped and no API token
+    template: mail-renderer/deployment.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.automountServiceAccountToken", value: false}
+      - equal: {path: "spec.template.spec.securityContext.runAsNonRoot", value: true}
+      - equal: {path: "spec.template.spec.securityContext.runAsUser", value: 1001}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.readOnlyRootFilesystem", value: true}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL]}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.seccompProfile.type", value: RuntimeDefault}
+  - it: gets a writable /tmp and an in-memory /dev/shm, and probes /health
+    template: mail-renderer/deployment.yaml
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].volumeMounts"
+          content: {name: tmp, mountPath: /tmp}
+      - contains:
+          path: "spec.template.spec.containers[0].volumeMounts"
+          content: {name: shm, mountPath: /dev/shm}
+      - equal: {path: "spec.template.spec.volumes[1].emptyDir.medium", value: Memory}
+      - equal: {path: "spec.template.spec.containers[0].readinessProbe.httpGet.path", value: /health}
+      - equal: {path: "spec.template.spec.containers[0].livenessProbe.httpGet.port", value: 8080}
+  - it: defaults the image tag to the chart appVersion and states resources
+    template: mail-renderer/deployment.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].image", value: "ghcr.io/thalesgroup-cert/suspicious-mail-renderer:1.9.0"}
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+  - it: the Service selects the renderer pods on 8080
+    template: mail-renderer/service.yaml
+    asserts:
+      - equal: {path: metadata.name, value: RELEASE-NAME-suspicious-mail-renderer}
+      - equal: {path: "spec.selector[\"app.kubernetes.io/component\"]", value: mail-renderer}
+      - equal: {path: "spec.ports[0].port", value: 8080}
+  - it: the network policy lets only the web app and the Celery worker in, and has no egress rule
+    template: mail-renderer/networkpolicy.yaml
+    asserts:
+      - equal: {path: spec.policyTypes, value: [Ingress, Egress]}
+      - notExists: {path: spec.egress}
+      - equal:
+          path: "spec.ingress[0].from[0].podSelector.matchExpressions[0].values"
+          value: [suspicious, celery]
+      - equal: {path: "spec.ingress[0].ports[0].port", value: 8080}
+  - it: the web app and the Celery worker are told where the renderer is
+    template: suspicious/deployment.yaml
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: {name: MAIL_RENDERER_URL, value: "http://RELEASE-NAME-suspicious-mail-renderer:8080"}
+  - it: the Celery worker too
+    template: celery/deployment.yaml
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: {name: MAIL_RENDERER_URL, value: "http://RELEASE-NAME-suspicious-mail-renderer:8080"}
+  - it: switched off, nothing is rendered and no URL is set
+    set: {mailRenderer.enabled: false}
+    asserts:
+      - hasDocuments: {count: 0}
+    template: mail-renderer/deployment.yaml
+  - it: switched off, the pods are not given a URL
+    set: {mailRenderer.enabled: false}
+    template: suspicious/deployment.yaml
+    asserts:
+      - notContains:
+          path: "spec.template.spec.containers[0].env"
+          content: {name: MAIL_RENDERER_URL, value: "http://RELEASE-NAME-suspicious-mail-renderer:8080"}

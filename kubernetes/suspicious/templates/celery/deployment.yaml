@@ -19,6 +19,7 @@ spec:
       annotations:
         checksum/config: {{ include (print $.Template.BasePath "/secret-settings.yaml") . | sha256sum }}
     spec:
+      automountServiceAccountToken: false
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -27,10 +28,15 @@ spec:
         - name: celery
           image: "{{ .Values.suspicious.image.repository }}:{{ .Values.suspicious.image.tag | default .Chart.AppVersion }}"
           imagePullPolicy: {{ .Values.suspicious.image.pullPolicy }}
-          command: ["celery", "-A", "suspicious", "worker", "--loglevel=info"]
+          {{- include "suspicious.containerSecurityContextNonRoot" . | nindent 10 }}
+          command: ["celery", "-A", "suspicious", "worker", "--loglevel=info"{{ with .Values.celery.worker.concurrency }}, "--concurrency={{ . }}"{{ end }}]
           env:
             - name: SUSPICIOUS_CONFIG_PATH
               value: /app/settings.json
+            {{- if .Values.mailRenderer.enabled }}
+            - name: MAIL_RENDERER_URL
+              value: "http://{{ include "suspicious.fullname" . }}-mail-renderer:8080"
+            {{- end }}
           volumeMounts:
             - name: settings
               mountPath: /app/settings.json

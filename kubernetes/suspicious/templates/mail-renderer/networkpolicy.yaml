@@ -1,0 +1,27 @@
+{{- if .Values.mailRenderer.enabled }}
+{{- /* No egress rule at all: the browser cannot fetch anything a mail points at. Ingress: the pods that
+call it, the web app and the Celery worker. Needs a CNI that enforces NetworkPolicy; harmless without. */ -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "suspicious.fullname" . }}-mail-renderer
+  labels:
+    {{- include "suspicious.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: mail-renderer
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+            matchExpressions:
+              - key: app.kubernetes.io/component
+                operator: In
+                values: [suspicious, celery]
+      ports:
+        - port: 8080
+{{- end }}

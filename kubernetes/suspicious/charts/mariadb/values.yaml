@@ -1,0 +1,28 @@
+# nameOverride gives the Service and StatefulSet their name: <release>-<nameOverride>.
+nameOverride: mysql
+
+image:
+  repository: mariadb
+  tag: "11.4"
+  pullPolicy: IfNotPresent
+
+auth:
+  database: suspicious
+  username: suspicious
+
+# Server arguments. The Compose file's InnoDB tuning assumes a 2G buffer pool; this default fits the 1Gi limit.
+args:
+  - --innodb-buffer-pool-size=256M
+  - --innodb-change-buffering=none
+  - --innodb-stats-persistent=ON
+
+persistence:
+  size: 10Gi
+  storageClassName: ""
+
+resources: {}
+
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  seccompProfile:
+    type: RuntimeDefault

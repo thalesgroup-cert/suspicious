@@ -1,0 +1,34 @@
+suite: valkey authentication (1.7.0+ refuses a Redis without a password)
+templates:
+  - charts/broker/templates/statefulset.yaml
+  - charts/cache/templates/statefulset.yaml
+release:
+  name: suspicious
+tests:
+  - it: the broker starts with requirepass from the generated Secret, and its probes authenticate
+    template: charts/broker/templates/statefulset.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDISCLI_AUTH
+            valueFrom: {secretKeyRef: {name: suspicious-generated, key: REDIS_BROKER_PASSWORD}}
+      - matchRegex:
+          path: spec.template.spec.containers[0].command[2]
+          pattern: 'requirepass.*REDISCLI_AUTH.*valkey-server -$'
+  - it: the cache uses its own password
+    template: charts/cache/templates/statefulset.yaml
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: REDISCLI_AUTH
+            valueFrom: {secretKeyRef: {name: suspicious-generated, key: REDIS_CACHE_PASSWORD}}
+  - it: runs as the image's valkey user (uid 999, gid 1000) with no capability
+    template: charts/broker/templates/statefulset.yaml
+    asserts:
+      - equal: {path: spec.template.spec.securityContext.runAsNonRoot, value: true}
+      - equal: {path: spec.template.spec.securityContext.runAsUser, value: 999}
+      - equal: {path: spec.template.spec.securityContext.runAsGroup, value: 1000}
+      - equal: {path: spec.template.spec.securityContext.fsGroup, value: 1000}
+      - equal: {path: 'spec.template.spec.containers[0].securityContext.capabilities.drop', value: [ALL]}
