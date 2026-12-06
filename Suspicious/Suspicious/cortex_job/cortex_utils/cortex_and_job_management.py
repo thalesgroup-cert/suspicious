@@ -384,6 +384,14 @@ class CortexJob:
                 raise TypeError("data must be a MailHeader instance for mail_header")
             analyzer_report.mail_header = data
 
+        elif data_type == "mail_archive":
+            # No observable of its own: the report hangs on the mail's header row (the value is the case).
+            header = getattr(getattr(getattr(data, "fileOrMail", None), "mail", None), "mail_header", None)
+            if header is None:
+                raise ValueError("mail_archive: the case has no mail header")
+            analyzer_report.mail_header = header
+            data_type = "mail_header"
+
         else:
             raise ValueError(f"Unsupported data type: {data_type}")
 
