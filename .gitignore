@@ -1,3 +1,6 @@
+# ===== Python user installs (pip install --user in a working copy) =====
+.local/
+
 # ===== Logs =====
 *.log
 *.log.*
