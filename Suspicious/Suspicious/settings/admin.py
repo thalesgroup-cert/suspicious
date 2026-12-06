@@ -82,7 +82,8 @@ class AllowListDomainAdmin(ImportExportModelAdmin):
     list_display = ("domain", "user", "creation_date", "last_update")
     list_filter = ("creation_date",)
     list_select_related = ("domain", "user")
-    search_fields = ("domain__value", "user__username")
+    autocomplete_fields = ("user",)
+    search_fields = ("domain__value", "user__username", "user__email")
     ordering = ("-creation_date",)
 
 
@@ -174,7 +175,8 @@ class DenyListDomainAdmin(ImportExportModelAdmin):
     list_display = ("domain", "user", "creation_date", "last_update")
     list_filter = ("creation_date",)
     list_select_related = ("domain", "user")
-    search_fields = ("domain__value", "user__username")
+    autocomplete_fields = ("user",)
+    search_fields = ("domain__value", "user__username", "user__email")
     ordering = ("-creation_date",)
 
 
@@ -266,7 +268,8 @@ class CampaignDomainAllowListAdmin(ImportExportModelAdmin):
     list_display = ("domain", "user", "creation_date", "last_update")
     list_filter = ("creation_date",)
     list_select_related = ("domain", "user")
-    search_fields = ("domain__value", "user__username")
+    autocomplete_fields = ("user",)
+    search_fields = ("domain__value", "user__username", "user__email")
     ordering = ("-creation_date",)
 
 
@@ -302,7 +305,8 @@ class AllowListFileAdmin(ImportExportModelAdmin):
     list_display = ("linked_file_hash", "user", "creation_date", "last_update")
     list_filter = ("creation_date",)
     list_select_related = ("linked_file_hash", "user")
-    search_fields = ("linked_file_hash__value", "user__username")
+    autocomplete_fields = ("user",)
+    search_fields = ("linked_file_hash__value", "user__username", "user__email")
     ordering = ("-creation_date",)
 
 
@@ -327,7 +331,8 @@ class AllowListFiletypeAdmin(ImportExportModelAdmin):
     list_display = ("filetype", "user", "creation_date", "last_update")
     list_filter = ("filetype", "creation_date")
     list_select_related = ("user",)
-    search_fields = ("filetype", "user__username")
+    autocomplete_fields = ("user",)
+    search_fields = ("filetype", "user__username", "user__email")
     ordering = ("-creation_date",)
 
 
