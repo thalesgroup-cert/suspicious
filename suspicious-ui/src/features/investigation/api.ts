@@ -138,6 +138,17 @@ type InvestigationCaseInfos = {
   [key: string]: unknown;
 };
 
+/** One verdict a case has had. The list is empty until a second one exists (a re-analysis, for instance). */
+export type VerdictHistoryEntry = {
+  at: string;
+  reason: "initial" | "recheck" | "analyst" | "challenge" | string;
+  classification: string;
+  score: number | null;
+  confidence: number | null;
+  /** The verdict before, when the entry records a change. */
+  previous: string | null;
+};
+
 export type InvestigationDetails = {
   id: number;
   reporter_email: string;
@@ -162,6 +173,7 @@ export type InvestigationDetails = {
   case_infos?: InvestigationCaseInfos;
   threat_classification?: ThreatClassification | null;
   analysis_health?: AnalysisHealth;
+  verdict_history?: VerdictHistoryEntry[];
   challenge_proposed_result?: "Safe" | "Dangerous" | "";
   challenge_reason?: string;
   reporter_context?: string;
@@ -391,9 +403,27 @@ function normalizeDetails(input: unknown): InvestigationDetails {
     case_infos: normalizeCaseInfos(data.case_infos),
     threat_classification: normalizeThreat(data.threat_classification),
     analysis_health: normalizeHealth(data.analysis_health),
+    verdict_history: normalizeVerdictHistory(data.verdict_history),
     observable_group: parseObservableGroup(data.observable_group),
     raw: data.raw ?? data,
   };
+}
+
+function normalizeVerdictHistory(raw: unknown): VerdictHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((r) => r && typeof r === "object" && typeof (r as Record<string, unknown>).at === "string")
+    .map((r) => {
+      const o = r as Record<string, unknown>;
+      return {
+        at: o.at as string,
+        reason: asString(o.reason),
+        classification: asString(o.classification),
+        score: typeof o.score === "number" ? o.score : null,
+        confidence: typeof o.confidence === "number" ? o.confidence : null,
+        previous: typeof o.previous === "string" && o.previous ? o.previous : null,
+      };
+    });
 }
 
 function mapSort(sort: InvestigationListParams["sort"]): string {

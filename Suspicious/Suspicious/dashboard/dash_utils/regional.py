@@ -16,7 +16,7 @@ from django.db.models import Count, Q
 from django.db.models.functions import TruncWeek
 from django.utils import timezone
 
-from case_handler.models import Case, CampaignMember, Result, Status
+from case_handler.models import Case, CampaignMember, CaseRecheck, CaseVerdict, Result, Status
 from profiles.profiles_utils.scope import restrict_to_groups
 
 FINISHED = (Status.DONE, Status.CHALLENGED)  # a verdict exists
@@ -140,6 +140,34 @@ def _kpis(cases) -> dict:
     }
 
 
+REASSESSED_LIST_LIMIT = 10
+
+
+def _reassessment(cases) -> dict:
+    """What the re-analysis of finalised cases (living verdict) found for the cases of a month.
+
+    - rechecked: cases with at least one finished re-analysis.
+    - would_change: of those, cases where it found a different verdict (in log mode nothing is applied).
+    - escalated: cases whose verdict was raised and applied (enforce mode), newest first in ``recent``.
+    """
+    rechecks = CaseRecheck.objects.filter(case__in=cases.values("pk"), state=CaseRecheck.State.DONE)
+    applied = (
+        CaseVerdict.objects.filter(case__in=cases.values("pk"), reason=CaseVerdict.Reason.RECHECK)
+        .order_by("-at", "-pk")
+    )
+    recent = [
+        {"case_id": v.case_id, "at": v.at.isoformat(), "previous": (v.sources or {}).get("previous", ""),
+         "now": v.results}
+        for v in applied[:REASSESSED_LIST_LIMIT]
+    ]
+    return {
+        "rechecked": rechecks.values("case_id").distinct().count(),
+        "would_change": rechecks.filter(outcome__changed=True).values("case_id").distinct().count(),
+        "escalated": applied.values("case_id").distinct().count(),
+        "recent": recent,
+    }
+
+
 def _trend(cases, month, year) -> list[dict]:
     """Reports per ISO week (Monday start) touching the month, up to today; [] when empty."""
     per_week = {
@@ -204,6 +232,7 @@ def summarise(month: int, year: int, group_names: list[str] | None, include_name
     summary.update(
         new_users=_new_users(month, year, group_names),
         triage=_kpis(cases),
+        reassessment=_reassessment(cases),
         previous={"reports": previous["reports"], "outcomes": previous["outcomes"], "triage": _kpis(prev_cases)},
         trend=_trend(cases, month, year),
         top_reporters=_top_reporters(cases) if include_names else None,
