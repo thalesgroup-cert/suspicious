@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Our own mails now have a plain-text part.** The acknowledgement, verdict, modification and challenge mails (and the pattern-watch alert) were HTML only. They are now `multipart/alternative`, plain text first and HTML last (RFC 2046), with the text made from the HTML that is sent: blocks as lines, a table row on one line, a link followed by its address, no preview padding. Screen readers and text clients read them, and spam filters stop scoring them down for having no text. The headers and the HTML are unchanged.
+
 ### Added
 
 - **Django admin: pick a user by name.** Wherever an admin form asks for a user (a case's reporter, last editor and reviewer, the profiles, the monthly stats, the API keys and the five allow and deny lists) it is a search box instead of a select of every user, and the lines read "Jordan Kim (jordan.kim@x.test) · CERT" instead of a bare address. The search reaches the address, the first and the last name. The user list shows the name and the groups and filters by group, region and active flag. Case search also finds a case by the reporter's address or last name. The API key form lists users by name. No migration.

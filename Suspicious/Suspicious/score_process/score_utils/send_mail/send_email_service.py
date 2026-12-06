@@ -2,6 +2,8 @@ import email.mime.multipart
 import email.mime.text
 import smtplib
 
+from .text_part import html_to_text
+
 
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_BASE_DELAY = 1
@@ -89,11 +91,13 @@ class SendMailService:
         html: str,
     ) -> str:
         _reject_header_crlf(str(sender), str(recipient), str(subject))
-        msg = email.mime.multipart.MIMEMultipart()
+        # RFC 2046 section 5.1.4: the plainest version first, the richest last (the one clients show)
+        msg = email.mime.multipart.MIMEMultipart("alternative")
         msg["From"] = sender
         msg["To"] = str(recipient)
         msg["Subject"] = str(subject)
 
+        msg.attach(email.mime.text.MIMEText(html_to_text(html), "plain", "utf-8"))
         msg.attach(email.mime.text.MIMEText(html, "html"))
 
         return msg.as_string()
