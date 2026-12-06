@@ -28,12 +28,16 @@ logger = logging.getLogger(__name__)
 
 ID_MAX_LENGTH = 50  # Analyzer.analyzer_cortex_id and CaseAnalyzerJob.cortex_job_id
 
+# The built-in analyzer of the mail_signals connector. It is a role of its own (default name below, not set in
+# integrations.cortex.analyzers) so that it runs next to the AI vote, on the mail archive.
+MAIL_SIGNALS_ANALYZER = "Suspicious_Mail_Signals"
+
 # Data types whose analyzers are the configured roles, looked up by name.
 ROLE_TYPES = {
     "file": ("yara", "file_info", "sandbox"),
     "mail_body": ("yara",),
     "mail_header": ("header",),
-    DATA_TYPE_MAIL_ARCHIVE: ("ai",),
+    DATA_TYPE_MAIL_ARCHIVE: ("ai", "signals"),
 }
 EML_EXCLUDED_ROLES = ("ai", "yara", "sandbox", "header")
 GENERIC_EXCLUDED_ROLES = ("yara", "sandbox", "header")
@@ -95,7 +99,7 @@ def dispatch(value, data_type: str, case) -> list[str]:
 
 def _roles() -> dict:
     """integrations.cortex.analyzers; empty (logged) when the config cannot be read. The ``ai``
-    role always has a name: ai_analyzer_name() supplies its default."""
+    role always has a name: ai_analyzer_name() supplies its default; ``signals`` defaults to the built-in analyzer."""
     from cortex_job.cortex_utils.cortex_and_job_management import ai_analyzer_name
     from settings.config import get_section
 
@@ -105,6 +109,7 @@ def _roles() -> dict:
         logger.error("Could not load cortex analyzer roles: %s", exc)
         roles = {}
     roles["ai"] = ai_analyzer_name()
+    roles.setdefault("signals", MAIL_SIGNALS_ANALYZER)
     return roles
 
 
@@ -273,8 +278,9 @@ def _start(connector, name, entry, value, data_type, data_value, case) -> str | 
 
 def _start_deferred(connector, name, entry, analyzer_id, job_id, case) -> None:
     """A deferred job: a pending row with no report, closed by run_engine_job in a worker."""
-    from connectors.tasks import run_engine_job
     from cortex_job.models import CaseAnalyzerJob
+
+    from connectors.tasks import run_engine_job
 
     with transaction.atomic():
         analyzer_db = _analyzer_row(name, entry, analyzer_id)

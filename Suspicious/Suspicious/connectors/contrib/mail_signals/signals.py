@@ -1,0 +1,256 @@
+"""Facts a mail's raw header block holds, recorded and not scored.
+
+The ``mail_signals`` connector reads the real header block of a reported mail from the object store (the ``.headers``
+object, every Received line and every Authentication-Results included) and states these facts about how the mail was made
+and sent. They go in the report, level ``info``, and never vote: they are there to be read by an analyst and to be counted
+over past cases (``score_replay``) before any of them is given a weight.
+
+Each function takes a parsed ``email.message.Message`` and returns a small dict. None raises on a hostile or broken
+header: a value that cannot be read is reported as absent.
+
+Sources: RFC 5322 section 3.6.4 (Message-ID, In-Reply-To, References), RFC 3848 (the ``with`` keywords of Received),
+RFC 3834 (Auto-Submitted), RFC 2369 and RFC 8058 (List-Unsubscribe), RFC 2047 (encoded words), Unicode UAX #9 and UTS #39.
+RFC 3848 itself says the ``with`` keywords are not protected in transport: they are shown, never trusted.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+from datetime import timezone
+from email.header import decode_header, make_header
+from email.utils import getaddresses, parseaddr, parsedate_to_datetime
+
+_DEFANGED_DOT = re.compile(r"\[\.\]|\(\.\)")
+
+
+def get_domain(address: str) -> str:
+    """Lowercased domain of an address or header value, "" if unparseable (a defanged "[.]" is read as a dot)."""
+    _, addr = parseaddr(_DEFANGED_DOT.sub(".", address or ""))
+    return addr.rsplit("@", 1)[1].lower() if "@" in addr else ""
+
+_REPLY_PREFIX = re.compile(r"^\s*((re|fw|fwd|tr|aw|wg|rv|enc|sv|vs|odp)\s*(\[\d+\])?\s*:\s*)+", re.IGNORECASE)
+_MESSAGE_ID = re.compile(r"<[^<>\s]+@([^<>\s]+)>")
+_WITH = re.compile(r"\bwith\s+([A-Za-z0-9_-]+)", re.IGNORECASE)
+_BULK_PRECEDENCE = {"bulk", "list", "junk"}
+# characters with no visible shape that can hide or reorder text: zero-width, bidi marks and overrides
+# (UAX #9: U+202A to U+202E, U+2066 to U+2069), word joiner, invisible operators, BOM, combining grapheme joiner
+_INVISIBLE = re.compile("[­͏​-‏‪-‮⁠-⁤⁦-⁩﻿]")
+_MAX_RECEIVED = 60
+# clocks of two servers differ by seconds: a hop only counts as "earlier than the one before" beyond this
+_CLOCK_TOLERANCE = 120
+
+
+def _text(value) -> str:
+    return str(value or "").strip()
+
+
+def message_id(msg) -> dict:
+    """RFC 5322: every message SHOULD have one Message-ID, made by the host that sent it."""
+    values = [_text(v) for v in msg.get_all("Message-ID", [])]
+    if not values:
+        return {"present": False, "count": 0, "domain": "", "matches_from": None}
+    found = _MESSAGE_ID.search(values[0])
+    domain = found.group(1).lower() if found else ""
+    from_domain = get_domain(msg.get("From", ""))
+    matches = None if not (domain and from_domain) else (
+        domain == from_domain or domain.endswith("." + from_domain) or from_domain.endswith("." + domain))
+    return {"present": True, "count": len(values), "domain": domain, "matches_from": matches}
+
+
+def thread(msg) -> dict:
+    """A "RE:" subject with neither In-Reply-To nor References is a reply to nothing (RFC 5322: replies SHOULD have both)."""
+    subject = _decoded(msg.get("Subject", ""))
+    has_prefix = bool(_REPLY_PREFIX.match(subject))
+    in_reply_to = bool(_text(msg.get("In-Reply-To")))
+    references = bool(_text(msg.get("References")))
+    return {"reply_prefix": has_prefix, "in_reply_to": in_reply_to, "references": references,
+            "fake_thread": has_prefix and not in_reply_to and not references}
+
+
+def _received_time(value: str):
+    """The time after the last ';' of a Received header (RFC 5321 section 4.4), as an aware UTC datetime, or None."""
+    _, _, stamp = value.rpartition(";")
+    try:
+        parsed = parsedate_to_datetime(stamp.strip())
+    except (TypeError, ValueError, IndexError, OverflowError):
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
+
+
+def received_chain(msg) -> dict:
+    """The trace: number of hops, the ``with`` keywords, whether times run the right way, how far Date is from the
+    oldest hop. Received headers are listed newest first, so times must not rise from the first header to the last."""
+    values = [_text(v) for v in msg.get_all("Received", [])][:_MAX_RECEIVED]
+    withs = []
+    times = []
+    for value in values:
+        found = _WITH.search(value)
+        withs.append(found.group(1).upper() if found else "")
+        times.append(_received_time(value))
+    known = [t for t in times if t is not None]
+    out_of_order = any((older - newer).total_seconds() > _CLOCK_TOLERANCE for newer, older in zip(known, known[1:]))
+    skew = None
+    try:
+        sent = parsedate_to_datetime(_text(msg.get("Date")))
+        if sent.tzinfo is None:
+            sent = sent.replace(tzinfo=timezone.utc)
+        if known:
+            skew = int((min(known) - sent.astimezone(timezone.utc)).total_seconds())
+    except (TypeError, ValueError, IndexError, OverflowError):
+        pass
+    return {
+        "hops": len(values),
+        "with": withs,
+        "first_hop_with": withs[-1] if withs else "",       # the oldest hop: where the mail entered
+        "authenticated_submission": "ESMTPSA" in withs,     # RFC 3848: STARTTLS and SMTP AUTH
+        "encrypted_hops": sum(1 for w in withs if w in ("ESMTPS", "ESMTPSA", "LMTPS", "LMTPSA")),
+        "times_out_of_order": out_of_order,     # a hop stamped more than two minutes before the one under it
+        "missing_times": sum(1 for t in times if t is None),
+        "date_to_first_hop_seconds": skew,
+    }
+
+
+def automation(msg) -> dict:
+    """What marks a mail as made by a program, or sent to a list: it explains a mail, it does not accuse it."""
+    auto = _text(msg.get("Auto-Submitted")).lower().split(";")[0].strip()
+    precedence = _text(msg.get("Precedence")).lower()
+    unsubscribe = _text(msg.get("List-Unsubscribe"))
+    unsubscribe_targets = re.findall(r"<([^<>]+)>", unsubscribe)
+    kind = ""
+    if auto and auto != "no":
+        kind = "auto-generated"          # RFC 3834: auto-replied, auto-generated, auto-notified
+    elif unsubscribe or precedence in _BULK_PRECEDENCE:
+        kind = "bulk"
+    return {
+        "auto_submitted": auto,
+        "precedence": precedence,
+        "list_unsubscribe": bool(unsubscribe),
+        "list_unsubscribe_schemes": sorted({t.split(":", 1)[0].lower() for t in unsubscribe_targets if ":" in t}),
+        "one_click": bool(_text(msg.get("List-Unsubscribe-Post"))),   # RFC 8058
+        "mailer": _text(msg.get("X-Mailer") or msg.get("User-Agent"))[:80],
+        "kind": kind,
+    }
+
+
+def _decoded(value) -> str:
+    """A header value with its RFC 2047 encoded words decoded; the raw text if it cannot be."""
+    raw = _text(value)
+    try:
+        return str(make_header(decode_header(raw)))
+    except (UnicodeError, LookupError, ValueError):
+        return raw
+
+
+def _script(char: str) -> str:
+    try:
+        return unicodedata.name(char).split(" ", 1)[0]
+    except ValueError:
+        return ""
+
+
+_SCRIPTS = {"LATIN", "CYRILLIC", "GREEK", "ARMENIAN", "HEBREW", "ARABIC", "GEORGIAN", "CHEROKEE", "COPTIC"}
+
+
+def mixed_script_words(text: str) -> list[str]:
+    """Words that mix letters of two scripts, such as a Latin word with one Cyrillic "a". A text that has Latin words and
+    Cyrillic words is normal; one word with both is the disguise. This is the idea of UTS #39 mixed-script detection with
+    the first word of the character name standing in for Script_Extensions (which the standard library does not have),
+    so it is approximate: a recording signal."""
+    found = []
+    for word in re.findall(r"\w+", text):
+        scripts = {s for s in (_script(c) for c in word if c.isalpha()) if s in _SCRIPTS}
+        if len(scripts) > 1:
+            found.append(word)
+    return found[:10]
+
+
+def display_text(msg) -> dict:
+    """The Subject and the From display name as a person would read them, and what they hide."""
+    raw_subject = _text(msg.get("Subject"))
+    subject = _decoded(raw_subject)
+    names = [name for name, _ in getaddresses([_decoded(v) for v in msg.get_all("From", [])]) if name]
+    display = names[0] if names else ""
+    return {
+        "subject_encoded": "=?" in raw_subject,
+        "subject_invisible_characters": len(_INVISIBLE.findall(subject)),
+        "subject_mixed_script_words": mixed_script_words(subject),
+        "from_count": len(msg.get_all("From", [])),
+        "display_invisible_characters": len(_INVISIBLE.findall(display)),
+        "display_mixed_script_words": mixed_script_words(display),
+    }
+
+
+def collect_signals(msg) -> dict:
+    """Every signal, each guarded: one that fails is left out and named in ``errors``, so a bad header costs one signal."""
+    signals, errors = {}, []
+    for name, function in (("message_id", message_id), ("thread", thread), ("received", received_chain),
+                           ("automation", automation), ("text", display_text),
+                           ("authentication_results", authentication_results)):
+        try:
+            signals[name] = function(msg)
+        except Exception as exc:  # noqa: BLE001 -- recording only: a hostile header must not stop the analysis
+            errors.append(f"{name}: {type(exc).__name__}")
+    if errors:
+        signals["errors"] = errors
+    return signals
+
+
+_AUTH_RESULT = re.compile(r"\b(spf|dkim|dmarc|arc)\s*=\s*(\w+)", re.IGNORECASE)
+
+
+def authentication_results(msg) -> list[dict]:
+    """Every Authentication-Results header (RFC 8601) as {authserv_id, spf, dkim, dmarc}: which server stamped it and what
+    it found. Only the one stamped by YOUR server can be believed (a sender can write any of them): the list says who
+    wrote each, and ``settings`` ``scoring.trusted_authserv_ids`` names yours."""
+    found = []
+    for value in msg.get_all("Authentication-Results", [])[:10]:
+        text = _text(value)
+        authserv = text.split(";", 1)[0].strip().split(" ", 1)[0].lower()
+        if "=" in authserv:  # no server named: the value starts with a result
+            authserv = ""
+        verdicts = {m.lower(): r.lower() for m, r in _AUTH_RESULT.findall(text)}
+        found.append({"authserv_id": authserv[:120], "spf": verdicts.get("spf", ""), "dkim": verdicts.get("dkim", ""),
+                      "dmarc": verdicts.get("dmarc", ""), "arc": verdicts.get("arc", "")})
+    return found
+
+
+def notes(signals: dict) -> list[str]:
+    """The facts an analyst should look at first, as short sentences: what is unusual, not everything that was read."""
+    out = []
+    mid = signals.get("message_id") or {}
+    if mid and not mid.get("present"):
+        out.append("The mail has no Message-ID.")
+    elif mid.get("matches_from") is False:
+        out.append(f"The Message-ID was made by {mid.get('domain')}, not by the sender's domain.")
+    if (signals.get("thread") or {}).get("fake_thread"):
+        out.append("The subject says it is a reply, but there is no In-Reply-To or References header.")
+    rec = signals.get("received") or {}
+    if rec.get("hops") == 0:
+        out.append("The mail has no Received header.")
+    if rec.get("times_out_of_order"):
+        out.append("A Received header is stamped more than two minutes before the one under it.")
+    skew = rec.get("date_to_first_hop_seconds")
+    if isinstance(skew, int) and abs(skew) > 86400:
+        out.append(f"The Date header is {abs(skew) // 86400} days away from the first server that saw the mail.")
+    if rec.get("authenticated_submission"):
+        out.append("The mail entered through an authenticated submission (ESMTPSA).")
+    auto = signals.get("automation") or {}
+    if auto.get("kind") == "auto-generated":
+        out.append("The mail says it was generated by a program (Auto-Submitted).")
+    elif auto.get("kind") == "bulk":
+        out.append("The mail looks like a mailing list or a newsletter (List-Unsubscribe or Precedence).")
+    text = signals.get("text") or {}
+    if text.get("subject_invisible_characters") or text.get("display_invisible_characters"):
+        out.append("The subject or the sender's name holds invisible characters.")
+    if text.get("subject_mixed_script_words") or text.get("display_mixed_script_words"):
+        out.append("A word of the subject or the sender's name mixes alphabets (for example Latin and Cyrillic).")
+    if text.get("from_count", 1) > 1:
+        out.append("The mail has more than one From header.")
+    for result in signals.get("authentication_results") or []:
+        bad = [f"{k.upper()} {result[k]}" for k in ("spf", "dkim", "dmarc")
+               if result.get(k) and result[k] not in ("pass", "none", "neutral", "bestguesspass")]
+        if bad:
+            out.append(f"{', '.join(bad)} according to {result.get('authserv_id') or 'an unnamed server'}.")
+    return out[:12]
