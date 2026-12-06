@@ -103,7 +103,40 @@ class SignalsTest(SimpleTestCase):
         self.assertNotIn("thread", result)
 
 
+class EnvelopeAndPlatformTest(SimpleTestCase):
+    def test_reply_to_and_return_path(self):
+        found = sig.envelope(_msg("From: CEO <ceo@corp.test>", "Reply-To: ceo.corp@gmail.example",
+                                  "Return-Path: <bounce@mailer.example>", "Sender: x@corp.test",
+                                  "X-Originating-IP: [203.0.113.9]"))
+        self.assertEqual((found["reply_to_differs"], found["return_path_differs"], found["sender_differs"]),
+                         (True, True, False))
+        self.assertEqual((found["reply_to_domain"], found["x_originating_ip"]), ("gmail.example", "203.0.113.9"))
+        same = sig.envelope(_msg("From: a@corp.test", "Reply-To: b@mail.corp.test", "Return-Path: <a@corp.test>"))
+        self.assertEqual((same["reply_to_differs"], same["return_path_differs"]), (False, False))
+        self.assertFalse(sig.envelope(_msg("Subject: x"))["reply_to_differs"])
+
+    def test_microsoft_365_headers(self):
+        found = sig.platform(_msg("X-MS-Exchange-Organization-AuthAs: Anonymous",
+                                  "X-MS-Exchange-Organization-MessageDirectionality: Incoming",
+                                  "X-Forefront-Antispam-Report: CIP:203.0.113.9;CTRY:RU;SFV:SPM;SCL:9;DIR:INB;PTR:x"))
+        self.assertEqual((found["present"], found["auth_as"], found["directionality"]), (True, "anonymous", "incoming"))
+        self.assertEqual((found["scl"], found["sfv"], found["country"]), (9, "SPM", "RU"))
+        none = sig.platform(_msg("Subject: x"))
+        self.assertEqual((none["present"], none["scl"]), (False, None))
+        self.assertIsNone(sig.platform(_msg("X-Forefront-Antispam-Report: SCL:abc"))["scl"])
+
+
 class NotesTest(SimpleTestCase):
+    def test_reply_to_scl_and_return_path_with_a_second_fact(self):
+        mail = sig.collect_signals(_msg(
+            "From: CEO <ceo@corp.test>", "Reply-To: ceo@gmail.example", "Return-Path: <b@mailer.example>",
+            "X-Forefront-Antispam-Report: SCL:7;SFV:SPM"))
+        text = " ".join(sig.notes(mail))
+        for expected in ("Replies go to gmail.example", "spam confidence level of 7", "Bounces go to mailer.example"):
+            self.assertIn(expected, text)
+        alone = sig.collect_signals(_msg(*CHAIN, "From: a@corp.test", "Message-ID: <1@corp.test>", "Return-Path: <b@mailer.example>"))
+        self.assertFalse(any("Bounces" in n for n in sig.notes(alone)))
+
     def test_a_plain_mail_has_nothing_to_note(self):
         plain = sig.collect_signals(_msg(*CHAIN, "From: Bob <bob@corp.test>", "Message-ID: <a@corp.test>", "Subject: hello",
                                          "Authentication-Results: mx.corp.test; spf=pass; dkim=pass; dmarc=pass"))

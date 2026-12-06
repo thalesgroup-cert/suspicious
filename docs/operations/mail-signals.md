@@ -17,6 +17,8 @@ It reads the real header block of the reported mail from the object store (the `
 | `received` | hops, `with` keywords (RFC 3848), whether the times rise (120 s tolerance), Date to first hop |
 | `authentication_results` | each header, the server that stamped it, SPF, DKIM, DMARC, ARC. A sender can write any of them: only your own server's is worth believing |
 | `automation` | Auto-Submitted (RFC 3834), List-Unsubscribe (RFC 2369, 8058), Precedence, X-Mailer |
+| `envelope` | Reply-To, Return-Path and Sender against From, and X-Originating-IP. A Reply-To on another domain sends the answer elsewhere; a Return-Path on another domain is normal for provider mail, so it is only said next to another unusual fact |
+| `platform` | Microsoft 365 headers: AuthAs, MessageDirectionality, and SCL, SFV, CTRY from X-Forefront-Antispam-Report. Believe only your own tenant's. A high SCL (5 or more) is said in the notes; "anonymous incoming" is recorded only, since it is true of all external mail (21 of 27 in the test corpus) |
 | `text` | invisible characters and words mixing alphabets in the subject and the sender's name, more than one From |
 
 The report's `notes` list says in words what is unusual. Failed SPF, DKIM or DMARC come first. A Message-ID made by another domain is stated only next to another unusual fact, because a relay or mailing provider does it on most legitimate mail (17 of 27 mails in a test corpus).
