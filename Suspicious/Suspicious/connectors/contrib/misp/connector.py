@@ -11,6 +11,7 @@ from connectors.base import (
     ConnectorManifest,
     HealthStatus,
     EVENT_CASE_FINALISED,
+    EVENT_CASE_REASSESSED,
 )
 
 from .service import MISPService
@@ -36,7 +37,7 @@ class MISPConnector(Connector):
             ConfigField("instances.secondary.api_key", "secret"),
             ConfigField("instances.secondary.ssl_verify", "bool", default=True),
         ),
-        events=(EVENT_CASE_FINALISED,),
+        events=(EVENT_CASE_FINALISED, EVENT_CASE_REASSESSED),
         enabled_by_default=True,
     )
 
@@ -61,3 +62,8 @@ class MISPConnector(Connector):
     def on_case_finalised(self, event) -> None:
         case = Case.objects.get(pk=event.case_id)
         MISPService(primary=True).update_misp(case)
+
+    def on_case_reassessed(self, event) -> None:
+        """A re-analysis raised the verdict: the same idempotent update. Objects already in the event are
+        skipped; the detection tag is replaced; the Suspicious and Dangerous objects now go to the monthly event."""
+        self.on_case_finalised(event)

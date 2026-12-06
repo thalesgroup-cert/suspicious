@@ -4,7 +4,7 @@ from django.contrib.auth.models import User
 from django.test import SimpleTestCase, TestCase
 
 from case_handler.models import Case
-from connectors.base import EVENT_CASE_FINALISED, CaseEvent, HealthStatus
+from connectors.base import EVENT_CASE_FINALISED, EVENT_CASE_REASSESSED, CaseEvent, HealthStatus
 from connectors.contrib.xsoar import service
 from connectors.contrib.xsoar.connector import NAME, XsoarConnector
 from connectors.models import ConnectorLink
@@ -20,7 +20,7 @@ class ManifestTests(SimpleTestCase):
         self.assertEqual(m.name, "xsoar")
         self.assertEqual(m.category, "SOAR")
         self.assertFalse(m.enabled_by_default)
-        self.assertEqual(m.events, (EVENT_CASE_FINALISED,))
+        self.assertEqual(m.events, (EVENT_CASE_FINALISED, EVENT_CASE_REASSESSED))
 
     def test_fields(self):
         fields = {f.key: f for f in XsoarConnector.manifest.config_schema}

@@ -110,7 +110,15 @@ Connectors subscribe to case events in their manifest (`events`) and implement t
 
 `case_finalised` is never fired twice for a case: a re-analysis uses `case_reassessed`. `smtp_notify` listens to it and mails
 the reporter, who may have acted on the first verdict ("analysed again", with the old verdict and a link to the case).
-Other connectors (MISP update, blocklist) can subscribe the same way.
+Which connectors act on it:
+
+| Connector | On `case_reassessed` |
+|---|---|
+| `smtp_notify` | mails the reporter |
+| `misp` | the same idempotent update as at finalisation: objects already in the event are skipped, the `level::` detection tag is replaced (an event never carries both `level::SAFE` and `level::DANGEROUS`), and a case now Suspicious or Dangerous feeds the secondary monthly event |
+| `elastic_siem` | indexes the document with `action: case_reassessed`, so a case that was below `min_verdict` is created, and one already there is overwritten |
+| `xsoar` | opens the incident when the case now reaches `min_verdict`; a case that already has one is left as it is (an existing incident is not updated) |
+| blocklist feed | needs no hook: it reads `Case.results` and each indicator's level when a proxy asks for the list, so an escalated case appears in the next answer |
 
 ## cortex
 
