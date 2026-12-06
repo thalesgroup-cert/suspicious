@@ -30,3 +30,21 @@ Database constraints:
 the UI read. `reconcile_case_core` writes the `initial` row with `record_verdict(case)` right after scoring,
 before the case becomes `FINALIZED`. The other reasons are written by the living-verdict work as it lands.
 Rows are deleted with the case.
+
+## Re-analysis of finalised cases (living verdict, log mode)
+
+A link that is clean when a mail is reported can be weaponised later. `case_handler/recheck.py` re-analyses a
+finalised case after a delay and records what the verdict would be. It is off by default.
+
+| Setting (`get_config`) | Default | Meaning |
+|---|---|---|
+| `scoring.recheck_mode` | `off` | `off`, or `log`: re-analyse and record, apply nothing |
+| `scoring.recheck_stages_hours` | `[1, 24, 72]` | when each re-analysis is due after finalisation (at most 5, sorted) |
+| `scoring.recheck_daily_cap` | `2000` | analyzer jobs the rechecks started in the last 24 hours (a mail with many links runs dozens per recheck); once reached, due rows wait for the next tick, and the recheck that crosses it is allowed to finish |
+
+- **Planning.** `reconcile_case_core` calls `plan_safely(case)` after the case is `FINALIZED`: one `CaseRecheck` row per stage (unique per case and stage). A case is not planned when it is an exercise, was decided by someone (`Dangerous`, `AllowListed`, `Failure`), is contested, or has no URL, domain, IP or hash.
+- **Starting.** The beat task `run_rechecks` (every 5 minutes) takes the due `planned` rows with `select_for_update(skip_locked=True)`, checks eligibility again (when several stages of one case are due together, after an outage, only the latest runs and the others are skipped as `superseded`), and calls `engines.dispatch(..., force=True)` for each observable, chosen by the same URL planner as at submission. An engine that caches offers `start_forced` (the Cortex connector sends `force=1`); the others start normally. The ledger rows it filed carry `CaseAnalyzerJob.recheck`. No Celery `countdown` is used: it would be redelivered past the Redis visibility timeout.
+- **Settling.** A finalised case is no longer reconciled, so the same task refreshes the open ledger rows of a running recheck through their engines; when none is left, `score_process.replay` scores the case without keeping a write and `CaseRecheck.outcome` gets `before`, `after` and `changed`. `fail_stale_jobs` closes a row that never finishes.
+- **Reading it.** `CaseRecheck.outcome` (state `done`). `skipped` rows say why in `outcome.reason` (`verdict-dangerous`, `exercise`, `not-finalised`, `no-observables`, `no-jobs`, `superseded`).
+
+Scoring is unchanged: it already takes the newest report per analyzer and observable, so the new reports replace the old ones in the would-be verdict and the first analysis stays stored.

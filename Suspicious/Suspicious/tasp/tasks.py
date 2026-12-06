@@ -97,6 +97,16 @@ def update_ongoing_cases(self):
 
 
 @shared_task(bind=True, **_RETRY)
+def run_rechecks(self):
+    """Living verdict: start the due re-analyses and settle the finished ones (log mode only)."""
+    from case_handler.recheck import run
+    try:
+        run()
+    except Exception as exc:
+        raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries)
+
+
+@shared_task(bind=True, **_RETRY)
 def check_challengeable(self):
     from tasp.cron.suspicious import check_challengeable as _check
     try:

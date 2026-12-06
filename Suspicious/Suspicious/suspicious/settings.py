@@ -495,6 +495,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "tasp.tasks.update_ongoing_cases",
         "schedule": 300.0,
     },
+    "run-rechecks": {
+        "task": "tasp.tasks.run_rechecks",
+        "schedule": 300.0,
+    },
     "fail-stale-jobs": {
         "task": "tasp.tasks.fail_stale_jobs",
         "schedule": 600.0,
