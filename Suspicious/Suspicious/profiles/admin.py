@@ -12,6 +12,7 @@ from import_export.admin import ImportExportModelAdmin
 from knox.models import AuthToken
 
 from .models import UserProfile, CISOProfile, APIKey
+from .user_picker import UserChoiceField, install as install_user_picker
 from api.utils.api_keys import generate_api_key
 
 
@@ -32,7 +33,7 @@ class APIKeyForm(forms.ModelForm):
     )
 
     expiration = forms.ChoiceField(choices=EXPIRATION_CHOICES, required=True)
-    user = forms.ModelChoiceField(queryset=User.objects.all(), required=True)
+    user = UserChoiceField(queryset=User.objects.order_by("username"), required=True)
 
     class Meta:
         model = APIKey
@@ -223,7 +224,9 @@ class UserProfileAdmin(ImportExportModelAdmin):
     )
     list_filter = ("country", "region", "gbu", "wants_acknowledgement", "wants_results", "creation_date")
     list_select_related = ("user",)
-    search_fields = ("user__username", "function", "gbu", "country", "region")
+    autocomplete_fields = ("user",)
+    search_fields = ("user__username", "user__email", "user__first_name", "user__last_name",
+                     "function", "gbu", "country", "region")
     ordering = ("-creation_date",)
     actions = ("enable_acknowledgement", "disable_acknowledgement")
 
@@ -259,6 +262,11 @@ class CISOProfileAdmin(ImportExportModelAdmin):
     list_display = ("user", "function", "gbu", "country", "region", "scope", "creation_date")
     list_filter = ("country", "region", "gbu", "scope", "creation_date")
     list_select_related = ("user",)
-    search_fields = ("user__username", "function", "gbu", "country", "region", "scope")
+    autocomplete_fields = ("user",)
+    search_fields = ("user__username", "user__email", "user__first_name", "user__last_name",
+                     "function", "gbu", "country", "region", "scope")
     ordering = ("-creation_date",)
     readonly_fields = ("scope",)
+
+
+install_user_picker()

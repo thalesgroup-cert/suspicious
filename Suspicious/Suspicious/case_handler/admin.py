@@ -54,8 +54,10 @@ class CaseAdmin(ImportExportModelAdmin):
     list_display = ('id', 'description', 'reporter', 'status', 'results', 'is_challenged', 'creation_date')
     list_filter = ('status', 'results', 'is_challenged', 'creation_date')
     list_select_related = ('reporter',)
-    # '=id' / '^username' hit indexes; description (TextField icontains) was a table scan.
-    search_fields = ('=id', '^reporter__username')
+    # a search box instead of a select of every user, on the three fields that point at a user
+    autocomplete_fields = ('reporter', 'last_update_by', 'reviewed_by')
+    # '=id' / '^...' hit indexes; description (TextField icontains) was a table scan.
+    search_fields = ('=id', '^reporter__username', '^reporter__email', '^reporter__last_name')
     show_full_result_count = False
     list_per_page = 50
     ordering = ('-creation_date',)
