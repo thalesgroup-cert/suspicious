@@ -156,6 +156,42 @@ class Case(models.Model):
         return now - datetime.timedelta(days=1) <= self.creation_date <= now
 
 
+class CaseVerdict(models.Model):
+    """One verdict a case has had: the history behind Case.results, Case.final_score and
+    Case.final_confidence, which keep holding the current one. A row is written when the case is
+    finalised (reason ``initial``); later reasons come with re-analysis, analyst decisions and
+    challenges. ``sources`` is for what changed between two verdicts and is empty for ``initial``."""
+
+    class Reason(models.TextChoices):
+        INITIAL = "initial", "Initial analysis"
+        RECHECK = "recheck", "Re-analysis"
+        ANALYST = "analyst", "Analyst decision"
+        CHALLENGE = "challenge", "Challenge"
+
+    case = models.ForeignKey(Case, on_delete=models.CASCADE, related_name="verdicts")
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+    reason = models.CharField(max_length=20, choices=Reason.choices, default=Reason.INITIAL)
+    results = models.CharField(max_length=20, choices=Result.choices)
+    score = models.FloatField(default=0)
+    confidence = models.FloatField(default=0)
+    sources = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["at", "pk"]
+        indexes = [models.Index(fields=["case", "at"], name="caseverdict_case_at_idx")]
+
+    def __str__(self):
+        return f"Case #{self.case_id:06d} {self.reason}: {self.results}"
+
+
+def record_verdict(case, reason: str = CaseVerdict.Reason.INITIAL, sources: dict | None = None) -> CaseVerdict:
+    """Write the case's current verdict (results, final_score, final_confidence) to its history."""
+    return CaseVerdict.objects.create(
+        case=case, reason=reason, results=case.results, score=case.final_score,
+        confidence=case.final_confidence, sources=sources or {},
+    )
+
+
 class CaseChallengeToken(models.Model):
     case = models.ForeignKey(
         Case,

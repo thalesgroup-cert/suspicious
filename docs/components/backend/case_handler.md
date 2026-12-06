@@ -21,3 +21,12 @@ Database constraints:
 - `caseartifact_one_target_chk`, `observablegroupartifact_one_target_chk`, `casehasfileormail_one_target_chk`, `casehasnonfileiocs_one_target_chk`: exactly one target set.
 - `AnalyzerReport` one-target CHECK: deferred (see [models-guide](models-guide.md)).
 - Unique allow/deny entries: `uniq_allowlistdomain_domain`, `uniq_denylistdomain_domain`, `uniq_campaigndomainallowlist_domain`, `uniq_allowlistip_ip`, `uniq_allowlistfile_hash`.
+
+## Verdict history
+
+`CaseVerdict` keeps every verdict a case has had: `results`, `score`, `confidence`, a `reason` (`initial`,
+`recheck`, `analyst`, `challenge`) and `sources` (what changed since the previous one; empty for `initial`).
+`Case.results`, `final_score` and `final_confidence` still hold the current verdict and are what the API and
+the UI read. `reconcile_case_core` writes the `initial` row with `record_verdict(case)` right after scoring,
+before the case becomes `FINALIZED`. The other reasons are written by the living-verdict work as it lands.
+Rows are deleted with the case.
