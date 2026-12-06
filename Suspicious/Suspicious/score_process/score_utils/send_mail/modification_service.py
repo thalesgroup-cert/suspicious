@@ -64,6 +64,8 @@ class ModificationEmailService:
         recipient_name: str,
         case,
         profile=None,
+        reassessed: bool = False,
+        previous_result: str = "",
     ):
         self.config = load_email_config()
 
@@ -72,6 +74,8 @@ class ModificationEmailService:
         self.recipient     = str(recipient)
         self.recipient_name = recipient_name
         self.case          = case
+        self.reassessed    = reassessed
+        self.previous_result = previous_result
         self.theme_ctx     = {
             **THEME_PALETTES["light"],
             **resolve_semantic_colors(profile),
@@ -123,6 +127,8 @@ class ModificationEmailService:
                 or _RESULT_GUIDANCE.get(raw_result, "Please review the case details on the portal.")
             ),
             "contact_cta": contact_cta,
+            "reassessed": self.reassessed,
+            "previous_label": _RESULT_LABEL.get(self.previous_result, self.previous_result),
         }
 
     # ── rendering ──────────────────────────────────────────────────────────

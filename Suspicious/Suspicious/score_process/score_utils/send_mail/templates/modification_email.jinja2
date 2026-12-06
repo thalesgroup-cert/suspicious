@@ -40,7 +40,7 @@
 {# Preheader #}
 <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;
             font-size:1px;line-height:1px;color:{{ bg }};">
-  Update on your submission: {{ case.result_label }}. An analyst has reviewed and revised the assessment.
+  {% if case.reassessed %}Update on your submission: {{ case.result_label }}. We analysed it again and the assessment changed.{% else %}Update on your submission: {{ case.result_label }}. An analyst has reviewed and revised the assessment.{% endif %}
   &#847;&zwj;&#847;&zwj;&#847;&zwj;&#847;&zwj;&#847;&zwj;&#847;&zwj;&#847;&zwj;&#847;&zwj;
 </div>
 
@@ -153,6 +153,11 @@
 
       <p style="margin:0 0 20px;font-size:15px;line-height:1.7;color:{{ body_text }};
                 font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+        {% if case.reassessed %}
+          Some time after your report we analysed your submission again, and new evidence
+          <strong style="color:{{ body_text }};">changed</strong> the assessment{% if case.previous_label %}
+          (it was {{ case.previous_label }}){% endif %}.
+        {% else %}
         Following a first automated analysis,
         {% if company_name %}
           a <strong style="color:{{ body_text }};">{{ company_name }}</strong> cybersecurity engineer has
@@ -161,6 +166,7 @@
         {% endif %}
         reviewed and <strong style="color:{{ body_text }};">revised</strong> the assessment
         of your submission.
+        {% endif %}
       </p>
 
       <table role="presentation" border="0" cellpadding="0" cellspacing="0" width="100%">
@@ -230,7 +236,7 @@
       <p style="margin:0;font-size:12px;line-height:1.6;
                 color:{{ muted }};font-style:italic;
                 font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
-        * This revised verdict was issued following analyst review. If you believe the
+        {% if case.reassessed %}* This verdict comes from an automatic second analysis, not from a person.{% else %}* This revised verdict was issued following analyst review.{% endif %} If you believe the
         assessment is incorrect you may challenge it through the portal.
       </p>
 
