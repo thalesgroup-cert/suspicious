@@ -28,6 +28,7 @@ import { CopyIconButton } from "@/shared/components/CopyIconButton";
 import MailPreview from "@/shared/components/MailPreview";
 import { ScreenshotPanel } from "@/shared/components/ScreenshotPanel";
 import { Section, Stat } from "@/shared/components/SheetSection";
+import VerdictHistory from "./VerdictHistory";
 import { humanStatus, normalizeScore } from "@/shared/lib/scoreUtils";
 import { monoStack } from "@/styles/themes";
 
@@ -266,6 +267,8 @@ export function InvestigationOverview({
           <VerdictExplanation data={ci.verdict_explanation} />
         </Section>
       ) : null}
+
+      {d?.verdict_history && d.verdict_history.length > 0 ? <VerdictHistory entries={d.verdict_history} /> : null}
 
       {d?.ai_assessment ? (
         <AiAssessmentSection assessment={d.ai_assessment} />

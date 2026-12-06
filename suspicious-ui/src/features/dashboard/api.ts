@@ -22,6 +22,17 @@ export type Triage = {
   campaigns: { count: number; largest: number; cases: number };
 };
 
+/** What re-analysing finalised cases found (living verdict). Empty while the feature is off. */
+export type Reassessment = {
+  /** Cases looked at again at least once. */
+  rechecked: number;
+  /** Of those, cases where the new analysis found another verdict (in log mode nothing is applied). */
+  would_change: number;
+  /** Cases whose verdict was raised and applied. */
+  escalated: number;
+  recent: Array<{ case_id: number; at: string; previous: string; now: string }>;
+};
+
 export type DashboardSummary = {
   month: number;
   year: number;
@@ -38,6 +49,7 @@ export type DashboardSummary = {
   new_users: number;
   previous: { reports: number; outcomes: Outcomes; triage: Triage };
   triage: Triage;
+  reassessment: Reassessment;
   trend: Array<{ week_start: string; reports: number }>;
   /** Reporter names: only for CERT/Admin/CISO, null for everyone else. */
   top_reporters: LabelValue[] | null;
@@ -81,6 +93,24 @@ function triage(raw: unknown): Triage {
   };
 }
 
+function reassessment(raw: unknown): Reassessment {
+  const o = (raw ?? {}) as Record<string, unknown>;
+  const recent = Array.isArray(o.recent) ? o.recent : [];
+  return {
+    rechecked: num(o.rechecked),
+    would_change: num(o.would_change),
+    escalated: num(o.escalated),
+    recent: recent
+      .filter((r) => typeof r?.case_id === "number")
+      .map((r) => ({
+        case_id: r.case_id as number,
+        at: typeof r.at === "string" ? r.at : "",
+        previous: typeof r.previous === "string" ? r.previous : "",
+        now: typeof r.now === "string" ? r.now : "",
+      })),
+  };
+}
+
 function labelValues(raw: unknown): LabelValue[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -111,6 +141,7 @@ function normalizeDashboardSummary(data: Raw): DashboardSummary {
     reporters: num(d.reporters),
     new_users: num(d.new_users),
     triage: triage(d.triage),
+    reassessment: reassessment(d.reassessment),
     previous: { reports: num(previous?.reports), outcomes: counts(OUTCOME_KEYS, previous?.outcomes), triage: triage(previous?.triage) },
     trend: trend
       .filter((p) => typeof p?.week_start === "string")

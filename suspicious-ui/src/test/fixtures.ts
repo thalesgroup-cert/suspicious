@@ -38,6 +38,7 @@ export const fixtureDashboardSummary: DashboardSummary = {
   by_type: { MAIL: 400, FILE: 50, URL: 40, IP: 10, HASH: 5, IOC: 5, UNKNOWN: 2 },
   reporters: 128,
   new_users: 4,
+  reassessment: { rechecked: 0, would_change: 0, escalated: 0, recent: [] },
   triage: {
     time_to_verdict: { median: 540, p90: 5400, n: 440 },
     time_to_report: { median: 7200, p90: 86400, n: 380 },

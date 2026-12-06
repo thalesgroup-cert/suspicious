@@ -299,6 +299,7 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
     threat_classification = serializers.SerializerMethodField()
     analysis_health = serializers.SerializerMethodField()
     ai_assessment = serializers.SerializerMethodField()
+    verdict_history = serializers.SerializerMethodField()
 
     class Meta(InvestigationRowSerializer.Meta):
         fields = InvestigationRowSerializer.Meta.fields + [
@@ -307,7 +308,25 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
             "reporter_context", "reporter_note", "thehive_alert_id",
             "is_allowlisted", "is_denylisted", "list_reason",
             "observable_group", "screenshot_url",
-            "threat_classification", "analysis_health", "ai_assessment",
+            "threat_classification", "analysis_health", "ai_assessment", "verdict_history",
+        ]
+
+    def get_verdict_history(self, obj: Case) -> list[dict[str, Any]]:
+        """Every verdict the case has had, oldest first. One row (the first analysis) is not a history: the
+        list is empty then, and the UI shows nothing."""
+        rows = list(obj.verdicts.all())
+        if len(rows) < 2:
+            return []
+        return [
+            {
+                "at": v.at.isoformat(),
+                "reason": v.reason,
+                "classification": normalize_result_to_api(v.results),
+                "score": v.score,
+                "confidence": v.confidence,
+                "previous": normalize_result_to_api((v.sources or {}).get("previous", "")) if (v.sources or {}).get("previous") else None,
+            }
+            for v in rows
         ]
 
     def get_ai_assessment(self, obj: Case):
