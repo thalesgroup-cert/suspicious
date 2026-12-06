@@ -11,6 +11,7 @@ from case_handler.models import Case
 from connectors.base import (
     EVENT_CASE_FINALISED,
     EVENT_CASE_MODIFIED,
+    EVENT_CASE_REASSESSED,
     ConfigField,
     Connector,
     ConnectorManifest,
@@ -47,7 +48,7 @@ class ElasticSiemConnector(Connector):
             ConfigField("ui_base_url", "url", required=False,
                         help="Suspicious UI base URL; when set, documents carry a link to the case."),
         ),
-        events=(EVENT_CASE_FINALISED, EVENT_CASE_MODIFIED),
+        events=(EVENT_CASE_FINALISED, EVENT_CASE_MODIFIED, EVENT_CASE_REASSESSED),
         enabled_by_default=False,
     )
 
@@ -83,3 +84,7 @@ class ElasticSiemConnector(Connector):
 
     def on_case_modified(self, event) -> None:
         self._forward(event, EVENT_CASE_MODIFIED)
+
+    def on_case_reassessed(self, event) -> None:
+        # An escalation can lift a case that was below the threshold over it: the document is then created.
+        self._forward(event, EVENT_CASE_REASSESSED)

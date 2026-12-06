@@ -5,7 +5,7 @@ from django.contrib.auth.models import User
 from django.test import SimpleTestCase, TestCase
 
 from case_handler.models import Case
-from connectors.base import CaseEvent, EVENT_CASE_FINALISED, EVENT_CASE_MODIFIED
+from connectors.base import CaseEvent, EVENT_CASE_FINALISED, EVENT_CASE_MODIFIED, EVENT_CASE_REASSESSED
 from connectors.contrib.elastic_siem import service
 from connectors.contrib.elastic_siem.connector import ElasticSiemConnector
 from connectors.contrib.elastic_siem.tests.test_service import fake_response
@@ -20,7 +20,7 @@ class ManifestTests(SimpleTestCase):
         m.validate()
         self.assertEqual(m.name, "elastic_siem")
         self.assertFalse(m.enabled_by_default)
-        self.assertEqual(set(m.events), {EVENT_CASE_FINALISED, EVENT_CASE_MODIFIED})
+        self.assertEqual(set(m.events), {EVENT_CASE_FINALISED, EVENT_CASE_MODIFIED, EVENT_CASE_REASSESSED})
 
     def test_fields(self):
         fields = {f.key: f for f in ElasticSiemConnector.manifest.config_schema}
