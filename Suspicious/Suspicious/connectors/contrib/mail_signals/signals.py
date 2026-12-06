@@ -182,12 +182,57 @@ def display_text(msg) -> dict:
     }
 
 
+def _same_org(a: str, b: str) -> bool:
+    """Two domains of one organisation: equal, or one a subdomain of the other."""
+    return bool(a and b) and (a == b or a.endswith("." + b) or b.endswith("." + a))
+
+
+def envelope(msg) -> dict:
+    """Where replies and bounces go, against who the mail says it is from (RFC 5322 section 3.6.2, RFC 5321 Return-Path).
+    A Reply-To on another domain sends the answer to someone else; a Return-Path on another domain is normal for mail
+    sent by a provider, so it is recorded and not judged."""
+    from_domain = get_domain(msg.get("From", ""))
+    reply = get_domain(msg.get("Reply-To", ""))
+    path = get_domain(_text(msg.get("Return-Path")).strip("<>"))
+    sender = get_domain(msg.get("Sender", ""))
+    origin = _text(msg.get("X-Originating-IP")).strip("[]")[:45]
+    return {
+        "from_domain": from_domain,
+        "reply_to_domain": reply,
+        "reply_to_differs": bool(reply and from_domain and not _same_org(reply, from_domain)),
+        "return_path_domain": path,
+        "return_path_differs": bool(path and from_domain and not _same_org(path, from_domain)),
+        "sender_differs": bool(sender and from_domain and not _same_org(sender, from_domain)),
+        "x_originating_ip": origin,
+    }
+
+
+_FOREFRONT = re.compile(r"\b(SCL|SFV|CIP|CTRY|DIR|PTR)\s*:\s*([^;\s]+)", re.IGNORECASE)
+
+
+def platform(msg) -> dict:
+    """What Microsoft 365 wrote about the mail. Only the headers your own tenant added are worth reading: a sender can write
+    any of them. SCL (spam confidence level) runs 0 to 9; SFV is the filter verdict; DIR is the direction."""
+    forefront = {k.upper(): v for k, v in _FOREFRONT.findall(_text(msg.get("X-Forefront-Antispam-Report")))}
+    scl = forefront.get("SCL", "")
+    return {
+        "present": any(k.lower().startswith("x-ms-exchange-") or k.lower().startswith("x-forefront") for k in msg.keys()),
+        "auth_as": _text(msg.get("X-MS-Exchange-Organization-AuthAs")).lower()[:20],
+        "directionality": _text(msg.get("X-MS-Exchange-Organization-MessageDirectionality")).lower()[:20],
+        "scl": int(scl) if scl.lstrip("-").isdigit() else None,
+        "sfv": forefront.get("SFV", "")[:10],
+        "country": forefront.get("CTRY", "")[:5],
+        "cross_tenant": bool(_text(msg.get("X-MS-Exchange-CrossTenant-FromEntityHeader"))),
+    }
+
+
 def collect_signals(msg) -> dict:
     """Every signal, each guarded: one that fails is left out and named in ``errors``, so a bad header costs one signal."""
     signals, errors = {}, []
     for name, function in (("message_id", message_id), ("thread", thread), ("received", received_chain),
                            ("automation", automation), ("text", display_text),
-                           ("authentication_results", authentication_results)):
+                           ("authentication_results", authentication_results), ("envelope", envelope),
+                           ("platform", platform)):
         try:
             signals[name] = function(msg)
         except Exception as exc:  # noqa: BLE001 -- recording only: a hostile header must not stop the analysis
@@ -246,8 +291,20 @@ def notes(signals: dict) -> list[str]:
         odd.append("A word of the subject or the sender's name mixes alphabets (for example Latin and Cyrillic).")
     if text.get("from_count", 1) > 1:
         odd.append("The mail has more than one From header.")
+    env = signals.get("envelope") or {}
+    if env.get("reply_to_differs"):
+        odd.append(f"Replies go to {env.get('reply_to_domain')}, not to the sender's domain.")
+    plat = signals.get("platform") or {}
+    if isinstance(plat.get("scl"), int) and plat["scl"] >= 5:
+        odd.append(f"Microsoft 365 gave the mail a spam confidence level of {plat['scl']} (of 9).")
     if mid.get("matches_from") is False and (failures or odd):
         odd.append(f"The Message-ID was made by {mid.get('domain')}, not by the sender's domain.")
+    if env.get("sender_differs") and (failures or odd):
+        odd.append("The Sender header names another domain than From.")
+    if env.get("return_path_differs") and (failures or odd):
+        odd.append(f"Bounces go to {env.get('return_path_domain')}, not to the sender's domain.")
+    if env.get("x_originating_ip"):
+        context.append(f"The sender's own address was written in X-Originating-IP: {env['x_originating_ip']}.")
     if rec.get("authenticated_submission"):
         context.append("The mail entered through an authenticated submission (ESMTPSA).")
     auto = signals.get("automation") or {}
