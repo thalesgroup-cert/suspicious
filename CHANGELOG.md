@@ -57,6 +57,7 @@ from 1.8.2 (what production runs): read "Upgrading" below first.
 
 ### Security
 
+- Gunicorn's control socket is switched off (`control_socket_disable` in `gunicorn.conf.py`). Gunicorn 27 opens one by default, in `/app/.gunicorn`, and nothing here uses it; older releases ignore the setting.
 - Every service now drops all Linux capabilities and adds back only what it needs: none for Elasticsearch,
   RustFS, `ai_inference`, ChromaDB and Valkey; a short list for MariaDB, the ChromaDB nginx proxy, Vault and
   Traefik (table in `docs/operations/deploy.md`). MariaDB (primary and replica) and `ai_inference` gain
