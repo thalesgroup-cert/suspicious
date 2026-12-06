@@ -95,6 +95,33 @@ All commands run from `deployment/` after editing the value.
 | `ELASTIC_PASSWORD` | Send the change through the security API with a curl config on stdin, so neither password appears in argv: `printf 'user = "elastic:OLD"\ndata = "{\"password\":\"NEW\"}"\n' \| docker compose exec -T elasticsearch curl -sS -K - -X POST -H 'Content-Type: application/json' http://localhost:9200/_security/user/elastic/_password` (run it with history disabled). Then update `.env.data` and `up -d --force-recreate --no-deps elasticsearch` (its healthcheck reads the container's `$ELASTIC_PASSWORD`) |
 | `CHROMA_TOKEN` | recreate `chromadb_proxy suspicious suspicious_celery` |
 
+## Database binary logs
+
+The MariaDB primary writes a binary log (`--log-bin`, row format) so that the read replica and point-in-time recovery
+work. Without an expiry the log is never removed and grows with every write until the data disk is full.
+
+- `DB_BINLOG_EXPIRE_SECONDS` (default `604800`, 7 days) sets `binlog_expire_logs_seconds` on the primary and on the
+  replica. **Keep it longer than the largest replica lag**, and longer than the interval between your backups if you
+  restore with point-in-time recovery.
+- `DB_BINLOG_PURGE_MIN_REPLICAS` (default `0`) sets `slave_connections_needed_for_purge`. MariaDB's own default is
+  `1`: a primary with **no replica connected never purges**, whatever the expiry says (measured on `mariadb:11.4` with a
+  5-second expiry: with the default six log files stayed, with `0` two remained). Set `1` only if you want logs kept
+  until a replica is attached.
+- Logs are checked when the server starts and when the log rotates; on a quiet server `FLUSH BINARY LOGS` forces a
+  check.
+
+Check it:
+
+```sql
+SHOW VARIABLES LIKE 'binlog_expire_logs_seconds';
+SHOW VARIABLES LIKE 'slave_connections_needed_for_purge';
+SHOW BINARY LOGS;   -- the oldest file should be younger than the expiry
+```
+
+On an existing deployment the change takes effect at the next restart of `db_suspicious`; logs older than the expiry
+go at the next rotation. To free space at once: `PURGE BINARY LOGS BEFORE NOW() - INTERVAL 7 DAY;` (never delete the
+files by hand). The Helm chart's MariaDB does not enable the binary log, so it needs no change.
+
 ## Network segmentation
 
 The stack no longer runs on one flat network. The shared network (Compose key

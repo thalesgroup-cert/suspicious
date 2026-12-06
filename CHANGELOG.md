@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The MariaDB binary log now expires** (`DB_BINLOG_EXPIRE_SECONDS`, default 7 days) and a primary with no replica purges it (`DB_BINLOG_PURGE_MIN_REPLICAS`, default 0). Until now the primary logged every row change and never removed the logs, so the data disk filled slowly. Existing deployments take the change at the next restart of `db_suspicious`; see "Database binary logs" in `docs/operations/deploy.md`, including how to free space now with `PURGE BINARY LOGS`.
+
 ### Added
 
 - **Django admin: pick a user by name.** Wherever an admin form asks for a user (a case's reporter, last editor and reviewer, the profiles, the monthly stats, the API keys and the five allow and deny lists) it is a search box instead of a select of every user, and the lines read "Jordan Kim (jordan.kim@x.test) · CERT" instead of a bare address. The search reaches the address, the first and the last name. The user list shows the name and the groups and filters by group, region and active flag. Case search also finds a case by the reporter's address or last name. The API key form lists users by name. No migration.
