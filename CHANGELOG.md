@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The MariaDB binary log now expires** (`DB_BINLOG_EXPIRE_SECONDS`, default 7 days) and a primary with no replica purges it (`DB_BINLOG_PURGE_MIN_REPLICAS`, default 0). Until now the primary logged every row change and never removed the logs, so the data disk filled slowly. Existing deployments take the change at the next restart of `db_suspicious`; see "Database binary logs" in `docs/operations/deploy.md`, including how to free space now with `PURGE BINARY LOGS`.
+
 ### Added
 
 - `mail_signals` connector (off by default; no migration): reads the real header block of a reported mail from the object store and records, as an `info` report that never votes, the Message-ID and whether it matches the sender, a reply with no thread, the Received chain (hops, `with` keywords, times, Date skew), who stamped each Authentication-Results and its SPF, DKIM and DMARC, auto-reply and list markers, and invisible or mixed-alphabet text in the subject and sender name. The header analyzer cannot see these: it receives the `str()` of a dict. Docs: `docs/operations/mail-signals.md`.
