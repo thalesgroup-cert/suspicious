@@ -1,10 +1,12 @@
 """Living verdict: re-analyse a finalised case after a delay (docs/plans/2026-12-06-living-verdict-design.md).
 
-Planned when a case is finalised, started by a beat task, settled when its jobs are done. Only the log mode exists:
-a recheck runs the analyzers again and records, in ``CaseRecheck.outcome``, the verdict the case would get now. The
-case's own verdict is not touched and no event fires.
+Planned when a case is finalised, started by a beat task, settled when its jobs are done. A recheck runs the analyzers again and
+records, in ``CaseRecheck.outcome``, the verdict the case would get now. In ``log`` mode that is all: the case keeps
+its verdict and no event fires. In ``enforce`` mode an escalation (to Suspicious or Dangerous, from a lower verdict) is
+applied: the case is scored again for real, the verdict is written to its history and ``case_reassessed`` is emitted
+(the reporter is told). A downgrade is never applied.
 
-Settings (``get_config``): ``scoring.recheck_mode`` (``off`` by default, or ``log``), ``scoring.recheck_stages_hours``
+Settings (``get_config``): ``scoring.recheck_mode`` (``off`` by default, ``log`` or ``enforce``), ``scoring.recheck_stages_hours``
 (default 1, 24, 72) and ``scoring.recheck_daily_cap`` (analyzer jobs the rechecks started in the last 24 hours,
 default 2000: a recheck of a mail with many links runs dozens of jobs).
 """
@@ -17,12 +19,12 @@ from django.db import transaction
 from django.utils import timezone
 
 from case_handler.lifecycle import LifecycleState
-from case_handler.models import CaseRecheck, Result
+from case_handler.models import CaseRecheck, CaseVerdict, Result
 from settings.config import get_config
 
 logger = logging.getLogger("case_handler.recheck")
 
-MODES = ("off", "log")
+MODES = ("off", "log", "enforce")
 DEFAULT_STAGES_HOURS = (1, 24, 72)
 DEFAULT_DAILY_CAP = 2000
 MAX_STAGES = 5
@@ -32,6 +34,13 @@ RECHECK_TYPES = ("url", "domain", "ip", "hash")
 # A case that already has one of these verdicts is not worth a second look: Dangerous cannot go up,
 # and the others were decided by a person or have no verdict to move.
 ELIGIBLE_RESULTS = (Result.SAFE, Result.INCONCLUSIVE, Result.SUSPICIOUS)
+_RANK = {Result.SAFE: 0, Result.INCONCLUSIVE: 1, Result.SUSPICIOUS: 2, Result.DANGEROUS: 3}
+ALARMING = (Result.SUSPICIOUS, Result.DANGEROUS)
+
+
+def is_escalation(before: str, after: str) -> bool:
+    """The verdict went up to Suspicious or Dangerous. Safe to Inconclusive is not worth a mail."""
+    return after in ALARMING and _RANK.get(after, 0) > _RANK.get(before, 0)
 
 
 def mode() -> str:
@@ -70,6 +79,10 @@ def skip_reason(case) -> str:
         return "not-finalised"  # contested, or reopened
     if case.is_exercise:
         return "exercise"
+    if case.reviewed_at is not None:
+        return "reviewed"  # an analyst's decision is final
+    if case.challenged_result != Result.UNCHALLENGED:
+        return "challenged"
     if case.results not in ELIGIBLE_RESULTS:
         return f"verdict-{str(case.results).lower()}"
     if not targets(case):
@@ -163,6 +176,35 @@ def _would_be(case) -> dict:
     return {"results": str(out.replay), "score": out.score}
 
 
+def _apply(case, row: CaseRecheck, before: str) -> dict:
+    """Enforce an escalation: score the case again for real, keep the verdict in its history and tell
+    the connectors. Never raises: a failure leaves the case as it was and is written to the outcome."""
+    from django.core.cache import cache
+
+    from case_handler.models import record_verdict
+    from connectors.base import EVENT_CASE_REASSESSED
+    from connectors.dispatch import emit
+    from score_process.scoring.cortex_analyzers.reports import CortexAnalyzerReports
+
+    lock = f"case_update_lock:{case.pk}"  # the key reconcile_case holds while it scores a case
+    if not cache.add(lock, 1, timeout=120):
+        return {"applied": False, "apply_error": "busy"}
+    try:
+        with transaction.atomic():
+            CortexAnalyzerReports.get_report(case)
+            case.refresh_from_db()
+            record_verdict(case, CaseVerdict.Reason.RECHECK,
+                           {"recheck": row.pk, "stage": row.stage, "previous": before})
+            if is_escalation(before, str(case.results)):
+                emit(EVENT_CASE_REASSESSED, case, previous_results=before)
+        return {"applied": True, "now": str(case.results)}
+    except Exception as exc:  # noqa: BLE001
+        logger.exception("recheck %s of case %s: could not apply", row.pk, case.pk)
+        return {"applied": False, "apply_error": type(exc).__name__}
+    finally:
+        cache.delete(lock)
+
+
 def settle_running() -> dict:
     """Close the running rechecks whose jobs are all done: refresh the open ledger rows through their engines
     (the case is finalised, so no webhook reconciles them), then record the verdict the case would get now."""
@@ -184,11 +226,15 @@ def settle_running() -> dict:
         after = _would_be(case)
         before = {"results": str(case.results), "score": case.final_score}
         changed = bool(after.get("results")) and after["results"] != before["results"]
-        _finish(row, CaseRecheck.State.DONE, mode=mode(), before=before, after=after, changed=changed)
+        applied = {}
+        if mode() == "enforce" and changed and is_escalation(before["results"], after["results"]) \
+                and case.results == before["results"] and not skip_reason(case):
+            applied = _apply(case, row, before["results"])
+        _finish(row, CaseRecheck.State.DONE, mode=mode(), before=before, after=after, changed=changed, **applied)
         counts["done"] += 1
         if changed:
-            logger.info("recheck %s of case %s: %s -> %s (log mode, nothing applied)",
-                        row.stage, case.pk, before["results"], after["results"])
+            logger.info("recheck %s of case %s: %s -> %s (%s)", row.stage, case.pk, before["results"],
+                        after["results"], "applied" if applied.get("applied") else "nothing applied")
     return counts
 
 

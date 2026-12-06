@@ -19,6 +19,7 @@ from connectors.base import (
     EVENT_CASE_CREATED,
     EVENT_CASE_FINALISED,
     EVENT_CASE_MODIFIED,
+    EVENT_CASE_REASSESSED,
     EVENT_CAMPAIGN_UPDATED,
 )
 from connectors.models import ConnectorDelivery, ConnectorState
@@ -36,6 +37,7 @@ _HOOKS = {
     EVENT_CASE_FINALISED: "on_case_finalised",
     EVENT_CASE_MODIFIED: "on_case_modified",
     EVENT_CAMPAIGN_UPDATED: "on_campaign_updated",
+    EVENT_CASE_REASSESSED: "on_case_reassessed",
 }
 
 

@@ -31,8 +31,10 @@ class SettingsTests(TestCase):
     def test_mode_defaults_to_off_and_ignores_a_bad_value(self):
         with patch.object(recheck, "get_config", config()):
             self.assertEqual(recheck.mode(), "off")
-        with patch.object(recheck, "get_config", config(recheck_mode="enforce")):
+        with patch.object(recheck, "get_config", config(recheck_mode="bogus")):
             self.assertEqual(recheck.mode(), "off")
+        with patch.object(recheck, "get_config", config(recheck_mode="enforce")):
+            self.assertEqual(recheck.mode(), "enforce")
         with patch.object(recheck, "get_config", config(recheck_mode="LOG")):
             self.assertEqual(recheck.mode(), "log")
 
@@ -73,6 +75,8 @@ class PlanTests(TestCase):
             "contested": make_case(6, lifecycle=LifecycleState.CONTESTED),
             "still analysing": make_case(7, lifecycle=LifecycleState.ANALYZING),
             "no observables": make_case(8, with_ip=False),
+            "reviewed by an analyst": make_case(22, reviewed_at=timezone.now()),
+            "challenged": make_case(23, challenged_result=Result.DANGEROUS),
         }
         with patch.object(recheck, "get_config", config(recheck_mode="log")):
             for name, case in cases.items():
@@ -286,3 +290,96 @@ class EngineForceTests(TestCase):
             self.assertEqual(api.analyzers.run_by_name.call_args.kwargs, {})
             connector.start_forced(entry, "ip", "203.0.113.1")
             self.assertEqual(api.analyzers.run_by_name.call_args.kwargs, {"force": 1})
+
+
+class EscalationTests(TestCase):
+    def test_only_a_rise_to_suspicious_or_dangerous_counts(self):
+        yes = [("Safe", "Suspicious"), ("Safe", "Dangerous"), ("Inconclusive", "Dangerous"), ("Suspicious", "Dangerous"),
+               ("Inconclusive", "Suspicious")]
+        no = [("Safe", "Inconclusive"), ("Dangerous", "Safe"), ("Suspicious", "Safe"), ("Safe", "Safe"),
+              ("Suspicious", "Suspicious"), ("Dangerous", "Suspicious"), ("Safe", "Failure")]
+        for before, after in yes:
+            self.assertTrue(recheck.is_escalation(before, after), (before, after))
+        for before, after in no:
+            self.assertFalse(recheck.is_escalation(before, after), (before, after))
+
+
+class EnforceTests(TestCase):
+    def setUp(self):
+        self.case = make_case(50, results=Result.SAFE, final_score=1.0)
+        self.row = due_row(self.case, state="running", started_at=timezone.now())
+        self.analyzer = Analyzer.objects.create(name="RcEnforce", analyzer_cortex_id="RcEnforce")
+        CaseAnalyzerJob.objects.create(case=self.case, cortex_job_id="e1", analyzer=self.analyzer,
+                                       status="Success", recheck=self.row)
+
+    def settle(self, mode, after, rescore=None):
+        def get_report(case):
+            Case.objects.filter(pk=case.pk).update(results=rescore or after["results"], final_score=9.0)
+
+        with patch.object(recheck, "get_config", config(recheck_mode=mode)), \
+                patch.object(recheck, "_would_be", return_value=after), \
+                patch("score_process.scoring.cortex_analyzers.reports.CortexAnalyzerReports.get_report",
+                      side_effect=get_report) as scored, \
+                patch("connectors.dispatch.emit") as emit:
+            recheck.settle_running()
+        self.row.refresh_from_db()
+        self.case.refresh_from_db()
+        return scored, emit
+
+    def test_an_escalation_is_applied_recorded_and_announced_in_enforce_mode(self):
+        scored, emit = self.settle("enforce", {"results": "Dangerous", "score": 9.0})
+        scored.assert_called_once()
+        self.assertEqual((self.case.results, self.case.final_score), ("Dangerous", 9.0))
+        verdict = self.case.verdicts.get()
+        self.assertEqual((verdict.reason, verdict.results), ("recheck", "Dangerous"))
+        self.assertEqual(verdict.sources, {"recheck": self.row.pk, "stage": 1, "previous": "Safe"})
+        self.assertEqual(emit.call_args.args[0], "case_reassessed")
+        self.assertEqual(emit.call_args.kwargs["previous_results"], "Safe")
+        self.assertTrue(self.row.outcome["applied"])
+
+    def test_log_mode_applies_nothing(self):
+        scored, emit = self.settle("log", {"results": "Dangerous", "score": 9.0})
+        scored.assert_not_called()
+        emit.assert_not_called()
+        self.assertEqual((self.case.results, self.case.verdicts.count()), ("Safe", 0))
+        self.assertTrue(self.row.outcome["changed"])
+        self.assertNotIn("applied", self.row.outcome)
+
+    def test_a_downgrade_and_a_mild_rise_are_never_applied(self):
+        for before, after in (("Suspicious", "Safe"), ("Safe", "Inconclusive")):
+            Case.objects.filter(pk=self.case.pk).update(results=before)
+            self.row.state = "running"
+            self.row.save()
+            scored, emit = self.settle("enforce", {"results": after, "score": 1.0})
+            scored.assert_not_called()
+            emit.assert_not_called()
+            self.assertEqual(self.case.results, before)
+
+    def test_a_case_an_analyst_reviewed_meanwhile_is_left_alone(self):
+        Case.objects.filter(pk=self.case.pk).update(reviewed_at=timezone.now())
+        scored, emit = self.settle("enforce", {"results": "Dangerous", "score": 9.0})
+        scored.assert_not_called()
+        emit.assert_not_called()
+
+    def test_a_busy_case_is_not_applied_and_says_so(self):
+        from django.core.cache import cache
+
+        cache.set(f"case_update_lock:{self.case.pk}", 1, timeout=60)
+        try:
+            scored, emit = self.settle("enforce", {"results": "Dangerous", "score": 9.0})
+        finally:
+            cache.delete(f"case_update_lock:{self.case.pk}")
+        scored.assert_not_called()
+        self.assertEqual(self.row.outcome["apply_error"], "busy")
+
+    def test_a_scoring_failure_leaves_the_case_as_it_was(self):
+        with patch.object(recheck, "get_config", config(recheck_mode="enforce")), \
+                patch.object(recheck, "_would_be", return_value={"results": "Dangerous", "score": 9.0}), \
+                patch("score_process.scoring.cortex_analyzers.reports.CortexAnalyzerReports.get_report",
+                      side_effect=RuntimeError("boom")), patch("connectors.dispatch.emit") as emit:
+            recheck.settle_running()
+        self.row.refresh_from_db()
+        self.case.refresh_from_db()
+        emit.assert_not_called()
+        self.assertEqual((self.case.results, self.case.verdicts.count()), ("Safe", 0))
+        self.assertEqual((self.row.state, self.row.outcome["apply_error"]), ("done", "RuntimeError"))

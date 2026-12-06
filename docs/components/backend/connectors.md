@@ -94,6 +94,24 @@ forwarded: the one-release Celery task `connectors.tasks.run_provider_analysis` 
 still pending closes through `fail_stale_jobs` like any stale job (up to 2 h, and the mail finalises
 without the AI vote), so upgrade through 1.9.0 or let the Celery queue drain first.
 
+## Events
+
+Connectors subscribe to case events in their manifest (`events`) and implement the matching hook. `CaseEvent` carries
+`event`, `case_id`, `status`, `results`, `final_score`, `confidence`, `reporter_email`, `created_at` and, on some events,
+`campaign_id` or `previous_results`.
+
+| Event | Fired when | Hook |
+|---|---|---|
+| `case_created` | the case row exists | `on_case_created` |
+| `case_finalised` | the first analysis is done and the case is `FINALIZED` | `on_case_finalised` |
+| `case_modified` | an analyst changes the verdict | `on_case_modified` |
+| `campaign_updated` | a case joins or changes a campaign | `on_campaign_updated` |
+| `case_reassessed` | a re-analysis (`scoring.recheck_mode = enforce`) raised a finalised case to Suspicious or Dangerous; `results` is the new verdict and `previous_results` the one before | `on_case_reassessed` |
+
+`case_finalised` is never fired twice for a case: a re-analysis uses `case_reassessed`. `smtp_notify` listens to it and mails
+the reporter, who may have acted on the first verdict ("analysed again", with the old verdict and a link to the case).
+Other connectors (MISP update, blocklist) can subscribe the same way.
+
 ## cortex
 
 Category Analysis, provides `analysis`, enabled by default. Config is the existing

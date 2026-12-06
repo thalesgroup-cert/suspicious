@@ -1,5 +1,6 @@
 """Reporter notification connector: acknowledgement when the case is created,
-review email when an analyst changes the verdict, final result on completion.
+review email when an analyst changes the verdict, a note when a second automatic
+analysis raises it, final result on completion.
 
 Ships enabled: reporter notification is expected product behavior. The
 user_reception_informed / user_analysis_informed flags keep duplicate
@@ -18,6 +19,7 @@ from connectors.base import (
     EVENT_CASE_CREATED,
     EVENT_CASE_FINALISED,
     EVENT_CASE_MODIFIED,
+    EVENT_CASE_REASSESSED,
 )
 from mail_feeder.models import MailInfo
 from score_process.score_utils.send_mail.service import MailNotificationService
@@ -34,7 +36,7 @@ class SmtpNotifyConnector(Connector):
         description="Email the reporter their case verdict. Uses the shared "
                     "email.smtp / email.content config sections.",
         config_schema=(),
-        events=(EVENT_CASE_CREATED, EVENT_CASE_FINALISED, EVENT_CASE_MODIFIED),
+        events=(EVENT_CASE_CREATED, EVENT_CASE_FINALISED, EVENT_CASE_MODIFIED, EVENT_CASE_REASSESSED),
         enabled_by_default=True,
     )
 
@@ -73,6 +75,15 @@ class SmtpNotifyConnector(Connector):
         except Case.DoesNotExist:
             return
         MailNotificationService.from_settings().send_review_email(case)
+
+    def on_case_reassessed(self, event) -> None:
+        """A re-analysis raised the verdict of a finalised case: tell the reporter, who may have
+        acted on the first one. The event carries the verdict before; the case holds the one now."""
+        try:
+            case = Case.objects.select_related("reporter").get(pk=event.case_id)
+        except Case.DoesNotExist:
+            return
+        MailNotificationService.from_settings().send_reassessed(case, event.previous_results)
 
     def on_case_finalised(self, event) -> None:
         if event.status != "Done":

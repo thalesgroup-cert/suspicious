@@ -15,8 +15,10 @@ EVENT_CASE_CREATED = "case_created"
 EVENT_CASE_FINALISED = "case_finalised"
 EVENT_CASE_MODIFIED = "case_modified"
 EVENT_CAMPAIGN_UPDATED = "campaign_updated"
+EVENT_CASE_REASSESSED = "case_reassessed"  # a re-analysis raised the verdict of a finalised case
 VALID_EVENTS = frozenset({
     EVENT_CASE_CREATED, EVENT_CASE_FINALISED, EVENT_CASE_MODIFIED, EVENT_CAMPAIGN_UPDATED,
+    EVENT_CASE_REASSESSED,
 })
 
 # A connector whose manifest sets ``provides`` to "analysis" is an analysis engine (Cortex
@@ -154,6 +156,7 @@ class CaseEvent:
     created_at: str
     schema_version: int = CASE_EVENT_SCHEMA_VERSION
     campaign_id: int | None = None  # set on campaign_updated; the triggering case is case_id
+    previous_results: str = ""  # set on case_reassessed: the verdict before the re-analysis (``results`` is the new one)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -233,6 +236,9 @@ class Connector(ABC):
         raise NotImplementedError
 
     def on_campaign_updated(self, event: CaseEvent) -> None:  # pragma: no cover
+        raise NotImplementedError
+
+    def on_case_reassessed(self, event: CaseEvent) -> None:  # pragma: no cover
         raise NotImplementedError
 
     def sync(self) -> None:  # pragma: no cover

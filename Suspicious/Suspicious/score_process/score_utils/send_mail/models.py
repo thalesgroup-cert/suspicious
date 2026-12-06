@@ -37,3 +37,4 @@ class EmailSubjectsConfig:
     acknowledgement: str
     review: str
     final: str
+    reassessed: str = "Suspicious: case #{case_id} was analysed again: {result}"
