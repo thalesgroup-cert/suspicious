@@ -15,7 +15,7 @@ import tldextract
 from score_process.scoring.enrichment.virustotal import _attributes, _iso, _vt_link
 
 # Bundled snapshot of the public suffix list: no network fetch, no cache directory.
-_tld = tldextract.TLDExtract(cache_dir=None, suffix_list_urls=(), fallback_to_snapshot=True)
+_tld = tldextract.TLDExtract(cache_dir=None, suffix_list_urls=(), fallback_to_snapshot=True, include_psl_private_domains=True)
 _ISO_FMT = "%Y-%m-%dT%H:%M:%SZ"
 _CAT_ORDER = {"malicious": 0, "suspicious": 1}
 
