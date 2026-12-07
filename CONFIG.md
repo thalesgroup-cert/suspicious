@@ -744,6 +744,30 @@ Controls SMTP settings, email content, links, social icons, and per-template log
 }
 ```
 
+#### `observability.disk`: free disk space
+
+```json
+"observability": {
+    "disk": {
+        "paths": [{"label": "database", "path": "/watch/db"}],
+        "warn_percent": 80,
+        "critical_percent": 90,
+        "alert_email": "soc@meridian.example",
+        "reminder_hours": 24
+    }
+}
+```
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `paths` | list | the logs (`/app/log`) and case work directory (`/app/case`) | Filesystems to watch, as `"/path"` or `{"label", "path"}`. A path the container does not have is skipped. To watch the database or the object store, mount their volumes read-only into the Celery beat container (see `docs/operations/disk-monitoring.md`). |
+| `warn_percent` | number | `80` | Used share that is a warning. |
+| `critical_percent` | number | `90` | Used share that is critical (never below the warning). |
+| `alert_email` | string or list | none | Who is mailed when a filesystem crosses a threshold, as a reminder while it stays there, and when it is back to normal. Without it the check only logs. |
+| `reminder_hours` | number | `24` | Hours between two reminders while a filesystem stays at or above the warning. |
+
+`GET /api/health/` reports the same figures under `disk` without ever failing the probe. The beat task `check_disk_space` runs every 10 minutes.
+
 To collect traces, set `observability.opentelemetry.enabled` to `true` (above)
 and start the Tempo + Grafana stack manually from its compose files under
 `deployment/docker/monitoring/` (Grafana serves on port 3000). The old

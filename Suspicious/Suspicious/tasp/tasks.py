@@ -117,6 +117,16 @@ def recover_missing_ai(self):
 
 
 @shared_task(bind=True, **_RETRY)
+def check_disk_space(self):
+    """Log the filesystems that are filling up and mail what changed (common/disk_monitor.py)."""
+    from common.disk_monitor import run
+    try:
+        run()
+    except Exception as exc:
+        raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries)
+
+
+@shared_task(bind=True, **_RETRY)
 def check_challengeable(self):
     from tasp.cron.suspicious import check_challengeable as _check
     try:

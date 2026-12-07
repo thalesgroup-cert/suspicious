@@ -192,6 +192,13 @@ services:
       - DAC_OVERRIDE
       - SETGID
       - SETUID
+    # nginx answers /healthz itself, without the backend: this says the UI container is serving.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     networks:
       - suspicious_network
       - reverse_network
@@ -283,6 +290,13 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # The proxy answers /_ping itself, without asking the Docker daemon.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2375/_ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
     networks:
       # Not on docker_cortex: Cortex must not be able to reach the raw socket proxy and skip the policy.
       docker_upstream:
