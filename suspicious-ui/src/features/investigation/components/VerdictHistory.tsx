@@ -6,6 +6,7 @@ import { Section } from "@/shared/components/SheetSection";
 const REASONS: Record<string, string> = {
   initial: "First analysis",
   recheck: "Analysed again",
+  recovery: "AI analysis completed",
   analyst: "Analyst decision",
   challenge: "Challenge",
 };

@@ -107,6 +107,16 @@ def run_rechecks(self):
 
 
 @shared_task(bind=True, **_RETRY)
+def recover_missing_ai(self):
+    """Give the AI another chance on mails that finalised without it, and score the ones it answered."""
+    from case_handler.ai_recovery import run
+    try:
+        run()
+    except Exception as exc:
+        raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries)
+
+
+@shared_task(bind=True, **_RETRY)
 def check_challengeable(self):
     from tasp.cron.suspicious import check_challengeable as _check
     try:
