@@ -165,6 +165,7 @@ class CaseVerdict(models.Model):
     class Reason(models.TextChoices):
         INITIAL = "initial", "Initial analysis"
         RECHECK = "recheck", "Re-analysis"
+        RECOVERY = "recovery", "AI analysis completed"
         ANALYST = "analyst", "Analyst decision"
         CHALLENGE = "challenge", "Challenge"
 

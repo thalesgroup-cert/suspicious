@@ -178,31 +178,12 @@ def _would_be(case) -> dict:
 
 def _apply(case, row: CaseRecheck, before: str) -> dict:
     """Enforce an escalation: score the case again for real, keep the verdict in its history and tell
-    the connectors. Never raises: a failure leaves the case as it was and is written to the outcome."""
-    from django.core.cache import cache
+    the connectors (``case_handler.reassess``). Never raises; the result goes to the recheck's outcome."""
+    from case_handler.reassess import rescore
 
-    from case_handler.models import record_verdict
-    from connectors.base import EVENT_CASE_REASSESSED
-    from connectors.dispatch import emit
-    from score_process.scoring.cortex_analyzers.reports import CortexAnalyzerReports
-
-    lock = f"case_update_lock:{case.pk}"  # the key reconcile_case holds while it scores a case
-    if not cache.add(lock, 1, timeout=120):
-        return {"applied": False, "apply_error": "busy"}
-    try:
-        with transaction.atomic():
-            CortexAnalyzerReports.get_report(case)
-            case.refresh_from_db()
-            record_verdict(case, CaseVerdict.Reason.RECHECK,
-                           {"recheck": row.pk, "stage": row.stage, "previous": before})
-            if is_escalation(before, str(case.results)):
-                emit(EVENT_CASE_REASSESSED, case, previous_results=before)
-        return {"applied": True, "now": str(case.results)}
-    except Exception as exc:  # noqa: BLE001
-        logger.exception("recheck %s of case %s: could not apply", row.pk, case.pk)
-        return {"applied": False, "apply_error": type(exc).__name__}
-    finally:
-        cache.delete(lock)
+    result = rescore(case, CaseVerdict.Reason.RECHECK, {"recheck": row.pk, "stage": row.stage}, announce=is_escalation)
+    result.pop("changed", None)
+    return result
 
 
 def settle_running() -> dict:

@@ -58,3 +58,29 @@ the recheck, its stage and the previous verdict) is written, and `case_reassesse
 reporter. Nothing else changes: a downgrade, Safe to Inconclusive, a case an analyst reviewed or a person challenged meanwhile,
 and a case whose lock is held (`apply_error: busy`) are recorded in `CaseRecheck.outcome` and left as they are. A failure while
 applying rolls back and is recorded as `apply_error`.
+
+
+## AI recovery
+
+When the inference server is down or times out, a mail's AI job fails, the AI vote is missing and the case finalises as
+Inconclusive (`analysis-incomplete`). `case_handler/ai_recovery.py` retries the AI on those cases, so nobody has to notice
+and press "redo analysis". It is off by default.
+
+| Setting (`get_config`) | Default | Meaning |
+|---|---|---|
+| `scoring.ai_recovery_mode` | `off` | `off`; `log`: only log the cases it would retry; `on`: retry |
+| `scoring.ai_recovery_days` | `3` | how long after finalisation a case is still retried |
+
+The beat task `recover_missing_ai` runs every 10 minutes. A case is retried when it is finalised, Inconclusive or Failure
+with `results_ai` Inconclusive, no analyst reviewed it and nobody challenged it, it has no `AiAssessment`, its mail has a
+readable archive, and the AI ledger shows that it never ran or that its last job failed. It is left alone when a job is in
+flight, when the last job succeeded without an answer (a placeholder or a calendar invitation: no vote is right), after
+3 AI jobs in all, and for 15 minutes times the attempts so far after a failure. Before it hands the mail to the AI it checks
+that the `ai_model` connector is enabled and its server answers (`health_check`), so an outage costs no attempt; at most 20
+cases per tick.
+
+When the AI has answered after the case's latest verdict, the same task scores the case again under the case lock
+(`case_handler/reassess.py`, which the living verdict's enforce mode uses too), writes a `CaseVerdict` row (reason
+`recovery`, with the AI job and the previous verdict) and, if the verdict changed, emits `case_reassessed`: the reporter
+gets the "analysed again" mail and MISP, the SIEM and XSOAR hear of it. A case whose AI failed again keeps its verdict and
+nobody is mailed. This second half runs whatever the mode, so an answer that arrives after the mode was turned off is applied.
