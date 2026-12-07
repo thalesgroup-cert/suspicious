@@ -31,13 +31,14 @@ ID_MAX_LENGTH = 50  # Analyzer.analyzer_cortex_id and CaseAnalyzerJob.cortex_job
 # The built-in analyzer of the mail_signals connector. It is a role of its own (default name below, not set in
 # integrations.cortex.analyzers) so that it runs next to the AI vote, on the mail archive.
 MAIL_SIGNALS_ANALYZER = "Suspicious_Mail_Signals"
+ATTACHMENT_CHECKS_ANALYZER = "Suspicious_Attachment_Checks"
 
 # Data types whose analyzers are the configured roles, looked up by name.
 ROLE_TYPES = {
     "file": ("yara", "file_info", "sandbox"),
     "mail_body": ("yara",),
     "mail_header": ("header",),
-    DATA_TYPE_MAIL_ARCHIVE: ("ai", "signals"),
+    DATA_TYPE_MAIL_ARCHIVE: ("ai", "signals", "attachments"),
 }
 EML_EXCLUDED_ROLES = ("ai", "yara", "sandbox", "header")
 GENERIC_EXCLUDED_ROLES = ("yara", "sandbox", "header")
@@ -110,6 +111,7 @@ def _roles() -> dict:
         roles = {}
     roles["ai"] = ai_analyzer_name()
     roles.setdefault("signals", MAIL_SIGNALS_ANALYZER)
+    roles.setdefault("attachments", ATTACHMENT_CHECKS_ANALYZER)
     return roles
 
 
