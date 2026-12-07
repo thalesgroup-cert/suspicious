@@ -1,6 +1,7 @@
 import io
 import zipfile
 from email.message import EmailMessage
+from unittest.mock import patch
 
 from django.test import SimpleTestCase
 
@@ -124,6 +125,14 @@ class ZipAndPdfTests(SimpleTestCase):
         self.assertEqual(kinds(checks.zip_findings("a.docx", "docx", make_zip(names))), ["macro_in_macro_free_name"])
         self.assertEqual(kinds(checks.zip_findings("a.docm", "docm", make_zip(names))), ["office_macros"])
         self.assertEqual(checks.zip_findings("a.docx", "docx", make_zip(["word/document.xml"])), [])
+
+    def test_a_zip_with_a_huge_directory_is_not_opened(self):
+        big = make_zip([f"f{i}" for i in range(60_000)])  # about 3.5 MB of central directory
+        with patch("zipfile.ZipFile", side_effect=AssertionError("must not parse")):
+            found = checks.zip_findings("a.zip", "zip", big)
+        self.assertEqual(kinds(found), ["archive_unlisted"])
+        self.assertEqual(found[0].level, "info")
+        self.assertEqual(kinds(checks.zip_findings("a.zip", "zip", make_zip(["setup.exe"]))), ["archive_with_executable"])
 
     def test_a_broken_zip_is_nothing(self):
         self.assertEqual(checks.zip_findings("a.zip", "zip", b"PK\x03\x04 not really"), [])
