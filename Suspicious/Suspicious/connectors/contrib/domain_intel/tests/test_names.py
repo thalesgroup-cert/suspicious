@@ -16,6 +16,15 @@ class RegistrableTest(SimpleTestCase):
         self.assertEqual(registrable("WWW.Example.COM.").domain, "example.com")
         self.assertFalse(registrable("xn--pypal-4ve.com").label.startswith("xn--"))  # punycode decoded
 
+    def test_a_tenant_of_a_free_host_is_its_own_domain(self):
+        for host, domain in (("acme-login.github.io", "acme-login.github.io"), ("a.b.pages.dev", "b.pages.dev"),
+                             ("evil.workers.dev", "evil.workers.dev"), ("www.example.com", "example.com")):
+            self.assertEqual(registrable(host).domain, domain, host)
+        self.assertEqual(registrable("meridian-sso.pages.dev").label, "meridian-sso")
+
+    def test_a_look_alike_on_a_free_host_is_seen(self):
+        self.assertEqual(kind("meridiangroup-login.pages.dev"), ("contains_company_name", "meridiangroup.com"))
+
     def test_nothing_to_judge(self):
         self.assertEqual(registrable("evil.test").domain, "evil.test")  # unknown top-level domain
         for host in ("", None, "10.0.0.1", "[::1]", "a" * 300 + ".com", "localhost", ".com"):

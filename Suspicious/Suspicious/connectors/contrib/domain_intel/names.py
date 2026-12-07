@@ -7,7 +7,9 @@ from dataclasses import dataclass
 
 import tldextract
 
-_tld = tldextract.TLDExtract(cache_dir=None, suffix_list_urls=(), fallback_to_snapshot=True)
+# include_psl_private_domains: alice.github.io is its own registrable domain, not github.io (every tenant of a free host
+# would otherwise be the platform: allow-list entries, look-alike checks and the company-domain skip all key on this)
+_tld = tldextract.TLDExtract(cache_dir=None, suffix_list_urls=(), fallback_to_snapshot=True, include_psl_private_domains=True)
 MAX_HOST = 253
 MIN_LABEL = 5  # shorter names ("ibm", "hp") are too short to tell look-alikes from other companies
 

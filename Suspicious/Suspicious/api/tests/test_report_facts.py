@@ -48,6 +48,15 @@ VT_HASH = {"results": {"data": {"attributes": {
 }}}}
 
 
+class RegistrableTests(SimpleTestCase):
+    def test_a_tenant_of_a_free_host_is_not_the_platform(self):
+        from api.utils.report_facts import _registrable
+
+        self.assertEqual(_registrable("login.acme.github.io"), "acme.github.io")
+        self.assertNotEqual(_registrable("a.pages.dev"), _registrable("b.pages.dev"))
+        self.assertEqual(_registrable("www.example.co.uk"), "example.co.uk")
+
+
 class VtFactsTests(SimpleTestCase):
     def test_domain_facts_from_report_full(self):
         f = vt_facts(None, VT_DOMAIN, "domain", "login-example.test")

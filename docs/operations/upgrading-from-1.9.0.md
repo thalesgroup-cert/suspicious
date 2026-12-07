@@ -40,6 +40,7 @@ All additive (new tables and columns, choices, nothing rewritten):
 | The redo button hands the mail to the AI again | a case whose first AI job failed can now be recovered by hand |
 | `GET /api/submissions/<id>/` no longer returns `report_full` in `analyzer_reports` | integrations that read it must ask `?include=report_full` |
 | Health checks on the UI, the Docker proxy and ChromaDB; the disk-space check logs | `docker ps` shows `healthy`; a filesystem above 80% is logged, nothing is mailed until `observability.disk.alert_email` is set |
+| A tenant of a free host (`alice.github.io`, `x.pages.dev`) is its own domain in the link, look-alike and company-domain checks | an allow or deny entry for the platform itself (`github.io`) no longer covers its tenants: run `python manage.py check_shared_host_lists` (read-only) before upgrading and replace what it lists with the names you mean |
 | `CHROMADB_VERSION` is 1.5.9 in `.env.example` | an existing `.env` keeps its value |
 
 New optional `.env` keys: `DB_BINLOG_EXPIRE_SECONDS`, `DB_BINLOG_PURGE_MIN_REPLICAS`, `DOCKER_POLICY_MODE` (`log`, then `enforce` once `docker logs docker_policy_cortex` shows no `would_deny`), `DOCKER_POLICY_EXTRA_IMAGES`. New optional settings: `SECRETS_MASTER_KEY` (store connector secrets encrypted in the database without Vault), `app.secure_redirect_exempt`, the four bucket names under `storage.s3`.
