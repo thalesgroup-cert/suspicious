@@ -16,8 +16,10 @@ from dataclasses import dataclass
 
 # Zero-width and bidi controls, soft hyphen, Unicode tag characters (E0000-E007F) and variation selectors.
 _INVISIBLE = re.compile(
-    "[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufe00-\ufe0f\ufeff"
-    "\U000e0000-\U000e007f\U000e0100-\U000e01ef]"
+    "(?:[\u00ad\u034f\u061c\u180e\ufeff]"  # soft hyphen, combining grapheme joiner, Arabic letter mark, Mongolian vowel separator, BOM
+    "|[\u200b-\u200f]|[\u202a-\u202e]|[\u2060-\u2064]|[\u2066-\u206f]"  # zero-width, bidi and invisible operators
+    "|[\ufe00-\ufe0f]|[\U000e0100-\U000e01ef]"  # variation selectors
+    "|[\U000e0000-\U000e007f])"  # Unicode tag characters
 )
 _SKIP_TAGS = frozenset({"script", "style", "head", "title", "template"})
 _VOID = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"})
