@@ -86,6 +86,7 @@ nav:
   - Demo: demo.md
   - Getting Started:
       - Quick Start: getting-started/quick-start.md
+      - Try it with sample mails: getting-started/demo-mails.md
       - Installation: getting-started/installation.md
       - Configuration: getting-started/configuration.md
       - AI inference: getting-started/ai-inference.md

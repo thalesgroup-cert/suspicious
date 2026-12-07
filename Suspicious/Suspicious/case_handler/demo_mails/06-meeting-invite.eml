@@ -1,0 +1,19 @@
+Received: from relay.meridian.example (relay.meridian.example [192.0.2.10])
+	by mx.meridian.example with ESMTPS id 4Xq6; Mon, 07 Dec 2026 12:20:33 +0000
+From: "Camila Reyes" <camila.reyes@meridian.example>
+To: jordan.kim@meridian.example
+Subject: Budget review: moving to Thursday 10:00
+Date: Mon, 07 Dec 2026 12:20:31 +0000
+Message-ID: <91fc4a22.20261207122031@meridian.example>
+Authentication-Results: mx.meridian.example; spf=pass smtp.mailfrom=meridian.example; dkim=pass header.d=meridian.example; dmarc=pass
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Hi Jordan,
+
+The Q1 budget review moves to Thursday at 10:00 in room Atlas. I attached nothing: the numbers are in
+the usual folder. Could you add the marketing forecast before then?
+
+Thanks,
+Camila
