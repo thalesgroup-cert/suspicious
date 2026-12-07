@@ -163,7 +163,8 @@ class IsInvestigator(BasePermission):
 
 def _dedup_analyzer_reports(reports) -> list:
     """
-    Keep only the most recent AnalyzerReport per (analyzer_id, target_key).
+    Keep only the most recent AnalyzerReport per (analyzer_id, target_key); a newer report that failed or is still
+    running does not replace an older one that succeeded (cortex_job.cortex_utils.latest).
 
     The queryset is already ordered by -creation_date, -pk so the first
     occurrence of each key is the newest. We preserve that order in the
@@ -188,14 +189,9 @@ def _dedup_analyzer_reports(reports) -> list:
                 return (label, val)
         return ("unknown", None)
 
-    seen: set = set()
-    result: list = []
-    for report in reports:
-        key = (report.analyzer_id, _target_key(report))
-        if key not in seen:
-            seen.add(key)
-            result.append(report)
-    return result
+    from cortex_job.cortex_utils.latest import newest_per_key
+
+    return newest_per_key(reports, lambda r: (r.analyzer_id, _target_key(r)))
 
 
 class InvestigationAccessMixin:
