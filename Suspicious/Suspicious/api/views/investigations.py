@@ -18,7 +18,7 @@ from case_handler.exercise import set_exercise
 from case_handler.lifecycle import IllegalTransition, LifecycleState, transition
 from case_handler.models import Case, Result
 from cortex_job.cortex_utils.case_targets import collect_case_targets
-from tasp.tasks import dispatch_case_analysis
+from tasp.tasks import AI_ARCHIVE_INTENT, dispatch_case_analysis
 from api.utils.analyzer_reports import reports_for_case
 from api.utils.investigation_pagination import InvestigationPagination
 from api.serializers.investigations import (
@@ -33,6 +33,7 @@ from api.serializers.investigations import (
     InvestigationRowSerializer,
 )
 from connectors.base import EVENT_CASE_MODIFIED
+from connectors.contrib.ai_model.mailtext import mail_archive_for
 from connectors.contrib.case_search.service import search_case_ids
 from connectors.dispatch import emit
 from profiles.profiles_utils.scope import scoped_case_queryset
@@ -139,6 +140,12 @@ def _redo_analysis(case: Case) -> tuple[int, dict]:
         (f"{instance._meta.app_label}.{instance._meta.model_name}", instance.pk, data_type)
         for instance, data_type in targets
     ]
+    # A first submission hands a mail with a readable archive to the AI classifier as its last intent
+    # (gsubmission._defer_launch); a redo must too, or a case whose first AI job failed (the inference
+    # server was down) stays "analysis incomplete" however often it is redone.
+    archive = mail_archive_for(case)
+    if archive is not None and archive.archive is not None:
+        intents.append((f"{archive._meta.app_label}.{archive._meta.model_name}", archive.pk, AI_ARCHIVE_INTENT))
     dispatch_case_analysis.delay(case.id, intents)
     return status.HTTP_202_ACCEPTED, {"status": "queued", "dispatched": len(intents)}
 
