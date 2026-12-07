@@ -1,20 +1,25 @@
 """Match the SOC's watch rules against the text of a case. Pure functions plus the case-text gatherer."""
 from __future__ import annotations
 
+import logging
 import os
 import re
+
+import regex  # the stdlib re cannot be interrupted; regex can stop a search after a time limit
 
 from settings.models import WATCH_FIELDS
 
 MAX_TEXT = 100_000  # characters matched per text; a long mail body is cut, not skipped
 MAX_PATTERN = 500
+SEARCH_TIMEOUT = 0.5  # seconds per search; a pattern that backtracks past it counts as no match
+log = logging.getLogger(__name__)
 # A group holding a quantifier that is itself quantified, e.g. (a+)+ or (.*)*: the classic catastrophic backtracking shape.
 _NESTED = re.compile(r"\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)\s*[+*{]")
 
 
 def validate_rule(pattern: str, is_regex: bool, fields) -> str | None:
     """Reason a rule cannot be saved, or None. The cap and the nested-quantifier check are a guard, not a proof:
-    patterns come from Admin and CERT only, and the matched text is capped."""
+    patterns come from Admin and CERT only; the real protection is SEARCH_TIMEOUT in ``match_rule``."""
     if not (pattern or "").strip():
         return "The pattern is empty."
     if len(pattern) > MAX_PATTERN:
@@ -24,19 +29,19 @@ def validate_rule(pattern: str, is_regex: bool, fields) -> str | None:
         return f"Unknown field(s): {', '.join(map(str, bad))}. Choose from {', '.join(WATCH_FIELDS)}."
     if is_regex:
         try:
-            re.compile(pattern)
-        except re.error as exc:
-            return f"Not a valid regular expression: {exc}."
+            regex.compile(pattern)
+        except regex.error as exc:
+            return f"Not a valid regular expression ({exc.msg}, position {exc.pos})."
         if _NESTED.search(pattern):
             return "This pattern nests a repeat inside a repeat, which can hang the matcher. Rewrite it."
     return None
 
 
 def _compile(pattern: str, is_regex: bool):
-    return re.compile(pattern if is_regex else re.escape(pattern), re.IGNORECASE)
+    return regex.compile(pattern if is_regex else regex.escape(pattern), regex.IGNORECASE)
 
 
-def _excerpt(text: str, m: re.Match) -> str:
+def _excerpt(text: str, m: regex.Match) -> str:
     start, end = max(0, m.start() - 40), min(len(text), m.end() + 40)
     return " ".join(text[start:end].split())[:200]
 
@@ -47,7 +52,11 @@ def match_rule(rule, texts: dict[str, list[str]]) -> tuple[str, str] | None:
     for field in (rule.fields or WATCH_FIELDS):
         for text in texts.get(field, ()):
             text = (text or "")[:MAX_TEXT]
-            m = rx.search(text)
+            try:
+                m = rx.search(text, timeout=SEARCH_TIMEOUT)
+            except TimeoutError:
+                log.warning("watch rule %r timed out on a %s text and was skipped", getattr(rule, "name", "?"), field)
+                continue
             if m:
                 return field, _excerpt(text, m)
     return None

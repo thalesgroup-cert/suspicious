@@ -16,7 +16,7 @@ from dataclasses import dataclass
 
 # Zero-width and bidi controls, soft hyphen, Unicode tag characters (E0000-E007F) and variation selectors.
 _INVISIBLE = re.compile(
-    "[­͏؜᠎​-‏‪-‮⁠-⁤⁦-⁯︀-️﻿"
+    "[\u00ad\u034f\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufe00-\ufe0f\ufeff"
     "\U000e0000-\U000e007f\U000e0100-\U000e01ef]"
 )
 _SKIP_TAGS = frozenset({"script", "style", "head", "title", "template"})
