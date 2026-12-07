@@ -162,6 +162,14 @@ services:
       - no-new-privileges:true
     cap_drop:
       - ALL
+    # The image has no curl or wget: the check is that the port accepts a connection (chromadb_proxy's own
+    # check goes further, through to the heartbeat with the token).
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8000"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     # The server has no authentication: it lives only on an internal network
     # and is reached through chromadb_proxy.
     networks:

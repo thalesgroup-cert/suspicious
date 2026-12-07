@@ -11,6 +11,8 @@ Subsystem probes:
 - redis  : `cache.set` + `cache.get` round-trip on the Django cache (Valkey)
 - broker : connect to the Celery broker (informational, never fails the probe)
 - cortex : HTTP HEAD against the configured Cortex base URL (informational)
+- disk   : free space of the monitored filesystems (informational: a full disk is an alert, not a restart;
+           see common/disk_monitor.py)
 
 HTTP status:
 - 200 when db + redis are healthy (Cortex flaps must not restart the container:
@@ -57,6 +59,7 @@ class HealthView(APIView):
         ]
         http_status = 200 if not critical_failed else 503
 
+        disk = _check_disk()
         body = {
             "status": "ok" if not critical_failed else "degraded",
             "checks": {
@@ -66,8 +69,22 @@ class HealthView(APIView):
                 "cortex": cortex_ok,
             },
             "failed": critical_failed,
+            "disk": disk,
         }
         return JsonResponse(body, status=http_status)
+
+
+def _check_disk() -> dict:
+    """{"status": ok|warn|critical, "paths": [...]}; never raises and never changes the HTTP status."""
+    try:
+        from common import disk_monitor
+
+        rows = disk_monitor.evaluate()
+        return {"status": disk_monitor.worst(rows),
+                "paths": [{k: r[k] for k in ("label", "percent", "free", "level")} for r in rows]}
+    except Exception:  # noqa: BLE001 -- the probe must answer whatever the disk check does
+        logger.warning("health: disk probe failed", exc_info=True)
+        return {"status": "unknown", "paths": []}
 
 
 def _check_db() -> bool:
