@@ -31,6 +31,8 @@ from connectors.contrib.ai_model.mailtext import mail_archive_for, read_archive_
 from connectors.engines import MAIL_SIGNALS_ANALYZER
 from connectors.providers import ProviderUnavailable
 
+from settings.config import get_config
+
 from .signals import collect_signals, notes
 
 logger = logging.getLogger("connectors.contrib.mail_signals")
@@ -51,7 +53,7 @@ def signals_for_case(case_id: int) -> dict | None:
     headers = (material.headers if material else "")[:MAX_HEADER_CHARS].replace("\r\n", "\n").replace("\r", "\n")
     if len(_HEADER_LINE.findall(headers)) < 2:
         return None
-    return collect_signals(email.message_from_string(headers, policy=email.policy.compat32))
+    return collect_signals(email.message_from_string(headers, policy=email.policy.compat32), get_config("scoring.trusted_authserv_ids"))
 
 
 class MailSignalsConnector(Connector):

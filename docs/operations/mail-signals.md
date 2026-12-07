@@ -15,7 +15,7 @@ It reads the real header block of the reported mail from the object store (the `
 | `message_id` | present or not, its domain, whether it matches the sender's domain (RFC 5322) |
 | `thread` | a "RE:" or "FW:" subject with no In-Reply-To or References |
 | `received` | hops, `with` keywords (RFC 3848), whether the times rise (120 s tolerance), Date to first hop |
-| `authentication_results` | each header, the server that stamped it, SPF, DKIM, DMARC, ARC. A sender can write any of them: only your own server's is worth believing |
+| `authentication_results` | each header, the server that stamped it, SPF, DKIM, DMARC, ARC, and `trusted`: whether that server is one named in `scoring.trusted_authserv_ids` (see below) |
 | `automation` | Auto-Submitted (RFC 3834), List-Unsubscribe (RFC 2369, 8058), Precedence, X-Mailer |
 | `envelope` | Reply-To, Return-Path and Sender against From, and X-Originating-IP. A Reply-To on another domain sends the answer elsewhere; a Return-Path on another domain is normal for provider mail, so it is only said next to another unusual fact |
 | `platform` | Microsoft 365 headers: AuthAs, MessageDirectionality, and SCL, SFV, CTRY from X-Forefront-Antispam-Report. Believe only your own tenant's. A high SCL (5 or more) is said in the notes; "anonymous incoming" is recorded only, since it is true of all external mail (21 of 27 in the test corpus) |
@@ -30,3 +30,15 @@ The report has no observable of its own. It hangs on the mail's header row (`Ana
 ## Enable
 
 Settings > Connectors > `mail_signals`. A mail with no readable header block (no archive, or fewer than two header lines) gets no report; a store outage gets none either.
+
+## Believing Authentication-Results
+
+A sender can write any Authentication-Results header, so a `spf=pass` is worth something only when one of your own
+servers stamped it. Name them in `scoring.trusted_authserv_ids` (the setting the allow-list and AI override already use;
+the authserv-id is the first word of the header, for example `mx.meridian.example`).
+
+- **Set:** every result carries `trusted: true` or `false`. A failure from a server that is not yours is kept in the report
+  but left out of the notes, and when none of the mail's results comes from your servers the notes say the sender's
+  authentication is unknown. A result that names no server is never trusted.
+- **Unset (the default):** `trusted` is `null`, nothing can be told apart, and a failure in the notes is marked
+  "not verified".

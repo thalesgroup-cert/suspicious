@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `mail_signals` believes only your own servers' Authentication-Results: with `scoring.trusted_authserv_ids` set, each result carries `trusted`, a failure from another server stays in the report but not in the notes, and a mail with no result from your servers says its sender authentication is unknown. Unset, a failure is marked "not verified".
 - **Our own mails now have a plain-text part.** The acknowledgement, verdict, modification and challenge mails (and the pattern-watch alert) were HTML only. They are now `multipart/alternative`, plain text first and HTML last (RFC 2046), with the text made from the HTML that is sent: blocks as lines, a table row on one line, a link followed by its address, no preview padding. Screen readers and text clients read them, and spam filters stop scoring them down for having no text. The headers and the HTML are unchanged.
 - **The MariaDB binary log now expires** (`DB_BINLOG_EXPIRE_SECONDS`, default 7 days) and a primary with no replica purges it (`DB_BINLOG_PURGE_MIN_REPLICAS`, default 0). Until now the primary logged every row change and never removed the logs, so the data disk filled slowly. Existing deployments take the change at the next restart of `db_suspicious`; see "Database binary logs" in `docs/operations/deploy.md`, including how to free space now with `PURGE BINARY LOGS`.
 

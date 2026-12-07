@@ -90,3 +90,15 @@ class ReportAnchorTest(TestCase):
         with self.assertRaises(ValueError):
             CortexJob.set_analyzer_report_data(
                 AnalyzerReport(), SimpleNamespace(fileOrMail=SimpleNamespace(mail=None)), "mail_archive")
+
+
+class TrustedServersFromTheSettingTest(TestCase):
+    def test_the_setting_decides_which_results_are_trusted(self):
+        for configured, expected in ((["mx.corp.test"], True), (["other.test"], False), (None, None)):
+            with mock.patch.object(mod, "get_config", return_value=configured), \
+                    mock.patch.object(mod, "mail_archive_for", return_value=object()), \
+                    mock.patch.object(mod, "read_archive_material", return_value=MailMaterial(HEADERS, "body")), \
+                    mock.patch.object(mod.Case.objects, "select_related") as qs:
+                qs.return_value.filter.return_value.first.return_value = object()
+                result = mod.signals_for_case(1)
+            self.assertEqual(result["authentication_results"][0]["trusted"], expected, configured)
