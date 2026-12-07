@@ -21,8 +21,9 @@ A hit never changes the verdict, the score or who is notified about the verdict.
 - The alert comes when the case is finalised, so it is as late as the analysis (usually minutes), not at submission.
 - Only text is matched: the mail subject, body, sender, the URLs found, attachment file names. Not the content of
   attachments, and not images.
-- Regex safety: no regex library with a timeout is available, so a pattern is limited to 500 characters, a repeat nested
-  inside a repeat (for example `(a+)+`) is refused when saved, and each text is cut at 100 000 characters. That is a
-  guard, not a proof: keep patterns simple.
+- Regex safety: a pattern is limited to 500 characters, a repeat nested inside a repeat (for example `(a+)+`) is
+  refused when saved, and each text is cut at 100 000 characters. That check is only early feedback: every search also
+  runs under a 0.5 second limit (the `regex` library), and a pattern that takes longer counts as no match and is
+  logged as a warning, so a bad pattern cannot hold up a worker. Keep patterns simple anyway.
 - Every rule change (added, switched on or off, removed) is written to the settings change history.
 - A rule deleted later keeps its past hits on the cases, under the name it had.

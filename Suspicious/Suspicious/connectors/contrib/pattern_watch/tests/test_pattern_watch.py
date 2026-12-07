@@ -1,3 +1,4 @@
+import time
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -47,6 +48,14 @@ class MatchRuleTest(SimpleTestCase):
     def test_regex_and_no_match(self):
         self.assertEqual(match_rule(self.rule(r"INV-\d{4}", True), {"url": ["https://x.test/INV-2026"]})[0], "url")
         self.assertIsNone(match_rule(self.rule(r"INV-\d{4}", True), {"url": ["https://x.test/inv-26"]}))
+
+    def test_a_backtracking_pattern_the_guard_misses_is_stopped_by_the_time_limit(self):
+        # (a|a)* passes the nested-quantifier check but backtracks exponentially on "aaaa...!"
+        self.assertIsNone(validate_rule("(a|a)*$", True, []))
+        with patch("connectors.contrib.pattern_watch.matcher.SEARCH_TIMEOUT", 0.05):
+            started = time.monotonic()
+            self.assertIsNone(match_rule(self.rule("(a|a)*$", True), {"body": ["a" * 60 + "!"]}))
+            self.assertLess(time.monotonic() - started, 2)
 
     def test_a_long_text_is_cut_not_skipped(self):
         body = "a" * 150_000 + "needle"
