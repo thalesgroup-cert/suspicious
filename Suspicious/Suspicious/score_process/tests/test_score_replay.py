@@ -44,7 +44,7 @@ def make_ioc_case(n, stored=Result.SAFE, level="malicious", analyst=None):
 def snapshot():
     """Every row of every table, so a replay that kept any write shows up."""
     from django.apps import apps
-    return {m._meta.label: sorted(map(str, m.objects.values())) for m in apps.get_models()}
+    return {m._meta.label: sorted(map(str, m.objects.values())) for m in apps.get_models() if m._meta.managed}  # an unmanaged model has no table
 
 
 class Wilson(TestCase):
