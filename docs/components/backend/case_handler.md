@@ -47,7 +47,7 @@ finalised case after a delay and records what the verdict would be. It is off by
 - **Settling.** A finalised case is no longer reconciled, so the same task refreshes the open ledger rows of a running recheck through their engines; when none is left, `score_process.replay` scores the case without keeping a write and `CaseRecheck.outcome` gets `before`, `after` and `changed`. `fail_stale_jobs` closes a row that never finishes.
 - **Reading it.** `CaseRecheck.outcome` (state `done`). `skipped` rows say why in `outcome.reason` (`verdict-dangerous`, `exercise`, `not-finalised`, `no-observables`, `no-jobs`, `superseded`).
 
-Scoring is unchanged: it already takes the newest report per analyzer and observable, so the new reports replace the old ones in the would-be verdict and the first analysis stays stored.
+Scoring takes the newest report per analyzer and observable, so the new reports replace the old ones in the would-be verdict and the first analysis stays stored. A new report that failed (a timeout, a rate limit) or is still running does not replace an older one that succeeded (`cortex_job/cortex_utils/latest.py`, used by every place that picks the newest): the analyzer keeps what it found. An analyzer that never succeeded keeps its newest report, so a failure is still seen as a failure.
 
 ### Enforce mode
 

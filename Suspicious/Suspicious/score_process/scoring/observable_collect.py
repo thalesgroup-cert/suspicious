@@ -114,13 +114,10 @@ def file_reports(file) -> list:
 
 
 def collect_observable_sources(case):
+    from cortex_job.cortex_utils.latest import newest_per_key
+
     out = {}
     for art, obj, _field, reports in observable_reports(case):
-        seen, verdicts = set(), []
-        for r in reports:
-            if r.analyzer_id in seen:
-                continue
-            seen.add(r.analyzer_id)
-            verdicts.append(source_verdict_from_report(r))
+        verdicts = [source_verdict_from_report(r) for r in newest_per_key(reports, lambda r: r.analyzer_id)]
         out[(art.artifact_type, obj.pk, obj)] = verdicts
     return out
