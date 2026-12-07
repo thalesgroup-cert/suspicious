@@ -1,0 +1,30 @@
+Received: from mail.northwind-supplies.example (mail.northwind-supplies.example [198.51.100.23])
+	by mx.meridian.example with ESMTP id 4Xq2; Mon, 07 Dec 2026 09:02:08 +0000
+From: "Accounts Payable" <ar@northwind-supplies.example>
+To: camila.reyes@meridian.example
+Subject: Overdue invoice INV-2026-88104 - second reminder
+Date: Mon, 07 Dec 2026 09:02:05 +0000
+Message-ID: <a91be0d4.20261207090205@northwind-supplies.example>
+Authentication-Results: mx.meridian.example; spf=softfail smtp.mailfrom=northwind-supplies.example; dkim=none; dmarc=none
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="=_demo_boundary_02"
+
+--=_demo_boundary_02
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Hello,
+
+Our records show invoice INV-2026-88104 (EUR 12,480.00) is still unpaid. Please open the attached
+statement and settle it today to avoid a late fee.
+
+Regards,
+Accounts Payable
+--=_demo_boundary_02
+Content-Type: application/octet-stream; name="Invoice_INV-2026-88104.pdf.exe"
+Content-Disposition: attachment; filename="Invoice_INV-2026-88104.pdf.exe"
+Content-Transfer-Encoding: base64
+
+TVqQAAMAAAAEAAAA//8AALgAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAA4fug4AtAnNIbgBTM0hVGhpcyBwcm9ncmFtIGlzIGEgZGVtbyBwbGFjZWhvbGRlci4=
+--=_demo_boundary_02--

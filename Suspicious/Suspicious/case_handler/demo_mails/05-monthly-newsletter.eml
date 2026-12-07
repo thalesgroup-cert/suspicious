@@ -1,0 +1,24 @@
+Received: from relay.meridian.example (relay.meridian.example [192.0.2.10])
+	by mx.meridian.example with ESMTPS id 4Xq5; Mon, 07 Dec 2026 07:30:02 +0000
+From: "Meridian Communications" <communications@meridian.example>
+To: all-staff@meridian.example
+Subject: Meridian Monthly: December edition
+Date: Mon, 07 Dec 2026 07:30:00 +0000
+Message-ID: <2d9b6a01.20261207073000@meridian.example>
+List-Unsubscribe: <mailto:unsubscribe@meridian.example>
+Authentication-Results: mx.meridian.example; spf=pass smtp.mailfrom=meridian.example; dkim=pass header.d=meridian.example; dmarc=pass
+MIME-Version: 1.0
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+Hello everyone,
+
+Here is what happened at Meridian this month.
+
+- The Lisbon office opened its new meeting rooms on 3 December.
+- Open enrolment for the benefits plan closes on 18 December.
+- The year-end all-hands is on 16 December at 14:00 CET, in the main hall and online.
+
+Thank you for a great year.
+
+Meridian Communications
