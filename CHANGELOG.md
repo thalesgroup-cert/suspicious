@@ -7,11 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Changed
+### Upgrading
 
-- `mail_signals` believes only your own servers' Authentication-Results: with `scoring.trusted_authserv_ids` set, each result carries `trusted`, a failure from another server stays in the report but not in the notes, and a mail with no result from your servers says its sender authentication is unknown. Unset, a failure is marked "not verified".
-- **Our own mails now have a plain-text part.** The acknowledgement, verdict, modification and challenge mails (and the pattern-watch alert) were HTML only. They are now `multipart/alternative`, plain text first and HTML last (RFC 2046), with the text made from the HTML that is sent: blocks as lines, a table row on one line, a link followed by its address, no preview padding. Screen readers and text clients read them, and spam filters stop scoring them down for having no text. The headers and the HTML are unchanged.
-- **The MariaDB binary log now expires** (`DB_BINLOG_EXPIRE_SECONDS`, default 7 days) and a primary with no replica purges it (`DB_BINLOG_PURGE_MIN_REPLICAS`, default 0). Until now the primary logged every row change and never removed the logs, so the data disk filled slowly. Existing deployments take the change at the next restart of `db_suspicious`; see "Database binary logs" in `docs/operations/deploy.md`, including how to free space now with `PURGE BINARY LOGS`.
+- **Upgrading from 1.9.0: read `docs/operations/upgrading-from-1.9.0.md`.** Back up the database (`make backup-db`), then `make deploy`, rolling the Celery workers and beat out with the web tier (the beat tasks `run_rechecks`, `recover_missing_ai` and `check_disk_space` are unknown to an old worker). Thirteen migrations, all additive: `case_handler` 0033 to 0039, `cortex_job` 0018, `mail_feeder` 0023 and 0024, `settings` 0015 to 0017. Active at once: a plain-text part in our mails; the MariaDB binary log expires after 7 days (`DB_BINLOG_EXPIRE_SECONDS`); every service drops its capabilities; a failed report no longer replaces an older success; the redo button runs the mail AI again; `GET /api/submissions/<id>/` no longer returns `report_full` (ask `?include=report_full`). Off until you switch it on, in the order the document gives: `scoring.trusted_authserv_ids`, the `mail_signals`, `url_evidence`, `domain_intel` and `attachment_checks` connectors, `scoring.recheck_mode` (`log` first), `scoring.ai_recovery_mode` (`log` first), `observability.disk.alert_email`.
+
+- **`connectors.tasks.run_provider_analysis` is removed** (it was a one-release forwarder). Upgrade from
+  1.8.x through 1.9.0, or let the Celery queue drain first: a mail AI job queued by 1.8.x code that
+  reaches a worker after this release is rejected as an unregistered task, its row waits for
+  `fail_stale_jobs` (up to 2 h) and the mail finalises without the AI vote.
 
 ### Added
 
@@ -29,85 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Phishing exercise tag** (`Case.is_exercise`, `exercise_domain`, `exercise_source`; migration `case_handler` 0033). A case that refers to a domain of the campaign list (sender, URL host, domain or mail address) is tagged when it is scored; an analyst can set or clear it with `PUT /api/investigations/<id>/exercise/` and an analyst's choice is final. `GET /api/investigations/?exercise=true|false` filters, and `GET /api/dashboard/summary/` reports `exercises` (already counted in `reports`). See [phishing exercises](docs/operations/phishing-exercises.md).
 - The preview, screenshot and AI model and dataset bucket names are configurable (`storage.s3.previews_bucket`, `screenshots_bucket`, `ai_models_bucket`, `ai_datasets_bucket`, or `MAIL_PREVIEW_BUCKET`, `SCREENSHOT_BUCKET`, `AI_MODELS_BUCKET`, `AI_DATASETS_BUCKET`); the defaults are unchanged. Needed where bucket names are global (GCS, S3NS) and for AI retraining there. The mail preview retention sweep now cleans the configured preview bucket, not always `mail-previews`.
 - `app.secure_redirect_exempt` (default empty): regular expressions for paths served over plain HTTP although HTTPS is forced (Django `SECURE_REDIRECT_EXEMPT`), for trusted in-cluster callers such as the email feeder reading `/api/config/`. An invalid pattern stops startup and names the key.
-### Changed
-
-- `mail_signals` notes: failed SPF, DKIM or DMARC come first, and a Message-ID made by another domain is stated only next to another unusual fact (it was on 17 of 27 mails of a test corpus, legitimate relays included).
-
-### Fixed
-
-- **Redo analysis runs the mail AI again.** A first submission hands a mail with a readable archive to the AI classifier, but the redo button (single and bulk) only re-launched the analyzers on the case's observables. A case whose first AI job failed (the inference server was down or timed out) kept "AI missing" and finalised as Inconclusive (`analysis-incomplete`) however often it was redone. The redo now hands the mail to the AI as a submission does; a failed second AI job still keeps the assessment of an earlier successful one.
-- **A report that failed no longer replaces an older one that succeeded.** Scoring and the case views took the newest report of an analyzer on an observable even when it was a failure or still running, so a timeout on a second analysis (a redo, or the living verdict's re-analysis) erased what the analyzer had found: a Dangerous finding could drop out of the verdict and the drawer showed the failure. All six places that pick the newest report now share one rule (`cortex_job/cortex_utils/latest.py`): the newest, or the newest successful one when the newest did not succeed; an analyzer that never succeeded keeps its newest report, so a failure is still counted.
-- **Helm chart (`kubernetes/suspicious/`): Valkey with generated passwords.** Since 1.7.0 the app refuses a Redis without a password, but the chart ran both Redis instances with authentication off, so a deployment could not start. The two Bitnami Redis subcharts are replaced by a small in-repo `charts/valkey` subchart started with `requirepass`; the two passwords are generated once into `<release>-generated` (kept on upgrade and uninstall) and written to `settings.json` as `redis.broker_password` and `redis.cache_password`. The Redis Services are now named `<release>-broker` and `<release>-cache` (they were `-broker-master` and `-cache-master`), and `appVersion` is `1.9.0` instead of the never-released `1.0.0`, so the images default to a real tag. Upgrading an existing release recreates both Redis pods; their data is only cache and queue.
-- **Helm chart (`kubernetes/suspicious/`): security contexts, resources and a fixed gunicorn worker count.** Every container now sets `allowPrivilegeEscalation: false` and the runtime's default seccomp profile; the backend, Celery, beat, feeder and migrate Job also run as uid 1000 with every capability dropped (the UI and ChromaDB images start as root and keep their capabilities); no pod mounts a service-account token; every workload has requests and limits (they were empty, so Autopilot and quota-limited clusters guessed). `suspicious.gunicornWorkers` (default 3) sets `GUNICORN_WORKERS`, because gunicorn's default reads the node's cores, not the container limit (nine workers OOM-killed a 1Gi container on a 4-core node), and `celery.worker.concurrency` sets `--concurrency` when given.
-- **Helm chart (`kubernetes/suspicious/`): the mail renderer.** The chart did not deploy the isolated headless Chromium that draws the mail preview, so previews failed on Kubernetes. `mailRenderer.enabled` (default true) adds its Deployment (read-only root, uid 1001, every capability dropped, default seccomp profile, no service-account token), Service and a NetworkPolicy with no egress rule and ingress only from the web app and the Celery worker; the two are given `MAIL_RENDERER_URL`. The image tag follows `appVersion`.
-- **Helm chart (`kubernetes/suspicious/`): the AI inference server.** `aiInference.enabled` (default false: the image is not published, build it from `Analyzers/AIMailAnalyzer/inference_server/Dockerfile`) adds the model server behind the `ai_model` connector: one replica with the Recreate strategy, uid 10001, no capabilities, a kept 4Gi volume for the weights (git-ignored upstream, copied in once, see the install notes), a Service on 8090 and a token generated into `<release>-generated` and written to `settings.json` as `integrations.ai_model`. `aiInference.bundleHosts` (host:port of `storage.s3.endpoint`) is required when enabled. The connector itself is still off by default: enable it in Settings > Connectors.
-- **Helm chart (`kubernetes/suspicious/`): the web app could not become ready, and the UI could not start.** Found by installing the chart on minikube. The kubelet calls the pod by its IP, which Django refuses with a 400 (unknown `Host`), and with `debug` off it also redirects plain HTTP to HTTPS: the app's startup probe failed until the pod was killed. The three probes now send `Host: localhost` and `X-Forwarded-Proto: https`, and `settings.json` gets `app.allowed_hosts` = your list plus `localhost`, the chart's Service names and the ingress host. The UI image's nginx proxies `/api/` to a host named `suspicious` and exits when it does not resolve: `suspiciousUi.backendAlias` (default true) adds a Service of that name.
-- **Helm chart (`kubernetes/suspicious/`): ChromaDB with its token proxy, and its data on the volume.** The app requires a Chroma token (`common/clients.py`), but Chroma has no authentication and the chart ran it bare. Chroma now runs as uid 1000 with an nginx `token-proxy` sidecar (uid 101) that checks `X-Chroma-Token` and a fixed list of routes (the same as `deployment/docker/chroma-proxy/default.conf.template`), the token is generated into `<release>-generated` and written to `settings.json`, and a NetworkPolicy leaves only the proxy port open. `chromadb.service.port` is now 8080, the proxy's port: the Service is headless, so DNS returns the pod address and a `targetPort` is not applied. The data volume was mounted at `/chroma/chroma`, the path of Chroma 0.x; Chroma 1.x persists to `/data`, so the data was lost at every restart. It is mounted there now.
-- **Helm chart (`kubernetes/suspicious/`): `feeder.enabled`** (default true). The email feeder cannot start without a mail connector and `storage.s3` ("You must provide a configuration for 'S3 Bucket'"), so an install made to try the rest of the stack crash-looped it. With `false` the feeder's Deployment, Service and config Secret are not rendered.
-- **Helm chart (`kubernetes/suspicious/`): MariaDB instead of the Bitnami MySQL chart, and no password to set.** The chart pinned `docker.io/bitnami/mysql:8.0.42`, an image that no longer exists on Docker Hub (nor under `bitnamilegacy`), so a default install could not start its database. The `mysql` dependency is now an in-repo MariaDB 11.4 subchart (`charts/mariadb`, the database of the Compose file) started as the image's mysql user (uid 999) with every capability dropped; the Service is still `<release>-mysql` and the values key is still `mysql`. `mysql.auth.password` and `mysql.auth.rootPassword` are no longer required: left empty they are generated once into `<release>-generated` and kept on upgrade. **Upgrading a release that ran the Bitnami MySQL cannot reuse its volume** (a different server and data layout): dump it, install, restore, or keep `mysql.enabled: false` with an external database. `mysql.architecture` and replication are gone.
-
-## [1.9.0] - 2026-11-26
-
-This section also holds the changes of 1.7.1 to 1.8.2, which never got sections of their own. Upgrading
-from 1.8.2 (what production runs): read "Upgrading" below first.
-
-### Upgrading
-
-- **`connectors.tasks.run_provider_analysis` is removed** (it was a one-release forwarder). Upgrade from
-  1.8.x through 1.9.0, or let the Celery queue drain first: a mail AI job queued by 1.8.x code that
-  reaches a worker after this release is rejected as an unregistered task, its row waits for
-  `fail_stale_jobs` (up to 2 h) and the mail finalises without the AI vote.
-
-- **Before upgrading, check that Settings > Connectors shows the Cortex connector ENABLED.** Until
-  this release its enabled flag only gated the analyzer sync; it now gates every new Cortex job, so a
-  Cortex connector switched off earlier stops all new Cortex analysis after the upgrade. The webhook
-  URL (`/api/cortex/webhook/`) and its secret are unchanged.
-- Log lines about job fetch, stale job rescue and analysis dispatch moved from the
-  `tasp.cron.update_ongoing_case_jobs` and `tasp.cron.fetch_and_process_emails` loggers to the
-  `connectors` logger, so operators grepping `update_cases.log` must look in the connectors log.
-- **The mail AI verdict is an `ai_model` analysis-engine job; the `mail_ai` provider slot is
-  removed.** Jobs queued before the upgrade still finish: the old task
-  `connectors.tasks.run_provider_analysis` stays one release as a forwarder that runs the
-  `provider-` row through `ai_model` on the engine path. `ai_model` keeps its name, config and
-  enabled state. The "last enabled analysis connector" guard (409 `last_analysis_connector`,
-  `force: true`) now applies only to general-purpose engines, and `ai_model` does not count as
-  one. After `ai_model` is disabled, its already-queued jobs (retries included) still call the
-  inference server. An `Analyzer` row named like the AI role that a Cortex sync created or that
-  still belongs to Cortex is taken over by `ai_model` on the next mail; the Cortex sync no longer
-  creates or claims that name. With Cortex
-  enabled, each mail now triggers one extra Cortex catalogue lookup for the AI analyzer name. Log
-  lines of the AI job ("mail AI provider failed", shadow store) moved from the `connectors.delivery`
-  logger to `connectors.contrib.ai_model`. A third-party connector that sets `provides="mail_ai"` no
-  longer loads (listed in the connector load errors); `Connector.analyze` is no longer called:
-  implement the `analysis` engine contract (`catalog`, `start`, `run`, `on_started`, `on_result`).
-- **Deploy order: roll the Celery workers out before or together with the web tier.** An old
-  worker rejects the new `connectors.tasks.run_engine_job` task as unregistered; the mail's AI row
-  then waits for `fail_stale_jobs` (up to 2 h) and the mail finalises with the AI missing.
-
-### Removed
-
-- `email-feeder/.local/` (476 files of a `pip install --user` tree: pytest, pygments and their dependencies) was committed by mistake on 2026-11-09 and is no longer tracked. Nothing in the image build or the tests used it; `.local/` is now ignored.
-
-### Security
-
-- Gunicorn's control socket is switched off (`control_socket_disable` in `gunicorn.conf.py`). Gunicorn 27 opens one by default, in `/app/.gunicorn`, and nothing here uses it; older releases ignore the setting.
-- Every service now drops all Linux capabilities and adds back only what it needs: none for Elasticsearch,
-  RustFS, `ai_inference`, ChromaDB and Valkey; a short list for MariaDB, the ChromaDB nginx proxy, Vault and
-  Traefik (table in `docs/operations/deploy.md`). MariaDB (primary and replica) and `ai_inference` gain
-  `no-new-privileges`. Sec-Gemini roadmap item 3.2.
-### Security
-
-- New `docker_policy_cortex` service between Cortex and the Docker socket proxy: it reads container
-  create and image pull request bodies and refuses privileged containers, host binds outside the
-  job directory, images not in the analyzer catalogs and endpoints analyzers do not use
-  (Sec-Gemini VULN-01 residue). It ships in `DOCKER_POLICY_MODE=log` (forward and log what it would
-  refuse); set `enforce` once the log shows no `would_deny`. `docker_proxy_cortex` now answers to the
-  alias `docker-proxy-upstream`, and Cortex's `docker-proxy-cortex` name points at the new service, so
-  Cortex's configuration is unchanged. New optional `.env` keys: `DOCKER_POLICY_MODE`,
-  `DOCKER_POLICY_EXTRA_IMAGES`, `DOCKER_POLICY_PATH`. See `docs/operations/deploy.md`.
-
-### Added
-
 - **Reviewed-by-an-analyst indicator** (`Case.reviewed_by`, `reviewed_at`; migration `case_handler` 0034). Saving a verdict on a case, one by one or in bulk, marks it; a redo of the analysis clears the mark. The investigations list shows a "Reviewed" chip and filters with `?reviewed=true|false`, and the case detail says who and when (`case_infos.reviewed_by`, `reviewed_at`).
 - **Challenge triage** (rules only, no model): each challenge is classified `ALERT` or `ANALYST` with a reason code, stored in `ChallengeTriage`. Mode `integrations.thehive.challenge_triage`: `log` (default, alerts exactly as before), `enforce` (an `ANALYST` challenge sends no alert) or `off`. See [challenge triage](docs/operations/challenge-triage.md).
 - **Allow-list entries can include their subdomains.** Each entry of the domain allow-list has a "Subdomains" switch (`AllowListDomain.include_subdomains`, off for every existing and new entry; migration `settings` 0015). When on, names below the entry are allow-listed at job launch, in scoring, for the mail trusted-sender rule and in what is shared to MISP; deny-listed, Watcher-monitored and campaign domains still override. `PATCH /api/settings/list/domains_allow/<id>/` with `{"include_subdomains": true}` changes it and the list history records it as "changed".
@@ -135,6 +59,103 @@ from 1.8.2 (what production runs): read "Upgrading" below first.
   ledger against replay: missed threats and false alarms, with 95% Wilson intervals). Run it on a
   restored copy of the database. It replaces `backtest_scoring` for verdict questions; that command
   stays as an approximate tool (analyzer reports only).
+
+### Changed
+
+- `mail_signals` believes only your own servers' Authentication-Results: with `scoring.trusted_authserv_ids` set, each result carries `trusted`, a failure from another server stays in the report but not in the notes, and a mail with no result from your servers says its sender authentication is unknown. Unset, a failure is marked "not verified".
+- **Our own mails now have a plain-text part.** The acknowledgement, verdict, modification and challenge mails (and the pattern-watch alert) were HTML only. They are now `multipart/alternative`, plain text first and HTML last (RFC 2046), with the text made from the HTML that is sent: blocks as lines, a table row on one line, a link followed by its address, no preview padding. Screen readers and text clients read them, and spam filters stop scoring them down for having no text. The headers and the HTML are unchanged.
+- **The MariaDB binary log now expires** (`DB_BINLOG_EXPIRE_SECONDS`, default 7 days) and a primary with no replica purges it (`DB_BINLOG_PURGE_MIN_REPLICAS`, default 0). Until now the primary logged every row change and never removed the logs, so the data disk filled slowly. Existing deployments take the change at the next restart of `db_suspicious`; see "Database binary logs" in `docs/operations/deploy.md`, including how to free space now with `PURGE BINARY LOGS`.
+- `mail_signals` notes: failed SPF, DKIM or DMARC come first, and a Message-ID made by another domain is stated only next to another unusual fact (it was on 17 of 27 mails of a test corpus, legitimate relays included).
+- **Lookyloo screenshots are no longer kept as base64 in `report_full`.** Once the PNG is in the object store the field is blanked (about 41% of the stored report bytes on dev). Existing reports: `python manage.py strip_report_screenshots` (`--dry-run` first); it skips any report whose stored image is missing. Scoring and the case report are unchanged; the image is served from the object store as before.
+- **`GET /api/submissions/<id>/` no longer returns `report_full` in `analyzer_reports`.** It is the raw analyzer output (a screenshot, VirusTotal or passive DNS report made a response of 2 MB) and the UI never read it. Ask for it with `?include=report_full`. The summary, taxonomy, level, score and target fields are unchanged.
+- The Cortex connector's `start` and filtered catalogue lookups run under the `cortex` circuit breaker,
+  like `fetch`: while Cortex is down, dispatch stops costing a timeout per analyzer once the breaker is
+  open (the call that opens it raises `CircuitBreakerError`). A refusal (`InvalidInputError`) or a missing
+  analyzer is an answer and never counts as an outage.
+- A dev-only engine (the fixture engine) deactivates its `Fixture_*` analyzer rows when it is disabled or
+  unconfirmed, so they stop counting in the Settings weight guard; an engine reactivates an inactive row of
+  its own when it uses it.
+- **The mail AI abstains on text the ingestion made up.** A mail with no body of its own (the "Encrypted email" placeholder, or a calendar-only mail rendered as its invitation) is no longer classified: the classifier was trained on mail prose, so a vote on it was a guess (a harmless holiday calendar was judged Suspicious, a calendar with a planted link Safe). The AI stays missing for that mail, like an unreadable archive, and the links and the other analyzers decide.
+- While the domain-age check reports a young domain, a "clean" vote from a trusted reputation source about it is counted as no data, so a days-old domain no longer turns Safe on a service's silence. Switch: `scoring.young_domain_clean_is_unknown`.
+- A domain Watcher monitors is deny-listed (Dangerous) only when Watcher rates it 3 to 6 or does not rate it. A site rated 1 (Unknown) or 2 (Suspicious, not harmful) no longer makes a link Dangerous by itself; it is still never allow-listed.
+
+### Fixed
+
+- **Redo analysis runs the mail AI again.** A first submission hands a mail with a readable archive to the AI classifier, but the redo button (single and bulk) only re-launched the analyzers on the case's observables. A case whose first AI job failed (the inference server was down or timed out) kept "AI missing" and finalised as Inconclusive (`analysis-incomplete`) however often it was redone. The redo now hands the mail to the AI as a submission does; a failed second AI job still keeps the assessment of an earlier successful one.
+- **A report that failed no longer replaces an older one that succeeded.** Scoring and the case views took the newest report of an analyzer on an observable even when it was a failure or still running, so a timeout on a second analysis (a redo, or the living verdict's re-analysis) erased what the analyzer had found: a Dangerous finding could drop out of the verdict and the drawer showed the failure. All six places that pick the newest report now share one rule (`cortex_job/cortex_utils/latest.py`): the newest, or the newest successful one when the newest did not succeed; an analyzer that never succeeded keeps its newest report, so a failure is still counted.
+- **Helm chart (`kubernetes/suspicious/`): Valkey with generated passwords.** Since 1.7.0 the app refuses a Redis without a password, but the chart ran both Redis instances with authentication off, so a deployment could not start. The two Bitnami Redis subcharts are replaced by a small in-repo `charts/valkey` subchart started with `requirepass`; the two passwords are generated once into `<release>-generated` (kept on upgrade and uninstall) and written to `settings.json` as `redis.broker_password` and `redis.cache_password`. The Redis Services are now named `<release>-broker` and `<release>-cache` (they were `-broker-master` and `-cache-master`), and `appVersion` is `1.9.0` instead of the never-released `1.0.0`, so the images default to a real tag. Upgrading an existing release recreates both Redis pods; their data is only cache and queue.
+- **Helm chart (`kubernetes/suspicious/`): security contexts, resources and a fixed gunicorn worker count.** Every container now sets `allowPrivilegeEscalation: false` and the runtime's default seccomp profile; the backend, Celery, beat, feeder and migrate Job also run as uid 1000 with every capability dropped (the UI and ChromaDB images start as root and keep their capabilities); no pod mounts a service-account token; every workload has requests and limits (they were empty, so Autopilot and quota-limited clusters guessed). `suspicious.gunicornWorkers` (default 3) sets `GUNICORN_WORKERS`, because gunicorn's default reads the node's cores, not the container limit (nine workers OOM-killed a 1Gi container on a 4-core node), and `celery.worker.concurrency` sets `--concurrency` when given.
+- **Helm chart (`kubernetes/suspicious/`): the mail renderer.** The chart did not deploy the isolated headless Chromium that draws the mail preview, so previews failed on Kubernetes. `mailRenderer.enabled` (default true) adds its Deployment (read-only root, uid 1001, every capability dropped, default seccomp profile, no service-account token), Service and a NetworkPolicy with no egress rule and ingress only from the web app and the Celery worker; the two are given `MAIL_RENDERER_URL`. The image tag follows `appVersion`.
+- **Helm chart (`kubernetes/suspicious/`): the AI inference server.** `aiInference.enabled` (default false: the image is not published, build it from `Analyzers/AIMailAnalyzer/inference_server/Dockerfile`) adds the model server behind the `ai_model` connector: one replica with the Recreate strategy, uid 10001, no capabilities, a kept 4Gi volume for the weights (git-ignored upstream, copied in once, see the install notes), a Service on 8090 and a token generated into `<release>-generated` and written to `settings.json` as `integrations.ai_model`. `aiInference.bundleHosts` (host:port of `storage.s3.endpoint`) is required when enabled. The connector itself is still off by default: enable it in Settings > Connectors.
+- **Helm chart (`kubernetes/suspicious/`): the web app could not become ready, and the UI could not start.** Found by installing the chart on minikube. The kubelet calls the pod by its IP, which Django refuses with a 400 (unknown `Host`), and with `debug` off it also redirects plain HTTP to HTTPS: the app's startup probe failed until the pod was killed. The three probes now send `Host: localhost` and `X-Forwarded-Proto: https`, and `settings.json` gets `app.allowed_hosts` = your list plus `localhost`, the chart's Service names and the ingress host. The UI image's nginx proxies `/api/` to a host named `suspicious` and exits when it does not resolve: `suspiciousUi.backendAlias` (default true) adds a Service of that name.
+- **Helm chart (`kubernetes/suspicious/`): ChromaDB with its token proxy, and its data on the volume.** The app requires a Chroma token (`common/clients.py`), but Chroma has no authentication and the chart ran it bare. Chroma now runs as uid 1000 with an nginx `token-proxy` sidecar (uid 101) that checks `X-Chroma-Token` and a fixed list of routes (the same as `deployment/docker/chroma-proxy/default.conf.template`), the token is generated into `<release>-generated` and written to `settings.json`, and a NetworkPolicy leaves only the proxy port open. `chromadb.service.port` is now 8080, the proxy's port: the Service is headless, so DNS returns the pod address and a `targetPort` is not applied. The data volume was mounted at `/chroma/chroma`, the path of Chroma 0.x; Chroma 1.x persists to `/data`, so the data was lost at every restart. It is mounted there now.
+- **Helm chart (`kubernetes/suspicious/`): `feeder.enabled`** (default true). The email feeder cannot start without a mail connector and `storage.s3` ("You must provide a configuration for 'S3 Bucket'"), so an install made to try the rest of the stack crash-looped it. With `false` the feeder's Deployment, Service and config Secret are not rendered.
+- **Helm chart (`kubernetes/suspicious/`): MariaDB instead of the Bitnami MySQL chart, and no password to set.** The chart pinned `docker.io/bitnami/mysql:8.0.42`, an image that no longer exists on Docker Hub (nor under `bitnamilegacy`), so a default install could not start its database. The `mysql` dependency is now an in-repo MariaDB 11.4 subchart (`charts/mariadb`, the database of the Compose file) started as the image's mysql user (uid 999) with every capability dropped; the Service is still `<release>-mysql` and the values key is still `mysql`. `mysql.auth.password` and `mysql.auth.rootPassword` are no longer required: left empty they are generated once into `<release>-generated` and kept on upgrade. **Upgrading a release that ran the Bitnami MySQL cannot reuse its volume** (a different server and data layout): dump it, install, restore, or keep `mysql.enabled: false` with an external database. `mysql.architecture` and replication are gone.
+- A reported mail with no sender no longer vanishes. Submitting a `.msg` whose sender could not be read raised `1 validation error for EmailDataModel` (`from` was None), the submission was dropped and no case was created. The sender is now optional in the parser, and the `.msg` converter takes the sender, `Date`, `Message-ID` and `Reply-To` from the message's own transport headers when it has them (before, it wrote only From, To, Cc and Subject, and the sender was often a bare display name).
+- **Theme contrast on filled colours.** Labels on filled primary, success, warning, error and info colours (chips, buttons, badges) now reach 4.5:1 in every theme (7:1 in High contrast); 17 of 90 combinations did not (for example white on orange in Summer, Autumn and Sunrise). The feeder status badge keeps its green, amber or red under themes that restyle chips, and Valentine is no longer reported as a dark theme.
+- The sender of a reported mail is now saved. The parser calls it `from_addr` and the mail record read `mail_from`, so `Mail.mail_from` was empty on every mail. Existing mails stay empty; new ones fill the TheHive challenge's From, the SIEM export, and the planner's "same domain as the sender" ordering.
+- **Narration no longer receives raw analyzer reports.** The prompt used to embed up to 20 `report_full` blobs of 4,000 characters verbatim, which carry text the attacker wrote (display names, URLs, file names, page text). Each analyzer now contributes its name, level, category and up to 8 taxonomy tags, every string is stripped of invisible characters and of sentences that address an AI, capped, and the block is fenced and declared to be data. The verdict lock after the model call is unchanged. The automatic path already allowed only `ollama` and `openai_compatible`; the vendor providers stay manual-only.
+- **The text the AI classifier reads is what a person sees.** The text taken from an HTML mail (the fallback when there is no plain part) no longer includes CSS-hidden blocks (`display:none`, zero font size, zero opacity, `hidden`), HTML comments, script and style, and zero-width, bidi, variation-selector and Unicode tag characters are removed from every body text. The same parser (`common/visible_text.py`, a copy in the feeder) is used by the feeder, the web-submission parser and the label sync, so training and live text stay alike. The plain part is still preferred when present. Re-embed note: only HTML-only mails and mails with invisible characters read differently; measure the gap with `ai_model_text_gap` after upgrading.
+- **Calendar invitations are read.** A mail whose only body was a calendar part read as "Encrypted email" with no text, and the links, organizer and attendees of an invitation (in `LOCATION`, `DESCRIPTION`, `URL` and the conference fields, inline or as an `.ics` attachment) were never extracted, so a calendar-borne phishing link was not analysed. The invitation is now parsed (`common/calendar_text.py`, a copy in the feeder): its links and addresses become observables of the mail, and a calendar-only mail reads as its invitation. See [calendar invitations](docs/operations/calendar-invites.md).
+- A site on a free host (`evil.pages.dev`, `alice.github.io`) is now its own domain, not the platform's. Reputation lookups, allow-lists and the same-domain-as-sender check no longer treat every tenant of a shared host as one site.
+- **Two mails from one reporter in the same second no longer collide.** The feeder named a submission's working folder `<sender>-submission-<YYMMDDHHMMSS>`, keeping only the one-second date part of the mail's reference, so two mails from the same sender in the same second shared a folder and the second failed with "Destination path ... already exists" (only one of three mails sent together was fetched). The folder now carries the whole reference.
+- The `watcher` sync now removes the monitored and legitimate domains Watcher no longer lists. Before, a domain removed in Watcher stayed denied (or allow-listed) here for good. Rows added by hand are kept, and an empty answer or a failed fetch removes nothing.
+
+### Removed
+
+- `email-feeder/.local/` (476 files of a `pip install --user` tree: pytest, pygments and their dependencies) was committed by mistake on 2026-11-09 and is no longer tracked. Nothing in the image build or the tests used it; `.local/` is now ignored.
+
+### Security
+
+- Gunicorn's control socket is switched off (`control_socket_disable` in `gunicorn.conf.py`). Gunicorn 27 opens one by default, in `/app/.gunicorn`, and nothing here uses it; older releases ignore the setting.
+- Every service now drops all Linux capabilities and adds back only what it needs: none for Elasticsearch,
+  RustFS, `ai_inference`, ChromaDB and Valkey; a short list for MariaDB, the ChromaDB nginx proxy, Vault and
+  Traefik (table in `docs/operations/deploy.md`). MariaDB (primary and replica) and `ai_inference` gain
+  `no-new-privileges`. Sec-Gemini roadmap item 3.2.
+- New `docker_policy_cortex` service between Cortex and the Docker socket proxy: it reads container
+  create and image pull request bodies and refuses privileged containers, host binds outside the
+  job directory, images not in the analyzer catalogs and endpoints analyzers do not use
+  (Sec-Gemini VULN-01 residue). It ships in `DOCKER_POLICY_MODE=log` (forward and log what it would
+  refuse); set `enforce` once the log shows no `would_deny`. `docker_proxy_cortex` now answers to the
+  alias `docker-proxy-upstream`, and Cortex's `docker-proxy-cortex` name points at the new service, so
+  Cortex's configuration is unchanged. New optional `.env` keys: `DOCKER_POLICY_MODE`,
+  `DOCKER_POLICY_EXTRA_IMAGES`, `DOCKER_POLICY_PATH`. See `docs/operations/deploy.md`.
+
+## [1.9.0] - 2026-11-26
+
+This section also holds the changes of 1.7.1 to 1.8.2, which never got sections of their own. Upgrading
+from 1.8.2 (what production runs): read "Upgrading" below first.
+
+### Upgrading
+
+- **Before upgrading, check that Settings > Connectors shows the Cortex connector ENABLED.** Until
+  this release its enabled flag only gated the analyzer sync; it now gates every new Cortex job, so a
+  Cortex connector switched off earlier stops all new Cortex analysis after the upgrade. The webhook
+  URL (`/api/cortex/webhook/`) and its secret are unchanged.
+- Log lines about job fetch, stale job rescue and analysis dispatch moved from the
+  `tasp.cron.update_ongoing_case_jobs` and `tasp.cron.fetch_and_process_emails` loggers to the
+  `connectors` logger, so operators grepping `update_cases.log` must look in the connectors log.
+- **The mail AI verdict is an `ai_model` analysis-engine job; the `mail_ai` provider slot is
+  removed.** Jobs queued before the upgrade still finish: the old task
+  `connectors.tasks.run_provider_analysis` stays one release as a forwarder that runs the
+  `provider-` row through `ai_model` on the engine path. `ai_model` keeps its name, config and
+  enabled state. The "last enabled analysis connector" guard (409 `last_analysis_connector`,
+  `force: true`) now applies only to general-purpose engines, and `ai_model` does not count as
+  one. After `ai_model` is disabled, its already-queued jobs (retries included) still call the
+  inference server. An `Analyzer` row named like the AI role that a Cortex sync created or that
+  still belongs to Cortex is taken over by `ai_model` on the next mail; the Cortex sync no longer
+  creates or claims that name. With Cortex
+  enabled, each mail now triggers one extra Cortex catalogue lookup for the AI analyzer name. Log
+  lines of the AI job ("mail AI provider failed", shadow store) moved from the `connectors.delivery`
+  logger to `connectors.contrib.ai_model`. A third-party connector that sets `provides="mail_ai"` no
+  longer loads (listed in the connector load errors); `Connector.analyze` is no longer called:
+  implement the `analysis` engine contract (`catalog`, `start`, `run`, `on_started`, `on_result`).
+- **Deploy order: roll the Celery workers out before or together with the web tier.** An old
+  worker rejects the new `connectors.tasks.run_engine_job` task as unregistered; the mail's AI row
+  then waits for `fail_stale_jobs` (up to 2 h) and the mail finalises with the AI missing.
+
+### Added
+
 - `fixture_engine` connector (dev and tests only, inert until `confirm_fixture` is true): an instant fake analysis engine whose verdicts come from markers in the value, plus a "Running without Cortex (dev)" recipe in `docs/components/backend/connectors.md`.
 - `cortex` connector (category Analysis, provides `analysis`): Cortex config, health and the 60 s analyzer sync now live in the connector framework, using the existing `integrations.cortex` section. `Analyzer` gains a `source` column; disabling the last enabled analysis connector needs `force: true` (409 `last_analysis_connector` otherwise).
 - Settings "AI model" card for Admins, shown while the `ai_model` connector is enabled: connector
@@ -249,51 +270,8 @@ from 1.8.2 (what production runs): read "Upgrading" below first.
   whole replay, so a replay on the newest campaign can make live detection retry briefly: run it
   off-peak or expect retries. See `docs/components/analyzers.md`.
 
-### Removed
-
-- The Cortex AI path. The Cortex `AI_Mail_Analyzer` (its catalog entry, `AIMailAnalyzer.json`, the
-  thin client `ai_mail_classifier.py` and its `aimailanalyzer:local` image), the server's legacy
-  `/classify` route, the `inference_url` analyzer item and the `172.17.0.1` host port of
-  `ai_inference` are gone. The server is reachable as `http://ai_inference:8090` on `suspicious_net`
-  only. The backend no longer launches a Cortex AI job (`launch_cortex_ai_jobs`, `manage_ai_jobs`)
-  and `case_handler/campaigns.py` (campaign detection on reconcile) is gone.
-- **Breaking: an instance that does not enable `ai_model` has no AI vote.** A mail case gets
-  `results_ai = Inconclusive` and scoring treats the AI vote as missing, as when the Cortex AI job
-  failed. Such a mail is then `Dangerous` when the number of malicious analyzer results is at least
-  one third of the scored ones, rounded down, and at least one, or when a domain or URL is
-  deny-listed, and `Failure` when no result scored. Otherwise it finalises as `Inconclusive` (rule
-  `analysis-incomplete`), unless an allow-list majority makes it `Safe` or an embedded indicator
-  raises its band. So after the upgrade most mails that the analyzer count does not make `Dangerous`
-  finalise as `Inconclusive` instead of `Safe` or `Suspicious`, and the submitter's notification
-  mail, the TheHive challenge text and the dashboards show that. Without the connector there is no
-  campaign detection either. **Upgrade step: enable `ai_model` (and set its `url` and `token`) as
-  part of the upgrade.**
-- Historical Cortex AI reports on existing cases are still parsed and still kept out of the weighted
-  blend. Keep `integrations.cortex.analyzers.ai` in `settings.json`: it names the `Analyzer` row the
-  connector's ledger row and the AI vote's weight use (without the key the name is
-  `AI_Mail_Analyzer`). The Cortex analyzer sync no longer reports that role as missing from Cortex
-  and leaves its row active.
-  `integrations.cortex.analyzers.ai` must name the AI vote's analyzer only, never a Cortex analyzer
-  you run for other jobs: the `ai_model` connector adopts the analyzer row of that name (and the
-  Cortex catalogue sync skips it), so Cortex would stop dispatching that analyzer.
-- The inference server's `public` model variant. No route classified with it: the server no longer
-  loads or hot-reloads `models_public/`, `/health` lists only the `personal` variant, and
-  `ai_inference` no longer mounts `models_public/`.
-
 ### Changed
 
-- **Lookyloo screenshots are no longer kept as base64 in `report_full`.** Once the PNG is in the object store the field is blanked (about 41% of the stored report bytes on dev). Existing reports: `python manage.py strip_report_screenshots` (`--dry-run` first); it skips any report whose stored image is missing. Scoring and the case report are unchanged; the image is served from the object store as before.
-- **`GET /api/submissions/<id>/` no longer returns `report_full` in `analyzer_reports`.** It is the raw analyzer output (a screenshot, VirusTotal or passive DNS report made a response of 2 MB) and the UI never read it. Ask for it with `?include=report_full`. The summary, taxonomy, level, score and target fields are unchanged.
-- The Cortex connector's `start` and filtered catalogue lookups run under the `cortex` circuit breaker,
-  like `fetch`: while Cortex is down, dispatch stops costing a timeout per analyzer once the breaker is
-  open (the call that opens it raises `CircuitBreakerError`). A refusal (`InvalidInputError`) or a missing
-  analyzer is an answer and never counts as an outage.
-- A dev-only engine (the fixture engine) deactivates its `Fixture_*` analyzer rows when it is disabled or
-  unconfirmed, so they stop counting in the Settings weight guard; an engine reactivates an inactive row of
-  its own when it uses it.
-
-- **The mail AI abstains on text the ingestion made up.** A mail with no body of its own (the "Encrypted email" placeholder, or a calendar-only mail rendered as its invitation) is no longer classified: the classifier was trained on mail prose, so a vote on it was a guess (a harmless holiday calendar was judged Suspicious, a calendar with a planted link Safe). The AI stays missing for that mail, like an unreadable archive, and the links and the other analyzers decide.
-- While the domain-age check reports a young domain, a "clean" vote from a trusted reputation source about it is counted as no data, so a days-old domain no longer turns Safe on a service's silence. Switch: `scoring.young_domain_clean_is_unknown`.
 - Analysis engine layer (`connectors/engines.py`): every analysis job is started, fetched and
   announced through enabled `analysis` connectors (contract `catalog`, `start`, `fetch`, `webhook`;
   Cortex is the first). Disabling the `cortex` connector now stops new Cortex jobs; jobs already
@@ -303,7 +281,6 @@ from 1.8.2 (what production runs): read "Upgrading" below first.
   `fail_stale_jobs` applies each engine's own `stale_job_timeout_seconds` (7200 when absent). See
   `docs/components/backend/connectors.md`.
 - Scheduled connector syncs now write at most one success row per hour to the delivery ledger (failures are always written), which changes what the Watcher deliveries list shows.
-- A domain Watcher monitors is deny-listed (Dangerous) only when Watcher rates it 3 to 6 or does not rate it. A site rated 1 (Unknown) or 2 (Suspicious, not harmful) no longer makes a link Dangerous by itself; it is still never allow-listed.
 - Case report (HTML and Markdown) redesigned: one block per indicator with type-specific details
   (location, Whois/RDAP, categorization, URL, hash, VirusTotal), key findings and a connector
   summary ordered by severity with a legend; mail and file cases now show their indicators and
@@ -322,17 +299,6 @@ from 1.8.2 (what production runs): read "Upgrading" below first.
 
 ### Fixed
 
-- A reported mail with no sender no longer vanishes. Submitting a `.msg` whose sender could not be read raised `1 validation error for EmailDataModel` (`from` was None), the submission was dropped and no case was created. The sender is now optional in the parser, and the `.msg` converter takes the sender, `Date`, `Message-ID` and `Reply-To` from the message's own transport headers when it has them (before, it wrote only From, To, Cc and Subject, and the sender was often a bare display name).
-- **Theme contrast on filled colours.** Labels on filled primary, success, warning, error and info colours (chips, buttons, badges) now reach 4.5:1 in every theme (7:1 in High contrast); 17 of 90 combinations did not (for example white on orange in Summer, Autumn and Sunrise). The feeder status badge keeps its green, amber or red under themes that restyle chips, and Valentine is no longer reported as a dark theme.
-
-- The sender of a reported mail is now saved. The parser calls it `from_addr` and the mail record read `mail_from`, so `Mail.mail_from` was empty on every mail. Existing mails stay empty; new ones fill the TheHive challenge's From, the SIEM export, and the planner's "same domain as the sender" ordering.
-- **Narration no longer receives raw analyzer reports.** The prompt used to embed up to 20 `report_full` blobs of 4,000 characters verbatim, which carry text the attacker wrote (display names, URLs, file names, page text). Each analyzer now contributes its name, level, category and up to 8 taxonomy tags, every string is stripped of invisible characters and of sentences that address an AI, capped, and the block is fenced and declared to be data. The verdict lock after the model call is unchanged. The automatic path already allowed only `ollama` and `openai_compatible`; the vendor providers stay manual-only.
-- **The text the AI classifier reads is what a person sees.** The text taken from an HTML mail (the fallback when there is no plain part) no longer includes CSS-hidden blocks (`display:none`, zero font size, zero opacity, `hidden`), HTML comments, script and style, and zero-width, bidi, variation-selector and Unicode tag characters are removed from every body text. The same parser (`common/visible_text.py`, a copy in the feeder) is used by the feeder, the web-submission parser and the label sync, so training and live text stay alike. The plain part is still preferred when present. Re-embed note: only HTML-only mails and mails with invisible characters read differently; measure the gap with `ai_model_text_gap` after upgrading.
-- **Calendar invitations are read.** A mail whose only body was a calendar part read as "Encrypted email" with no text, and the links, organizer and attendees of an invitation (in `LOCATION`, `DESCRIPTION`, `URL` and the conference fields, inline or as an `.ics` attachment) were never extracted, so a calendar-borne phishing link was not analysed. The invitation is now parsed (`common/calendar_text.py`, a copy in the feeder): its links and addresses become observables of the mail, and a calendar-only mail reads as its invitation. See [calendar invitations](docs/operations/calendar-invites.md).
-- A site on a free host (`evil.pages.dev`, `alice.github.io`) is now its own domain, not the platform's. Reputation lookups, allow-lists and the same-domain-as-sender check no longer treat every tenant of a shared host as one site.
-- **Two mails from one reporter in the same second no longer collide.** The feeder named a submission's working folder `<sender>-submission-<YYMMDDHHMMSS>`, keeping only the one-second date part of the mail's reference, so two mails from the same sender in the same second shared a folder and the second failed with "Destination path ... already exists" (only one of three mails sent together was fetched). The folder now carries the whole reference.
-
-- The `watcher` sync now removes the monitored and legitimate domains Watcher no longer lists. Before, a domain removed in Watcher stayed denied (or allow-listed) here for good. Rows added by hand are kept, and an empty answer or a failed fetch removes nothing.
 - A repeated finalisation of a case already in a campaign sends `campaign_updated` again, and
   TheHive's campaign sync is idempotent, so the alert is not duplicated. The run also stores the
   case's ChromaDB document if it is missing and tags the campaign's members, so a worker killed
@@ -405,6 +371,37 @@ from 1.8.2 (what production runs): read "Upgrading" below first.
   the case and launches its analyzers; the submit view then opened a second, empty case for the
   same mail, which is the one the UI showed. It finalised as Safe in seconds with no analyzer
   results and no AI score. The submit now adopts the pipeline's case.
+
+### Removed
+
+- The Cortex AI path. The Cortex `AI_Mail_Analyzer` (its catalog entry, `AIMailAnalyzer.json`, the
+  thin client `ai_mail_classifier.py` and its `aimailanalyzer:local` image), the server's legacy
+  `/classify` route, the `inference_url` analyzer item and the `172.17.0.1` host port of
+  `ai_inference` are gone. The server is reachable as `http://ai_inference:8090` on `suspicious_net`
+  only. The backend no longer launches a Cortex AI job (`launch_cortex_ai_jobs`, `manage_ai_jobs`)
+  and `case_handler/campaigns.py` (campaign detection on reconcile) is gone.
+- **Breaking: an instance that does not enable `ai_model` has no AI vote.** A mail case gets
+  `results_ai = Inconclusive` and scoring treats the AI vote as missing, as when the Cortex AI job
+  failed. Such a mail is then `Dangerous` when the number of malicious analyzer results is at least
+  one third of the scored ones, rounded down, and at least one, or when a domain or URL is
+  deny-listed, and `Failure` when no result scored. Otherwise it finalises as `Inconclusive` (rule
+  `analysis-incomplete`), unless an allow-list majority makes it `Safe` or an embedded indicator
+  raises its band. So after the upgrade most mails that the analyzer count does not make `Dangerous`
+  finalise as `Inconclusive` instead of `Safe` or `Suspicious`, and the submitter's notification
+  mail, the TheHive challenge text and the dashboards show that. Without the connector there is no
+  campaign detection either. **Upgrade step: enable `ai_model` (and set its `url` and `token`) as
+  part of the upgrade.**
+- Historical Cortex AI reports on existing cases are still parsed and still kept out of the weighted
+  blend. Keep `integrations.cortex.analyzers.ai` in `settings.json`: it names the `Analyzer` row the
+  connector's ledger row and the AI vote's weight use (without the key the name is
+  `AI_Mail_Analyzer`). The Cortex analyzer sync no longer reports that role as missing from Cortex
+  and leaves its row active.
+  `integrations.cortex.analyzers.ai` must name the AI vote's analyzer only, never a Cortex analyzer
+  you run for other jobs: the `ai_model` connector adopts the analyzer row of that name (and the
+  Cortex catalogue sync skips it), so Cortex would stop dispatching that analyzer.
+- The inference server's `public` model variant. No route classified with it: the server no longer
+  loads or hot-reloads `models_public/`, `/health` lists only the `personal` variant, and
+  `ai_inference` no longer mounts `models_public/`.
 
 ## [1.7.0] - 2026-10-27
 
