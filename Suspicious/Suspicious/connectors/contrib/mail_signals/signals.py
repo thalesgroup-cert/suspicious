@@ -226,15 +226,16 @@ def platform(msg) -> dict:
     }
 
 
-def collect_signals(msg) -> dict:
-    """Every signal, each guarded: one that fails is left out and named in ``errors``, so a bad header costs one signal."""
+def collect_signals(msg, trusted_authserv_ids=None) -> dict:
+    """Every signal, each guarded: one that fails is left out and named in ``errors``, so a bad header costs one signal.
+    ``trusted_authserv_ids`` (``scoring.trusted_authserv_ids``) names the servers whose Authentication-Results can be believed."""
     signals, errors = {}, []
     for name, function in (("message_id", message_id), ("thread", thread), ("received", received_chain),
                            ("automation", automation), ("text", display_text),
                            ("authentication_results", authentication_results), ("envelope", envelope),
                            ("platform", platform)):
         try:
-            signals[name] = function(msg)
+            signals[name] = function(msg, trusted_authserv_ids) if name == "authentication_results" else function(msg)
         except Exception as exc:  # noqa: BLE001 -- recording only: a hostile header must not stop the analysis
             errors.append(f"{name}: {type(exc).__name__}")
     if errors:
@@ -245,10 +246,19 @@ def collect_signals(msg) -> dict:
 _AUTH_RESULT = re.compile(r"\b(spf|dkim|dmarc|arc)\s*=\s*(\w+)", re.IGNORECASE)
 
 
-def authentication_results(msg) -> list[dict]:
-    """Every Authentication-Results header (RFC 8601) as {authserv_id, spf, dkim, dmarc}: which server stamped it and what
-    it found. Only the one stamped by YOUR server can be believed (a sender can write any of them): the list says who
-    wrote each, and ``settings`` ``scoring.trusted_authserv_ids`` names yours."""
+def trusted_ids(raw) -> frozenset:
+    """The configured authserv-ids as a lower-case set; empty when the setting is unset or not a list."""
+    if not isinstance(raw, (list, tuple, set, frozenset)):
+        return frozenset()
+    return frozenset(str(item).strip().lower() for item in raw if str(item).strip())
+
+
+def authentication_results(msg, trusted=None) -> list[dict]:
+    """Every Authentication-Results header (RFC 8601) as {authserv_id, spf, dkim, dmarc, arc, trusted}: which server
+    stamped it, what it found, and whether that server is one of yours. A sender can write any of these headers, so
+    only one stamped by a server named in ``scoring.trusted_authserv_ids`` can be believed. ``trusted`` is True or
+    False once the setting names at least one server, and None while it is unset (nothing can be told apart)."""
+    ids = trusted_ids(trusted)
     found = []
     for value in msg.get_all("Authentication-Results", [])[:10]:
         text = _text(value)
@@ -257,7 +267,8 @@ def authentication_results(msg) -> list[dict]:
             authserv = ""
         verdicts = {m.lower(): r.lower() for m, r in _AUTH_RESULT.findall(text)}
         found.append({"authserv_id": authserv[:120], "spf": verdicts.get("spf", ""), "dkim": verdicts.get("dkim", ""),
-                      "dmarc": verdicts.get("dmarc", ""), "arc": verdicts.get("arc", "")})
+                      "dmarc": verdicts.get("dmarc", ""), "arc": verdicts.get("arc", ""),
+                      "trusted": (authserv in ids) if ids else None})
     return found
 
 
@@ -266,11 +277,17 @@ def notes(signals: dict) -> list[str]:
     Failed SPF, DKIM or DMARC come first. A Message-ID made by another domain is said only next to another unusual
     fact: a relay or a mailing provider does it on most legitimate mail."""
     failures, odd, context = [], [], []
-    for result in signals.get("authentication_results") or []:
+    results = signals.get("authentication_results") or []
+    for result in results:
+        if result.get("trusted") is False:
+            continue  # stamped by a server that is not yours: the sender may have written it
         bad = [f"{k.upper()} {result[k]}" for k in ("spf", "dkim", "dmarc")
                if result.get(k) and result[k] not in ("pass", "none", "neutral", "bestguesspass")]
         if bad:
-            failures.append(f"{', '.join(bad)} according to {result.get('authserv_id') or 'a server that does not name itself'}.")
+            unverified = " (not verified: no server of yours is named in scoring.trusted_authserv_ids)" if result.get("trusted") is None else ""
+            failures.append(f"{', '.join(bad)} according to {result.get('authserv_id') or 'a server that does not name itself'}{unverified}.")
+    if results and all(r.get("trusted") is False for r in results):
+        context.append("No Authentication-Results from one of your own servers: the sender's authentication is unknown.")
     mid = signals.get("message_id") or {}
     if mid and not mid.get("present"):
         odd.append("The mail has no Message-ID.")
