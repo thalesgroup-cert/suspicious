@@ -126,6 +126,45 @@ class EnvelopeAndPlatformTest(SimpleTestCase):
         self.assertIsNone(sig.platform(_msg("X-Forefront-Antispam-Report: SCL:abc"))["scl"])
 
 
+AUTH = (
+    "Authentication-Results: mx.corp.test; spf=fail smtp.mailfrom=evil.test; dmarc=fail",
+    "Authentication-Results: relay.evil.example; spf=pass; dkim=pass; dmarc=pass",
+)
+
+
+class TrustedAuthenticationTest(SimpleTestCase):
+    def test_each_result_says_whether_its_server_is_one_of_yours(self):
+        found = sig.authentication_results(_msg(*AUTH), ["MX.corp.test", " "])
+        self.assertEqual([r["trusted"] for r in found], [True, False])
+
+    def test_nothing_can_be_told_apart_while_the_setting_is_unset_or_not_a_list(self):
+        for raw in (None, [], "mx.corp.test", {"a": 1}, 5):
+            found = sig.authentication_results(_msg(*AUTH), raw)
+            self.assertEqual([r["trusted"] for r in found], [None, None], raw)
+
+    def test_a_result_that_names_no_server_is_never_trusted(self):
+        found = sig.authentication_results(_msg("Authentication-Results: spf=pass; dkim=pass"), ["mx.corp.test"])
+        self.assertEqual((found[0]["authserv_id"], found[0]["trusted"]), ("", False))
+
+    def test_the_notes_believe_only_a_trusted_failure(self):
+        forged = sig.collect_signals(_msg(*CHAIN, "From: a@corp.test", "Message-ID: <1@corp.test>", AUTH[1].replace("spf=pass", "spf=fail")),
+                                     ["mx.corp.test"])
+        text = " ".join(sig.notes(forged))
+        self.assertNotIn("SPF fail", text)  # relay.evil.example is not yours
+        self.assertIn("No Authentication-Results from one of your own servers", text)
+        real = sig.collect_signals(_msg(*CHAIN, "From: a@corp.test", "Message-ID: <1@corp.test>", AUTH[0]), ["mx.corp.test"])
+        notes = sig.notes(real)
+        self.assertTrue(notes[0].startswith("SPF fail, DMARC fail according to mx.corp.test."))
+        self.assertNotIn("not verified", notes[0])
+        self.assertFalse(any("No Authentication-Results" in n for n in notes))
+
+    def test_without_the_setting_a_failure_is_said_but_marked_unverified(self):
+        mail = sig.collect_signals(_msg(*CHAIN, "From: a@corp.test", "Message-ID: <1@corp.test>", AUTH[0]))
+        note = sig.notes(mail)[0]
+        self.assertTrue(note.startswith("SPF fail, DMARC fail according to mx.corp.test (not verified"))
+        self.assertFalse(any("No Authentication-Results" in n for n in sig.notes(mail)))
+
+
 class NotesTest(SimpleTestCase):
     def test_reply_to_scl_and_return_path_with_a_second_fact(self):
         mail = sig.collect_signals(_msg(

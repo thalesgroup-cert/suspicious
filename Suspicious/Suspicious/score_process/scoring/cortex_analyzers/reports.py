@@ -4,8 +4,9 @@ Analyzer report lifecycle: execution, persistence, and querying.
 import logging
 from typing import NamedTuple
 
-from django.db.models import Max
+from django.db.models import Max, Q
 
+from cortex_job.cortex_utils.latest import newest_per_key
 from cortex_job.models import AnalyzerReport
 from .utils import dump_model
 
@@ -145,12 +146,7 @@ class CortexAnalyzerReports:
 
         embedded, rationale_lines, embedded_report_count = [], [], 0
         for m_art, obj, _field, reports in mail_observable_reports(mail):
-            seen, svs = set(), []
-            for r in reports:
-                if r.analyzer_id in seen:
-                    continue
-                seen.add(r.analyzer_id)
-                svs.append(source_verdict_from_report(r))
+            svs = [source_verdict_from_report(r) for r in newest_per_key(reports, lambda r: r.analyzer_id)]
             if not svs:
                 continue
             embedded_report_count += len(svs)
@@ -355,7 +351,7 @@ class CortexAnalyzerReports:
     def get_analyzer_reports_by_type_and_artifact(artifact_type, artifact):
         """
         Return the most-recent AnalyzerReport per analyzer for a given
-        artifact, as an ORM QuerySet (not a list).
+        artifact (the most recent successful one when the newest failed), as an ORM QuerySet (not a list).
 
         The subquery stays inside the database — no Python list
         materialisation — so Django can combine it with further filters
@@ -382,15 +378,16 @@ class CortexAnalyzerReports:
             )
             return AnalyzerReport.objects.none()
 
-        latest_id_subquery = (
-            AnalyzerReport.objects
-            .filter(**{field_name: artifact})
-            .values("analyzer_id")
-            .annotate(latest_id=Max("id"))
-            .values("latest_id")
+        # The newest report of each analyzer, except that one which did not succeed never replaces an older
+        # success (cortex_job.cortex_utils.latest): an analyzer without any success keeps its newest report.
+        reports = AnalyzerReport.objects.filter(**{field_name: artifact})
+        successes = reports.filter(status="Success")
+        latest_success = successes.values("analyzer_id").annotate(latest_id=Max("id")).values("latest_id")
+        latest_any = reports.values("analyzer_id").annotate(latest_id=Max("id")).values("latest_id")
+        return AnalyzerReport.objects.filter(
+            Q(id__in=latest_success)
+            | (Q(id__in=latest_any) & ~Q(analyzer_id__in=successes.values("analyzer_id")))
         )
-
-        return AnalyzerReport.objects.filter(id__in=latest_id_subquery)
 
     @staticmethod
     def exclude_ai_analyzer(reports):
