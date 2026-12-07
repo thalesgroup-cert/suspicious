@@ -10,6 +10,9 @@ Individual steps are also available: `make migrate`, `make collectstatic`,
 `make build`. Check health afterwards with `make status` and tail logs with
 `make logs s=<service>`.
 
+Upgrading across releases: the checklist for the move from 1.9.0 (what changes at once, what to switch on and in which
+order) is [Upgrading from 1.9.0](upgrading-from-1.9.0.md).
+
 To roll back, redeploy the previous image tags (set in `deployment/.env`) and
 run `make deploy` again.
 
