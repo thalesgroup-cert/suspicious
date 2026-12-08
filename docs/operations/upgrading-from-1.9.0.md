@@ -2,6 +2,8 @@
 
 What changes between `v1.9.0` and the next release (about 250 commits), what to do before and after `make deploy`, and in which order to switch on what is off by default. The full list is the `[Unreleased]` section of `CHANGELOG.md`.
 
+> **Released as 1.10.0 (2026-12-08):** everything below except what arrived later and ships with the next release: the `mail_consistency` connector (step 3b), the permission-based role checks with migrations `profiles` 0017 and 0018, the `svc-blocklist` token, the UI reading `permissions`, and `make demo`. If you already run 1.10.0, apply only those. From 1.9.0, `profiles` 0016 is in 1.10.0 and 0017 and 0018 come after.
+
 ## Before
 
 1. **Back up the database**: `make backup-db`. The migrations below only add (see the table), but a backup is the one way back.
