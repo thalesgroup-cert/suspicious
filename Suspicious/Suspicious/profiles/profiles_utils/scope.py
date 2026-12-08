@@ -46,13 +46,15 @@ def scoped_case_queryset(queryset, user):
     fail closed rather than show everything).
     """
     from profiles.models import CISOProfile
+    from profiles.roles import role_permission_codes
 
-    if user.groups.filter(name__in=["CERT", "Admin"]).exists():
+    codes = role_permission_codes(user)
+    if "view_all_submissions" in codes:
         return queryset
     try:
         ciso_profile = user.cisoprofile
     except CISOProfile.DoesNotExist:
-        if user.groups.filter(name="CISO").exists():
+        if "view_scoped_submissions" in codes:
             return queryset.none()
         return queryset
 

@@ -2,6 +2,7 @@ import re
 from rest_framework import serializers
 from profiles.models import UserProfile, CISOProfile, Theme, DEFAULT_SEMANTIC_COLORS
 from profiles.profiles_utils.avatar_storage import presigned_avatar_url
+from profiles.roles import has_role_permission
 
 
 # Hex color validator
@@ -232,7 +233,7 @@ class CISOProfileSerializer(serializers.ModelSerializer):
     def validate_scope(self, value):
         """A CISO may only scope themselves to a pipe-joined subset of their
         own org units (region / country / gbu). "ALL" (no restriction) is
-        reserved for members of the Admin group. This stops a CISO widening
+        reserved for holders of the grant_all_scope permission (Admin). This stops a CISO widening
         their own visibility beyond their remit."""
         normalized = (value or "").strip()
         instance = self.instance
@@ -240,11 +241,8 @@ class CISOProfileSerializer(serializers.ModelSerializer):
         if not normalized:
             return normalized
         if normalized.upper() == "ALL":
-            is_admin = bool(
-                instance
-                and instance.user.groups.filter(name="Admin").exists()
-            )
-            if not is_admin:
+            may_grant_all = bool(instance and has_role_permission(instance.user, "grant_all_scope"))
+            if not may_grant_all:
                 raise serializers.ValidationError(
                     'Scope "ALL" is reserved for administrators.'
                 )
