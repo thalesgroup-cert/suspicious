@@ -1,0 +1,65 @@
+# Roles and permissions
+
+Access today is decided by asking "is the user in group X?" with the group names written out where each check lives.
+This page records what exists, the permissions that now stand beside it, and the steps to switch over. Board card:
+"Django permissions instead of role-name checks".
+
+## Roles and scope groups
+
+Django groups serve two purposes:
+
+- **Roles**: `Admin`, `CERT`, `CISO`. `CISO` is granted and revoked with the user's `CISOProfile` (`profiles/signals.py`).
+  `Champions` is a legacy name that LDAP may not set (`RESERVED_GROUP_NAMES`); no API check uses it.
+- **Scope**: a country code or a region name, set from LDAP. These carry no permission; the dashboard and
+  `scoped_case_queryset` use them to decide which cases a user sees. A CISO's scope is a pipe-separated string in
+  `CISOProfile.scope` that resolves to such groups.
+
+## The permissions (declared, not yet used)
+
+Declared on `profiles.Access` (an unmanaged model: no table). `profiles/roles.py` holds the codes and which role has which;
+`migrate` creates the role groups if they are missing and grants them (`post_migrate`, idempotent, never removes a
+permission added by hand).
+
+| Permission (`profiles.<code>`) | Admin | CERT | CISO | Replaces |
+|---|:-:|:-:|:-:|---|
+| `investigate` | yes | yes | yes | `IsInvestigator`, `user_is_investigator` (investigations.py) |
+| `edit_case` | yes | yes | | `IsCaseEditor` |
+| `manage_settings` | yes | yes | | `IsAdminOrCERT` (settings and many views) |
+| `view_stats` | yes | yes | yes | `StatsReadPermission` |
+| `dashboard_all_scopes` | yes | yes | | `is_elevated` (dashboard_scope.py) |
+| `view_all_submissions` | yes | yes | | global groups in `api/permissions/submissions.py` |
+| `view_scoped_submissions` | | | yes | the CISO branch of `submission_queryset` |
+| `view_ai_model` | yes | | yes | `IsAdminOrCISO` |
+| `manage_ai_model` | yes | | | `IsAdmin` |
+
+`profiles/test_role_permissions.py` asserts, for nine group combinations (each role, pairs, `Champions`, a country
+group, none), that every permission answers like the check in the last column. The two can drift apart only by
+failing that test, until the checks are switched over.
+
+## Differences that step 3 must decide, not copy
+
+Found while mapping; `user.has_perm` is **not** a drop-in for these, because Django answers yes for any active superuser:
+
+- `IsAdminOrCERT` and the AI model checks refuse a superuser who is not in the group (the AI card says so on purpose,
+  Ruling F14); `StatsReadPermission` and `is_elevated` let staff or superusers through.
+- `SUBMISSION_ELEVATED_GROUPS` is a setting that an operator can override; the other lists are fixed in code. The
+  permission mapping follows the default `("CERT", "CISO", "Admin")`.
+- `IsInvestigator` lives in `api/views/investigations.py` and other views import it from there.
+- The UI reads group names too (`ProtectedRoute`, `ScopePicker`, the AI model card, the investigation drawer).
+- Per the board card, about 51 tests in 12 files assert on group names; I did not recount.
+
+## Steps
+
+1. **Done:** declare the permissions, map the roles, pin each to its check with a test (this page).
+2. Add one `HasPerm("profiles.<code>")` DRF class that keeps each check's superuser rule explicit.
+2b. **Service accounts get their own narrow permissions.** The Celery worker is not a role: it is trusted code with
+   direct database access and never goes through an API check; its protection is the network tiers, the service
+   credentials and the container hardening. What needs least privilege is anything that calls the API with a token.
+   The feeder already has it (`create_service_token feeder`: user `svc-feeder`, a group named after its config scope).
+   Still to do: the blocklist feed authenticates with the token of an Admin or CERT account, so a leaked feed token can
+   change settings; a `read_blocklist` permission on a service account fixes that. Submitting integrations (SOAR, anything
+   that sets `external_ref`) the same with `submit_cases`. The Cortex webhook is a bearer secret with no user and stays as it is.
+3. Switch the checks over file by file, one test per role each time, and delete the name lists as they empty.
+4. Expose the user's permissions to the UI and move its group-name checks over.
+5. Per-object rules for the CISO and champion scope stay in `scoped_case_queryset`; storing the CISO scope as text
+   is a separate change.

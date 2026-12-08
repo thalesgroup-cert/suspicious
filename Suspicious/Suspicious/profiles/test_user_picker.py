@@ -10,7 +10,7 @@ class LabelTest(TestCase):
     def setUp(self):
         self.user = User.objects.create_user(
             "jordan.kim@x.test", "jordan.kim@x.test", "pw", first_name="Jordan", last_name="Kim")
-        self.user.groups.add(Group.objects.create(name="CERT"), Group.objects.create(name="Admin"))
+        self.user.groups.add(Group.objects.get_or_create(name="CERT")[0], Group.objects.get_or_create(name="Admin")[0])  # migrate creates the role groups
 
     def test_the_name_comes_before_the_address(self):
         self.assertEqual(user_label(User.objects.get(pk=self.user.pk)), "Jordan Kim (jordan.kim@x.test)")
@@ -34,7 +34,7 @@ class AdminTest(TestCase):
         cls.root = User.objects.create_superuser("root@x.test", "root@x.test", "pw")
         cls.jordan = User.objects.create_user(
             "jordan.kim@x.test", "jordan.kim@x.test", "pw", first_name="Jordan", last_name="Kim")
-        cls.jordan.groups.add(Group.objects.create(name="CERT"))
+        cls.jordan.groups.add(Group.objects.get_or_create(name="CERT")[0])
         cls.case = Case.objects.create(description="", reporter=cls.jordan)
 
     def setUp(self):

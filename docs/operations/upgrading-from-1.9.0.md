@@ -27,6 +27,7 @@ All additive (new tables and columns, choices, nothing rewritten):
 | `case_handler` | 0033 to 0039 | exercise tag, reviewed-by, challenge triage, `CaseVerdict` (verdict history), `CaseRecheck` (living verdict), the `recovery` reason, a foreign key kept when its editor is deleted |
 | `cortex_job` | 0018 | `CaseAnalyzerJob.recheck` |
 | `mail_feeder` | 0023, 0024 | links that go elsewhere, hidden content flags |
+| `profiles` | 0016 | declares the role permissions (no table); `migrate` then creates the `Admin`, `CERT` and `CISO` groups if missing and grants them their permissions. Nothing reads the permissions yet, so no access changes |
 | `settings` | 0015 to 0017 | include-subdomains on allow-lists, pattern watch, stored secrets |
 
 ## What changes as soon as it is deployed
