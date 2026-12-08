@@ -21,7 +21,7 @@ from connectors.contrib.domain_intel.names import find_lookalike, registrable
 
 from . import thread
 
-GROUP_CAPS = {"thread": 15, "reply_to": 12, "history": 10, "self_reply": 12}
+GROUP_CAPS = {"thread": 15, "reply_to": 12, "history": 10, "self_reply": 12, "identity": 10}
 _HOW = {
     "other_tld": "the same name on another extension",
     "lookalike_characters": "the same name written with look-alike characters",
@@ -176,18 +176,49 @@ def self_reply(sender: str, to, cc, reply_to, history: thread.History, current_l
                  f"{first}, which neither the sender, the Reply-To nor the quoted conversation mention.")]
 
 
+# Free mail providers a person can open an account at under any name, in the languages of our mail.
+FREE_MAIL = frozenset({
+    "gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "hotmail.fr", "hotmail.it", "hotmail.es", "live.com", "msn.com",
+    "yahoo.com", "yahoo.fr", "yahoo.it", "yahoo.es", "ymail.com", "icloud.com", "me.com", "aol.com", "proton.me", "protonmail.com",
+    "gmx.com", "gmx.net", "gmx.fr", "mail.com", "yandex.com", "zoho.com", "laposte.net", "orange.fr", "free.fr", "wanadoo.fr", "sfr.fr",
+    "libero.it", "tiscali.it", "virgilio.it", "alice.it", "terra.es",
+})
+
+
+def display_name_of_employee(name: str, address: str, directory, own_domains) -> list[Fact]:
+    """The display name is an active employee's, and the address is outside the company. Nothing from the directory is shown."""
+    domain = _domain(address)
+    if directory is None or not domain or not name:
+        return []
+    own = {d for d in (_domain("x@" + o) for o in own_domains or ()) if d}
+    if domain in own:
+        return []
+    people = directory.employees_named(name)
+    if not people or any(address.lower() in (m.lower() for m in p.mails) for p in people):
+        return []
+    points = 4 + (4 if domain in FREE_MAIL else 0)
+    if len(people) >= 3:
+        points //= 2  # a common name: many people in the company have it, so many outsiders do too
+    return [Fact("display_name_of_employee", "identity", points,
+                 f"The sender's name, {name.strip()[:60]}, is the name of an active person in the company directory, but the "
+                 f"address is outside the company ({domain}{', a free mail provider' if domain in FREE_MAIL else ''}).")]
+
+
 def _addresses(msg, header: str) -> list[str]:
     return [addr for _, addr in getaddresses([str(v) for v in msg.get_all(header, [])]) if addr]
 
 
-def evaluate(msg, history: thread.History | None = None) -> list[Fact]:
-    """Every fact the checks find in a message object (either email policy)."""
+def evaluate(msg, history: thread.History | None = None, directory=None, own_domains=()) -> list[Fact]:
+    """Every fact the checks find in a message object (either email policy). ``directory`` (see directory.Directory) and
+    ``own_domains`` enable the display-name check; without a directory it is skipped."""
     senders = _addresses(msg, "From")
     if not senders:
         return []
     history = history if history is not None else thread.history_of(msg)
     facts = thread_lookalike(senders[0], history.participants) + reply_to_lookalike(
         senders[0], _addresses(msg, "Reply-To"), history.participants)
+    sender_name = next((n for n, _ in getaddresses([str(v) for v in msg.get_all("From", [])]) if n), "")
+    facts += display_name_of_employee(sender_name, senders[0], directory, own_domains)
     if not _machine_mail(msg):
         threaded = bool(str(msg.get("In-Reply-To", "")).strip() or str(msg.get("References", "")).strip())
         facts += fake_history(history, str(msg.get("Subject", "")), threaded)
