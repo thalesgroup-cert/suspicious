@@ -4,6 +4,7 @@
 #   make help             → list all targets
 #   make install          → first-time interactive setup (recommended)
 #   make init             → non-interactive setup (network, certs, env check)
+#   make demo             → local demo with sample mails (plain HTTP, no Vault)
 #   make deploy           → zero-downtime rolling deploy
 #   make upgrade          → same as deploy (alias for clarity)
 #   make up               → start all services
@@ -35,7 +36,7 @@ endef
         migrate seed-config collectstatic createsuperuser \
         backup-db restore-db \
         logs status shell db-shell \
-        create-certs network clean prune \
+        create-certs network demo clean prune \
         secrets-init db-auth-check db-auth-migrate network-check check-secrets check-updates provision-vault seed-vault-secrets unseal
 
 # ---------------------------------------------------------------------------
@@ -49,6 +50,7 @@ help:
 	@echo "$(BOLD)Getting started$(RESET)"
 	@echo "  install          Interactive setup wizard (recommended for new installs)"
 	@echo "  init             Non-interactive setup (network, certs, config files)"
+	@echo "  demo             Local demo from a fresh checkout: example config, build, start, sample mails"
 	@echo ""
 	@echo "$(BOLD)Deployment$(RESET)"
 	@echo "  deploy           Zero-downtime rolling deploy (pull → migrate → restart)"
@@ -98,6 +100,11 @@ help:
 ## Interactive installer — guides through all config, then starts the stack
 install:
 	@python3 install.py
+
+## One command to a local demo: config from the examples, build, start, sample mails (plain HTTP, no Vault).
+## `DEMO_SKIP_UP=1 make demo` only loads the demo into a stack that is already up. See docs/getting-started/demo-mails.md
+demo:
+	@bash $(SCRIPTS)/demo.sh
 
 ## Non-interactive setup (called automatically by install.py)
 init:
