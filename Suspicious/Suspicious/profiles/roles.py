@@ -5,7 +5,7 @@ module is step 1 of replacing that: one permission per action, and the roles as 
 these permissions yet; ``profiles/test_role_permissions.py`` pins each one to the check it will replace, so the
 two cannot drift apart until the checks are switched over, file by file.
 
-Roles are the groups ``Admin``, ``CERT`` and ``CISO``. Other groups (a country code, a region) only scope data and
+Roles are the groups ``Admin``, ``CERT`` and ``CISO``, and ``BlocklistReader`` for a service account. Other groups (a country code, a region) only scope data and
 carry no permission. The permission codes are declared on ``profiles.Access`` (an unmanaged model: no table).
 """
 from __future__ import annotations
@@ -21,17 +21,21 @@ PERMISSIONS: tuple[tuple[str, str], ...] = (
     ("view_scoped_submissions", "Open the submissions inside one's own scope"),
     ("view_ai_model", "Read the AI model card"),
     ("manage_ai_model", "Retrain, shadow, promote and roll back the AI model"),
+    ("read_blocklist", "Read the blocklist feed (confirmed phishing indicators for proxies, DNS and firewalls)"),
 )
 
 ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "Admin": (
         "investigate", "edit_case", "manage_settings", "view_stats", "dashboard_all_scopes",
-        "view_all_submissions", "view_ai_model", "manage_ai_model",
+        "view_all_submissions", "view_ai_model", "manage_ai_model", "read_blocklist",
     ),
     "CERT": (
         "investigate", "edit_case", "manage_settings", "view_stats", "dashboard_all_scopes", "view_all_submissions",
+        "read_blocklist",
     ),
     "CISO": ("investigate", "view_stats", "view_scoped_submissions", "view_ai_model"),
+    # A service account that polls the blocklist feed, and nothing else.
+    "BlocklistReader": ("read_blocklist",),
 }
 
 APP_LABEL = "profiles"

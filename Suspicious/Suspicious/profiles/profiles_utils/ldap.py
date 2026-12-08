@@ -24,7 +24,7 @@ def _ldap_config() -> dict:
 # alongside Admin/CERT). LDAP-derived attribute values (title/
 # businessCategory) must never be allowed to silently join one of these,
 # see add_user_to_group.
-RESERVED_GROUP_NAMES = {"Admin", "CERT", "CISO", "Champions"}
+RESERVED_GROUP_NAMES = {"Admin", "CERT", "CISO", "Champions", "BlocklistReader"}
 
 CISO = {
     "CISO",

@@ -8,11 +8,17 @@ GET /api/blocklist/<kind>/        kind: domains | urls | ips | hashes
     ?days=30                      cases of the last N days (1 to 90)
     &limit=50000                  at most N indicators (up to 200000)
     &fmt=text|json                text (default): one indicator per line, nothing else
-Authorization: Token <token>      the token of an Admin or CERT account
+Authorization: Token <token>      the token of a BlocklistReader service account (or an Admin or CERT account)
 ```
 
 `ETag` and `If-None-Match` are honoured: a poller that sends them gets `304 Not Modified` until the list changes. The answer is
-cached for 60 seconds. Create the token for a dedicated service account in the Admin or CERT group, not for a person.
+cached for 60 seconds. Create the token for a dedicated service account, not for a person:
+
+```bash
+docker compose exec suspicious python manage.py create_service_token blocklist
+```
+
+It makes the user `svc-blocklist` in the `BlocklistReader` group, which holds the `read_blocklist` permission and nothing else, so a leaked feed token can read the feed and cannot change settings. A token that belongs to an Admin or CERT account keeps working, but it carries far more than the feed needs; replace it.
 
 ## What is listed
 
