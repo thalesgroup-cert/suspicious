@@ -1,7 +1,6 @@
 import React, { lazy, Suspense } from "react";
 import { createBrowserRouter } from "react-router";
 import AppLayout from "@/layouts/AppLayout";
-import { ELEVATED_GROUPS } from "@/layouts/nav";
 import ProtectedRoute from "@/app/ProtectedRoute";
 import PublicOnlyRoute from "@/app/PublicOnlyRoute";
 import PageLoader from "@/styles/components/PageLoader";
@@ -18,9 +17,6 @@ const SubmissionsPage  = lazy(() => import("@/pages/SubmissionsPage"));
 const InvestigationPage = lazy(() => import("@/pages/InvestigationPage"));
 const AboutPage        = lazy(() => import("@/pages/AboutPage"));
 const NotFound         = lazy(() => import("@/pages/NotFound"));
-
-const ELEVATED = ELEVATED_GROUPS;
-const ADMIN    = ["Admin", "CERT"];
 
 const fallback = <PageLoader />;
 function S({ children }: { children: React.ReactElement }) {
@@ -75,7 +71,7 @@ export const router = createBrowserRouter([
       {
         path: "investigation",
         element: (
-          <ProtectedRoute requireGroups={ELEVATED}>
+          <ProtectedRoute requirePerm="investigate">
             <S><InvestigationPage /></S>
           </ProtectedRoute>
         ),
@@ -85,7 +81,7 @@ export const router = createBrowserRouter([
       {
         path: "settings/:section?",
         element: (
-          <ProtectedRoute requireGroups={ADMIN}>
+          <ProtectedRoute requirePerm="manage_settings">
             <S><SettingsPage /></S>
           </ProtectedRoute>
         ),

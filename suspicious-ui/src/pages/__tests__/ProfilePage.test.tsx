@@ -30,6 +30,7 @@ import { getMe } from "@/api/auth";
 import { getProfile, updatePreferences, uploadAvatar } from "@/features/profile/api";
 import { getStyleCategories } from "@/features/profile/avatar";
 import ProfilePage from "../ProfilePage";
+import { permissionsFor } from "@/test/permissions";
 
 describe("ProfilePage - Test Suite", () => {
   beforeEach(() => {
@@ -76,7 +77,7 @@ describe("ProfilePage - Test Suite", () => {
     beforeEach(() => {
       vi.mocked(getMe).mockResolvedValue({
         ...fixtureMe,
-        groups: ["CISO"],
+        groups: ["CISO"], permissions: permissionsFor(["CISO"]),
         ciso_scope: "EMEA",
       });
     });
@@ -110,7 +111,7 @@ describe("ProfilePage - Test Suite", () => {
     it("shows 'All cases' to an Admin-group CISO", async () => {
       vi.mocked(getMe).mockResolvedValue({
         ...fixtureMe,
-        groups: ["CISO", "Admin"],
+        groups: ["CISO", "Admin"], permissions: permissionsFor(["CISO", "Admin"]),
         ciso_scope: "EMEA",
       });
       renderWithProviders(<ProfilePage />, { initialPath: "/profile" });

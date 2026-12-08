@@ -22,6 +22,7 @@ import { StatusLabel, connectorStatus } from "@/features/settings/components/Sta
 import { setConnectorEnabled, type Connector } from "@/features/settings/components/connectors";
 import { useConnectorTest, type TestResult } from "@/features/settings/components/useConnectorTest";
 import { useToneColor } from "@/features/settings/components/useToneColor";
+import { can } from "@/api/permissions";
 
 const CLAMP = { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" } as const;
 
@@ -74,10 +75,10 @@ export function ConnectorTile({
   // Set when the server refuses to disable the last analysis connector: holds its message until the user confirms or cancels.
   const [lastEngine, setLastEngine] = useState<string | null>(null);
 
-  // Only the ai_model tile needs the user's groups (the card is Admin-only); same key as the Settings page.
+  // Only the ai_model tile needs the user's permissions (the card needs manage_ai_model); same key as the Settings page.
   const isAiModel = name === "ai_model";
   const me = useQuery<Me>({ queryKey: ["me"], queryFn: getMe, retry: false, enabled: isAiModel }).data;
-  const isAdmin = me?.groups?.includes("Admin") ?? false;
+  const isAdmin = can(me, "manage_ai_model");
 
   const description = cleanDescription(connector.description ?? "");
   const since = relativeTime(connector.last_health_at, new Date());

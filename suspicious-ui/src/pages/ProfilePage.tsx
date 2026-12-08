@@ -67,6 +67,7 @@ import {
   readLocalProfile,
   writeLocalProfile,
 } from "@/features/profile/utils";
+import { can } from "@/api/permissions";
 
 // Types
 
@@ -867,7 +868,7 @@ export default function ProfilePage() {
                 <ScopePicker
                   currentScope={scope || undefined}
                   enabled
-                  allowAll={groups.includes("Admin")}
+                  allowAll={can(me, "grant_all_scope")}
                 />
               </Stack>
             ) : (

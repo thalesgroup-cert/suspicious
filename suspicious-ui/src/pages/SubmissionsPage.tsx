@@ -67,7 +67,7 @@ import { CopyIconButton } from "@/shared/components/CopyIconButton";
 import MailPreview from "@/shared/components/MailPreview";
 
 import { SoftCard } from "@/features/submissions/components/cards";
-import { isElevatedGroups } from "@/layouts/nav";
+import { can } from "@/api/permissions";
 import { SubmissionDrawer } from "@/features/submissions/components/SubmissionDrawer";
 import { addCaseComment, getCaseComments } from "@/features/comments/api";
 import {
@@ -746,7 +746,7 @@ export default function SubmissionsPage() {
         comments={commentsQuery}
         onAddComment={(body) => addCommentMutation.mutateAsync(body)}
         isAddingComment={addCommentMutation.isPending}
-        elevated={isElevatedGroups(me?.groups)}
+        elevated={can(me, "investigate")}
         onChallenge={selectedRow && canChallenge(selectedRow) ? () => setChallengeId(Number(selectedRow.id)) : undefined}
         prevId={neighbours.prev}
         nextId={neighbours.next}

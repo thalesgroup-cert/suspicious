@@ -24,6 +24,7 @@ import { EditableListPanel } from "@/features/settings/components/EditableListPa
 import { FeederPanel } from "@/features/settings/components/FeederPanel";
 import { ScoringTable } from "@/features/settings/components/ScoringTable";
 import { WatchRulesPanel } from "@/features/settings/components/WatchRulesPanel";
+import type { Permission } from "@/api/permissions";
 
 export type SectionKind = "list" | "toggle" | "scoring" | "ciso_users" | "domain_pair" | "connectors" | "ai_model" | "watch_rules";
 
@@ -40,15 +41,15 @@ type SectionMeta = {
   icon: React.ReactNode;
   kind: SectionKind;
   badge?: number;
-  /** Listed only for users in this group. */
-  requiresGroup?: string;
+  /** Listed only for users who hold this permission. */
+  requiresPermission?: Permission;
   /** Listed only while this connector is enabled. */
   requiresConnector?: string;
 };
 
-/** Ruling G1 and G2: the AI model card is Admin-only and follows the connector's toggle. */
-export function isSectionVisible(s: SectionMeta, groups: readonly string[], enabledConnectors: readonly string[]) {
-  return (!s.requiresGroup || groups.includes(s.requiresGroup)) &&
+/** Ruling G1 and G2: the AI model card needs manage_ai_model (Admin) and follows the connector's toggle. */
+export function isSectionVisible(s: SectionMeta, permissions: readonly string[], enabledConnectors: readonly string[]) {
+  return (!s.requiresPermission || permissions.includes(s.requiresPermission)) &&
     (!s.requiresConnector || enabledConnectors.includes(s.requiresConnector));
 }
 
@@ -204,7 +205,7 @@ export const SECTIONS: SectionMeta[] = [
     subtitle: "Retrain, shadow, promote and roll back the mail classifier.",
     icon: <PsychologyOutlined />,
     kind: "ai_model",
-    requiresGroup: "Admin",
+    requiresPermission: "manage_ai_model",
     requiresConnector: "ai_model",
   },
 ];

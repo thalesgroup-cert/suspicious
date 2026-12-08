@@ -14,6 +14,8 @@ export type Me = {
   first_name?: string;
   last_name?: string;
   groups: string[];
+  /** What the user may do (see api/permissions.ts). */
+  permissions: string[];
   ciso_scope?: string;
   semantic_colors?: {
     result: ResultColors;
@@ -33,6 +35,7 @@ type LoginResponse = {
     first_name?: string;
     last_name?: string;
     groups: string[];
+    permissions: string[];
   };
 };
 

@@ -75,6 +75,15 @@ Found while mapping; `user.has_perm` is **not** a drop-in for these, because Dja
    and which home-page persona a user has, and the CISO group is itself granted from the `CISOProfile` row, so asking for
    a permission there would be circular; `tasp/services/challenge.py` picks the mailing list for challenges (CERT);
    `api/views/config.py` and the country and region groups are scope data.
-4. Expose the user's permissions to the UI and move its group-name checks over.
+4. **Done: the UI asks for permissions.** `/auth/me` and the login response carry `permissions` (the codes the user's
+   groups hold, sorted) next to `groups`. The UI has `can(me, "edit_case")` (`src/api/permissions.ts`) and
+   `ProtectedRoute requirePerm`. Switched: the Investigation and Settings routes, the nav and role-gated pages
+   (`investigate`), Settings and the feeder-health badge (`manage_settings`), case editing (`edit_case`), the CISO scope
+   dialog's "ALL" option (`grant_all_scope`), the AI model tile and settings section (`manage_ai_model`) and the
+   "CISO with no scope yet" prompt (`view_scoped_submissions` without `view_all_submissions`).
+   **Still read from groups, on purpose:** who is "a CISO" for the Home persona and the Profile page, and the role badge in
+   the nav. They are identity and display. `ProfilePage.isElevated` is `CISO || CERT` and leaves Admin out; it looks
+   like an oversight, but it is unchanged here. A new UI against an old backend sees no `permissions`, so elevated
+   menus stay hidden until both are updated and the user reloads: ship them together.
 5. Per-object rules for the CISO and champion scope stay in `scoped_case_queryset`; storing the CISO scope as text
    is a separate change.

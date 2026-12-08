@@ -125,6 +125,7 @@ import { editGlobalCase } from "@/features/investigation/api";
 import { getCaseComments, addCaseComment } from "@/features/comments/api";
 import { pushSubmissionToTheHive, challengeSubmission } from "@/features/submissions/api";
 import { getEnabledConnectors } from "@/features/settings/components/connectors";
+import { permissionsFor } from "@/test/permissions";
 
 const mockPush = vi.mocked(pushSubmissionToTheHive);
 const mockChallenge = vi.mocked(challengeSubmission);
@@ -193,7 +194,7 @@ describe("InvestigationPage", () => {
     vi.clearAllMocks();
     stub(false);
     mockEnabledConnectors.mockResolvedValue([]);
-    mockGetMe.mockResolvedValue({ ...mockMe, groups: ["CERT"] } as never);
+    mockGetMe.mockResolvedValue({ ...mockMe, groups: ["CERT"], permissions: permissionsFor(["CERT"]) } as never);
     mockGetAll.mockResolvedValue(mockListResponse as never);
     mockGetDetails.mockResolvedValue(mockDetails as never);
     mockGetComments.mockResolvedValue([
@@ -276,7 +277,7 @@ describe("InvestigationPage", () => {
     });
 
     it("a CISO gets no checkboxes and no bar", async () => {
-      mockGetMe.mockResolvedValue({ ...mockMe, groups: ["CISO"], ciso_scope: "EMEA" } as never);
+      mockGetMe.mockResolvedValue({ ...mockMe, groups: ["CISO"], permissions: permissionsFor(["CISO"]), ciso_scope: "EMEA" } as never);
       renderInvestigation();
       await screen.findByText(mockRow.info);
       expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
@@ -596,7 +597,7 @@ describe("InvestigationPage", () => {
   });
 
   it("redirects non-elevated users away from the page", async () => {
-    mockGetMe.mockResolvedValue({ ...mockMe, groups: [] } as never);
+    mockGetMe.mockResolvedValue({ ...mockMe, groups: [], permissions: permissionsFor([]) } as never);
 
     renderInvestigation();
 
@@ -606,7 +607,7 @@ describe("InvestigationPage", () => {
   });
 
   it("prompts a scopeless CISO to set a scope instead of listing cases", async () => {
-    mockGetMe.mockResolvedValue({ ...mockMe, groups: ["CISO"], ciso_scope: "" } as never);
+    mockGetMe.mockResolvedValue({ ...mockMe, groups: ["CISO"], permissions: permissionsFor(["CISO"]), ciso_scope: "" } as never);
 
     renderInvestigation();
 
@@ -619,7 +620,7 @@ describe("InvestigationPage", () => {
   });
 
   it("lists cases for a CISO who already has a scope", async () => {
-    mockGetMe.mockResolvedValue({ ...mockMe, groups: ["CISO"], ciso_scope: "EMEA" } as never);
+    mockGetMe.mockResolvedValue({ ...mockMe, groups: ["CISO"], permissions: permissionsFor(["CISO"]), ciso_scope: "EMEA" } as never);
 
     renderInvestigation();
 
@@ -627,7 +628,7 @@ describe("InvestigationPage", () => {
   });
 
   it("tells a scoped CISO when nothing was submitted in their scope", async () => {
-    mockGetMe.mockResolvedValue({ ...mockMe, groups: ["CISO"], ciso_scope: "RO" } as never);
+    mockGetMe.mockResolvedValue({ ...mockMe, groups: ["CISO"], permissions: permissionsFor(["CISO"]), ciso_scope: "RO" } as never);
     mockGetAll.mockResolvedValue({ results: [], count: 0 } as never);
 
     renderInvestigation();
@@ -1207,7 +1208,7 @@ describe("InvestigationPage", () => {
     const challengeable = { ...mockRow, is_challengeable: true, is_challenged: false };
 
     function asRole(groups: string[], row: Record<string, unknown> = challengeable) {
-      mockGetMe.mockResolvedValue({ ...mockMe, groups, ciso_scope: "EMEA" } as never);
+      mockGetMe.mockResolvedValue({ ...mockMe, groups, permissions: permissionsFor(groups), ciso_scope: "EMEA" } as never);
       mockGetAll.mockResolvedValue({ ...mockListResponse, results: [row] } as never);
       mockGetDetails.mockResolvedValue({ ...mockDetails, ...row } as never);
     }
