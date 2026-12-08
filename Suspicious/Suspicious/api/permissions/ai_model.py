@@ -1,24 +1,16 @@
-from rest_framework.permissions import BasePermission
+from api.permissions.has_perm import HasPerm
 
 
 # A superuser without the Admin group is refused on purpose: Ruling F14 follows IsAdminOrCERT, group only.
-class _InGroups(BasePermission):
-    groups: tuple = ()
-
-    def has_permission(self, request, view) -> bool:
-        user = request.user
-        return bool(user and user.is_authenticated and user.groups.filter(name__in=self.groups).exists())
-
-
-class IsAdmin(_InGroups):
+class IsAdmin(HasPerm):
     """Writes of the AI model card (Ruling F14)."""
 
     message = "Admin only."
-    groups = ("Admin",)
+    perm = "manage_ai_model"
 
 
-class IsAdminOrCISO(_InGroups):
+class IsAdminOrCISO(HasPerm):
     """Reads of the AI model card (Ruling F14)."""
 
     message = "Admin/CISO only."
-    groups = ("Admin", "CISO")
+    perm = "view_ai_model"

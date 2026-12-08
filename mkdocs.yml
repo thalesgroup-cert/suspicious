@@ -111,6 +111,7 @@ nav:
           - email_process: components/backend/email_process.md
           - Observable Processors: components/backend/observable-processors.md
           - dashboard: components/backend/dashboard.md
+          - Roles and permissions: components/backend/roles-and-permissions.md
           - mail_feeder: components/backend/mail_feeder.md
           - tasp: components/backend/tasp.md
           - settings: components/backend/settings.md

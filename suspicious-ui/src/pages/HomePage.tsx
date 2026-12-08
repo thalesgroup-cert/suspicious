@@ -64,6 +64,7 @@ import {
   sum,
   type DangerLabel,
 } from "@/features/home/utils";
+import { can } from "@/api/permissions";
 
 // Types
 
@@ -244,7 +245,7 @@ export default function HomePage() {
             </Box>
           </Stack>
 
-          {(groups.includes("Admin") || groups.includes("CERT")) ? (
+          {can(me, "manage_settings") ? (
             <FeederHealthBadge />
           ) : null}
         </Stack>
@@ -741,7 +742,7 @@ export default function HomePage() {
           </Grid>
         </Grid>
 
-        <CisoScopeDialog open={showScopeModal} allowAll={groups.includes("Admin")} />
+        <CisoScopeDialog open={showScopeModal} allowAll={can(me, "grant_all_scope")} />
       </Box>
     </Box>
   );

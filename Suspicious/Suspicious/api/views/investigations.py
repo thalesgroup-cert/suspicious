@@ -9,7 +9,7 @@ from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound
-from rest_framework.permissions import BasePermission, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -19,6 +19,7 @@ from case_handler.lifecycle import IllegalTransition, LifecycleState, transition
 from case_handler.models import Case, Result
 from cortex_job.cortex_utils.case_targets import collect_case_targets
 from tasp.tasks import AI_ARCHIVE_INTENT, dispatch_case_analysis
+from api.permissions.has_perm import HasPerm
 from api.utils.analyzer_reports import reports_for_case
 from api.utils.investigation_pagination import InvestigationPagination
 from api.serializers.investigations import (
@@ -37,6 +38,7 @@ from connectors.contrib.ai_model.mailtext import mail_archive_for
 from connectors.contrib.case_search.service import search_case_ids
 from connectors.dispatch import emit
 from profiles.profiles_utils.scope import scoped_case_queryset
+from profiles.roles import has_role_permission
 
 
 CASE_LIST_SELECT_RELATED = (
@@ -66,7 +68,7 @@ CASE_DETAIL_SELECT_RELATED = (
 
 
 def user_is_investigator(user) -> bool:
-    return user.groups.filter(name__in=["CERT", "CISO", "Admin"]).exists()
+    return has_role_permission(user, "investigate")
 
 
 logger = logging.getLogger(__name__)
@@ -150,21 +152,13 @@ def _redo_analysis(case: Case) -> tuple[int, dict]:
     return status.HTTP_202_ACCEPTED, {"status": "queued", "dispatched": len(intents)}
 
 
-class IsCaseEditor(BasePermission):
+class IsCaseEditor(HasPerm):
     """CERT and Admin edit case details; a CISO reads and challenges but does not edit."""
-    message = "Not authorized."
-
-    def has_permission(self, request, view) -> bool:
-        user = request.user
-        return bool(user and user.is_authenticated and user.groups.filter(name__in=["CERT", "Admin"]).exists())
+    perm = "edit_case"
 
 
-class IsInvestigator(BasePermission):
-    message = "Not authorized."
-
-    def has_permission(self, request, view) -> bool:
-        user = request.user
-        return bool(user and user.is_authenticated and user_is_investigator(user))
+class IsInvestigator(HasPerm):
+    perm = "investigate"
 
 
 

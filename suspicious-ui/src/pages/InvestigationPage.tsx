@@ -74,6 +74,7 @@ import { addCaseComment, getCaseComments } from "@/features/comments/api";
 import { ChallengeDialog, type ChallengeRequest } from "@/features/submissions/components/ChallengeDialog";
 import { challengeSubmission } from "@/features/submissions/api";
 import { fmtDate } from "@/features/investigation/utils";
+import { can } from "@/api/permissions";
 
 // Page
 
@@ -153,20 +154,16 @@ export default function InvestigationPage() {
   const me = meQuery.data;
 
   const groups = React.useMemo(() => me?.groups ?? [], [me]);
-  const isElevated = React.useMemo(
-    () => groups.includes("CISO") || groups.includes("CERT") || groups.includes("Admin"),
-    [groups]
-  );
+  const isElevated = can(me, "investigate");
   // A CISO with no scope set can't meaningfully browse cases yet: prompt them
   // to pick one first (same modal Home shows on first connection).
   // CERT and Admin edit a case; the API refuses it from a CISO. A CISO challenges for a user in their scope.
-  const canEditCase = groups.includes("CERT") || groups.includes("Admin");
+  const canEditCase = can(me, "edit_case");
   const isCiso = groups.includes("CISO");
   const needsScope =
     !!me &&
-    groups.includes("CISO") &&
-    !groups.includes("CERT") &&
-    !groups.includes("Admin") &&
+    can(me, "view_scoped_submissions") &&
+    !can(me, "view_all_submissions") &&
     !me.ciso_scope;
 
   const investigationListParams = React.useMemo(() => {
@@ -357,7 +354,7 @@ export default function InvestigationPage() {
     return (
       <Box sx={{ p: 3 }}>
         <Alert severity="info">Select your management scope to view investigations.</Alert>
-        <CisoScopeDialog open allowAll={groups.includes("Admin")} />
+        <CisoScopeDialog open allowAll={can(me, "grant_all_scope")} />
       </Box>
     );
   }

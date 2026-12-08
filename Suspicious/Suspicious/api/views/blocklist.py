@@ -12,7 +12,7 @@ from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_sche
 from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.views import APIView
 
-from api.permissions.settings import IsAdminOrCERT
+from api.permissions.blocklist import CanReadBlocklist
 from api.utils.blocklist import DEFAULT_DAYS, DEFAULT_LIMIT, KINDS, MAX_DAYS, MAX_LIMIT, indicators
 
 logger = logging.getLogger(__name__)
@@ -43,10 +43,11 @@ def _int(request, name: str, default: int, low: int, high: int) -> int:
                404: OpenApiResponse(description="Unknown kind")},
 )
 class BlocklistView(APIView):
-    """kind is domains, urls, ips or hashes. Authenticate with ``Authorization: Token <token>`` of an Admin or CERT account.
+    """kind is domains, urls, ips or hashes. Authenticate with ``Authorization: Token <token>`` of an Admin or CERT account, or of a
+    ``BlocklistReader`` service account (``manage.py create_service_token blocklist``).
     ETag and If-None-Match are honoured, so a poller that sends them pays for the change only."""
 
-    permission_classes = [IsAdminOrCERT]
+    permission_classes = [CanReadBlocklist]
 
     def get(self, request, kind: str):
         if kind not in KINDS:

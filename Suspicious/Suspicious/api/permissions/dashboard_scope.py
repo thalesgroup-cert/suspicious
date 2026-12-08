@@ -19,8 +19,8 @@ from rest_framework.exceptions import PermissionDenied
 
 from profiles.models import CISOProfile, UserProfile
 from profiles.profiles_utils.scope import clean_scope, parse_scope_groups
+from profiles.roles import role_permission_codes
 
-ELEVATED_GROUPS = {"CERT", "Admin"}
 SCOPE_MAX_LENGTH = 64  # DashboardSummaryQuerySerializer.scope max_length
 
 
@@ -34,7 +34,7 @@ OVERALL = Scope("ALL", "Overall", None)
 
 
 def is_elevated(user) -> bool:
-    return user.is_superuser or user.groups.filter(name__in=ELEVATED_GROUPS).exists()
+    return user.is_superuser or "dashboard_all_scopes" in role_permission_codes(user)
 
 
 def _own_country(user) -> str | None:
@@ -47,7 +47,7 @@ def _own_country(user) -> str | None:
 
 
 def _ciso_scope(user) -> Scope | None:
-    if not user.groups.filter(name="CISO").exists():
+    if "view_scoped_submissions" not in role_permission_codes(user):
         return None
     raw = CISOProfile.objects.filter(user=user).values_list("scope", flat=True).first()
     groups = parse_scope_groups(raw)

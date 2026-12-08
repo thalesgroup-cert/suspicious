@@ -48,9 +48,9 @@ describe("ai_model section", () => {
   });
   it("is visible only to an Admin while the connector is enabled", () => {
     const m = meta!;
-    expect(isSectionVisible(m, ["Admin"], ["ai_model"])).toBe(true);
-    expect(isSectionVisible(m, ["CERT"], ["ai_model"])).toBe(false);
-    expect(isSectionVisible(m, ["Admin"], [])).toBe(false);
-    expect(isSectionVisible(SECTIONS[0], ["CERT"], [])).toBe(true);
+    expect(isSectionVisible(m, ["manage_ai_model"], ["ai_model"])).toBe(true);
+    expect(isSectionVisible(m, ["manage_settings"], ["ai_model"])).toBe(false);
+    expect(isSectionVisible(m, ["manage_ai_model"], [])).toBe(false);
+    expect(isSectionVisible(SECTIONS[0], ["manage_settings"], [])).toBe(true);
   });
 });

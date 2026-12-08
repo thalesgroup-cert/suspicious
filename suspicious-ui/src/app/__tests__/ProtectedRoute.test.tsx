@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import { Routes, Route } from "react-router";
 import { renderWithProviders, mockMe } from "@/test/utils";
+import { permissionsFor } from "@/test/permissions";
+import type { Permission } from "@/api/permissions";
 
 // ---------------------------------------------------------------------------
 // Module mocks (hoisted)
@@ -20,7 +22,7 @@ import ProtectedRoute from "@/app/ProtectedRoute";
 
 const mockGetMe = vi.mocked(getMe);
 
-function ProtectedTree(props: { requireGroups?: string[] }) {
+function ProtectedTree(props: { requirePerm?: Permission }) {
   return (
     <Routes>
       <Route path="/login" element={<div data-testid="login">login-page</div>} />
@@ -28,7 +30,7 @@ function ProtectedTree(props: { requireGroups?: string[] }) {
       <Route
         path="/secret"
         element={
-          <ProtectedRoute requireGroups={props.requireGroups}>
+          <ProtectedRoute requirePerm={props.requirePerm}>
             <div data-testid="secret">secret-page</div>
           </ProtectedRoute>
         }
@@ -68,11 +70,11 @@ describe("ProtectedRoute", () => {
     expect(await screen.findByTestId("secret")).toBeInTheDocument();
   });
 
-  it("redirects to / when the user lacks the required group", async () => {
-    mockGetMe.mockResolvedValue({ ...mockMe, groups: ["Basic"] });
+  it("redirects to / when the user lacks the required permission", async () => {
+    mockGetMe.mockResolvedValue({ ...mockMe, groups: ["Basic"], permissions: permissionsFor(["Basic"]) });
 
     renderWithProviders(
-      <ProtectedTree requireGroups={["Admin", "CERT"]} />,
+      <ProtectedTree requirePerm="manage_settings" />,
       { initialPath: "/secret" }
     );
 
@@ -80,11 +82,11 @@ describe("ProtectedRoute", () => {
     expect(screen.queryByTestId("secret")).not.toBeInTheDocument();
   });
 
-  it("renders children when the user has at least one required group", async () => {
-    mockGetMe.mockResolvedValue({ ...mockMe, groups: ["CERT"] });
+  it("renders children when the user holds the required permission", async () => {
+    mockGetMe.mockResolvedValue({ ...mockMe, groups: ["CERT"], permissions: permissionsFor(["CERT"]) });
 
     renderWithProviders(
-      <ProtectedTree requireGroups={["Admin", "CERT"]} />,
+      <ProtectedTree requirePerm="manage_settings" />,
       { initialPath: "/secret" }
     );
 

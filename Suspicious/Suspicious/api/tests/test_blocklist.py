@@ -1,8 +1,11 @@
+import io
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.core.cache import cache
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -183,6 +186,16 @@ class BlocklistTest(TestCase):
             with self.subTest(params=params):
                 self.assertEqual(self.get("domains", **params).status_code, 400)
 
+    def test_a_blocklist_reader_reads_the_feed_and_nothing_else(self):
+        reader = _user("feed")
+        reader.groups.add(Group.objects.get_or_create(name="BlocklistReader")[0])
+        _, token = AuthToken.objects.create(user=reader)
+        feed = APIClient()
+        feed.credentials(HTTP_AUTHORIZATION=f"Token {token}")
+        self.assertEqual(self.get("domains", client=feed).status_code, 200)
+        # not a settings account: the Admin/CERT-only endpoints stay closed
+        self.assertEqual(feed.get(reverse("settings-watch-rules")).status_code, 403)
+
     def test_only_admin_and_cert_with_a_token(self):
         self.assertEqual(APIClient().get(reverse("blocklist", args=["domains"])).status_code, 401)
         plain = APIClient()
@@ -195,3 +208,26 @@ class BlocklistTest(TestCase):
         _, ptoken = AuthToken.objects.create(user=self.user)
         tokened.credentials(HTTP_AUTHORIZATION=f"Token {ptoken}")
         self.assertEqual(self.get("domains", client=tokened).status_code, 403)
+
+
+class ServiceTokenTest(TestCase):
+    def run_command(self, scope):
+        out = io.StringIO()
+        call_command("create_service_token", scope, stdout=out)
+        return out.getvalue().strip()
+
+    def test_the_blocklist_token_reads_the_feed_and_the_account_holds_only_that_role(self):
+        token = self.run_command("blocklist")
+        user = get_user_model().objects.get(username="svc-blocklist")
+        self.assertEqual(list(user.groups.values_list("name", flat=True)), ["BlocklistReader"])
+        self.assertFalse(user.is_staff or user.is_superuser)
+        client = APIClient()
+        client.credentials(HTTP_AUTHORIZATION=f"Token {token}")
+        self.assertEqual(client.get(reverse("blocklist", args=["domains"])).status_code, 200)
+        self.assertEqual(client.get(reverse("settings-watch-rules")).status_code, 403)
+
+    def test_the_feeder_scope_still_works_and_an_unknown_scope_is_refused(self):
+        self.assertTrue(self.run_command("feeder"))
+        self.assertTrue(get_user_model().objects.get(username="svc-feeder").groups.filter(name="feeder").exists())
+        with self.assertRaises(CommandError):
+            self.run_command("nonsense")
