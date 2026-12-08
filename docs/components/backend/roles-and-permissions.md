@@ -16,7 +16,7 @@ Django groups serve two purposes:
 
 ## The permissions (declared, not yet used)
 
-Declared on `profiles.Access` (an unmanaged model: no table). `profiles/roles.py` holds the codes and which role has which;
+Roles are `Admin`, `CERT`, `CISO` and, for the blocklist poller, `BlocklistReader`. Declared on `profiles.Access` (an unmanaged model: no table). `profiles/roles.py` holds the codes and which role has which;
 `migrate` creates the role groups if they are missing and grants them (`post_migrate`, idempotent, never removes a
 permission added by hand).
 
@@ -31,6 +31,7 @@ permission added by hand).
 | `view_scoped_submissions` | | | yes | the CISO branch of `submission_queryset` |
 | `view_ai_model` | yes | | yes | `IsAdminOrCISO` |
 | `manage_ai_model` | yes | | | `IsAdmin` |
+| `read_blocklist` | yes | yes | | the blocklist feed (`BlocklistReader` service accounts hold only this) |
 
 `profiles/test_role_permissions.py` asserts, for nine group combinations (each role, pairs, `Champions`, a country
 group, none), that every permission answers like the check in the last column. The two can drift apart only by
@@ -52,13 +53,15 @@ Found while mapping; `user.has_perm` is **not** a drop-in for these, because Dja
 
 1. **Done:** declare the permissions, map the roles, pin each to its check with a test (this page).
 2. **Done:** one `HasPerm` DRF class (`api/permissions/has_perm.py`) asks the user's groups for the permission; a superuser outside the role group is refused, as before, and `allow_staff` keeps the dashboard's rule. Six classes now use it: `IsAdminOrCERT`, `IsCaseEditor`, `IsInvestigator` (and `user_is_investigator`), `IsAdmin`, `IsAdminOrCISO`, `StatsReadPermission`. `api/tests/test_has_perm.py` is a table of who gets in, for each role, superusers, staff, anonymous and inactive users. Class names did not change, so no view did either. An inactive user is now refused by the check itself (login already refused them).
-2b. **Service accounts get their own narrow permissions.** The Celery worker is not a role: it is trusted code with
+2b. **Done: the blocklist feed has its own service role.** The Celery worker is not a role: it is trusted code with
    direct database access and never goes through an API check; its protection is the network tiers, the service
    credentials and the container hardening. What needs least privilege is anything that calls the API with a token.
-   The feeder already has it (`create_service_token feeder`: user `svc-feeder`, a group named after its config scope).
-   Still to do: the blocklist feed authenticates with the token of an Admin or CERT account, so a leaked feed token can
-   change settings; a `read_blocklist` permission on a service account fixes that. Submitting integrations (SOAR, anything
-   that sets `external_ref`) the same with `submit_cases`. The Cortex webhook is a bearer secret with no user and stays as it is.
+   The feeder already had it (`create_service_token feeder`: user `svc-feeder`, a group named after its config scope).
+   The blocklist feed used to need an Admin or CERT token, so a leaked feed token could change settings. It now needs
+   `read_blocklist`: `create_service_token blocklist` makes `svc-blocklist` in the new `BlocklistReader` group, which holds
+   only that (migration `profiles` 0017; the group is reserved against LDAP). Admin and CERT keep it, so existing tokens
+   still work. A `submit_cases` permission was planned and dropped: the submit endpoints only need a login, so an account
+   with no groups already can submit and do nothing else. The Cortex webhook is a bearer secret with no user and stays as it is.
 3. Switch the rest: the submission queryset, `dashboard_scope.is_elevated`, `home.py`, `profile_service`, `serializers/profile.py` and the `SUBMISSION_ELEVATED_GROUPS` setting, then delete the name lists as they empty.
 4. Expose the user's permissions to the UI and move its group-name checks over.
 5. Per-object rules for the CISO and champion scope stay in `scoped_case_queryset`; storing the CISO scope as text

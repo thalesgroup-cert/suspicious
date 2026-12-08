@@ -7,6 +7,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.test import TestCase
 
 from api.permissions.ai_model import IsAdmin, IsAdminOrCISO
+from api.permissions.blocklist import CanReadBlocklist
 from api.permissions.dashboard import StatsReadPermission
 from api.permissions.has_perm import HasPerm
 from api.permissions.settings import IsAdminOrCERT
@@ -20,8 +21,9 @@ TABLE = {
     IsAdmin: {"Admin"},
     IsAdminOrCISO: {"Admin", "CISO"},
     StatsReadPermission: {"Admin", "CERT", "CISO"},
+    CanReadBlocklist: {"Admin", "CERT", "BlocklistReader"},
 }
-ROLES = ("Admin", "CERT", "CISO")
+ROLES = ("Admin", "CERT", "CISO", "BlocklistReader")
 
 
 def _allowed(check, user):
