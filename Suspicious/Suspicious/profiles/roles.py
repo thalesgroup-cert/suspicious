@@ -22,12 +22,13 @@ PERMISSIONS: tuple[tuple[str, str], ...] = (
     ("view_ai_model", "Read the AI model card"),
     ("manage_ai_model", "Retrain, shadow, promote and roll back the AI model"),
     ("read_blocklist", "Read the blocklist feed (confirmed phishing indicators for proxies, DNS and firewalls)"),
+    ("grant_all_scope", 'Set a CISO profile\'s scope to "ALL" (no restriction)'),
 )
 
 ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "Admin": (
         "investigate", "edit_case", "manage_settings", "view_stats", "dashboard_all_scopes",
-        "view_all_submissions", "view_ai_model", "manage_ai_model", "read_blocklist",
+        "view_all_submissions", "view_ai_model", "manage_ai_model", "read_blocklist", "grant_all_scope",
     ),
     "CERT": (
         "investigate", "edit_case", "manage_settings", "view_stats", "dashboard_all_scopes", "view_all_submissions",
@@ -67,3 +68,12 @@ def has_role_permission(user, code: str) -> bool:
     if not (user and user.is_authenticated and user.is_active):
         return False
     return user.groups.filter(permissions__content_type__app_label=APP_LABEL, permissions__codename=code).exists()
+
+
+def role_permission_codes(user) -> frozenset[str]:
+    """The ``profiles`` permission codes the user's groups hold, in one query. Same rules as ``has_role_permission``."""
+    if not (user and user.is_authenticated and user.is_active):
+        return frozenset()
+    return frozenset(
+        user.groups.filter(permissions__content_type__app_label=APP_LABEL).values_list("permissions__codename", flat=True)
+    )

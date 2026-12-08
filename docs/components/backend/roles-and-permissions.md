@@ -32,6 +32,7 @@ permission added by hand).
 | `view_ai_model` | yes | | yes | `IsAdminOrCISO` |
 | `manage_ai_model` | yes | | | `IsAdmin` |
 | `read_blocklist` | yes | yes | | the blocklist feed (`BlocklistReader` service accounts hold only this) |
+| `grant_all_scope` | yes | | | setting a CISO profile's scope to `ALL` (`serializers/profile.py`) |
 
 `profiles/test_role_permissions.py` asserts, for nine group combinations (each role, pairs, `Champions`, a country
 group, none), that every permission answers like the check in the last column. The two can drift apart only by
@@ -43,8 +44,9 @@ Found while mapping; `user.has_perm` is **not** a drop-in for these, because Dja
 
 - `IsAdminOrCERT` and the AI model checks refuse a superuser who is not in the group (the AI card says so on purpose,
   Ruling F14); `StatsReadPermission` and `is_elevated` let staff or superusers through.
-- `SUBMISSION_ELEVATED_GROUPS` is a setting that an operator can override; the other lists are fixed in code. The
-  permission mapping follows the default `("CERT", "CISO", "Admin")`.
+- `SUBMISSION_ELEVATED_GROUPS` was a setting, but it was hard-coded in `settings.py` (not read from `settings.json`), so
+  it could not be overridden without rebuilding the image. Retired in step 3: the permissions now carry it, and an
+  administrator can change a role's permissions in the Django admin.
 - `IsInvestigator` lives in `api/views/investigations.py` and other views import it from there.
 - The UI reads group names too (`ProtectedRoute`, `ScopePicker`, the AI model card, the investigation drawer).
 - Per the board card, about 51 tests in 12 files assert on group names; I did not recount.
@@ -62,7 +64,17 @@ Found while mapping; `user.has_perm` is **not** a drop-in for these, because Dja
    only that (migration `profiles` 0017; the group is reserved against LDAP). Admin and CERT keep it, so existing tokens
    still work. A `submit_cases` permission was planned and dropped: the submit endpoints only need a login, so an account
    with no groups already can submit and do nothing else. The Cortex webhook is a bearer secret with no user and stays as it is.
-3. Switch the rest: the submission queryset, `dashboard_scope.is_elevated`, `home.py`, `profile_service`, `serializers/profile.py` and the `SUBMISSION_ELEVATED_GROUPS` setting, then delete the name lists as they empty.
+3. **Done: the data-scoping checks.** Submission access (`api/permissions/submissions.py`, `scoped_case_queryset`) uses
+   `view_all_submissions` (CERT, Admin) and `view_scoped_submissions` (CISO); the dashboard uses `dashboard_all_scopes`
+   (plus the explicit superuser rule) and `view_scoped_submissions` for a CISO's own scope; setting a CISO profile's scope
+   to `ALL` needs the new `grant_all_scope` permission (Admin; migration `profiles` 0018). `role_permission_codes(user)`
+   reads a user's codes in one query. `api/tests/test_scope_roles_contract.py` pins who sees which submissions and scopes
+   for ten kinds of user (plain, Admin, CERT, CERT+CISO, CISO with scope `EMEA`, `ALL`, unset or no profile, blocklist
+   service account, superuser); it was written and run green on the group-name code before the switch.
+   **Left as groups on purpose:** `ProfileService.is_ciso` and `home.py` (`is_ciso`, `is_cert`) say which profile model
+   and which home-page persona a user has, and the CISO group is itself granted from the `CISOProfile` row, so asking for
+   a permission there would be circular; `tasp/services/challenge.py` picks the mailing list for challenges (CERT);
+   `api/views/config.py` and the country and region groups are scope data.
 4. Expose the user's permissions to the UI and move its group-name checks over.
 5. Per-object rules for the CISO and champion scope stay in `scoped_case_queryset`; storing the CISO scope as text
    is a separate change.

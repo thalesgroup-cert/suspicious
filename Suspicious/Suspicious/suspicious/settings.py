@@ -462,10 +462,6 @@ USE_I18N      = True
 USE_L10N      = True
 USE_TZ        = True
 
-# Submission groups
-
-SUBMISSION_ELEVATED_GROUPS = ("CERT", "CISO", "Admin")
-
 # Celery: broker (redis_broker container) + result backend (MariaDB)
 
 from celery.schedules import crontab

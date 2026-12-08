@@ -1,51 +1,9 @@
-"""Every permission must answer exactly like the group-name check that still stands beside it, for every role group.
-A line goes when its check is switched to the permission: the six switched so far are pinned by api/tests/test_has_perm.py."""
-from types import SimpleNamespace
-
-from django.contrib.auth.models import Group, Permission, User
+"""The declared permissions and the role groups that hold them. Who gets in is pinned by api/tests/test_has_perm.py
+(the six role checks) and api/tests/test_scope_roles_contract.py (submissions and dashboard scope)."""
+from django.contrib.auth.models import Group, Permission
 from django.test import TestCase
 
-from api.permissions.dashboard_scope import is_elevated
-from api.permissions.submissions import _GLOBAL_GROUPS, user_has_submission_elevated_access
-from api.submissions.constants import SUBMISSION_ELEVATED_GROUPS
 from profiles.roles import APP_LABEL, PERMISSIONS, ROLE_PERMISSIONS, sync_role_permissions
-
-# Every combination a user can be in today: the three roles, together or alone, the legacy "Champions" group, a
-# country group (scope only) and no group at all.
-GROUP_SETS = [(), ("Admin",), ("CERT",), ("CISO",), ("Admin", "CISO"), ("CERT", "CISO"), ("Champions",), ("FR",), ("CERT", "FR")]
-
-
-def _request(user):
-    return SimpleNamespace(user=user)
-
-
-def _has(user, code):
-    return User.objects.get(pk=user.pk).has_perm(f"{APP_LABEL}.{code}")  # a fresh object: permissions are cached per instance
-
-
-class ParityTest(TestCase):
-    def setUp(self):
-        self.users = []
-        for i, names in enumerate(GROUP_SETS):
-            user = User.objects.create_user(f"u{i}", f"u{i}@meridian.example", "x")
-            user.groups.set([Group.objects.get_or_create(name=n)[0] for n in names])
-            self.users.append((names, user))
-
-    def check(self, code, old):
-        for names, user in self.users:
-            with self.subTest(permission=code, groups=names):
-                self.assertEqual(_has(user, code), bool(old(user)))
-
-    def test_each_permission_answers_like_its_check(self):
-        self.check("dashboard_all_scopes", is_elevated)
-        self.check("view_all_submissions", lambda u: u.groups.filter(name__in=_GLOBAL_GROUPS).exists())
-        self.check("view_scoped_submissions", lambda u: u.groups.filter(name="CISO").exists() and "CISO" in SUBMISSION_ELEVATED_GROUPS)
-
-    def test_elevated_submission_access_is_either_submission_permission(self):
-        for names, user in self.users:
-            with self.subTest(groups=names):
-                either = _has(user, "view_all_submissions") or _has(user, "view_scoped_submissions")
-                self.assertEqual(either, user_has_submission_elevated_access(user))
 
 
 class DeclarationTest(TestCase):
