@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders } from "@/test/utils";
 import { ConnectorTile } from "../ConnectorTile";
 import type { Connector } from "../connectors";
+import { permissionsFor } from "@/test/permissions";
 
 const getMe = vi.hoisted(() => vi.fn());
 const setEnabled = vi.hoisted(() => vi.fn());
@@ -33,7 +34,7 @@ const make = (name: string): Connector => ({
 const LINE = "Models, retraining and shadow are managed in the AI model card";
 
 function renderTile(name: string, groups: string[]) {
-  getMe.mockResolvedValue({ id: 1, username: "a", email: "a@x.test", groups });
+  getMe.mockResolvedValue({ id: 1, username: "a", email: "a@x.test", groups, permissions: permissionsFor(groups) });
   return renderWithProviders(
     <ul>
       <ConnectorTile connector={make(name)} testResult={null} onTestResult={vi.fn()} onConfigure={vi.fn()} />

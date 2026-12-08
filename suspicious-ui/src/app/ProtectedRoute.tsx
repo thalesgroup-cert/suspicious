@@ -2,20 +2,21 @@ import * as React from "react";
 import { Navigate, useLocation } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { getMe } from "@/api/auth";
+import { can, type Permission } from "@/api/permissions";
 import PageLoader from "@/styles/components/PageLoader";
 
 type Props = {
   children: React.ReactElement;
 
   /**
-   * Optional role gate. If provided, the user must belong to at least
-   * one of these groups, otherwise they are redirected to "/".
-   * Example: <ProtectedRoute requireGroups={["CERT", "Admin"]}>
+   * Optional gate. If provided, the user must hold this permission,
+   * otherwise they are redirected to "/".
+   * Example: <ProtectedRoute requirePerm="manage_settings">
    */
-  requireGroups?: string[];
+  requirePerm?: Permission;
 };
 
-export default function ProtectedRoute({ children, requireGroups }: Props) {
+export default function ProtectedRoute({ children, requirePerm }: Props) {
   const location = useLocation();
 
   const { data: me, isLoading, isError } = useQuery({
@@ -32,12 +33,8 @@ export default function ProtectedRoute({ children, requireGroups }: Props) {
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
-  if (requireGroups && requireGroups.length > 0) {
-    const groups: string[] = (me as any)?.groups ?? [];
-    const hasAccess = requireGroups.some((g) => groups.includes(g));
-    if (!hasAccess) {
-      return <Navigate to="/" replace />;
-    }
+  if (requirePerm && !can(me, requirePerm)) {
+    return <Navigate to="/" replace />;
   }
 
   return children;

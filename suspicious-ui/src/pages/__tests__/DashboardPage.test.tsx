@@ -18,8 +18,9 @@ vi.mock("@/features/dashboard/api", () => ({
 import { getMe } from "@/api/auth";
 import { getDashboardScopes, getDashboardSummary } from "@/features/dashboard/api";
 import DashboardPage from "../DashboardPage";
+import { permissionsFor } from "@/test/permissions";
 
-const plainUser = { ...fixtureMe, groups: [] as string[] };
+const plainUser = { ...fixtureMe, groups: [] as string[], permissions: permissionsFor([]) };
 
 const AU_SCOPES = {
   default: "OWN_COUNTRY",

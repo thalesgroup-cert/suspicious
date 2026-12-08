@@ -7,6 +7,7 @@ import type {
   MailVolumeResponse,
 } from "@/features/campaigns/api";
 import type { UserProfile } from "@/features/profile/api";
+import { permissionsFor } from "./permissions";
 
 export const fixtureMe: Me = {
   id: 1,
@@ -14,7 +15,7 @@ export const fixtureMe: Me = {
   email: "alice@example.com",
   first_name: "Alice",
   last_name: "Smith",
-  groups: ["CERT"],
+  groups: ["CERT"], permissions: permissionsFor(["CERT"]),
   ciso_scope: undefined,
   semantic_colors: undefined,
   theme: undefined,
@@ -24,7 +25,7 @@ export const fixtureMe: Me = {
 export const fixtureMeSuperuser: Me = {
   ...fixtureMe,
   username: "admin",
-  groups: ["CERT", "Admin"],
+  groups: ["CERT", "Admin"], permissions: permissionsFor(["CERT", "Admin"]),
 };
 
 export const fixtureDashboardSummary: DashboardSummary = {
