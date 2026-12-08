@@ -11,6 +11,7 @@ a reason to call a mail safe; saying nothing means only that these checks found 
 """
 from __future__ import annotations
 
+import fnmatch
 import html.parser
 import re
 from dataclasses import dataclass
@@ -20,6 +21,7 @@ from urllib.parse import urlsplit
 from connectors.contrib.domain_intel.names import find_lookalike, registrable
 
 from . import thread
+from .directory import normal_name
 
 GROUP_CAPS = {"thread": 15, "reply_to": 12, "history": 10, "self_reply": 12, "identity": 10}
 _HOW = {
@@ -185,13 +187,16 @@ FREE_MAIL = frozenset({
 })
 
 
+def _own(own_domains) -> set[str]:
+    return {d for d in (_domain("x@" + o) for o in own_domains or ()) if d}
+
+
 def display_name_of_employee(name: str, address: str, directory, own_domains) -> list[Fact]:
     """The display name is an active employee's, and the address is outside the company. Nothing from the directory is shown."""
     domain = _domain(address)
     if directory is None or not domain or not name:
         return []
-    own = {d for d in (_domain("x@" + o) for o in own_domains or ()) if d}
-    if domain in own:
+    if domain in _own(own_domains):
         return []
     people = directory.employees_named(name)
     if not people or any(address.lower() in (m.lower() for m in p.mails) for p in people):
@@ -204,11 +209,36 @@ def display_name_of_employee(name: str, address: str, directory, own_domains) ->
                  f"address is outside the company ({domain}{', a free mail provider' if domain in FREE_MAIL else ''}).")]
 
 
+def internal_sender(name: str, address: str, directory, own_domains, exceptions=()) -> list[Fact]:
+    """The sender uses a company address and the directory disagrees: nobody has it, its owner is no longer active, or the
+    display name is not the owner's. Shared and service mailboxes are not people in a directory: ``exceptions`` lists them
+    (address patterns, ``*`` allowed). Nothing from the directory is shown, not even the owner's name."""
+    domain = _domain(address)
+    if directory is None or not domain or domain not in _own(own_domains):
+        return []
+    if any(fnmatch.fnmatchcase(address.lower(), p.strip().lower()) for p in exceptions or () if p.strip()):
+        return []
+    found = directory.person_with_address(address)
+    if found.status == "absent":
+        return [Fact("unknown_internal_sender", "identity", 4,
+                     f"The sender uses a company domain, but no person in the company directory has the address {address.strip()[:80]}.")]
+    if found.status == "inactive":
+        return [Fact("former_employee_sender", "identity", 8,
+                     "The sender's address belongs to a person who is no longer active in the company directory.")]
+    wanted = normal_name(name)
+    if found.status != "active" or wanted is None or any(normal_name(n) == wanted for n in found.names):
+        return []  # a name that cannot be judged (one word, digits, an address) is left alone
+    return [Fact("directory_name_mismatch", "identity", 3,
+                 f"The sender's address belongs to an active person in the company directory, but the display name "
+                 f"{name.strip()[:60]} is not theirs.")]
+
+
 def _addresses(msg, header: str) -> list[str]:
     return [addr for _, addr in getaddresses([str(v) for v in msg.get_all(header, [])]) if addr]
 
 
-def evaluate(msg, history: thread.History | None = None, directory=None, own_domains=()) -> list[Fact]:
+def evaluate(msg, history: thread.History | None = None, directory=None, own_domains=(), internal_check=True,
+             internal_exceptions=()) -> list[Fact]:
     """Every fact the checks find in a message object (either email policy). ``directory`` (see directory.Directory) and
     ``own_domains`` enable the display-name check; without a directory it is skipped."""
     senders = _addresses(msg, "From")
@@ -219,6 +249,8 @@ def evaluate(msg, history: thread.History | None = None, directory=None, own_dom
         senders[0], _addresses(msg, "Reply-To"), history.participants)
     sender_name = next((n for n, _ in getaddresses([str(v) for v in msg.get_all("From", [])]) if n), "")
     facts += display_name_of_employee(sender_name, senders[0], directory, own_domains)
+    if internal_check:
+        facts += internal_sender(sender_name, senders[0], directory, own_domains, internal_exceptions)
     if not _machine_mail(msg):
         threaded = bool(str(msg.get("In-Reply-To", "")).strip() or str(msg.get("References", "")).strip())
         facts += fake_history(history, str(msg.get("Subject", "")), threaded)

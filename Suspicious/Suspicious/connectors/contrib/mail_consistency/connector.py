@@ -37,7 +37,7 @@ from connectors.contrib.domain_intel.connector import company_domains
 from connectors.engines import MAIL_CONSISTENCY_ANALYZER
 
 from . import checks
-from .directory import DEFAULT_ACTIVE_FILTER, DEFAULT_NAME_ATTRS, Directory
+from .directory import DEFAULT_ACTIVE_FILTER, DEFAULT_MAIL_ATTRS, DEFAULT_NAME_ATTRS, Directory
 
 logger = logging.getLogger("connectors.contrib.mail_consistency")
 
@@ -52,12 +52,18 @@ def ldap_configured() -> bool:
     return bool(cfg.get("server_uri") and cfg.get("base_dn"))
 
 
+def _list(value) -> tuple:
+    return tuple(a.strip() for a in str(value or "").split(",") if a.strip())
+
+
 def build_directory(config: dict) -> Directory | None:
     """The directory to ask, from the connector's settings; None when LDAP is not configured."""
     if not ldap_configured():
         return None
-    attrs = tuple(a.strip() for a in str(config.get("name_attributes") or ",".join(DEFAULT_NAME_ATTRS)).split(",") if a.strip())
-    return Directory(name_attrs=attrs or DEFAULT_NAME_ATTRS, active_filter=str(config.get("active_filter") or DEFAULT_ACTIVE_FILTER).strip())
+    names = _list(config.get("name_attributes") or ",".join(DEFAULT_NAME_ATTRS))
+    mails = _list(config.get("mail_attributes") or ",".join(DEFAULT_MAIL_ATTRS))
+    return Directory(name_attrs=names or DEFAULT_NAME_ATTRS, active_filter=str(config.get("active_filter") or DEFAULT_ACTIVE_FILTER).strip(),
+                     mail_attrs=mails or DEFAULT_MAIL_ATTRS)
 
 
 def analyse_case(case_id: int, config: dict) -> list[checks.Fact] | None:
@@ -69,7 +75,8 @@ def analyse_case(case_id: int, config: dict) -> list[checks.Fact] | None:
         return None
     directory = build_directory(config) if config.get("directory_check", True) is not False else None
     return checks.evaluate(email.message_from_bytes(raw, policy=email.policy.default), directory=directory,
-                           own_domains=company_domains())
+                           own_domains=company_domains(), internal_check=config.get("internal_sender_check", True) is not False,
+                           internal_exceptions=_list(config.get("internal_sender_exceptions")))
 
 
 class MailConsistencyConnector(Connector):
@@ -94,6 +101,12 @@ class MailConsistencyConnector(Connector):
                         help="LDAP attributes that hold a person's full name, comma separated."),
             ConfigField("active_filter", "str", default=DEFAULT_ACTIVE_FILTER,
                         help="LDAP filter that keeps only people who are active, in parentheses."),
+            ConfigField("mail_attributes", "str", default=",".join(DEFAULT_MAIL_ATTRS),
+                        help="LDAP attributes that hold a person's mail addresses (add alias attributes), comma separated."),
+            ConfigField("internal_sender_check", "bool", default=True,
+                        help="Compare a sender that uses a company address with the directory: unknown address, former employee, other name."),
+            ConfigField("internal_sender_exceptions", "str", default="",
+                        help="Addresses the internal-sender check leaves alone (shared, service and list mailboxes), comma separated, * allowed."),
         ),
     )
 
@@ -117,8 +130,12 @@ class MailConsistencyConnector(Connector):
         if t.named == 0:
             return HealthStatus(ok=False, detail=f"Active people were found, but none has a full name in {attrs}: the display-name "
                                                  f"check cannot fire. Fix name_attributes.")
+        if t.mailed == 0 and self.config.get("internal_sender_check", True) is not False:
+            return HealthStatus(ok=False, detail=f"Active people were found, but none has an address in "
+                                                 f"{', '.join(directory.mail_attrs)}: the internal-sender checks cannot fire. "
+                                                 f"Fix mail_attributes.")
         return HealthStatus(ok=True, detail=records + f"the directory check is verified (a sample of {t.active} active people, "
-                                                      f"{t.named} with a full name in {attrs})")
+                                                      f"{t.named} with a full name in {attrs}, {t.mailed} with an address)")
 
     def catalog(self, data_type: str | None = None, name: str | None = None) -> list[CatalogEntry]:
         entries = [CatalogEntry(MAIL_CONSISTENCY, MAIL_CONSISTENCY, (DATA_TYPE_MAIL_ARCHIVE,), weight=DEFAULT_WEIGHT)]

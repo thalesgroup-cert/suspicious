@@ -215,3 +215,79 @@ class SelfTestTest(SimpleTestCase):
         self.run_test(conn, name_attrs=("gecos",), active_filter="(objectClass=inetOrgPerson)")
         self.assertEqual(conn.calls[0]["filter"], "(objectClass=inetOrgPerson)")
         self.assertEqual(conn.calls[1]["filter"], "(&(objectClass=inetOrgPerson)(|(gecos=*)))")
+
+
+class RoutedConnection:
+    """Answers a search from the first of ``rows`` whose key appears in the filter."""
+
+    def __init__(self, rows=None, error=None):
+        self.rows, self.error, self.calls = rows or {}, error, []
+
+    def search_ext_s(self, base, scope, filterstr, attrlist=None, sizelimit=0, timeout=-1):
+        self.calls.append(filterstr)
+        if self.error:
+            raise self.error
+        return next((v for k, v in self.rows.items() if k in filterstr), [])
+
+
+class PersonWithAddressTest(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+
+    def lookup(self, conn, address="jean.dupont@meridian.example", **kw):
+        return make(conn, **kw).person_with_address(address)
+
+    def test_an_active_person(self):
+        conn = RoutedConnection({"(Tpresent=true)": [entry("Jean Dupont", "jean.dupont@meridian.example")]})
+        found = self.lookup(conn)
+        self.assertEqual((found.status, found.names), ("active", ("Jean Dupont",)))
+        self.assertEqual(len(conn.calls), 1)
+        self.assertEqual(conn.calls[0], "(&(Tpresent=true)(|(mail=jean.dupont@meridian.example)))")
+
+    def test_a_person_who_is_in_the_directory_but_not_active(self):
+        conn = RoutedConnection({"(Tpresent=true)": [], "(mail=": [entry("Jean Dupont", "jean.dupont@meridian.example")]})
+        found = self.lookup(conn)
+        self.assertEqual(found.status, "inactive")
+        self.assertEqual(conn.calls[1], "(|(mail=jean.dupont@meridian.example))")
+
+    def test_nobody_has_the_address(self):
+        self.assertEqual(self.lookup(RoutedConnection()).status, "absent")
+
+    def test_an_unreachable_directory_is_unknown_not_absent(self):
+        self.assertEqual(self.lookup(RoutedConnection(error=OSError("down"))).status, "unknown")
+
+    def test_what_is_not_an_address_is_never_searched(self):
+        conn = RoutedConnection()
+        for bad in ("a*)(uid=*@meridian.example", "not-an-address", "", None, "x@y"):
+            with self.subTest(bad=bad):
+                self.assertEqual(self.lookup(conn, bad).status, "unknown")
+        self.assertEqual(conn.calls, [])
+
+    def test_the_address_attributes_are_a_setting_and_several_may_be_given(self):
+        conn = RoutedConnection()
+        self.lookup(conn, mail_attrs=("mail", "otherMailbox"))
+        self.assertEqual(conn.calls[0], "(&(Tpresent=true)(|(mail=jean.dupont@meridian.example)(otherMailbox=jean.dupont@meridian.example)))")
+
+    def test_the_answer_is_cached_for_found_and_absent_but_not_for_unknown(self):
+        conn = RoutedConnection()
+        d = make(conn)
+        d.person_with_address("jean.dupont@meridian.example")
+        d.person_with_address("JEAN.DUPONT@meridian.example")
+        self.assertEqual(len(conn.calls), 2)  # one active and one inactive query, then the cache
+        failing = RoutedConnection(error=OSError("down"))
+        make(failing).person_with_address("a.b@meridian.example")
+        make(failing).person_with_address("a.b@meridian.example")
+        self.assertEqual(len(failing.calls), 2)
+
+
+class SelfTestMailTest(SimpleTestCase):
+    def test_active_people_without_an_address_in_the_mail_attributes(self):
+        people = [("uid=a", {"displayName": [b"Jean Dupont"], "gecos": [b"x"]})]
+        conn = PagedConnection({"(|(displayName=*)(cn=*))": people, "(|(mail=*))": [], "(Tpresent=true)": people})
+        result = Directory(connect=lambda: conn, base_dn="dc=meridian,dc=example").self_test()
+        self.assertEqual((result.active, result.named, result.mailed), (1, 1, 0))
+
+    def test_active_people_with_an_address(self):
+        people = [entry("Jean Dupont", "j@meridian.example")]
+        conn = PagedConnection({"(|(displayName=*)(cn=*))": people, "(|(mail=*))": people, "(Tpresent=true)": people})
+        self.assertEqual(Directory(connect=lambda: conn, base_dn="dc=meridian,dc=example").self_test().mailed, 1)
