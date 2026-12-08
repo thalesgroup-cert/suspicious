@@ -237,6 +237,8 @@ the default bridge.
 The service has a healthcheck (`GET /_ping` through the whole path) and Cortex waits for it; `make deploy`
 starts it before Cortex. The Python image is pinned by digest.
 
+For a Cortex that runs on its own host, outside this compose stack, see [Docker policy proxy on a Cortex host](docker-policy-proxy.md).
+
 `DOCKER_POLICY_MODE` selects `log` (the default: everything is forwarded, and what would have been
 refused is logged as `would_deny`) or `enforce` (answers 403). Run in `log` first, run a few of
 each analyzer you use, then check
