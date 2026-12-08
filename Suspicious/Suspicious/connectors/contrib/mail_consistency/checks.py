@@ -1,22 +1,27 @@
 """Facts about whether a mail's sender fits the conversation it sits in, as points. Pure: no network, no database.
 
-Two checks so far, both aimed at conversation hijacking: an attacker replies from a look-alike domain and pastes the real
-history in, or hides the look-alike only in the Reply-To. The domains of the people in the quoted history are compared
-with the sender's domain (and with the Reply-To) using the same look-alike rules as the domain analysis.
+Four checks, all aimed at conversation hijacking. An attacker replies from a look-alike domain and pastes the real history
+in, or hides the look-alike only in the Reply-To (the domains of the people in the quoted history are compared with the
+sender's domain and the Reply-To, using the look-alike rules of the domain analysis). Or the attacker fakes a conversation:
+a header block pasted into a mail that has no thread headers, or a mail the sender addresses only to themselves, with the
+real recipients hidden, carrying a quoted history and a link that nothing in that history mentions.
 
 The points are a starting proposal, to be checked against real mail in log mode before anything counts. A fact is never
 a reason to call a mail safe; saying nothing means only that these checks found nothing.
 """
 from __future__ import annotations
 
+import html.parser
+import re
 from dataclasses import dataclass
 from email.utils import getaddresses
+from urllib.parse import urlsplit
 
 from connectors.contrib.domain_intel.names import find_lookalike, registrable
 
 from . import thread
 
-GROUP_CAPS = {"thread": 15, "reply_to": 12}
+GROUP_CAPS = {"thread": 15, "reply_to": 12, "history": 10, "self_reply": 12}
 _HOW = {
     "other_tld": "the same name on another extension",
     "lookalike_characters": "the same name written with look-alike characters",
@@ -92,6 +97,85 @@ def reply_to_lookalike(sender: str, reply_to, participants) -> list[Fact]:
     return facts
 
 
+_REPLY_PREFIX = re.compile(r"^\s*(?:re|r|aw|sv)\s*(?:\[\d+\])?\s*:", re.IGNORECASE)
+# A forward does not carry thread headers in most mail clients, so a pasted header block is normal there.
+_FORWARD_PREFIX = re.compile(r"^\s*(?:fwd?|tr|i|rv|wg|inoltro|reenviado|transf[eé]r[eé])\s*(?:\[\d+\])?\s*:", re.IGNORECASE)
+_URL = re.compile(r"https?://[^\s<>\"')\]]{1,2000}", re.IGNORECASE)
+
+
+def _machine_mail(msg) -> bool:
+    """Bounces, calendar mail, attached messages, auto-generated mail and list mail: pasted headers are normal there."""
+    if msg.get_content_type() == "multipart/report":
+        return True
+    if any(part.get_content_type() in ("text/calendar", "message/rfc822", "message/delivery-status") for part in msg.walk()):
+        return True
+    if str(msg.get("Auto-Submitted", "no")).strip().lower() not in ("", "no"):
+        return True
+    return bool(msg.get("List-Id")) or str(msg.get("Return-Path", "x")).strip() == "<>"
+
+
+def fake_history(history: thread.History, subject: str, threaded: bool) -> list[Fact]:
+    """A header block (From, Sent, To, Subject) pasted into the body of a mail that has no thread headers, and is not a
+    forward: the "earlier message" was typed or pasted, not carried by a mail client."""
+    if threaded or "header_block" not in history.markers or "forward" in history.markers or _FORWARD_PREFIX.match(subject or ""):
+        return []
+    if len(history.current) + 100 >= len(history.quoted):
+        return []  # a long new text above a short quote: an ordinary answer
+    reply = bool(_REPLY_PREFIX.match(subject or ""))
+    return [Fact("fake_history", "history", 8 if reply else 6,
+                 "The text pastes an earlier message (From, Sent, To, Subject) but the mail has no thread headers"
+                 + (", although its subject says it is a reply." if reply else "."))]
+
+
+def _link_domain(url: str) -> str | None:
+    host = (urlsplit(url).hostname or "").lower()
+    if not host:
+        return None
+    reg = registrable(host) if "." in host else None
+    return reg.domain if reg else host  # an address, or a name with no registered part, stands for itself
+
+
+class _Hrefs(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.found: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a" and len(self.found) < 50:
+            href = dict(attrs).get("href") or ""
+            if href.lower().startswith(("http://", "https://")):
+                self.found.append(href)
+
+
+def _hrefs(msg) -> list[str]:
+    for part in msg.walk():
+        if part.get_content_type() == "text/html":
+            try:
+                parser = _Hrefs()
+                parser.feed(part.get_content() if hasattr(part, "get_content") else (part.get_payload(decode=True) or b"").decode("utf-8", "replace"))
+                return parser.found
+            except Exception:  # noqa: BLE001 -- hostile markup must not stop the mail from being read
+                return []
+    return []
+
+
+def self_reply(sender: str, to, cc, reply_to, history: thread.History, current_links, quoted_links, hrefs=()) -> list[Fact]:
+    """The sender is the only visible recipient (the real ones are hidden), the mail carries a quoted history, and its first
+    link goes somewhere that the sender, the Reply-To and the quoted history never mention."""
+    mine = _domain(sender)
+    if not mine or len(list(to)) != 1 or list(cc) or list(to)[0].lower() != sender.lower() or not history.has_history:
+        return []
+    first = next(filter(None, map(_link_domain, [*current_links, *(hrefs[:1] if not current_links else ())])), None)
+    if not first:
+        return []
+    known = {mine, *filter(None, map(_domain, reply_to or ())), *filter(None, map(_link_domain, quoted_links))}
+    if first in known:
+        return []
+    return [Fact("self_reply", "self_reply", 10,
+                 f"The mail is addressed only to its own sender, carries a quoted conversation, and its first link goes to "
+                 f"{first}, which neither the sender, the Reply-To nor the quoted conversation mention.")]
+
+
 def _addresses(msg, header: str) -> list[str]:
     return [addr for _, addr in getaddresses([str(v) for v in msg.get_all(header, [])]) if addr]
 
@@ -102,8 +186,14 @@ def evaluate(msg, history: thread.History | None = None) -> list[Fact]:
     if not senders:
         return []
     history = history if history is not None else thread.history_of(msg)
-    return thread_lookalike(senders[0], history.participants) + reply_to_lookalike(
+    facts = thread_lookalike(senders[0], history.participants) + reply_to_lookalike(
         senders[0], _addresses(msg, "Reply-To"), history.participants)
+    if not _machine_mail(msg):
+        threaded = bool(str(msg.get("In-Reply-To", "")).strip() or str(msg.get("References", "")).strip())
+        facts += fake_history(history, str(msg.get("Subject", "")), threaded)
+        facts += self_reply(senders[0], _addresses(msg, "To"), _addresses(msg, "Cc"), _addresses(msg, "Reply-To"), history,
+                            _URL.findall(history.current)[:20], _URL.findall(history.quoted)[:50], _hrefs(msg))
+    return facts
 
 
 def total(facts: list[Fact]) -> int:

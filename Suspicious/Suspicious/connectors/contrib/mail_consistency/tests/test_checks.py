@@ -82,10 +82,12 @@ class ReplyToLookalikeTest(SimpleTestCase):
         self.assertEqual(len(facts), 1)
 
 
-def message(frm, reply_to=None, body=""):
+def message(frm, reply_to=None, body="", threaded=True):
     msg = EmailMessage()
     msg["From"] = frm
     msg["To"] = "Sam Whitfield <sam.whitfield@meridian.example>"
+    if threaded:  # a real reply carries thread headers
+        msg["In-Reply-To"] = "<8841@northwind-supplies.example>"
     if reply_to:
         msg["Reply-To"] = reply_to
     msg.set_content(body)
@@ -107,6 +109,10 @@ class EvaluateTest(SimpleTestCase):
         facts = checks.evaluate(message("Jean Dupont <jean.dupont@northwind-suppl1es.example>", body=HIJACK))
         self.assertEqual(keys(facts), ["thread_lookalike"])
 
+    def test_a_hijack_that_also_pastes_a_history_without_thread_headers_gives_both_facts(self):
+        facts = checks.evaluate(message("Jean Dupont <jean.dupont@northwind-suppl1es.example>", body=HIJACK, threaded=False))
+        self.assertEqual(sorted(keys(facts)), ["fake_history", "thread_lookalike"])
+
     def test_the_look_alike_may_sit_only_in_the_reply_to(self):
         facts = checks.evaluate(message("Jean Dupont <jean.dupont@northwind-supplies.example>", reply_to="jean.dupont@northwind-suppl1es.example", body=HIJACK))
         self.assertEqual(keys(facts), ["reply_to_lookalike"])
@@ -121,3 +127,128 @@ class EvaluateTest(SimpleTestCase):
     def test_points_count_once_per_group(self):
         facts = checks.thread_lookalike("x@northwind-suppl1es.example", people("a@northwind-supplies.example")) * 3
         self.assertEqual(checks.total(facts), checks.GROUP_CAPS["thread"])
+
+
+PASTED = """Please see the thread below and confirm.
+
+From: Jean Dupont <jean.dupont@northwind-supplies.example>
+Sent: Thursday, December 3, 2026 10:15 AM
+To: Sam Whitfield <sam.whitfield@meridian.example>
+Subject: Invoice 8841
+
+""" + "Hello Sam, the invoice for the March delivery is attached and payable within thirty days. " * 4
+
+
+def thread_message(subject="Invoice 8841", body=PASTED, threaded=False, extra=None):
+    msg = EmailMessage()
+    msg["From"] = "Jean Dupont <jean.dupont@northwind-supplies.example>"
+    msg["To"] = "Sam Whitfield <sam.whitfield@meridian.example>"
+    msg["Subject"] = subject
+    if threaded:
+        msg["In-Reply-To"] = "<abc@northwind-supplies.example>"
+    for k, v in (extra or {}).items():
+        msg[k] = v
+    msg.set_content(body)
+    return msg
+
+
+class FakeHistoryTest(SimpleTestCase):
+    def test_a_pasted_header_block_with_no_thread_headers_and_no_prefix(self):
+        facts = checks.evaluate(thread_message())
+        self.assertEqual(keys(facts), ["fake_history"])
+        self.assertEqual(facts[0].points, 6)
+
+    def test_a_reply_prefix_makes_it_stronger(self):
+        for subject in ("RE: Invoice 8841", "Re: Invoice", "R: Fattura 8841", "AW: Rechnung"):
+            with self.subTest(subject=subject):
+                self.assertEqual(checks.evaluate(thread_message(subject))[0].points, 8)
+
+    def test_a_message_with_thread_headers_is_a_real_reply(self):
+        self.assertEqual(checks.evaluate(thread_message(threaded=True)), [])
+        self.assertEqual(checks.evaluate(thread_message(extra={"References": "<a@b.example>"})), [])
+
+    def test_forwards_do_not_carry_thread_headers_and_are_left_alone(self):
+        for subject in ("FW: Invoice", "Fwd: Invoice", "TR : Facture 8841", "I: Fattura", "RV: Factura", "WG: Rechnung"):
+            with self.subTest(subject=subject):
+                self.assertEqual(checks.evaluate(thread_message(subject)), [])
+        marker = "FYI.\n\n---------- Forwarded message ---------\n" + PASTED.split("\n\n", 1)[1]
+        self.assertEqual(checks.evaluate(thread_message(body=marker)), [])
+
+    def test_a_long_new_text_above_a_short_quote_is_not_a_fake(self):
+        body = ("A long answer. " * 40) + "\n\nFrom: Jean <jean@northwind-supplies.example>\nSent: Monday\nTo: Sam <sam@meridian.example>\nSubject: x\n\nok"
+        self.assertEqual(checks.evaluate(thread_message(body=body)), [])
+
+    def test_a_wrote_line_alone_is_not_enough(self):
+        body = "Thanks.\n\nOn Thu, Dec 3, 2026 at 10:15 AM Jean <jean@northwind-supplies.example> wrote:\n> " + "long quoted text " * 20
+        self.assertEqual(checks.evaluate(thread_message(body=body)), [])
+
+    def test_machine_mail_is_left_alone(self):
+        for extra in ({"Auto-Submitted": "auto-generated"}, {"List-Id": "<news.example>"}, {"Return-Path": "<>"}):
+            with self.subTest(extra=extra):
+                self.assertEqual(checks.evaluate(thread_message(extra=extra)), [])
+        calendar = thread_message()
+        calendar.add_attachment("BEGIN:VCALENDAR\nEND:VCALENDAR", subtype="calendar")
+        self.assertEqual(checks.evaluate(calendar), [])
+        bounce = thread_message()
+        bounce.add_attachment(b"Subject: x\n\nbody", maintype="message", subtype="rfc822")
+        self.assertEqual(checks.evaluate(bounce), [])
+
+
+LURE = """Please review the attached document: https://docs-share.malicious.example/open?id=77
+
+From: Sam Whitfield <sam.whitfield@meridian.example>
+Sent: Thursday, December 3, 2026 10:15 AM
+To: Jean Dupont <jean.dupont@northwind-supplies.example>
+Subject: Contract
+
+Hello Jean, the portal is https://northwind-supplies.example/portal as usual."""
+
+
+def self_message(body=LURE, to="jean.dupont@northwind-supplies.example", cc=None, reply_to=None, html=None):
+    msg = EmailMessage()
+    msg["From"] = "Jean Dupont <jean.dupont@northwind-supplies.example>"
+    msg["To"] = to
+    if cc:
+        msg["Cc"] = cc
+    if reply_to:
+        msg["Reply-To"] = reply_to
+    msg["In-Reply-To"] = "<abc@northwind-supplies.example>"  # keep G out of the way
+    msg.set_content(body)
+    if html:
+        msg.add_alternative(html, subtype="html")
+    return msg
+
+
+class SelfReplyTest(SimpleTestCase):
+    def test_a_message_to_oneself_with_a_link_the_history_never_mentions(self):
+        facts = checks.evaluate(self_message())
+        self.assertEqual(keys(facts), ["self_reply"])
+        self.assertIn("malicious.example", facts[0].note)
+
+    def test_not_when_someone_else_is_a_recipient(self):
+        self.assertEqual(checks.evaluate(self_message(to="x@meridian.example")), [])
+        self.assertEqual(checks.evaluate(self_message(cc="x@meridian.example")), [])
+
+    def test_not_when_the_link_belongs_to_the_sender_the_reply_to_or_the_history(self):
+        self.assertEqual(checks.evaluate(self_message(body=LURE.replace("docs-share.malicious.example", "docs.northwind-supplies.example"))), [])
+        self.assertEqual(checks.evaluate(self_message(reply_to="r@malicious.example")), [])
+        self.assertEqual(checks.evaluate(self_message(body=LURE.replace("docs-share.malicious.example", "northwind-supplies.example"))), [])
+        quoted_link = LURE.replace("the portal is https://northwind-supplies.example/portal", "see https://docs-share.malicious.example/old")
+        self.assertEqual(checks.evaluate(self_message(body=quoted_link)), [])
+
+    def test_not_without_history_a_link_or_with_only_mailto(self):
+        self.assertEqual(checks.evaluate(self_message(body="See https://docs-share.malicious.example/open")), [])
+        self.assertEqual(checks.evaluate(self_message(body=LURE.replace("https://docs-share.malicious.example/open?id=77", "no link here"))), [])
+        self.assertEqual(checks.evaluate(self_message(body=LURE.replace("https://docs-share.malicious.example/open?id=77", "mailto:a@malicious.example"))), [])
+
+    def test_a_link_hidden_behind_a_button_in_the_html(self):
+        body = LURE.replace("https://docs-share.malicious.example/open?id=77", "the button below")
+        html = ('<p>Please review the document <a href="https://docs-share.malicious.example/open">Open</a></p><hr>'
+                "<b>From:</b> Sam &lt;sam.whitfield@meridian.example&gt;<br><b>Sent:</b> Thursday<br><b>To:</b> Jean &lt;jean.dupont@northwind-supplies.example&gt;<br>"
+                "<b>Subject:</b> Contract<br>Hello Jean")
+        facts = checks.evaluate(self_message(body=body, html=html))
+        self.assertEqual(keys(facts), ["self_reply"])
+
+    def test_an_address_as_the_link_host_counts_too(self):
+        facts = checks.evaluate(self_message(body=LURE.replace("https://docs-share.malicious.example/open?id=77", "http://203.0.113.9/open")))
+        self.assertEqual(keys(facts), ["self_reply"])
