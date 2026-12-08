@@ -25,6 +25,18 @@ TIMEOUT_SECONDS = 5
 _TITLES = frozenset({"dr", "mr", "mrs", "ms", "prof", "m", "mme", "mlle", "sig", "sra", "sr", "dott", "ing", "phd", "jr"})
 
 
+SELF_TEST_PAGE = 5
+
+
+@dataclass(frozen=True)
+class SelfTest:
+    """What a small sample of the directory says about the settings (see ``Directory.self_test``)."""
+    reachable: bool
+    active: int  # active people found in the sample: 0 means the active filter (or the base DN) matches nobody
+    named: int  # of the active people with a name attribute, how many have a full name there
+    error: str = ""
+
+
 @dataclass(frozen=True)
 class Employee:
     name: str
@@ -94,6 +106,37 @@ class Directory:
                     connection.unbind_s()
                 except Exception:  # noqa: BLE001 -- closing must not hide the answer
                     pass
+
+    def _page(self, connection, filterstr, attrs):
+        """One small page of entries: a paged search, so a big directory is not an error and nothing large is read."""
+        import ldap
+        from ldap.controls import SimplePagedResultsControl
+
+        base = self._base_dn or _login_base_dn()
+        control = SimplePagedResultsControl(True, size=SELF_TEST_PAGE, cookie="")
+        msgid = connection.search_ext(base, ldap.SCOPE_SUBTREE, filterstr, attrs, serverctrls=[control], timeout=TIMEOUT_SECONDS)
+        _, data, _, _ = connection.result3(msgid, timeout=TIMEOUT_SECONDS)
+        return [(dn, attrs_) for dn, attrs_ in data or [] if dn]
+
+    def self_test(self) -> SelfTest:
+        """Does the configuration fit this directory? A wrong attribute or active filter finds nobody, which looks exactly like
+        "no impersonation": so test it on a small sample of real entries instead of waiting for a silent failure."""
+        try:
+            connection = self._connect() if self._connect else _login_connection()
+            try:
+                active = self._page(connection, self.active_filter, ["mail"])
+                has_name = "".join(f"({attr}=*)" for attr in self.name_attrs)
+                named_rows = self._page(connection, f"(&{self.active_filter}(|{has_name}))", list(self.name_attrs))
+            finally:
+                if hasattr(connection, "unbind_s"):
+                    try:
+                        connection.unbind_s()
+                    except Exception:  # noqa: BLE001 -- closing must not hide the answer
+                        pass
+        except Exception as exc:  # noqa: BLE001 -- any failure is a finding to report, not an error to raise
+            return SelfTest(False, 0, 0, type(exc).__name__)
+        named = sum(1 for _, attrs in named_rows if any(normal_name(_text(v)) for a in self.name_attrs for v in attrs.get(a, [])))
+        return SelfTest(True, len(active), named)
 
     def employees_named(self, display_name) -> list[Employee] | None:
         """The active employees whose name is ``display_name``; [] when none or when it is not a person's name; None when the

@@ -55,6 +55,7 @@ Everything below is off by default, so the upgrade itself changes no verdict by 
 | 1. Say which mail servers you trust | `scoring.trusted_authserv_ids` (the authserv-id of your own gateway) | a mail's `authentication_results` marked `trusted` | `docs/operations/mail-signals.md` |
 | 2. Facts, no weight | connectors `mail_signals`, `url_evidence`, `domain_intel` (RDAP is a second switch) | the notes in the case report | `mail-signals.md`, `url-evidence.md`, `domain-intel.md` |
 | 3. Attachments | connector `attachment_checks` (weight 0.1) | cases with attachments; fix the weight in Settings > Analyzer scoring if needed | `attachment-checks.md` |
+| 3b. Conversation checks | connector `mail_consistency` (records only; set `authentication.ldap` for the display-name check) | the facts in the case report; review them for a few weeks before anything counts | `mail-consistency.md` |
 | 4. Living verdict, log mode | `scoring.recheck_mode = log` | the dashboard panel "Analysed again": how many cases would change and in which direction; the analyzer jobs per day against `scoring.recheck_daily_cap` (2000); external analyzer quotas | `docs/components/backend/case_handler.md` |
 | 5. Living verdict, applied | `scoring.recheck_mode = enforce`, after one to two weeks of step 4 | reporters receive an "analysed again" mail when a verdict is raised | same |
 | 6. AI recovery | `scoring.ai_recovery_mode = log` for a few days, then `on` | the log line "would retry the AI on cases ..."; needs `ai_model` enabled and a healthy inference server | same |

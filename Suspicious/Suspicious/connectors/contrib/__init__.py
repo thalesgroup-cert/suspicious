@@ -19,6 +19,7 @@ BUILTIN_CONNECTOR_PATHS: tuple[str, ...] = (
     "connectors.contrib.domain_intel.connector:DomainIntelConnector",
     "connectors.contrib.mail_signals.connector:MailSignalsConnector",
     "connectors.contrib.attachment_checks.connector:AttachmentChecksConnector",
+    "connectors.contrib.mail_consistency.connector:MailConsistencyConnector",
     "connectors.contrib.url_evidence.connector:UrlEvidenceConnector",
     "connectors.contrib.watcher_context.connector:WatcherContextConnector",
 )

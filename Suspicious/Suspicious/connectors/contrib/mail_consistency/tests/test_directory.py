@@ -156,3 +156,62 @@ class DisplayNameCheckTest(SimpleTestCase):
         self.assertEqual(self.run_check("", "x@vendor.example", JEAN), [])
         self.assertEqual(self.run_check("Jean Dupont", "not-an-address", JEAN), [])
         self.assertEqual(checks.display_name_of_employee("Jean Dupont", "x@vendor.example", None, self.own), [])
+
+
+class PagedConnection:
+    """search_ext + result3, as the paged search of the self-test uses; ``rows`` maps a filter to its entries."""
+
+    def __init__(self, rows=None, error=None):
+        self.rows, self.error, self.calls = rows or {}, error, []
+
+    def search_ext(self, base, scope, filterstr, attrlist=None, serverctrls=None, timeout=-1):
+        if self.error:
+            raise self.error
+        self.calls.append({"base": base, "filter": filterstr, "controls": serverctrls})
+        return len(self.calls)
+
+    def result3(self, msgid, timeout=-1):
+        filterstr = self.calls[msgid - 1]["filter"]
+        page = next((v for k, v in self.rows.items() if k in filterstr), [])
+        return (101, page[:5], msgid, [])
+
+
+class SelfTestTest(SimpleTestCase):
+    def conn(self, active, named):
+        return PagedConnection({"(|(displayName=*)(cn=*))": named, "(Tpresent=true)": active})
+
+    def run_test(self, conn, **kw):
+        return Directory(connect=lambda: conn, base_dn="dc=meridian,dc=example", **kw).self_test()
+
+    def test_a_directory_that_fits_the_settings(self):
+        people = [entry("Jean Dupont", "j@meridian.example"), entry("Marie Curie", "m@meridian.example")]
+        result = self.run_test(self.conn(people, people))
+        self.assertEqual((result.reachable, result.active, result.named), (True, 2, 2))
+
+    def test_an_active_filter_that_matches_nobody(self):
+        result = self.run_test(self.conn([], []))
+        self.assertEqual((result.reachable, result.active), (True, 0))
+
+    def test_active_people_without_a_full_name_in_the_attributes(self):
+        one_word = [("uid=a", {"displayName": [b"jdupont"], "mail": [b"a@meridian.example"]})]
+        result = self.run_test(self.conn(one_word, one_word))
+        self.assertEqual((result.active, result.named), (1, 0))
+        none = [("uid=a", {"mail": [b"a@meridian.example"]})]
+        self.assertEqual(self.run_test(self.conn(none, [])).named, 0)
+
+    def test_the_search_is_one_small_page(self):
+        conn = self.conn([], [])
+        self.run_test(conn)
+        self.assertTrue(all(c["controls"] and c["controls"][0].size <= 10 for c in conn.calls))
+
+    def test_an_unreachable_directory(self):
+        result = self.run_test(PagedConnection(error=OSError("down")))
+        self.assertFalse(result.reachable)
+        self.assertEqual(result.error, "OSError")
+        self.assertEqual((result.active, result.named), (0, 0))
+
+    def test_the_settings_reach_the_filters(self):
+        conn = PagedConnection()
+        self.run_test(conn, name_attrs=("gecos",), active_filter="(objectClass=inetOrgPerson)")
+        self.assertEqual(conn.calls[0]["filter"], "(objectClass=inetOrgPerson)")
+        self.assertEqual(conn.calls[1]["filter"], "(&(objectClass=inetOrgPerson)(|(gecos=*)))")
