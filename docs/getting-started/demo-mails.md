@@ -7,7 +7,28 @@ The mails are fictional ("Meridian Group") and use only reserved domains (`.exam
 resolves and nothing real is contacted. The attachment of the invoice mail is a 131-byte harmless stub that only
 starts with the `MZ` marker of a Windows program.
 
-## Run it
+## From a fresh checkout: `make demo`
+
+```bash
+cd deployment
+make demo
+```
+
+One command, plain HTTP on `localhost`, no Vault and no Traefik. It copies the Meridian example config files to
+their git-ignored places (never overwriting one that exists), runs `init` (building the Cortex truststore in a
+container when the host has no `keytool`), creates the Docker network, builds and starts the services a demo
+needs, waits for `/api/health/`, migrates, seeds the runtime config, creates an administrator
+(`elena.voss@meridian.example`; a random password is printed once, or set `DEMO_PASSWORD`) and loads the sample
+mails. Every stage is skipped when it is already done, so it can be run again.
+
+Needs Docker with Compose v2, outbound internet (Cortex catalogs, base images) and room for the images. The AI
+vote is off in the example config, so without it most mails settle at "Inconclusive": the signals and findings
+are what the demo shows.
+
+For a stack that is already up, `DEMO_SKIP_UP=1 make demo` only waits for the API, creates the administrator if
+needed and loads the mails. It is not a production installer: use `make install`.
+
+## Run only the loader
 
 On a stack that is up, with a superuser:
 
