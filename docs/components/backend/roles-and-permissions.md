@@ -38,7 +38,7 @@ failing that test, until the checks are switched over.
 
 ## Differences that step 3 must decide, not copy
 
-Found while mapping; `user.has_perm` is **not** a drop-in for these, because Django answers yes for any active superuser:
+Found while mapping; `user.has_perm` is **not** a drop-in for these, because Django answers yes for any active superuser (even `get_group_permissions()` expands to everything for one, so `HasPerm` queries the groups directly):
 
 - `IsAdminOrCERT` and the AI model checks refuse a superuser who is not in the group (the AI card says so on purpose,
   Ruling F14); `StatsReadPermission` and `is_elevated` let staff or superusers through.
@@ -51,7 +51,7 @@ Found while mapping; `user.has_perm` is **not** a drop-in for these, because Dja
 ## Steps
 
 1. **Done:** declare the permissions, map the roles, pin each to its check with a test (this page).
-2. Add one `HasPerm("profiles.<code>")` DRF class that keeps each check's superuser rule explicit.
+2. **Done:** one `HasPerm` DRF class (`api/permissions/has_perm.py`) asks the user's groups for the permission; a superuser outside the role group is refused, as before, and `allow_staff` keeps the dashboard's rule. Six classes now use it: `IsAdminOrCERT`, `IsCaseEditor`, `IsInvestigator` (and `user_is_investigator`), `IsAdmin`, `IsAdminOrCISO`, `StatsReadPermission`. `api/tests/test_has_perm.py` is a table of who gets in, for each role, superusers, staff, anonymous and inactive users. Class names did not change, so no view did either. An inactive user is now refused by the check itself (login already refused them).
 2b. **Service accounts get their own narrow permissions.** The Celery worker is not a role: it is trusted code with
    direct database access and never goes through an API check; its protection is the network tiers, the service
    credentials and the container hardening. What needs least privilege is anything that calls the API with a token.
@@ -59,7 +59,7 @@ Found while mapping; `user.has_perm` is **not** a drop-in for these, because Dja
    Still to do: the blocklist feed authenticates with the token of an Admin or CERT account, so a leaked feed token can
    change settings; a `read_blocklist` permission on a service account fixes that. Submitting integrations (SOAR, anything
    that sets `external_ref`) the same with `submit_cases`. The Cortex webhook is a bearer secret with no user and stays as it is.
-3. Switch the checks over file by file, one test per role each time, and delete the name lists as they empty.
+3. Switch the rest: the submission queryset, `dashboard_scope.is_elevated`, `home.py`, `profile_service`, `serializers/profile.py` and the `SUBMISSION_ELEVATED_GROUPS` setting, then delete the name lists as they empty.
 4. Expose the user's permissions to the UI and move its group-name checks over.
 5. Per-object rules for the CISO and champion scope stay in `scoped_case_queryset`; storing the CISO scope as text
    is a separate change.

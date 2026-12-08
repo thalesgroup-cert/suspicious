@@ -1,17 +1,13 @@
-"""Step 1 of replacing group-name checks with permissions: every permission must answer exactly like the check it will
-replace, for every role group. Remove a line here when its check is switched to the permission."""
+"""Every permission must answer exactly like the group-name check that still stands beside it, for every role group.
+A line goes when its check is switched to the permission: the six switched so far are pinned by api/tests/test_has_perm.py."""
 from types import SimpleNamespace
 
 from django.contrib.auth.models import Group, Permission, User
 from django.test import TestCase
 
-from api.permissions.ai_model import IsAdmin, IsAdminOrCISO
-from api.permissions.dashboard import StatsReadPermission
 from api.permissions.dashboard_scope import is_elevated
-from api.permissions.settings import IsAdminOrCERT
 from api.permissions.submissions import _GLOBAL_GROUPS, user_has_submission_elevated_access
 from api.submissions.constants import SUBMISSION_ELEVATED_GROUPS
-from api.views.investigations import IsCaseEditor, IsInvestigator, user_is_investigator
 from profiles.roles import APP_LABEL, PERMISSIONS, ROLE_PERMISSIONS, sync_role_permissions
 
 # Every combination a user can be in today: the three roles, together or alone, the legacy "Champions" group, a
@@ -41,13 +37,6 @@ class ParityTest(TestCase):
                 self.assertEqual(_has(user, code), bool(old(user)))
 
     def test_each_permission_answers_like_its_check(self):
-        self.check("manage_settings", lambda u: IsAdminOrCERT().has_permission(_request(u), None))
-        self.check("edit_case", lambda u: IsCaseEditor().has_permission(_request(u), None))
-        self.check("investigate", lambda u: IsInvestigator().has_permission(_request(u), None))
-        self.check("investigate", user_is_investigator)
-        self.check("manage_ai_model", lambda u: IsAdmin().has_permission(_request(u), None))
-        self.check("view_ai_model", lambda u: IsAdminOrCISO().has_permission(_request(u), None))
-        self.check("view_stats", lambda u: StatsReadPermission().has_permission(_request(u), None))
         self.check("dashboard_all_scopes", is_elevated)
         self.check("view_all_submissions", lambda u: u.groups.filter(name__in=_GLOBAL_GROUPS).exists())
         self.check("view_scoped_submissions", lambda u: u.groups.filter(name="CISO").exists() and "CISO" in SUBMISSION_ELEVATED_GROUPS)

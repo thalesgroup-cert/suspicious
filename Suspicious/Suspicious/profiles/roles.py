@@ -51,3 +51,15 @@ def sync_role_permissions() -> int:
             group.permissions.add(*Permission.objects.filter(content_type__app_label=APP_LABEL, codename__in=missing))
             granted += len(missing)
     return granted
+
+
+def has_role_permission(user, code: str) -> bool:
+    """True when one of the user's groups holds ``profiles.<code>``.
+
+    Asks the groups directly, on purpose: Django's ``user.has_perm`` and even ``get_group_permissions()`` answer yes
+    for every active superuser, but several checks refuse a superuser who is not in the role group. A permission given
+    to the user directly does not count either, and an inactive user holds none.
+    """
+    if not (user and user.is_authenticated and user.is_active):
+        return False
+    return user.groups.filter(permissions__content_type__app_label=APP_LABEL, permissions__codename=code).exists()
