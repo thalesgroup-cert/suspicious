@@ -66,7 +66,7 @@ class AuthenticatedUserSerializer(serializers.ModelSerializer):
             "auto_seasonal",
         )
 
-    def get_groups(self, obj):
+    def get_groups(self, obj) -> list[str]:
         return list(obj.groups.values_list("name", flat=True))
 
     def get_permissions(self, obj) -> list[str]:
@@ -126,7 +126,7 @@ class LoginUserSerializer(serializers.ModelSerializer):
             "permissions",
         )
 
-    def get_groups(self, obj):
+    def get_groups(self, obj) -> list[str]:
         return list(obj.groups.values_list("name", flat=True))
 
     def get_permissions(self, obj) -> list[str]:

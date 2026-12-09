@@ -344,15 +344,18 @@ class SubmissionDetailsSerializer(SubmissionRowSerializer):
             "challenge_reason",
         ]
 
+    @extend_schema_field({"type": "object", "nullable": True, "additionalProperties": True})
     def get_ai_assessment(self, obj):
         return ai_assessment_for(obj, self.context.get("request"))
 
+    @extend_schema_field({"type": "array", "items": {"type": "object", "additionalProperties": True}})
     def get_analyzer_reports(self, obj):
         reports = self.context.get("analyzer_reports", [])
         serializer = SubmissionAnalyzerReportFullSerializer if self.context.get("include_report_full") \
             else SubmissionAnalyzerReportSerializer
         return serializer(reports, many=True).data
 
+    @extend_schema_field({"type": "array", "items": {"type": "object", "additionalProperties": True}})
     def get_url_artifacts(self, obj):
         """
         Return ALL distinct URL objects linked to this case, from both:
@@ -393,6 +396,7 @@ class SubmissionDetailsSerializer(SubmissionRowSerializer):
 
         return result
 
+    @extend_schema_field({"type": "object", "additionalProperties": True})
     def get_case_infos(self, obj):
         return {
             "score": obj.final_score,

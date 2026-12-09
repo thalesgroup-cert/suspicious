@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **The feeder gives up on a mail it cannot parse.** A mail whose header holds a newline (`HeaderWriteError`) was re-read every poll, 70 times in 12 minutes, and never marked seen. After three unreadable attempts in a row it is marked seen and logged once; it stays in the mailbox for an analyst. Storage, IMAP and network errors are never counted, so a mail still waits unseen until its upload succeeds.
 - **A bad `month` or `year` on the stats lists and the home summary is a 400, not a 500.** Found by fuzzing the API: `month=0`, `year=1` and similar reached a date lookup and raised an unhandled error. Month is now 1 to 12 and year 2000 to 2100 on `/api/stats/monthly-cases/`, `monthly-reporters/`, `total-cases/` and `/api/home/summary/`.
+- **The published API schema types `groups`, `analyzer_reports`, `url_artifacts`, `case_infos` and `ai_assessment` correctly.** They were generated as `string` while the API returns a list or an object, so a generated client would have misparsed `/api/auth/me/` and `/api/submissions/{id}/`. Found by fuzzing the API against its own schema.
 
 ## [1.10.0] - 2026-12-08
 
