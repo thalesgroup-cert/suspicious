@@ -24,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The UI asks for permissions, not group names.** `/api/auth/me/` and the login response now carry `permissions` (the role permission codes the user's groups hold) next to `groups`; the routes, nav, Settings, the Investigation page, the CISO scope dialog and the AI model tile read them (`can(me, "edit_case")`, `ProtectedRoute requirePerm`). Who gets in is unchanged. The persona and role-badge checks still read groups. Update the backend and the UI together: a new UI on an old backend hides the elevated menus until it is updated. See [roles and permissions](docs/components/backend/roles-and-permissions.md).
 - **Six role checks use the new permissions** (no change in who gets in). `IsAdminOrCERT`, `IsCaseEditor`, `IsInvestigator`, the AI model classes and the dashboard check now ask whether the user's role group holds the permission (`HasPerm`), instead of naming groups. A superuser outside the role group is refused exactly as before; staff and superusers still reach the dashboard. A table test pins every role, superusers, staff, anonymous and inactive users. See [roles and permissions](docs/components/backend/roles-and-permissions.md).
 
+### Fixed
+
+- **The feeder gives up on a mail it cannot parse.** A mail whose header holds a newline (`HeaderWriteError`) was re-read every poll, 70 times in 12 minutes, and never marked seen. After three unreadable attempts in a row it is marked seen and logged once; it stays in the mailbox for an analyst. Storage, IMAP and network errors are never counted, so a mail still waits unseen until its upload succeeds.
+- **A bad `month` or `year` on the stats lists and the home summary is a 400, not a 500.** Found by fuzzing the API: `month=0`, `year=1` and similar reached a date lookup and raised an unhandled error. Month is now 1 to 12 and year 2000 to 2100 on `/api/stats/monthly-cases/`, `monthly-reporters/`, `total-cases/` and `/api/home/summary/`.
+
 ## [1.10.0] - 2026-12-08
 
 ### Upgrading
