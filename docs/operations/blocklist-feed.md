@@ -18,7 +18,7 @@ cached for 60 seconds. Create the token for a dedicated service account, not for
 docker compose exec suspicious python manage.py create_service_token blocklist
 ```
 
-It makes the user `svc-blocklist` in the `BlocklistReader` group, which holds the `read_blocklist` permission and nothing else, so a leaked feed token can read the feed and cannot change settings. A token that belongs to an Admin or CERT account keeps working, but it carries far more than the feed needs; replace it.
+It makes the user `svc-blocklist` in the `BlocklistReader` group, which holds the `read_blocklist` permission and nothing else, so a leaked feed token can read the feed and cannot change settings. The API also keeps such a token to the feed: any other endpoint a signed-in user can read (the statistics, the home summary, submissions, the profile) answers it `403 This token reads the blocklist feed only.` The rule follows the account, not the group name: an account that is in `BlocklistReader` and also holds a real role (an Admin, say) is not restricted. A token that belongs to an Admin or CERT account keeps working, but it carries far more than the feed needs; replace it.
 
 ## What is listed
 
