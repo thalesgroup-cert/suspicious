@@ -180,6 +180,27 @@ class HealthCheckTest(SimpleTestCase):
         self.assertIn("RuntimeError", logs.output[0])
         self.assertNotIn("db down", logs.output[0])
 
+    def test_plain_imap_on_the_tls_port_is_named_without_changing_ok(self):
+        cfg = {**CONFIG, "imap_host": "imaps.example", "imap_port": 993, "imap_use_ssl": False}
+        status, _ = self.check(cfg, (True, "ready, token accepted"))
+        self.assertTrue(status.ok)
+        self.assertEqual(status.detail, "ready, token accepted. imap_use_ssl is false but port 993 is the TLS "
+                                        "port: the label sync will fail; set imap_use_ssl to true")
+        cfg.pop("imap_port")  # the default port is 993
+        status, _ = self.check(cfg, (False, "not ready (HTTP 503)"))
+        self.assertFalse(status.ok)
+        self.assertIn("imap_use_ssl is false but port 993", status.detail)
+
+    def test_no_imap_warning_for_tls_no_host_or_a_plain_port(self):
+        for extra in ({"imap_host": "h", "imap_port": 993, "imap_use_ssl": True},
+                      {"imap_host": "h", "imap_port": 993},
+                      {"imap_use_ssl": False, "imap_port": 993},
+                      {"imap_host": "h", "imap_port": 143, "imap_use_ssl": False},
+                      {"imap_host": "h", "imap_port": 3143, "imap_use_ssl": False}):
+            with self.subTest(extra=extra):
+                status, _ = self.check({**CONFIG, **extra}, (True, "ready, token accepted"))
+                self.assertEqual(status.detail, "ready, token accepted")
+
     def test_a_registry_and_server_that_differ_are_named(self):
         status, _ = self.check(CONFIG, (True, "ready, token accepted"), synced=False)
         self.assertEqual((status.ok, status.detail),

@@ -336,7 +336,7 @@ them into the label ledger.
   mail, matched to a case by Message-ID (fallback: sender, UTC day, subject).
 - **Config.** `imap_host` (empty means the sync does nothing), `imap_port`, `imap_user`,
   `imap_password`, `imap_use_ssl`. `imap_use_ssl: false` is plain IMAP with no STARTTLS: dev and
-  greenmail only (on port 993 it cannot work: the server expects TLS from the first byte). TLS
+  greenmail only (on port 993 it cannot work: the server expects TLS from the first byte; the connector's health line says so). TLS
   verifies against the container's system CA store plus `imap_rootcafile` (default
   `/etc/private/rootcafile.pem`, the CA file the compose files already mount for the email
   feeder; ignored when absent). A mailbox behind an internal CA therefore works once that CA is in
