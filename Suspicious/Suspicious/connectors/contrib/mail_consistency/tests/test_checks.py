@@ -3,6 +3,7 @@ from email.message import EmailMessage
 from django.test import SimpleTestCase
 
 from connectors.contrib.mail_consistency import checks
+from connectors.contrib.mail_consistency.directory import Lookup
 from connectors.contrib.mail_consistency.thread import Participant
 
 
@@ -252,3 +253,91 @@ class SelfReplyTest(SimpleTestCase):
     def test_an_address_as_the_link_host_counts_too(self):
         facts = checks.evaluate(self_message(body=LURE.replace("https://docs-share.malicious.example/open?id=77", "http://203.0.113.9/open")))
         self.assertEqual(keys(facts), ["self_reply"])
+
+
+class AddressDirectory:
+    def __init__(self, lookup):
+        self.lookup = lookup
+        self.asked = []
+
+    def person_with_address(self, address):
+        self.asked.append(address)
+        return self.lookup
+
+
+OWN = {"meridian.example"}
+
+
+class InternalSenderTest(SimpleTestCase):
+    def run_check(self, lookup, name="Jean Dupont", address="jean.dupont@meridian.example", exceptions=(), own=None):
+        directory = AddressDirectory(lookup)
+        facts = checks.internal_sender(name, address, directory, OWN if own is None else own, exceptions)
+        return facts, directory
+
+    def test_an_active_person_under_their_own_name_says_nothing(self):
+        self.assertEqual(self.run_check(Lookup("active", ("Jean Dupont",)))[0], [])
+        self.assertEqual(self.run_check(Lookup("active", ("Dupont, Jean",)))[0], [])
+
+    def test_an_active_person_under_another_persons_name(self):
+        facts, _ = self.run_check(Lookup("active", ("Jean Dupont",)), name="Marc Lefèvre")
+        self.assertEqual([f.key for f in facts], ["directory_name_mismatch"])
+        self.assertEqual(facts[0].points, 3)
+        self.assertIn("Marc Lefèvre", facts[0].note)
+        self.assertNotIn("Jean Dupont", facts[0].note)  # the real name is not shown
+
+    def test_a_display_name_that_cannot_be_judged_says_nothing(self):
+        for name in ("", "Jean", "jean.dupont@meridian.example", "Service 24", "Marc Lefèvre via Docusign x y z w v"):
+            with self.subTest(name=name):
+                self.assertEqual(self.run_check(Lookup("active", ("Jean Dupont",)), name=name)[0], [])
+
+    def test_a_person_who_is_no_longer_active(self):
+        facts, _ = self.run_check(Lookup("inactive", ("Jean Dupont",)))
+        self.assertEqual([f.key for f in facts], ["former_employee_sender"])
+        self.assertEqual(facts[0].points, 8)
+        self.assertNotIn("Jean Dupont", facts[0].note)
+
+    def test_nobody_has_the_address(self):
+        facts, _ = self.run_check(Lookup("absent"))
+        self.assertEqual([f.key for f in facts], ["unknown_internal_sender"])
+        self.assertEqual(facts[0].points, 4)
+
+    def test_an_unknown_answer_says_nothing(self):
+        self.assertEqual(self.run_check(Lookup("unknown"))[0], [])
+
+    def test_only_company_domains_and_their_subdomains_are_asked_about(self):
+        for address in ("jean@vendor.example", "jean@gmail.com"):
+            facts, directory = self.run_check(Lookup("absent"), address=address)
+            self.assertEqual((facts, directory.asked), ([], []), address)
+        facts, directory = self.run_check(Lookup("absent"), address="x@mail.meridian.example")
+        self.assertEqual(len(facts), 1)
+
+    def test_exceptions_skip_shared_and_service_mailboxes(self):
+        for pattern in ("noreply@meridian.example", "no*@meridian.example", "*@service.meridian.example", " NOREPLY@meridian.example "):
+            with self.subTest(pattern=pattern):
+                address = "noreply@service.meridian.example" if pattern.startswith("*@service") else "noreply@meridian.example"
+                facts, directory = self.run_check(Lookup("absent"), address=address, exceptions=(pattern,))
+                self.assertEqual((facts, directory.asked), ([], []))
+        facts, _ = self.run_check(Lookup("absent"), address="other@meridian.example", exceptions=("noreply@meridian.example",))
+        self.assertEqual(len(facts), 1)
+
+    def test_nothing_without_a_directory_or_an_address(self):
+        self.assertEqual(checks.internal_sender("Jean Dupont", "jean@meridian.example", None, OWN), [])
+        self.assertEqual(checks.internal_sender("Jean Dupont", "not-an-address", AddressDirectory(Lookup("absent")), OWN), [])
+
+    def test_evaluate_runs_it_next_to_the_other_checks(self):
+        msg = message("Marc Lefèvre <jean.dupont@meridian.example>", body="Hello")
+        facts = checks.evaluate(msg, directory=AddressDirectory(Lookup("active", ("Jean Dupont",))), own_domains=OWN)
+        self.assertEqual(keys(facts), ["directory_name_mismatch"])
+        both = checks.evaluate(message("Jean Dupont <jean.dupont@vendor.example>", body="Hello"), directory=StubPeople(), own_domains=OWN)
+        self.assertEqual(keys(both), ["display_name_of_employee"])
+
+
+class StubPeople(AddressDirectory):
+    """Answers both directions: the name lookup and the address lookup."""
+
+    def __init__(self):
+        super().__init__(Lookup("unknown"))
+
+    def employees_named(self, name):
+        from connectors.contrib.mail_consistency.directory import Employee
+        return [Employee("Jean Dupont", ("jean.dupont@meridian.example",))]

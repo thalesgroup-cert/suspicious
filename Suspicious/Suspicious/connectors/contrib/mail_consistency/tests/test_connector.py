@@ -57,7 +57,7 @@ class ConnectorTests(SimpleTestCase):
         m = MailConsistencyConnector.manifest
         m.validate()
         self.assertEqual((m.name, m.provides, m.enabled_by_default), ("mail_consistency", "analysis", False))
-        self.assertEqual({f.key for f in m.config_schema}, {"directory_check", "name_attributes", "active_filter"})
+        self.assertEqual({f.key for f in m.config_schema}, {"directory_check", "name_attributes", "active_filter", "mail_attributes", "internal_sender_check", "internal_sender_exceptions"})
         c = MailConsistencyConnector({})
         self.assertEqual([e.name for e in c.catalog(data_type="mail_archive")], [MAIL_CONSISTENCY])
         self.assertEqual(c.catalog(data_type="url"), [])
@@ -108,12 +108,12 @@ class ConnectorTests(SimpleTestCase):
     def test_settings_reach_the_directory(self):
         with mock.patch.object(mod, "Directory") as directory_class, mock.patch.object(mod, "ldap_configured", return_value=True):
             mod.build_directory({"name_attributes": " displayName , gecos ", "active_filter": "(objectClass=person)"})
-        directory_class.assert_called_once_with(name_attrs=("displayName", "gecos"), active_filter="(objectClass=person)")
+        directory_class.assert_called_once_with(name_attrs=("displayName", "gecos"), active_filter="(objectClass=person)", mail_attrs=("mail",))
         with mock.patch.object(mod, "ldap_configured", return_value=False):
             self.assertIsNone(mod.build_directory({}))
         with mock.patch.object(mod, "Directory") as directory_class, mock.patch.object(mod, "ldap_configured", return_value=True):
             mod.build_directory({})
-        directory_class.assert_called_once_with(name_attrs=("displayName", "cn"), active_filter="(Tpresent=true)")
+        directory_class.assert_called_once_with(name_attrs=("displayName", "cn"), active_filter="(Tpresent=true)", mail_attrs=("mail",))
 
 
 class HealthTests(SimpleTestCase):
@@ -122,7 +122,7 @@ class HealthTests(SimpleTestCase):
             return MailConsistencyConnector(config or {}).health_check()
 
     def stub(self, **kw):
-        return mock.Mock(self_test=mock.Mock(return_value=SelfTest(**{"reachable": True, "active": 5, "named": 5, "error": "", **kw})),
+        return mock.Mock(mail_attrs=("mail",), self_test=mock.Mock(return_value=SelfTest(**{"reachable": True, "active": 5, "named": 5, "mailed": 5, "error": "", **kw})),
                          active_filter="(Tpresent=true)", name_attrs=("displayName", "cn"))
 
     def test_a_directory_that_fits_is_verified(self):
@@ -155,3 +155,39 @@ class HealthTests(SimpleTestCase):
                 self.assertIn("does not ask", h.detail)
         h = self.health(directory=None, configured=False)
         self.assertIn("not configured", h.detail)
+
+
+class InternalSenderConnectorTests(SimpleTestCase):
+    class People(StubDirectory):
+        def __init__(self, lookup):
+            super().__init__([])
+            from connectors.contrib.mail_consistency.directory import Lookup
+            self.lookup = Lookup(*lookup)
+
+        def person_with_address(self, address):
+            return self.lookup
+
+    def inside(self):
+        return mail("Marc Lefevre <jean.dupont@meridian.example>", body="Hello")
+
+    def test_a_company_address_the_directory_does_not_know(self):
+        out, _ = start(self.inside(), directory=self.People(("absent",)))
+        self.assertEqual([f["key"] for f in out.finished.full["results"][0]["facts"]], ["unknown_internal_sender"])
+
+    def test_the_check_can_be_switched_off_and_exceptions_are_read(self):
+        out, _ = start(self.inside(), directory=self.People(("absent",)), config={"internal_sender_check": False})
+        self.assertIsNone(out)
+        out, _ = start(self.inside(), directory=self.People(("absent",)), config={"internal_sender_exceptions": "x@meridian.example, jean.*@meridian.example"})
+        self.assertIsNone(out)
+
+    def test_the_mail_attributes_are_a_setting(self):
+        with mock.patch.object(mod, "Directory") as directory_class, mock.patch.object(mod, "ldap_configured", return_value=True):
+            mod.build_directory({"mail_attributes": "mail, otherMailbox"})
+        self.assertEqual(directory_class.call_args.kwargs["mail_attrs"], ("mail", "otherMailbox"))
+
+    def test_health_says_when_no_active_person_has_an_address_in_the_attributes(self):
+        h = HealthTests().health(directory=HealthTests().stub(mailed=0))
+        self.assertFalse(h.ok)
+        self.assertIn("mail_attributes", h.detail)
+        off = HealthTests().health(config={"internal_sender_check": False}, directory=HealthTests().stub(mailed=0))
+        self.assertTrue(off.ok)
