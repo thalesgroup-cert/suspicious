@@ -83,6 +83,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# The base image lags the Debian archive: apply the pending security updates. The release build passes a new value
+# each time so this layer is not served from the build cache.
+ARG REFRESH_OS_PACKAGES=0
+RUN echo "OS package refresh ${REFRESH_OS_PACKAGES}" && \
+    apt-get update && \
+    apt-get upgrade -y --no-install-recommends && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
     curl \

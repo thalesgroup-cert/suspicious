@@ -29,7 +29,11 @@ ENV HTTP_PROXY=${HTTP_PROXY} \
 # System dependencies
 # (minimal + no recommends)
 # -------------------------
-RUN apt-get update && \
+# The base image lags the Debian archive: apply the pending security updates (see Suspicious/Dockerfile).
+ARG REFRESH_OS_PACKAGES=0
+RUN echo "OS package refresh ${REFRESH_OS_PACKAGES}" && \
+    apt-get update && \
+    apt-get upgrade -y --no-install-recommends && \
     apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
