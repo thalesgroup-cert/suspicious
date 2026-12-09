@@ -1,8 +1,33 @@
 from knox.auth import TokenAuthentication
+from rest_framework import exceptions
 
 KNOX_COOKIE_NAME = "knox_token"
 
 SESSION_INDICATOR_COOKIE = "session_active"
+
+# A feed account holds read_blocklist and nothing else: its token is for the feed path only. Any other signed-in
+# endpoint (stats, home summary, profile, submissions) answers it 403. The health probe sets no authentication, so a
+# poller can still call it.
+FEED_ONLY_PERMISSIONS = frozenset({"read_blocklist"})
+FEED_PATH = "/api/blocklist/"
+
+
+def _keep_to_scope(request, result):
+    """``result`` is Knox's (user, token) or None. Refuse an account that only holds the feed permission outside the feed."""
+    if result is None or request.path.startswith(FEED_PATH):
+        return result
+    from profiles.roles import role_permission_codes
+
+    if role_permission_codes(result[0]) == FEED_ONLY_PERMISSIONS:
+        raise exceptions.PermissionDenied("This token reads the blocklist feed only.")
+    return result
+
+
+class KnoxHeaderAuthentication(TokenAuthentication):
+    """Knox's ``Authorization: Token`` authentication, with a feed account kept to the feed."""
+
+    def authenticate(self, request):
+        return _keep_to_scope(request, super().authenticate(request))
 
 
 class KnoxCookieAuthentication(TokenAuthentication):
@@ -22,4 +47,13 @@ class KnoxCookieAuthentication(TokenAuthentication):
         token = request.COOKIES.get(KNOX_COOKIE_NAME)
         if not token:
             return None
-        return self.authenticate_credentials(token.encode("utf-8"))
+        return _keep_to_scope(request, self.authenticate_credentials(token.encode("utf-8")))
+
+
+# drf-spectacular describes Knox's class by its exact path. This reuses its own definition for the subclass, so the
+# published ``knoxApiToken`` scheme is the same as before (api/tests/test_service_token_scope.py checks it).
+from drf_spectacular.contrib.knox_auth_token import KnoxTokenScheme  # noqa: E402
+
+
+class KnoxHeaderScheme(KnoxTokenScheme):
+    target_class = "api.authentication.KnoxHeaderAuthentication"

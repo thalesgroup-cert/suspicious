@@ -340,7 +340,7 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "api.exceptions.broker_aware_exception_handler",
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "api.authentication.KnoxCookieAuthentication",
-        "knox.auth.TokenAuthentication",
+        "api.authentication.KnoxHeaderAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
