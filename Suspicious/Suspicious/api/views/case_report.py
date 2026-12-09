@@ -1,4 +1,4 @@
-"""Downloadable per-case IOC analysis report (HTML)."""
+"""Downloadable per-case IOC analysis report (HTML and Jinja2 Markdown)."""
 import base64
 import logging
 
@@ -11,7 +11,8 @@ from rest_framework.renderers import BaseRenderer, StaticHTMLRenderer
 from rest_framework.views import APIView
 
 from api.permissions.submissions import CanAccessSubmission, submission_queryset
-from api.utils.case_report_markdown import build_markdown_report
+from api.utils.ai_assessment import viewer_is_elevated
+from api.utils.case_report_jinja import render_case_report_markdown
 from api.utils.case_report_model import build_case_report
 from api.utils.report_facts import LEGEND
 from case_handler.models import Case
@@ -74,8 +75,15 @@ def _load_report(request, view, case_id):
     case = get_object_or_404(
         submission_queryset(
             Case.objects.select_related(
-                "reporter", "fileOrMail__mail", "fileOrMail__file__linked_hash",
-                "ai_assessment", "campaign_membership__campaign",
+                "reporter",
+                "fileOrMail__mail",
+                "fileOrMail__file__linked_hash",
+                "nonFileIocs__url",
+                "nonFileIocs__ip",
+                "nonFileIocs__hash",
+                "observable_group",
+                "ai_assessment",
+                "campaign_membership__campaign",
             ),
             request.user,
         ),
@@ -110,14 +118,24 @@ class MarkdownRenderer(BaseRenderer):
 
 
 class CaseReportMarkdownView(APIView):
-    """The case report as Markdown, for tickets, wikis and chat."""
+    """The case report as Markdown, rendered through the 3-tier Jinja2 TemplateResolver
+    (Option B user custom -> Option A global -> embedded default `report.md.j2`)."""
 
     permission_classes = [IsAuthenticated, CanAccessSubmission]
     renderer_classes = [MarkdownRenderer]
 
     def get(self, request, case_id):
         case, report = _load_report(request, self, case_id)
-        text = build_markdown_report(report)
+        elevated = viewer_is_elevated(case, request)
+        text, resolved = render_case_report_markdown(
+            case,
+            report,
+            viewer=request.user,
+            elevated=elevated,
+            allow_user_override=True,
+            fallback_on_error=True,
+        )
         resp = HttpResponse(text, content_type="text/markdown; charset=utf-8")
         resp["Content-Disposition"] = f'attachment; filename="case-{case.id}-report.md"'
+        resp["X-Report-Template-Source"] = resolved.origin
         return resp

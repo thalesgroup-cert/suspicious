@@ -45,6 +45,8 @@ from api.views.profile import (
     PreferencesView,
     SemanticColorsView,
     ResetSemanticColorsView,
+    UserReportTemplateView,
+    UserReportTemplatePreviewView,
 )
 from api.views.settings import (
     AnalyzerSettingsDetailView,
@@ -121,12 +123,14 @@ urlpatterns = [
     path("campaigns/summary/", CampaignSummaryView.as_view(), name="campaign-summary"),
     path("campaigns/neighbours/", CampaignNeighboursView.as_view(), name="campaign-neighbours"),
 
-    path("profile/",              ProfileView.as_view(),             name="profile"),
-    path("profile/appearance/",   AppearanceView.as_view(),          name="profile-appearance"),
-    path("profile/avatar/upload/",AvatarUploadView.as_view(),        name="profile-avatar-upload"),
-    path("profile/preferences/",  PreferencesView.as_view(),         name="profile-preferences"),
-    path("profile/colors/",       SemanticColorsView.as_view(),      name="profile-colors"),
-    path("profile/colors/reset/", ResetSemanticColorsView.as_view(), name="profile-colors-reset"),
+    path("profile/",                         ProfileView.as_view(),                     name="profile"),
+    path("profile/appearance/",              AppearanceView.as_view(),                  name="profile-appearance"),
+    path("profile/avatar/upload/",           AvatarUploadView.as_view(),                name="profile-avatar-upload"),
+    path("profile/preferences/",             PreferencesView.as_view(),                 name="profile-preferences"),
+    path("profile/colors/",                  SemanticColorsView.as_view(),              name="profile-colors"),
+    path("profile/colors/reset/",            ResetSemanticColorsView.as_view(),         name="profile-colors-reset"),
+    path("profile/report-template/",         UserReportTemplateView.as_view(),          name="profile-report-template"),
+    path("profile/report-template/preview/", UserReportTemplatePreviewView.as_view(),   name="profile-report-template-preview"),
 
     path("submissions/", SubmissionListView.as_view(), name="submissions-list"),
     path("submissions/<int:submission_id>/", SubmissionDetailsView.as_view(), name="submission-details"),

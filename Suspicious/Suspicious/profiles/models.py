@@ -174,3 +174,54 @@ class CISOProfile(SemanticColorsMixin, models.Model):
     last_update = models.DateTimeField(auto_now=True)
     def __str__(self):
         return self.user.username
+
+
+class UserReportTemplate(models.Model):
+    """Per-user custom Jinja2 Markdown report template metadata.
+
+    Linked directly to `AUTH_USER_MODEL` so `UserProfile` and `CISOProfile`
+    share one unified custom template mechanism without duplicating columns,
+    while the UTF-8 `.md.j2` payload lives in `ObjectStore` (`suspicious-templates`).
+    """
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="report_template",
+    )
+    name = models.CharField(
+        max_length=120,
+        blank=True,
+        default="custom_report.md.j2",
+        verbose_name=_("Template name"),
+        help_text=_("Display or uploaded filename for the user's Markdown report template."),
+    )
+    object_key = models.CharField(
+        max_length=255,
+        verbose_name=_("ObjectStore key"),
+        help_text=_("Isolated ObjectStore key (templates/users/<user_id>/<uuid>.md.j2)."),
+    )
+    sha256 = models.CharField(
+        max_length=64,
+        verbose_name=_("SHA-256"),
+        help_text=_("Hex-encoded SHA-256 digest of the UTF-8 template source."),
+    )
+    size_bytes = models.PositiveIntegerField(
+        default=0,
+        verbose_name=_("Size (bytes)"),
+    )
+    is_active = models.BooleanField(
+        default=True,
+        verbose_name=_("Active"),
+        help_text=_("Whether this personal template overrides the global/built-in report template."),
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"Report template for {self.user.get_username()} ({self.name})"
+
+    class Meta:
+        verbose_name = "User Report Template"
+        verbose_name_plural = "User Report Templates"
+        app_label = "profiles"
