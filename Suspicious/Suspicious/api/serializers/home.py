@@ -3,7 +3,7 @@ from rest_framework import serializers
 
 class HomeSummaryQuerySerializer(serializers.Serializer):
     month = serializers.IntegerField(required=False, min_value=1, max_value=12)
-    year = serializers.IntegerField(required=False, min_value=1)
+    year = serializers.IntegerField(required=False, min_value=2000, max_value=2100)
 
 
 class HomeMonthlySerializer(serializers.Serializer):
