@@ -54,6 +54,18 @@ A wrong attribute or active filter finds nobody, which looks exactly like "no im
 
 Look at it in Settings > Connectors > `mail_consistency` before reading an empty list as "no attacks". It cannot tell whether a name in a mail would match a particular employee (a middle initial still does not), so once, look a real colleague up by hand: send yourself a mail from a free address with a colleague's name as the display name, report it, and the fact should appear. Tested against a throwaway OpenLDAP with the right settings, a wrong filter, a wrong attribute, a filter that matches nobody and an unreachable host, and for the address lookup with an active person (also through an alias address and in another letter case), a person who is no longer active, an unknown address and a hostile one; not against your directory.
 
+## Review what it recorded
+
+Settings > Integrations > **Mail consistency review** (Admin and CERT) lists the cases that got at least one fact in the last 28 days, newest first: the subject and sender, each fact with its points and reason, and a link to the case. Switch the window to 7 or 90 days at the top.
+
+For each case choose **False alarm** or **Confirmed** (and **Clear** to take a mark back). The line above the list counts them: how many mails raised facts, how many were marked false alarms, how many confirmed, how many are still not reviewed. That count is what the log-mode period is for. Run the connector for about four weeks, mark what you read, and only then decide whether any check may count towards a verdict (`score_replay` on a copy of production data is the other half of that decision).
+
+- The mark is per case, not per fact. A case with two facts where one is right and one is wrong should be marked by what you would do with it, and the reason you chose can go in a case comment.
+- Only the newest 200 cases are listed; the counts cover the whole window.
+- A mark belongs to its case: when the case is deleted, the mark goes with it.
+- Nothing here changes a verdict, a score or the mail itself.
+- API: `GET /api/settings/consistency-review/?days=28` and `PUT /api/settings/consistency-review/<case id>/` with `{"verdict": "false_alarm" | "confirmed" | null}`, both for accounts that hold `manage_settings`.
+
 ## Limits
 
 - Only the reported mail is seen, never the recipient's mailbox, so "first contact" cannot be known.

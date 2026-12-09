@@ -14,6 +14,7 @@ from api.views.case_report import CaseReportMarkdownView, CaseReportView
 from api.views.case_screenshot import CaseScreenshotView
 from api.views.challenge import CaseChallengeTokenView
 from api.views.comments import CaseCommentListCreateView
+from api.views.consistency_review import ConsistencyReviewListView, ConsistencyReviewMarkView
 from api.views.dashboard import (
     DashboardScopesView,
     DashboardSummaryView,
@@ -143,6 +144,8 @@ urlpatterns = [
     path("submissions/<int:submission_id>/urls/<int:url_id>/analyze/",
          SubmissionUrlAnalyzeView.as_view(), name="submission-url-analyze"),
 
+    path("settings/consistency-review/", ConsistencyReviewListView.as_view(), name="settings-consistency-review"),
+    path("settings/consistency-review/<int:case_id>/", ConsistencyReviewMarkView.as_view(), name="settings-consistency-review-mark"),
     path("settings/watch-rules/", WatchRuleListView.as_view(), name="settings-watch-rules"),
     path("settings/watch-rules/<int:pk>/", WatchRuleDetailView.as_view(), name="settings-watch-rule"),
     path("blocklist/<str:kind>/", BlocklistView.as_view(), name="blocklist"),

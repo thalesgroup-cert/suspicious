@@ -9,6 +9,7 @@ import {
   InsertDriveFileOutlined,
   MailOutlined,
   PsychologyOutlined,
+  FactCheckOutlined,
   RouterOutlined,
   TuneOutlined,
   VisibilityOutlined,
@@ -24,12 +25,13 @@ import { EditableListPanel } from "@/features/settings/components/EditableListPa
 import { FeederPanel } from "@/features/settings/components/FeederPanel";
 import { ScoringTable } from "@/features/settings/components/ScoringTable";
 import { WatchRulesPanel } from "@/features/settings/components/WatchRulesPanel";
+import { ConsistencyReviewPanel } from "@/features/settings/components/ConsistencyReviewPanel";
 import type { Permission } from "@/api/permissions";
 
-export type SectionKind = "list" | "toggle" | "scoring" | "ciso_users" | "domain_pair" | "connectors" | "ai_model" | "watch_rules";
+export type SectionKind = "list" | "toggle" | "scoring" | "ciso_users" | "domain_pair" | "connectors" | "ai_model" | "watch_rules" | "consistency_review";
 
 /** Sidebar keys: backend settings sections plus UI-only panels. */
-export type SectionKey = SettingsSection | "connectors" | "ai_model" | "watch_rules";
+export type SectionKey = SettingsSection | "connectors" | "ai_model" | "watch_rules" | "consistency_review";
 
 type SectionGroupKey = "lists" | "access" | "ingestion" | "scoring" | "integrations";
 
@@ -104,6 +106,8 @@ export function SectionContent({ section }: { section: SectionMeta }) {
       return <AiModelPanel />;
     case "watch_rules":
       return <WatchRulesPanel />;
+    case "consistency_review":
+      return <ConsistencyReviewPanel />;
     default:
       return null;
   }
@@ -197,6 +201,14 @@ export const SECTIONS: SectionMeta[] = [
     subtitle: "Enable integrations and tune their config.",
     icon: <HubOutlined />,
     kind: "connectors",
+  },
+  {
+    key: "consistency_review",
+    group: "integrations",
+    title: "Mail consistency review",
+    subtitle: "Mark what the sender checks recorded as a false alarm or confirmed.",
+    icon: <FactCheckOutlined />,
+    kind: "consistency_review",
   },
   {
     key: "ai_model",

@@ -21,6 +21,8 @@ vi.mock("@/features/settings/api", () => ({
   setIncludeSubdomains: vi.fn(),
   WATCH_FIELDS: ["subject", "body", "sender", "url", "attachment"],
   listWatchRules: vi.fn(async () => []),
+  listConsistencyReview: vi.fn(async () => ({ days: 28, counts: { total: 0, false_alarm: 0, confirmed: 0, unreviewed: 0 }, truncated: false, results: [] })),
+  markConsistencyReview: vi.fn(),
   createWatchRule: vi.fn(),
   updateWatchRule: vi.fn(),
   deleteWatchRule: vi.fn(),

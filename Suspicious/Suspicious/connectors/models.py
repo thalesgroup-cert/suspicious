@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -60,3 +61,22 @@ class ConnectorLink(models.Model):
 
     def __str__(self):
         return f"{self.connector}: case {self.case_id} -> {self.remote_id or '(pending)'}"
+
+
+class ConsistencyReview(models.Model):
+    """An Admin or CERT verdict on the facts ``mail_consistency`` recorded for one case: a false alarm, or confirmed.
+
+    One row per case. The share of false alarms among the reviewed cases is what the log-mode review of the connector
+    is meant to produce before any check may count towards a verdict."""
+    FALSE_ALARM = "false_alarm"
+    CONFIRMED = "confirmed"
+    VERDICT_CHOICES = ((FALSE_ALARM, "False alarm"), (CONFIRMED, "Confirmed"))
+
+    case = models.OneToOneField("case_handler.Case", on_delete=models.CASCADE, related_name="consistency_review")
+    verdict = models.CharField(max_length=12, choices=VERDICT_CHOICES)
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    reviewed_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"case {self.case_id}: {self.verdict}"
+

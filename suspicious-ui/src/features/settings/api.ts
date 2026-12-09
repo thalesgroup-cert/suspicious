@@ -261,3 +261,38 @@ export async function updateWatchRule(id: number, patch: Partial<WatchRuleInput 
 export async function deleteWatchRule(id: number): Promise<void> {
   await api.delete(`/settings/watch-rules/${id}/`);
 }
+
+export type ConsistencyVerdict = "false_alarm" | "confirmed";
+
+export type ConsistencyFact = { key: string; points: number; reason: string };
+
+export type ConsistencyReviewMark = { verdict: ConsistencyVerdict; reviewer: string | null; reviewed_at: string };
+
+export type ConsistencyReviewRow = {
+  case_id: number;
+  created: string;
+  subject: string;
+  sender: string;
+  points: number;
+  facts: ConsistencyFact[];
+  review: ConsistencyReviewMark | null;
+};
+
+export type ConsistencyReviewList = {
+  days: number;
+  counts: { total: number; false_alarm: number; confirmed: number; unreviewed: number };
+  /** True when more cases were recorded than the newest ones listed. */
+  truncated: boolean;
+  results: ConsistencyReviewRow[];
+};
+
+/** What the Mail consistency connector recorded in the last `days` days, newest first. */
+export async function listConsistencyReview(days: number): Promise<ConsistencyReviewList> {
+  return (await api.get("/settings/consistency-review/", { params: { days } })).data;
+}
+
+/** Mark a case a false alarm or confirmed; null clears the mark. */
+export async function markConsistencyReview(caseId: number, verdict: ConsistencyVerdict | null): Promise<{ case_id: number; review: ConsistencyReviewMark | null }> {
+  return (await api.put(`/settings/consistency-review/${caseId}/`, { verdict })).data;
+}
+
