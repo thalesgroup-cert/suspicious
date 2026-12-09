@@ -2,6 +2,7 @@ import chardet
 import datetime
 import dateutil
 import email
+import email.errors
 import email.utils
 import email.message
 import email.header
@@ -32,6 +33,13 @@ import classes.services.visible_text as visible_text
 MAILBOX_LOGGER_NAME = "email-feeder.mailbox"
 ATTACHMENTS_DIR_NAME = "attachments"
 ANALYSIS_DIR_PREFIX = "analysis_"
+
+
+# A mail the parser cannot read (a header with a newline, bad encoding) fails the same way every cycle. After this
+# many failures in a row it is marked seen and logged once, so it stops being re-read every poll. Transient errors
+# (storage, IMAP, network) are never counted: a mail must stay unseen until its upload succeeds.
+MAX_POISON_TRIES = 3
+_UNREADABLE = (email.errors.MessageError, UnicodeError, ValueError)
 
 
 class Mailbox:
@@ -248,19 +256,37 @@ class Mailbox:
 
         return processed_emails
 
+    def _give_up_on(self, email_id: bytes, error: Exception) -> None:
+        """Mark a mail that failed to parse MAX_POISON_TRIES times seen, so it is not re-read forever."""
+        self.__logger.error(
+            f"giving up on email ID {email_id} after {MAX_POISON_TRIES} unreadable attempts ({type(error).__name__}); "
+            f"marking it seen. It stays in the mailbox for an analyst."
+        )
+        try:
+            self.mark_emails_as_seen([email_id])
+        except classes.models.mail_exceptions.MailboxOperationError:
+            pass  # still unseen: it is tried again, and the failure is already logged
+
     def process_unseen_emails(self, email_ids: list[bytes]):
         processed_emails: list[classes.models.mail.SuspiciousMailResponse] = []
 
         # Process each fetched email ID
         for email_id in email_ids:
+            tries = self.__dict__.setdefault("_Mailbox__poison_tries", {})
             try:
                 _processed_mails = self.process_unseen_email(email_id)
             except Exception as e:
                 self.__logger.error(
                     f"An unexpected error occured while processing email with ID {email_id}.\n{repr(e)}"
                 )
+                if isinstance(e, _UNREADABLE):
+                    tries[email_id] = tries.get(email_id, 0) + 1
+                    if tries[email_id] >= MAX_POISON_TRIES:
+                        self._give_up_on(email_id, e)
+                        tries.pop(email_id, None)
                 continue
             else:
+                tries.pop(email_id, None)
                 processed_emails.extend(_processed_mails)
 
         return processed_emails
