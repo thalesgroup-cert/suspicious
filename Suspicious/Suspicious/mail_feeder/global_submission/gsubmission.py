@@ -97,7 +97,7 @@ class GlobalSubmissionService:
             fetch_mail_logger.debug(f"Getting mail zip path for MinIO email: {email_id}")
             mail_zip = self._get_mail_zip_path(workdir, email_id)
             fetch_mail_logger.debug(f"Handling common tasks for MinIO email: {email_id}")
-            self._handle_common_tasks(instance, email_id, mail_zip, bucket_name)
+            self._handle_common_tasks(instance, email_id, mail_zip, bucket_name, defer_launch=True)
             fetch_mail_logger.info(f"Finalized MinIO email for email_id={email_id}")
 
     def _extract_reported_by_from_user_submission(self, workdir: str) -> Optional[str]:
@@ -135,8 +135,10 @@ class GlobalSubmissionService:
 
         `defer_launch` hands the launching to a Celery task and returns once the case
         exists. The web upload uses it: a link-heavy mail took longer than the gunicorn
-        timeout when every job was launched inside the request. The IMAP feeder already
-        runs in a worker and keeps launching inline.
+        timeout when every job was launched inside the request. The IMAP feeder's bucket
+        scan uses it too: starting a Cortex job costs about a second and a case starts
+        about six, so launching inline in the one serial scan loop capped ingest at
+        about nine cases a minute; as tasks, the worker's processes launch in parallel.
         """
 
         user = UserCreationService().get_or_create_user(instance.reportedBy)

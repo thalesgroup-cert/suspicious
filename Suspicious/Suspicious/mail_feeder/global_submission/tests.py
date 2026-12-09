@@ -165,6 +165,15 @@ class GlobalSubmissionServiceTests(TestCase):
         instance.save.assert_called_once()
         m_common.assert_called_once()
 
+    @patch.object(GlobalSubmissionService, "_handle_common_tasks")
+    @patch.object(GlobalSubmissionService, "_extract_reported_by_from_user_submission")
+    def test_the_feeder_path_hands_the_launching_to_a_task(self, m_extract, m_common):
+        """The IMAP feeder's scan used to start every analyzer inline: about 1 s per Cortex job and six jobs a case
+        made a burst of mails take 6.5 s each to become cases. The case is created, the launch is queued."""
+        m_extract.return_value = "minio@example.com"
+        self.service._handle_instance_for_minio(MagicMock(), "email123", "/tmp/work", "bucket-1")
+        self.assertIs(m_common.call_args.kwargs.get("defer_launch"), True)
+
     # =========================
     # list_eml_files
     # =========================
