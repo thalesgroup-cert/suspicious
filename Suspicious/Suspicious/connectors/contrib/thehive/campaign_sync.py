@@ -54,7 +54,8 @@ def load_member(case, store, own_domains) -> MemberMaterial | None:
     return MemberMaterial(info, material, kept, skipped, iocs, _read_preview(store, mail))
 
 
-def _update(client, alert_id: str, content: CampaignContent, new_case_ids: list[int]) -> None:
+def _update(client, alert: dict, content: CampaignContent, new_case_ids: list[int]) -> None:
+    alert_id = alert["_id"]
     existing = client.list_observables(alert_id)
     have_files = {h for o in existing if o["dataType"] == "file"
                   for h in (o.get("attachment") or {}).get("hashes", [])[:1]}
@@ -68,10 +69,13 @@ def _update(client, alert_id: str, content: CampaignContent, new_case_ids: list[
     for part in content.files:
         if hashlib.sha256(part.data).hexdigest() not in have_files:
             client.add_file_observable(alert_id, part, content.tlp, content.pap)
-    client.patch_alert(alert_id, {
-        "title": content.title, "description": content.description,
-        "severity": content.severity, "tags": content.tags,
-    })
+    fields = {"title": content.title, "description": content.description, "severity": content.severity}
+    # TheHive replaces the tag list it is sent, so send tags only to add one that is missing, on top of the alert's own: an
+    # analyst's tags stay. If the alert's tags are not known, write none.
+    current = alert.get("tags")
+    if isinstance(current, list) and (missing := [t for t in content.tags if t not in current]):
+        fields["tags"] = [*current, *missing]
+    client.patch_alert(alert_id, fields)
     if new_case_ids:
         client.add_comment(alert_id, "New mail(s) joined the campaign: cases "
                            + ", ".join(f"#{c}" for c in new_case_ids))
@@ -95,7 +99,7 @@ def sync_campaign(campaign: Campaign, client, store, *, ui_base: str, own_domain
         if alert is None:
             alert, outcome = client.create_alert(content), "created"
         else:
-            _update(client, alert["_id"], content, [m.case_id for m in pending])
+            _update(client, alert, content, [m.case_id for m in pending])
             outcome = "updated"
 
         # The Attachments tab holds the rendered mails; the files themselves are file
