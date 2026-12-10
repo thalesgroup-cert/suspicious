@@ -4,6 +4,7 @@ import logging
 from typing import Optional
 from django.contrib.auth import get_user_model
 from django.db.models import Q
+from profiles.email_identity import find_user, normalize_email
 from settings.models import WatcherLegitDomain
 
 from mail_feeder.global_submission.gsubmission import GlobalSubmissionService as glo
@@ -29,7 +30,7 @@ def _get_user_by_email(email: str) -> Optional[object]:
     """
     if not email or "@" not in email:
         return None
-    return User.objects.filter(email__iexact=email).first()
+    return find_user(email)
 
 
 def _get_user_by_username_variants(username: str) -> Optional[object]:
@@ -65,7 +66,7 @@ def _get_user_by_username_variants(username: str) -> Optional[object]:
     query = Q()
     for variant in variants:
         for domain in legit_domains:
-            query |= Q(email__iexact=f"{variant}@{domain}")
+            query |= Q(email__iexact=normalize_email(f"{variant}@{domain}"))
 
     return User.objects.filter(query).first()
 

@@ -80,3 +80,29 @@ def normalize_email(address) -> str:
 
 def same_address(a, b) -> bool:
     return bool(a and b) and normalize_email(a) == normalize_email(b)
+
+
+def find_user(address):
+    """The account of the person who owns ``address``, or None. The canonical address is tried first (as the email, then as
+    the username), then the address as written, so an account made under an alias address before the aliases were set up is
+    still found until it is merged. Active accounts win, then the oldest; an inactive account is still returned when it is
+    the only one, so a reporter who was disabled keeps their cases. Two accounts for one address are logged, never raised."""
+    from django.contrib.auth import get_user_model
+
+    raw = address.strip() if isinstance(address, str) else ""
+    if not raw:
+        return None
+    User = get_user_model()
+    canonical = normalize_email(raw)
+    tried = []
+    for field, value in (("email__iexact", canonical), ("username__iexact", canonical), ("email__iexact", raw), ("username__iexact", raw)):
+        if (field, value) in tried:
+            continue
+        tried.append((field, value))
+        users = list(User.objects.filter(**{field: value}).order_by("-is_active", "date_joined", "id")[:5])
+        if users:
+            if len(users) > 1:
+                logger.warning("%d accounts match %s (%s); the oldest active one is used. Run merge_duplicate_users to see them.",
+                               len(users), canonical, ", ".join(str(u.pk) for u in users))
+            return users[0]
+    return None
