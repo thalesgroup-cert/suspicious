@@ -115,6 +115,26 @@ class Ldap:
         return search_results
 
     @staticmethod
+    def directory_uids(address):
+        """The ``uid`` values of the directory entries whose mail is ``address`` (through the domain aliases), or None when the
+        directory cannot be searched. Read-only; used by merge_duplicate_users --check-directory."""
+        try:
+            server = Ldap().initialize_ldap()
+            try:
+                found = server.search_s(_ldap_config().get("base_dn"), ldap.SCOPE_SUBTREE,
+                                        f"(mail={ldap.filter.escape_filter_chars(normalize_email(address))})", ["uid"])
+            finally:
+                server.unbind_s()
+        except Exception as e:  # noqa: BLE001
+            logger.warning("directory uid lookup failed for %r: %s", address, e)
+            return None
+        uids = []
+        for _dn, attrs in found or []:
+            for value in (attrs or {}).get("uid", []):
+                uids.append(value.decode() if isinstance(value, bytes) else str(value))
+        return uids
+
+    @staticmethod
     def process_search_results(instance, search_results):
         """
         Process the search results and create user profiles.
