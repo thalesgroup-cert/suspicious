@@ -76,7 +76,8 @@ def analyse_case(case_id: int, config: dict) -> list[checks.Fact] | None:
     directory = build_directory(config) if config.get("directory_check", True) is not False else None
     return checks.evaluate(email.message_from_bytes(raw, policy=email.policy.default), directory=directory,
                            own_domains=company_domains(), internal_check=config.get("internal_sender_check", True) is not False,
-                           internal_exceptions=_list(config.get("internal_sender_exceptions")))
+                           internal_exceptions=_list(config.get("internal_sender_exceptions")),
+                           attachment_check=config.get("attachment_check", True) is not False)
 
 
 class MailConsistencyConnector(Connector):
@@ -107,6 +108,8 @@ class MailConsistencyConnector(Connector):
                         help="Compare a sender that uses a company address with the directory: unknown address, former employee, other name."),
             ConfigField("internal_sender_exceptions", "str", default="",
                         help="Addresses the internal-sender check leaves alone (shared, service and list mailboxes), comma separated, * allowed."),
+            ConfigField("attachment_check", "bool", default=True,
+                        help="Compare what the text says about attachments with the attachments: none attached, another file name, another real type, a password in the file name."),
         ),
     )
 

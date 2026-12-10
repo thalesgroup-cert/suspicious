@@ -18,8 +18,14 @@ Mail is read in English, French, Italian and Spanish: the labels of a pasted hea
 | `directory_name_mismatch` | 3 | the sender uses a **company address**, its owner is an active person, and the display name is not theirs (a name that cannot be judged, such as one word or an address, is left alone) |
 | `former_employee_sender` | 8 | the sender uses a company address that belongs to a person who is **no longer active** in the directory: a dormant or taken-over account. Needs a directory that keeps people who left, flagged not active |
 | `unknown_internal_sender` | 4 | the sender uses a company domain, but **nobody in the directory has that address**. The noisiest of the five: shared mailboxes, service accounts and lists are not people, so list them in `internal_sender_exceptions` |
+| `attachment_missing` | 4 | the sender's own text says something is attached ("please find attached", "ci-joint", "in allegato", "adjunto") and the mail has no attachment |
+| `attachment_only_images` | 4 | the text says a document is attached, and the only attachments are images (a signature logo, perhaps) |
+| `attachment_name_differs` | 5 | the text names a file (`invoice_2026.pdf`) and no attachment has that name |
+| `attachment_kind_differs` | 4 to 8 | the text speaks of an attached PDF, invoice or spreadsheet, and the real type, read from the content, is a program, disk image, script or page (8), a web page (6) or an archive (4) |
+| `filename_repeats_password` | 8 | a file name holds the password the text gives for opening it, which lets a mail filter read it |
+| `filename_has_recipient` | 3 | the file name holds the recipient's name, from an outside sender |
 
-Points are a starting proposal, grouped and capped so facts that tend to come together count once (thread 15, Reply-To 12, history 10, self-reply 12, identity 10). Nothing from the directory is shown in any fact, not even the owner's name. They are meant to be checked on real mail first.
+Points are a starting proposal, grouped and capped so facts that tend to come together count once (thread 15, Reply-To 12, history 10, self-reply 12, identity 10, attachment 12). Nothing from the directory is shown in any fact, not even the owner's name. They are meant to be checked on real mail first.
 
 Left alone on purpose: forwards (mail clients do not give them thread headers), bounces, calendar mail, attached messages, auto-generated and list mail.
 
@@ -36,6 +42,7 @@ Settings > Connectors > `mail_consistency`:
 | `active_filter` | `(Tpresent=true)` | the filter that keeps active people, as the LDAP login uses |
 | `mail_attributes` | `mail` | the attributes that hold a person's addresses; add alias attributes if you have them |
 | `internal_sender_check` | on | compare a company-address sender with the directory (the three facts above) |
+| `attachment_check` | on | compare the text's claims about attachments with the attachments (the six `attachment_*` and `filename_*` facts); only the sender's current text counts, not quoted history, a signature or a warning such as "do not open attachments" |
 | `internal_sender_exceptions` | empty | addresses to leave alone (shared, service and list mailboxes), comma separated, `*` allowed: `noreply@corp.example, *@service.corp.example` |
 
 A name matches when every part is in the same attribute, in any order, with titles and a bracketed note ignored; each part is tried as written and without accents. A directory entry with a middle initial does not match. How accents compare depends on the directory's matching rules (checked on OpenLDAP only; not on Active Directory).

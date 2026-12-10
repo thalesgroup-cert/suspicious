@@ -23,7 +23,7 @@ from connectors.contrib.domain_intel.names import find_lookalike, registrable
 from . import thread
 from .directory import normal_name
 
-GROUP_CAPS = {"thread": 15, "reply_to": 12, "history": 10, "self_reply": 12, "identity": 10}
+GROUP_CAPS = {"thread": 15, "reply_to": 12, "history": 10, "self_reply": 12, "identity": 10, "attachment": 12}
 _HOW = {
     "other_tld": "the same name on another extension",
     "lookalike_characters": "the same name written with look-alike characters",
@@ -238,7 +238,7 @@ def _addresses(msg, header: str) -> list[str]:
 
 
 def evaluate(msg, history: thread.History | None = None, directory=None, own_domains=(), internal_check=True,
-             internal_exceptions=()) -> list[Fact]:
+             internal_exceptions=(), attachment_check=True) -> list[Fact]:
     """Every fact the checks find in a message object (either email policy). ``directory`` (see directory.Directory) and
     ``own_domains`` enable the display-name check; without a directory it is skipped."""
     senders = _addresses(msg, "From")
@@ -256,6 +256,9 @@ def evaluate(msg, history: thread.History | None = None, directory=None, own_dom
         facts += fake_history(history, str(msg.get("Subject", "")), threaded)
         facts += self_reply(senders[0], _addresses(msg, "To"), _addresses(msg, "Cc"), _addresses(msg, "Reply-To"), history,
                             _URL.findall(history.current)[:20], _URL.findall(history.quoted)[:50], _hrefs(msg))
+        if attachment_check:
+            from . import attachment_facts  # not at the top: it needs Fact from this module
+            facts += attachment_facts.attachment_facts(msg, history, own_domains)
     return facts
 
 

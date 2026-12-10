@@ -57,7 +57,7 @@ class ConnectorTests(SimpleTestCase):
         m = MailConsistencyConnector.manifest
         m.validate()
         self.assertEqual((m.name, m.provides, m.enabled_by_default), ("mail_consistency", "analysis", False))
-        self.assertEqual({f.key for f in m.config_schema}, {"directory_check", "name_attributes", "active_filter", "mail_attributes", "internal_sender_check", "internal_sender_exceptions"})
+        self.assertEqual({f.key for f in m.config_schema}, {"directory_check", "name_attributes", "active_filter", "mail_attributes", "internal_sender_check", "internal_sender_exceptions", "attachment_check"})
         c = MailConsistencyConnector({})
         self.assertEqual([e.name for e in c.catalog(data_type="mail_archive")], [MAIL_CONSISTENCY])
         self.assertEqual(c.catalog(data_type="url"), [])
@@ -178,6 +178,13 @@ class InternalSenderConnectorTests(SimpleTestCase):
         out, _ = start(self.inside(), directory=self.People(("absent",)), config={"internal_sender_check": False})
         self.assertIsNone(out)
         out, _ = start(self.inside(), directory=self.People(("absent",)), config={"internal_sender_exceptions": "x@meridian.example, jean.*@meridian.example"})
+        self.assertIsNone(out)
+
+    def test_the_attachment_check_runs_by_default_and_can_be_switched_off(self):
+        msg = mail("Jean Dupont <jean.dupont@northwind-supplies.example>", body="Hello,\n\nPlease find attached the invoice.\n", threaded=False)
+        out, _ = start(msg)
+        self.assertEqual([f["key"] for f in out.finished.full["results"][0]["facts"]], ["attachment_missing"])
+        out, _ = start(msg, config={"attachment_check": False})
         self.assertIsNone(out)
 
     def test_the_mail_attributes_are_a_setting(self):
