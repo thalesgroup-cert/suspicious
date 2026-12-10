@@ -328,6 +328,15 @@ export default function AppLayout() {
           </Box>
           <HelpButton slim={isSlim} />
           <LogoutButton slim={isSlim} onLogout={handleLogout} />
+          {me?.version && (
+            <Typography
+              data-testid="app-version"
+              title={`Suspicious ${me.version}`}
+              sx={{ fontSize: 11, textAlign: "center", color: "text.disabled", userSelect: "text" }}
+            >
+              {isSlim ? me.version.replace(/^v/, "").split("-")[0] : `Suspicious ${me.version}`}
+            </Typography>
+          )}
         </Stack>
       </Box>
     </Box>

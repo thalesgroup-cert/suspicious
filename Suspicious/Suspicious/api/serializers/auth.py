@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework import serializers
 
@@ -185,6 +186,12 @@ class LogoutResponseSerializer(serializers.Serializer):
 class MeResponseSerializer(AuthenticatedUserSerializer):
     """
     GET /auth/me/ response: full identity + semantic_colors.
-    Subclasses AuthenticatedUserSerializer; no additional fields needed.
+    Subclasses AuthenticatedUserSerializer; adds the release the server runs.
     """
-    pass
+    version = serializers.SerializerMethodField()
+
+    class Meta(AuthenticatedUserSerializer.Meta):
+        fields = (*AuthenticatedUserSerializer.Meta.fields, "version")
+
+    def get_version(self, obj) -> str:
+        return settings.APP_VERSION

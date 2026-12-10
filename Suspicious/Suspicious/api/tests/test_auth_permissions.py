@@ -1,7 +1,7 @@
 """/auth/me and the login response carry the user's role permissions, so the UI can ask for a permission, not a group."""
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
@@ -45,3 +45,17 @@ class AuthPermissionsTest(TestCase):
     def test_the_login_user_carries_them_too(self):
         user = _user("login", ["CERT"])
         self.assertEqual(LoginUserSerializer(user).data["permissions"], sorted(ROLE_PERMISSIONS["CERT"]))
+
+
+class AppVersionTest(TestCase):
+    def version(self):
+        client = APIClient()
+        client.force_authenticate(_user("v.user"))
+        return client.get(reverse("me")).data["version"]
+
+    @override_settings(APP_VERSION="1.10.0")
+    def test_me_names_the_release_the_image_was_built_from(self):
+        self.assertEqual(self.version(), "1.10.0")
+
+    def test_a_build_without_a_release_says_dev(self):
+        self.assertEqual(self.version(), "dev")
