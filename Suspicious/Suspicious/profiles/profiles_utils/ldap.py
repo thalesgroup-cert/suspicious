@@ -6,6 +6,7 @@ try:
 except ImportError:
     ldap = None  # type: ignore[assignment]
 from django.contrib.auth.models import Group
+from profiles.email_identity import normalize_email
 from profiles.models import CISOProfile, UserProfile
 from django.contrib.auth import get_user_model
 
@@ -99,10 +100,12 @@ class Ldap:
             search_results: The search results from the LDAP server.
         """
         try:
-            # instance.username can be attacker/IdP-controlled (e.g. OIDC
-            # preferred_username); escape it so LDAP metacharacters can't
-            # widen or restructure the search filter.
-            safe_username = ldap.filter.escape_filter_chars(instance.username)
+            # The directory is searched by the person's canonical email, through the domain aliases: an SSO account is named by
+            # an employee id, and a mail-feeder account by whichever address the person wrote from. The username is the
+            # fallback for an account with no email. Either can be attacker/IdP-controlled (e.g. OIDC
+            # preferred_username); escape it so LDAP metacharacters can't widen or restructure the search filter.
+            email = instance.email if isinstance(instance.email, str) and instance.email.strip() else instance.username
+            safe_username = ldap.filter.escape_filter_chars(normalize_email(email))
             search_results = ldap_server.search_s(_ldap_config().get("base_dn"), ldap.SCOPE_SUBTREE,
                                                   f'(&(mail={safe_username})(Tpresent=true)(!(ou=admin))(!(TpreferredFirstName=Test)))',
                                                   ['mail', 'title', 'businessCategory', 'c'])
