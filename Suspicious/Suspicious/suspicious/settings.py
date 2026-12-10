@@ -56,6 +56,9 @@ FILES_BASE_DIR = Path(__file__).resolve().parent.parent
 
 from suspicious.secrets import get_secret
 
+# The release the image was built from (Dockerfile ARG APP_VERSION, set by the release workflow from the git tag).
+APP_VERSION = _os.environ.get("APP_VERSION") or "dev"
+
 SECRET_KEY = get_secret("app.secret_key", fail_fast=True)
 
 _debug_raw = _app.get("debug", False)

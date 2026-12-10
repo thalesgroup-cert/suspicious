@@ -156,6 +156,10 @@ COPY . .
 RUN mkdir -p /app/log /app/case /tmp/mail_feeder_global_submission \
     && chown -R suspicious:suspicious /app /var/log/cron.log /tmp/mail_feeder_global_submission
 
+# The release this image is built from, shown in the UI (the release workflow passes the git tag; a local build says dev).
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
+
 WORKDIR /app/Suspicious
 
 USER suspicious
