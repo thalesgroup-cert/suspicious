@@ -195,7 +195,7 @@ class FakeHistoryTest(SimpleTestCase):
         self.assertEqual(checks.evaluate(bounce), [])
 
 
-LURE = """Please review the attached document: https://docs-share.malicious.example/open?id=77
+LURE = """Please review the document: https://docs-share.malicious.example/open?id=77
 
 From: Sam Whitfield <sam.whitfield@meridian.example>
 Sent: Thursday, December 3, 2026 10:15 AM
