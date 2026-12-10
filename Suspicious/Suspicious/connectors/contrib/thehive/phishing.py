@@ -148,6 +148,41 @@ def _ticket_alert_observables(ticket) -> list:
     return out
 
 
+# The verdict words push_ticket tags an alert with: the lower-cased case_handler.Result values (a test keeps this in step).
+RESULT_TAGS = frozenset({"safe", "inconclusive", "unchallenged", "allowlisted", "failure", "suspicious", "dangerous"})
+
+
+def _is_ours(tag: str) -> bool:
+    """A tag Suspicious writes on a pushed alert: ``suspicious``, anything under ``suspicious:`` (the case, the pusher) and the
+    verdict word. A tag an analyst added (or the challenge flow's ``challenge`` and ``mail``) is not ours and is never removed.
+    An analyst's own tag that happens to be a bare verdict word is treated as ours."""
+    return tag == "suspicious" or tag.startswith("suspicious:") or tag in RESULT_TAGS
+
+
+def get_alert_tags(alert_id, thehive_url, api_key):
+    """The tags an alert has now, or None when they cannot be read (TheHive down, breaker open, an answer without tags)."""
+    headers = {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}
+    try:
+        data = _thehive_request("GET", f"{thehive_url}/api/v1/alert/{alert_id}", headers=headers, verify=_certificate_path()).json()
+    except pybreaker.CircuitBreakerError as e:
+        update_cases_logger.warning("[breaker:thehive] open: get_alert_tags skipped: %s", e)
+        return None
+    except (requests.exceptions.RequestException, OSError, ValueError) as e:  # OSError: no CA bundle at the configured path
+        update_cases_logger.warning("Could not read the tags of alert %s: %s", alert_id, e)
+        return None
+    tags = data.get("tags") if isinstance(data, dict) else None
+    return [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else None
+
+
+def merge_tags(existing, ours):
+    """The tags to write on an update: everything on the alert that is not ours, then ours. None when the current tags are
+    unknown, because writing a list TheHive replaces without knowing what it holds is how tags were lost."""
+    if existing is None:
+        return None
+    kept = [t for t in existing if not _is_ours(t)]
+    return kept + [t for t in ours if t not in kept]
+
+
 def update_alert(alert_id, fields, thehive_url, api_key):
     """PATCH an existing alert's fields (title/description/severity/tags)."""
     headers = {"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"}
@@ -179,7 +214,15 @@ def push_ticket(case, ticket, *, url, key, pushed_by=None) -> dict:
     existing = (case.thehive_alert_id or "").strip()
 
     if existing:
-        update_alert(existing, fields, url, key)
+        # TheHive replaces the tag list it is sent. Merge into what the alert has, so an analyst's tags (and the challenge flow's)
+        # survive; if the tags cannot be read, leave them alone rather than overwrite them.
+        merged = merge_tags(get_alert_tags(existing, url, key), fields["tags"])
+        update = {k: v for k, v in fields.items() if k != "tags"}
+        if merged is None:
+            update_cases_logger.warning("Alert %s updated without touching its tags: they could not be read.", existing)
+        else:
+            update["tags"] = merged
+        update_alert(existing, update, url, key)
         add_observables_to_item("alert", existing, observables, url, key)
         alert_id, action = existing, "updated"
     else:
