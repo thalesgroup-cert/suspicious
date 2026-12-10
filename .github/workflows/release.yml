@@ -77,6 +77,7 @@ jobs:
           pull: true
           build-args: |
             REFRESH_OS_PACKAGES=${{ github.run_id }}
+            APP_VERSION=${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.name }}

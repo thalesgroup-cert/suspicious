@@ -23,6 +23,8 @@ export type Me = {
   };
   theme?: string;
   auto_seasonal?: boolean;
+  /** The release the server runs ("v1.10.0"), or "dev" for a build that is not a release. */
+  version?: string;
 };
 
 type LoginResponse = {
