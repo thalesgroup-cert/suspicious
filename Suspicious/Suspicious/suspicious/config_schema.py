@@ -131,7 +131,15 @@ class FeaturesConfig(_Permissive):
 
 
 class EmailConfig(_Permissive):
-    pass
+    # Alias domain -> canonical domain, for people who write from more than one (see profiles.email_identity).
+    domain_aliases: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("domain_aliases")
+    @classmethod
+    def _aliases_are_straight(cls, v):
+        from profiles.email_identity import validate_aliases
+
+        return validate_aliases(v)
 
 
 class RedisConfig(_Permissive):
