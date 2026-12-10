@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.db import DatabaseError, models, transaction
+from django.db import DatabaseError, transaction
 
 from profiles.email_identity import normalize_email
 from profiles.profiles_utils.ldap import RESERVED_GROUP_NAMES, Ldap
