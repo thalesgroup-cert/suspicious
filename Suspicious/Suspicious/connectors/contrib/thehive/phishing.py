@@ -167,7 +167,7 @@ def get_alert_tags(alert_id, thehive_url, api_key):
     except pybreaker.CircuitBreakerError as e:
         update_cases_logger.warning("[breaker:thehive] open: get_alert_tags skipped: %s", e)
         return None
-    except (requests.exceptions.RequestException, ValueError) as e:
+    except (requests.exceptions.RequestException, OSError, ValueError) as e:  # OSError: no CA bundle at the configured path
         update_cases_logger.warning("Could not read the tags of alert %s: %s", alert_id, e)
         return None
     tags = data.get("tags") if isinstance(data, dict) else None

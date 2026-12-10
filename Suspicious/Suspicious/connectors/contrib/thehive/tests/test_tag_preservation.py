@@ -101,6 +101,8 @@ class MergeAndReadTest(SimpleTestCase):
                 self.assertIsNone(ph.get_alert_tags("~1", "https://hive", "k"))
         with respond(error=requests.exceptions.ConnectionError("down")):
             self.assertIsNone(ph.get_alert_tags("~1", "https://hive", "k"))
+        with respond(error=OSError("Could not find a suitable TLS CA certificate bundle")):
+            self.assertIsNone(ph.get_alert_tags("~1", "https://hive", "k"))
         import pybreaker
         with respond(error=pybreaker.CircuitBreakerError()):
             self.assertIsNone(ph.get_alert_tags("~1", "https://hive", "k"))
