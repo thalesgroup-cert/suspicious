@@ -148,13 +148,29 @@ jobs:
         # GHSA-8mgp-746c-j5xp  nltk model-artifact APIs bypass path security
         #                      (CVE-2026-81726) — TransitionParser /
         #                      AveragedPerceptron / PerceptronTagger unused.
+        #
+        # orjson 3.13.0 is the latest release (checked 2026-12-11) and all four
+        # advisories list it as the last affected version, so there is no fix to
+        # move to. It is in the image only as a chromadb 1.5.9 dependency; nothing
+        # in Suspicious/ imports it. chromadb uses it for the bodies it sends to and
+        # reads from the internal chromadb service, not for attacker-supplied JSON.
+        # Revisit when orjson ships a fixed release.
+        #
+        # PYSEC-2026-4403  GHSA-8w9h-qcf8-jg86  loads(): hash collisions between keys
+        # PYSEC-2026-4404  GHSA-gxwc-9pfr-x84p  dumps(): heap overflow, str then number
+        # PYSEC-2026-4405  GHSA-xx49-6mph-j9xm  loads(): use-after-free on a released memoryview
+        # PYSEC-2026-4406  GHSA-x24x-6cph-g679  dumps(): heap overflow closing nested arrays
         run: |
           pip-audit -r Suspicious/requirements.txt --strict \
             --ignore-vuln GHSA-f4j7-r4q5-qw2c \
             --ignore-vuln GHSA-36p7-vc44-83pf \
             --ignore-vuln GHSA-2wm9-hf6c-p5cr \
             --ignore-vuln GHSA-xph7-9rjv-w5fr \
-            --ignore-vuln GHSA-8mgp-746c-j5xp
+            --ignore-vuln GHSA-8mgp-746c-j5xp \
+            --ignore-vuln PYSEC-2026-4403 \
+            --ignore-vuln PYSEC-2026-4404 \
+            --ignore-vuln PYSEC-2026-4405 \
+            --ignore-vuln PYSEC-2026-4406
 
   pip-audit-email-feeder:
     needs: changes
