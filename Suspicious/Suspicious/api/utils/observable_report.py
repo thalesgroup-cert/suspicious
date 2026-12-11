@@ -28,12 +28,11 @@ def _parent_value(d):
 
 
 def _source_rows(reports, *, full: bool) -> tuple[list[dict], list]:
-    """Newest report per analyzer -> (source dicts, SourceVerdicts)."""
-    seen, sources, svs = set(), [], []
-    for rep in reports:
-        if rep.analyzer_id in seen:
-            continue
-        seen.add(rep.analyzer_id)
+    """Newest report per analyzer (an older success if the newest failed) -> (source dicts, SourceVerdicts)."""
+    from cortex_job.cortex_utils.latest import newest_per_key
+
+    sources, svs = [], []
+    for rep in newest_per_key(reports, lambda r: r.analyzer_id):
         sv = source_verdict_from_report(rep)
         svs.append(sv)
         sources.append({

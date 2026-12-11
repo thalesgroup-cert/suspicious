@@ -24,6 +24,10 @@ class Analyzer(models.Model):
     )
     analyzer_cortex_id = models.CharField(max_length=50, unique=True, db_index=True)
     is_active = models.BooleanField(default=True)
+    source = models.CharField(
+        max_length=100, default="cortex", db_index=True,
+        help_text="Name of the connector that owns this analyzer.",
+    )
     creation_date = models.DateTimeField(auto_now_add=True, db_index=True)
     last_update = models.DateTimeField(auto_now=True)
 
@@ -152,6 +156,11 @@ class CaseAnalyzerJob(models.Model):
         AnalyzerReport,
         on_delete=models.SET_NULL,
         related_name="case_jobs",
+        null=True, blank=True,
+    )
+    # The re-analysis that started this row (living verdict); null for the first analysis.
+    recheck = models.ForeignKey(
+        "case_handler.CaseRecheck", on_delete=models.SET_NULL, related_name="analyzer_jobs",
         null=True, blank=True,
     )
     status = models.CharField(

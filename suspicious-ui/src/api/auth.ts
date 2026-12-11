@@ -14,6 +14,8 @@ export type Me = {
   first_name?: string;
   last_name?: string;
   groups: string[];
+  /** What the user may do (see api/permissions.ts). */
+  permissions: string[];
   ciso_scope?: string;
   semantic_colors?: {
     result: ResultColors;
@@ -21,9 +23,11 @@ export type Me = {
   };
   theme?: string;
   auto_seasonal?: boolean;
+  /** The release the server runs ("v1.10.0"), or "dev" for a build that is not a release. */
+  version?: string;
 };
 
-export type LoginResponse = {
+type LoginResponse = {
   token?: string;
   expiry: string | null;
   user: {
@@ -33,6 +37,7 @@ export type LoginResponse = {
     first_name?: string;
     last_name?: string;
     groups: string[];
+    permissions: string[];
   };
 };
 

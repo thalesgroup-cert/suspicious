@@ -5,10 +5,10 @@ import io
 import logging
 from typing import Optional
 
-from django.conf import settings
 
 from cortex_job.cortex_utils.report_target import analyzer_report_target_value
 from common.storage import get_store
+from common.storage.buckets import bucket_name
 from score_process.scoring.screenshots import lookyloo, urlscan
 
 logger = logging.getLogger(__name__)
@@ -38,7 +38,7 @@ def capture(report) -> Optional[bytes]:
 
 def store(report, png: bytes) -> None:
     store = get_store()
-    bucket = getattr(settings, "SCREENSHOT_BUCKET", _DEFAULT_BUCKET)
+    bucket = bucket_name("screenshots")
     try:
         store.ensure_bucket(bucket)
     except Exception as exc:  # noqa: BLE001
@@ -50,4 +50,11 @@ def store(report, png: bytes) -> None:
     store.put(bucket, key, io.BytesIO(png), length=len(png), content_type="image/png")
     report.screenshot_bucket = bucket
     report.screenshot_key = key
-    report.save(update_fields=["screenshot_bucket", "screenshot_key"])
+    fields = ["screenshot_bucket", "screenshot_key"]
+    if "lookyloo" in (getattr(getattr(report, "analyzer", None), "name", "") or "").lower():
+        # The PNG is in the object store now; keeping its base64 in report_full only bloats the table.
+        stripped = lookyloo.strip(report.report_full)
+        if stripped != report.report_full:
+            report.report_full = stripped
+            fields.append("report_full")
+    report.save(update_fields=fields)

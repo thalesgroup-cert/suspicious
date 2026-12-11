@@ -21,6 +21,7 @@ vi.mock("@/api/client", () => ({
 import { getMe } from "@/api/auth";
 import { api } from "@/api/client";
 import HomePage from "../HomePage";
+import { permissionsFor } from "@/test/permissions";
 
 type Counts = { safe: number; inconclusive: number; suspicious: number; dangerous: number };
 const ZERO: Counts = { safe: 0, inconclusive: 0, suspicious: 0, dangerous: 0 };
@@ -85,7 +86,7 @@ describe("HomePage - Test Suite", () => {
 
   describe("Share card and threat distribution", () => {
     beforeEach(() => {
-      vi.mocked(getMe).mockResolvedValue({ ...fixtureMe, groups: [] });
+      vi.mocked(getMe).mockResolvedValue({ ...fixtureMe, groups: [], permissions: permissionsFor([]) });
     });
 
     it("counts the user's own submissions, not the verdict buckets", async () => {
@@ -134,7 +135,7 @@ describe("HomePage - Test Suite", () => {
     });
 
     it("CISO share card uses the scope count and scope wording", async () => {
-      vi.mocked(getMe).mockResolvedValue({ ...fixtureMe, groups: ["CISO"], ciso_scope: "EMEA" });
+      vi.mocked(getMe).mockResolvedValue({ ...fixtureMe, groups: ["CISO"], permissions: permissionsFor(["CISO"]), ciso_scope: "EMEA" });
       mockSummary({ scope_items: 40, user_items: 5, everyone_items: 182 }, ZERO);
       renderWithProviders(<HomePage />, { initialPath: "/" });
       await screen.findByText("Scope health");

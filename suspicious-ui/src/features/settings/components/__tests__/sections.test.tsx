@@ -30,6 +30,16 @@ describe("GROUPS", () => {
   });
 });
 
+describe("ips_allow section", () => {
+  it("is a plain list in the Detection lists group", () => {
+    const meta = SECTIONS.find((s) => s.key === "ips_allow");
+    expect(meta).toBeDefined();
+    expect(meta!.group).toBe("lists");
+    expect(meta!.kind).toBe("list");
+    expect(parseSection("ips_allow")).toBe("ips_allow");
+  });
+});
+
 describe("ai_model section", () => {
   const meta = SECTIONS.find((s) => s.key === "ai_model");
   it("is an integrations section", () => {
@@ -38,9 +48,9 @@ describe("ai_model section", () => {
   });
   it("is visible only to an Admin while the connector is enabled", () => {
     const m = meta!;
-    expect(isSectionVisible(m, ["Admin"], ["ai_model"])).toBe(true);
-    expect(isSectionVisible(m, ["CERT"], ["ai_model"])).toBe(false);
-    expect(isSectionVisible(m, ["Admin"], [])).toBe(false);
-    expect(isSectionVisible(SECTIONS[0], ["CERT"], [])).toBe(true);
+    expect(isSectionVisible(m, ["manage_ai_model"], ["ai_model"])).toBe(true);
+    expect(isSectionVisible(m, ["manage_settings"], ["ai_model"])).toBe(false);
+    expect(isSectionVisible(m, ["manage_ai_model"], [])).toBe(false);
+    expect(isSectionVisible(SECTIONS[0], ["manage_settings"], [])).toBe(true);
   });
 });

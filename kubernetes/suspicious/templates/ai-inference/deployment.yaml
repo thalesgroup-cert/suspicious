@@ -1,0 +1,84 @@
+{{- if .Values.aiInference.enabled }}
+{{- /* The model server the ai_model connector calls for the AI vote. One replica and Recreate on purpose:
+the server runs ONE uvicorn worker because the training job state lives in memory, and two pods would split
+it, and the weights volume is ReadWriteOnce. */ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "suspicious.fullname" . }}-ai-inference
+  labels:
+    {{- include "suspicious.labels" . | nindent 4 }}
+    app.kubernetes.io/component: ai-inference
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: ai-inference
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: ai-inference
+    spec:
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001 # the image's "inference" user (its Dockerfile creates it with this id)
+        fsGroup: 10001
+      containers:
+        - name: ai-inference
+          image: "{{ .Values.aiInference.image.repository }}:{{ .Values.aiInference.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.aiInference.image.pullPolicy }}
+          {{- include "suspicious.containerSecurityContextNonRoot" . | nindent 10 }}
+          env:
+            - name: AI_INFERENCE_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Release.Name }}-generated
+                  key: AI_INFERENCE_TOKEN
+            # The server only follows presigned URLs to these host:port pairs (the object store as the app
+            # presigns it, storage.s3.endpoint). Anything else is refused, which breaks training and bundles.
+            - name: AI_BUNDLE_HOSTS
+              value: {{ required "aiInference.bundleHosts is required when aiInference.enabled (host:port of storage.s3.endpoint)" .Values.aiInference.bundleHosts | quote }}
+            - name: LOG_LEVEL
+              value: {{ .Values.aiInference.logLevel | quote }}
+          ports:
+            - containerPort: 8090
+          # /health answers 503 until the vectorizer and the models are loaded
+          startupProbe:
+            httpGet:
+              path: /health
+              port: 8090
+            periodSeconds: 10
+            failureThreshold: 30
+          # /v2/health/live answers 200 even before the weights are loaded: killing a pod that is only
+          # waiting for its models would restart it forever
+          livenessProbe:
+            httpGet:
+              path: /v2/health/live
+              port: 8090
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          resources:
+            {{- toYaml .Values.aiInference.resources | nindent 12 }}
+          volumeMounts:
+            - name: models
+              mountPath: /worker/AIMailAnalyzer/models
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: models
+          persistentVolumeClaim:
+            claimName: {{ include "suspicious.fullname" . }}-ai-models
+        - name: tmp
+          emptyDir: {}
+{{- end }}

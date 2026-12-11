@@ -6,6 +6,7 @@ export type SettingsSection =
   | "campaign_domains_allow"
   | "emails_files_allow"
   | "filetypes_allow"
+  | "ips_allow"
   | "ciso_users"
   | "email_feeder"
   | "scoring"
@@ -18,13 +19,15 @@ export type ListItem = {
   created_at?: string;
   /** Username of whoever added the entry; null when unknown or the list is read-only. */
   added_by?: string | null;
+  /** Only the domain allow-list has it: the entry also covers every subdomain. Off unless chosen. */
+  include_subdomains?: boolean;
 };
 
 /** One add or remove recorded by the backend audit trail (starts when the feature was deployed). */
-export type ListChange = {
+type ListChange = {
   id: number;
   value: string;
-  action: "added" | "removed";
+  action: "added" | "removed" | "changed";
   /** Snapshot of the acting user's name; may be empty. */
   username: string;
   created_at: string;
@@ -58,7 +61,8 @@ export type EditableListSection =
   | "domains_deny"
   | "campaign_domains_allow"
   | "emails_files_allow"
-  | "filetypes_allow";
+  | "filetypes_allow"
+  | "ips_allow";
 
 /**
  * Structured response from POST /settings/list/<section>/.
@@ -68,7 +72,7 @@ export type EditableListSection =
  * watcher_conflicts — values already present in the paired Watcher list
  *                     (legit for allow, monitored for deny) — no action needed
  */
-export type AddItemsResult = {
+type AddItemsResult = {
   created: (string | number)[];
   duplicates: string[];
   watcher_conflicts: string[];
@@ -89,12 +93,13 @@ type SectionResponseMap = {
   campaign_domains_allow: ListItem[];
   emails_files_allow: ListItem[];
   filetypes_allow: ListItem[];
+  ips_allow: ListItem[];
   watcher_legit_domains: ListItem[];
   watcher_monitored_domains: ListItem[];
   ciso_users: CisoUser[];
 };
 
-export type Paginated<T> = { count: number; next: string | null; previous: string | null; results: T[] };
+type Paginated<T> = { count: number; next: string | null; previous: string | null; results: T[] };
 
 /**
  * Fetch every page of a paginated list endpoint and return the flattened array.
@@ -127,6 +132,15 @@ export async function addItems(
   values: string[]
 ): Promise<AddItemsResult> {
   const res = await api.post<AddItemsResult>(`/settings/list/${section}/`, { values });
+  return res.data;
+}
+
+export async function setIncludeSubdomains(
+  section: EditableListSection,
+  id: string,
+  include: boolean
+) {
+  const res = await api.patch(`/settings/list/${section}/${id}/`, { include_subdomains: include });
   return res.data;
 }
 
@@ -184,7 +198,7 @@ export type FeederHealth = {
   error: string | null;
   /** Self-reported status from the feeder ("ok" | "degraded"). null when the feeder is unreachable. */
   feeder_status?: "ok" | "degraded" | null;
-  /** Per-subsystem readiness (IMAP, MinIO). Empty object when the feeder is unreachable. */
+  /** Per-subsystem readiness (IMAP, object store). Empty object when the feeder is unreachable. */
   checks?: FeederHealthChecks;
 };
 
@@ -214,3 +228,71 @@ export async function addFromFile(
 
   return addItems(section, values);
 }
+
+export const WATCH_FIELDS = ["subject", "body", "sender", "url", "attachment"] as const;
+export type WatchField = (typeof WATCH_FIELDS)[number];
+
+export type WatchRule = {
+  id: number;
+  name: string;
+  pattern: string;
+  is_regex: boolean;
+  /** Empty means every field. */
+  fields: WatchField[];
+  enabled: boolean;
+  added_by: string | null;
+  created_at: string;
+};
+
+export type WatchRuleInput = Pick<WatchRule, "name" | "pattern" | "is_regex" | "fields">;
+
+export async function listWatchRules(): Promise<WatchRule[]> {
+  return fetchAllPages("/settings/watch-rules/") as Promise<WatchRule[]>;
+}
+
+export async function createWatchRule(input: WatchRuleInput): Promise<WatchRule> {
+  return (await api.post("/settings/watch-rules/", input)).data;
+}
+
+export async function updateWatchRule(id: number, patch: Partial<WatchRuleInput & { enabled: boolean }>): Promise<WatchRule> {
+  return (await api.patch(`/settings/watch-rules/${id}/`, patch)).data;
+}
+
+export async function deleteWatchRule(id: number): Promise<void> {
+  await api.delete(`/settings/watch-rules/${id}/`);
+}
+
+export type ConsistencyVerdict = "false_alarm" | "confirmed";
+
+export type ConsistencyFact = { key: string; points: number; reason: string };
+
+export type ConsistencyReviewMark = { verdict: ConsistencyVerdict; reviewer: string | null; reviewed_at: string };
+
+export type ConsistencyReviewRow = {
+  case_id: number;
+  created: string;
+  subject: string;
+  sender: string;
+  points: number;
+  facts: ConsistencyFact[];
+  review: ConsistencyReviewMark | null;
+};
+
+export type ConsistencyReviewList = {
+  days: number;
+  counts: { total: number; false_alarm: number; confirmed: number; unreviewed: number };
+  /** True when more cases were recorded than the newest ones listed. */
+  truncated: boolean;
+  results: ConsistencyReviewRow[];
+};
+
+/** What the Mail consistency connector recorded in the last `days` days, newest first. */
+export async function listConsistencyReview(days: number): Promise<ConsistencyReviewList> {
+  return (await api.get("/settings/consistency-review/", { params: { days } })).data;
+}
+
+/** Mark a case a false alarm or confirmed; null clears the mark. */
+export async function markConsistencyReview(caseId: number, verdict: ConsistencyVerdict | null): Promise<{ case_id: number; review: ConsistencyReviewMark | null }> {
+  return (await api.put(`/settings/consistency-review/${caseId}/`, { verdict })).data;
+}
+

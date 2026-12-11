@@ -21,6 +21,14 @@ vi.mock("@/features/settings/api", () => ({
   listItems: vi.fn(),
   addItems: vi.fn(),
   removeItem: vi.fn(),
+  setIncludeSubdomains: vi.fn(),
+  WATCH_FIELDS: ["subject", "body", "sender", "url", "attachment"],
+  listWatchRules: vi.fn(async () => []),
+  listConsistencyReview: vi.fn(async () => ({ days: 28, counts: { total: 0, false_alarm: 0, confirmed: 0, unreviewed: 0 }, truncated: false, results: [] })),
+  markConsistencyReview: vi.fn(),
+  createWatchRule: vi.fn(),
+  updateWatchRule: vi.fn(),
+  deleteWatchRule: vi.fn(),
   addFromFile: vi.fn(),
   fetchListHistory: vi.fn(),
   getFeederStatus: vi.fn(),
@@ -52,6 +60,7 @@ import {
 } from "@/features/settings/api";
 import { getEnabledConnectors } from "@/features/settings/components/connectors";
 import SettingsPage from "../SettingsPage";
+import { permissionsFor } from "@/test/permissions";
 void getFeederStatus;
 
 const ROUTE = "settings/:section?";
@@ -78,7 +87,7 @@ describe("SettingsPage - Test Suite", () => {
     });
 
     it("shows Not authorized for a user outside Admin and CERT", async () => {
-      vi.mocked(getMe).mockResolvedValue({ ...fixtureMeSuperuser, groups: ["Analyst"] });
+      vi.mocked(getMe).mockResolvedValue({ ...fixtureMeSuperuser, groups: ["Analyst"], permissions: permissionsFor(["Analyst"]) });
       open("/settings");
       expect(await screen.findByText(/not authorized/i)).toBeInTheDocument();
     });
@@ -217,7 +226,7 @@ describe("SettingsPage - AI model section visibility", () => {
   });
 
   it("hides it from a CERT-only user and redirects its URL", async () => {
-    vi.mocked(getMe).mockResolvedValue({ ...fixtureMeSuperuser, groups: ["CERT"] });
+    vi.mocked(getMe).mockResolvedValue({ ...fixtureMeSuperuser, groups: ["CERT"], permissions: permissionsFor(["CERT"]) });
     const { router } = open("/settings/ai_model");
     await waitFor(() => expect(router!.state.location.pathname).toBe("/settings/domains_allow"));
     await screen.findByRole("navigation", { name: "Settings sections" });

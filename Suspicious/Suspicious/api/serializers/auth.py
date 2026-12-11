@@ -1,7 +1,9 @@
+from django.conf import settings
 from django.contrib.auth import authenticate, get_user_model
 from rest_framework import serializers
 
 from profiles.models import CISOProfile, UserProfile, merge_semantic_colors
+from profiles.roles import role_permission_codes
 
 User = get_user_model()
 
@@ -31,7 +33,8 @@ class AuthenticatedUserSerializer(serializers.ModelSerializer):
     Full identity serializer used by GET /auth/me/.
 
     Includes:
-      - groups           list of group names (for role-based routing)
+      - groups           list of group names (identity: persona, role badge)
+      - permissions      the role permission codes the user's groups hold (what the UI asks about access)
       - ciso_scope       CISO scope string from CISOProfile, or "" for regular users
       - semantic_colors  user's color preferences, merged with defaults
       - theme            user's active theme name (e.g. "graphite", "future")
@@ -42,6 +45,7 @@ class AuthenticatedUserSerializer(serializers.ModelSerializer):
     /profile/ or /profile/colors/ roundtrip needed on page load.
     """
     groups          = serializers.SerializerMethodField()
+    permissions     = serializers.SerializerMethodField()
     ciso_scope      = serializers.SerializerMethodField()
     semantic_colors = serializers.SerializerMethodField()
     theme           = serializers.SerializerMethodField()
@@ -56,14 +60,18 @@ class AuthenticatedUserSerializer(serializers.ModelSerializer):
             "first_name",
             "last_name",
             "groups",
+            "permissions",
             "ciso_scope",
             "semantic_colors",
             "theme",
             "auto_seasonal",
         )
 
-    def get_groups(self, obj):
+    def get_groups(self, obj) -> list[str]:
         return list(obj.groups.values_list("name", flat=True))
+
+    def get_permissions(self, obj) -> list[str]:
+        return sorted(role_permission_codes(obj))
 
     def get_ciso_scope(self, obj) -> str:
         from profiles.profiles_utils.scope import clean_scope
@@ -107,6 +115,7 @@ class LoginUserSerializer(serializers.ModelSerializer):
     response only needs enough to bootstrap the session.
     """
     groups = serializers.SerializerMethodField()
+    permissions = serializers.SerializerMethodField()
 
     class Meta:
         model = User
@@ -115,10 +124,14 @@ class LoginUserSerializer(serializers.ModelSerializer):
             "username",
             "email",
             "groups",
+            "permissions",
         )
 
-    def get_groups(self, obj):
+    def get_groups(self, obj) -> list[str]:
         return list(obj.groups.values_list("name", flat=True))
+
+    def get_permissions(self, obj) -> list[str]:
+        return sorted(role_permission_codes(obj))
 
 
 # Auth serializers
@@ -173,6 +186,12 @@ class LogoutResponseSerializer(serializers.Serializer):
 class MeResponseSerializer(AuthenticatedUserSerializer):
     """
     GET /auth/me/ response: full identity + semantic_colors.
-    Subclasses AuthenticatedUserSerializer; no additional fields needed.
+    Subclasses AuthenticatedUserSerializer; adds the release the server runs.
     """
-    pass
+    version = serializers.SerializerMethodField()
+
+    class Meta(AuthenticatedUserSerializer.Meta):
+        fields = (*AuthenticatedUserSerializer.Meta.fields, "version")
+
+    def get_version(self, obj) -> str:
+        return settings.APP_VERSION

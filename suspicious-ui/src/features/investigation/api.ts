@@ -49,6 +49,12 @@ type InvestigationRow = {
   result: InvestigationResult | string;
   is_challengeable: boolean;
   is_challenged: boolean;
+  /** A simulated phishing campaign, not a real report. */
+  is_exercise?: boolean;
+  /** Names of the watch rules this case matched. */
+  watch_rules?: string[];
+  /** An analyst has saved a verdict on this case. */
+  is_reviewed?: boolean;
   /** Relative URL to the rendered .eml→png preview, or null when absent / not a mail. */
   mail_preview_url?: string | null;
 };
@@ -114,6 +120,11 @@ export type AnalysisHealth = {
 type InvestigationCaseInfos = {
   id?: number;
   verdict_explanation?: VerdictExplanationDTO | null;
+  watch_hits?: { rule: string; field: string; excerpt: string }[];
+  /** Links whose visible address differs from where they go (mails only). */
+  link_mismatches?: { shown: string; target: string }[];
+  /** Hidden or split content found in the mail (mails only). Advice: it does not change the verdict. */
+  content_flags?: { flag: string; detail: string }[];
   score?: number | null;
   confidence?: number | null;
   results?: string | null;
@@ -125,6 +136,17 @@ type InvestigationCaseInfos = {
   confidence_ai?: number | null;
   category_ai?: string | null;
   [key: string]: unknown;
+};
+
+/** One verdict a case has had. The list is empty until a second one exists (a re-analysis, for instance). */
+export type VerdictHistoryEntry = {
+  at: string;
+  reason: "initial" | "recheck" | "analyst" | "challenge" | string;
+  classification: string;
+  score: number | null;
+  confidence: number | null;
+  /** The verdict before, when the entry records a change. */
+  previous: string | null;
 };
 
 export type InvestigationDetails = {
@@ -139,6 +161,8 @@ export type InvestigationDetails = {
   result: InvestigationResult | string;
   is_challengeable: boolean;
   is_challenged: boolean;
+  is_exercise?: boolean;
+  is_reviewed?: boolean;
   ai_assessment?: AiAssessment | null;
   /** Relative URL to the rendered .eml→png preview, or null when absent / not a mail. */
   mail_preview_url?: string | null;
@@ -149,6 +173,7 @@ export type InvestigationDetails = {
   case_infos?: InvestigationCaseInfos;
   threat_classification?: ThreatClassification | null;
   analysis_health?: AnalysisHealth;
+  verdict_history?: VerdictHistoryEntry[];
   challenge_proposed_result?: "Safe" | "Dangerous" | "";
   challenge_reason?: string;
   reporter_context?: string;
@@ -161,13 +186,15 @@ export type InvestigationDetails = {
   [key: string]: unknown;
 };
 
-export type InvestigationListParams = {
+type InvestigationListParams = {
   page?: number;
   pageSize?: number;
   search?: string;
   status?: InvestigationStatus | "ALL";
   type?: InvestigationType | "ALL";
   result?: InvestigationResult | "ALL";
+  exercise?: "ALL" | "true" | "false";
+  reviewed?: "ALL" | "true" | "false";
   ordering?: string;
   from?: string;
   to?: string;
@@ -279,6 +306,9 @@ function normalizeRow(input: unknown): InvestigationRow {
     result: normalizeResult(row.result),
     is_challengeable: asBoolean(row.is_challengeable, false),
     is_challenged: asBoolean(row.is_challenged, false),
+    is_exercise: asBoolean(row.is_exercise, false),
+    watch_rules: asStringArray(row.watch_rules),
+    is_reviewed: asBoolean(row.is_reviewed, false),
   };
 }
 
@@ -364,6 +394,8 @@ function normalizeDetails(input: unknown): InvestigationDetails {
     result: normalizeResult(data.result),
     is_challengeable: asBoolean(data.is_challengeable, false),
     is_challenged: asBoolean(data.is_challenged, false),
+    is_exercise: asBoolean(data.is_exercise, false),
+    is_reviewed: asBoolean(data.is_reviewed, false),
     is_allowlisted: asBoolean(data.is_allowlisted, false),
     is_denylisted: asBoolean(data.is_denylisted, false),
     list_reason: asString(data.list_reason),
@@ -371,9 +403,27 @@ function normalizeDetails(input: unknown): InvestigationDetails {
     case_infos: normalizeCaseInfos(data.case_infos),
     threat_classification: normalizeThreat(data.threat_classification),
     analysis_health: normalizeHealth(data.analysis_health),
+    verdict_history: normalizeVerdictHistory(data.verdict_history),
     observable_group: parseObservableGroup(data.observable_group),
     raw: data.raw ?? data,
   };
+}
+
+function normalizeVerdictHistory(raw: unknown): VerdictHistoryEntry[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((r) => r && typeof r === "object" && typeof (r as Record<string, unknown>).at === "string")
+    .map((r) => {
+      const o = r as Record<string, unknown>;
+      return {
+        at: o.at as string,
+        reason: asString(o.reason),
+        classification: asString(o.classification),
+        score: typeof o.score === "number" ? o.score : null,
+        confidence: typeof o.confidence === "number" ? o.confidence : null,
+        previous: typeof o.previous === "string" && o.previous ? o.previous : null,
+      };
+    });
 }
 
 function mapSort(sort: InvestigationListParams["sort"]): string {
@@ -416,6 +466,8 @@ function buildInvestigationListParams(params: InvestigationListParams) {
     status: params.status && params.status !== "ALL" ? params.status : undefined,
     type: params.type && params.type !== "ALL" ? params.type : undefined,
     result: params.result && params.result !== "ALL" ? params.result : undefined,
+    exercise: params.exercise && params.exercise !== "ALL" ? params.exercise : undefined,
+    reviewed: params.reviewed && params.reviewed !== "ALL" ? params.reviewed : undefined,
     from_date: params.from || undefined,
     to_date: params.to || undefined,
     ordering: params.ordering ?? mapSort(params.sort),
@@ -447,6 +499,14 @@ export async function editGlobalCase(
   const payload: EditGlobalCasePayload = { score, confidence, classification };
   const res = await api.patch(`/investigations/${caseId}/edit-global/`, payload);
   return normalizeDetails(res.data);
+}
+
+export type ExerciseState = { is_exercise: boolean; exercise_source: string; exercise_domain: string };
+
+/** true/false is the analyst's final word; null hands the case back to the automatic rule. */
+export async function setExercise(caseId: number, isExercise: boolean | null): Promise<ExerciseState> {
+  const res = await api.put(`/investigations/${caseId}/exercise/`, { is_exercise: isExercise });
+  return res.data;
 }
 
 export async function redoAnalysis(

@@ -1,0 +1,41 @@
+{{- /* Copy of deployment/docker/chroma-proxy/default.conf.template (keep the two in sync), with Docker's
+resolver removed, Chroma reached on localhost (same pod) and nginx on 8080, because Chroma already holds 8000
+in the pod's network namespace. The nginx image fills ${CHROMA_TOKEN} from the environment at start. */ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "suspicious.fullname" . }}-chromadb-proxy
+  labels:
+    {{- include "suspicious.labels" . | nindent 4 }}
+    app.kubernetes.io/component: chromadb
+data:
+  default.conf.template: |
+    server_tokens off;
+
+    # Route allow-list. ChromaDB <= 1.5.9 has no patch for GHSA-36p7-vc44-83pf (code execution through a
+    # collection update with trust_remote_code), GHSA-2wm9-hf6c-p5cr and GHSA-xph7-9rjv-w5fr (cross-tenant
+    # access): all need a route Suspicious never calls. Only the single default tenant/database and the
+    # document operations the app uses get through. Matched on the raw request URI, which is also what is
+    # forwarded, so no encoding can slip a different path past the check.
+    map "$request_method $request_uri" $chroma_route_ok {
+        default 0;
+        "~^GET /api/v2/(heartbeat|version|auth/identity|pre-flight-checks)(\?.*)?$" 1;
+        "~^GET /api/v2/tenants/default_tenant(/databases/default_database(/collections(/[A-Za-z0-9_.-]+(/count)?)?)?)?(\?.*)?$" 1;
+        "~^POST /api/v2/tenants/default_tenant/databases/default_database/collections(\?.*)?$" 1;
+        "~^POST /api/v2/tenants/default_tenant/databases/default_database/collections/[0-9a-f-]+/(add|upsert|update|get|query|count|delete)(\?.*)?$" 1;
+    }
+
+    server {
+        listen 8080;
+        client_max_body_size 64m;
+        location / {
+            if ($http_x_chroma_token != "${CHROMA_TOKEN}") { return 401; }
+            if ($chroma_route_ok = 0) { return 403; }
+            proxy_set_header X-Chroma-Token "";
+            proxy_http_version 1.1;
+            proxy_set_header Connection "";
+            proxy_pass http://127.0.0.1:8000;
+            proxy_read_timeout 120s;
+            proxy_send_timeout 120s;
+        }
+    }

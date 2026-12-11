@@ -30,14 +30,13 @@ from typing import Optional
 
 import nh3
 import requests
-from django.conf import settings
 
 from common.storage import get_store
+from common.storage.buckets import bucket_name
 from mail_feeder.utils.email_preview.html_sanitizer import sanitize_email_html
 
 logger = logging.getLogger(__name__)
 
-_DEFAULT_PREVIEW_BUCKET = "mail-previews"
 
 
 _RENDER_WIDTH_PX = 900
@@ -53,6 +52,7 @@ _MAX_PNG_BYTES = 15 * 1024 * 1024
 # than the renderer's own per-request limit (30 s) so its answer is the one we get.
 _RENDERER_URL = os.environ.get("MAIL_RENDERER_URL", "http://mail_renderer:8080")
 _RENDER_TIMEOUT = (3, 40)
+_SCAN_TIMEOUT = (3, 20)
 
 _VISIBLE_HEADERS = ("From", "To", "Cc", "Subject", "Date", "Reply-To")
 
@@ -97,7 +97,7 @@ class Eml2PngRenderer:
             )
             return
 
-        bucket = getattr(settings, "MAIL_PREVIEW_BUCKET", _DEFAULT_PREVIEW_BUCKET)
+        bucket = bucket_name("previews")
         key = f"{mail.pk}.png"
 
         _ensure_bucket(client, bucket)
@@ -236,6 +236,24 @@ class Eml2PngRenderer:
                 logger.exception("Failed to decode text/plain body")
 
         return "<em>(empty body)</em>"
+
+    def scan_qr(self, png_bytes: bytes) -> list[str]:
+        """The texts of the QR codes drawn in a rendered preview, via the renderer's /scan (the decoder runs in the
+        isolated container, never here). Never raises: an unreachable or busy renderer means no codes found."""
+        with requests.Session() as session:
+            session.trust_env = False
+            try:
+                resp = session.post(
+                    f"{_RENDERER_URL}/scan", data=png_bytes,
+                    headers={"Content-Type": "image/png"}, timeout=_SCAN_TIMEOUT,
+                )
+                if resp.status_code != 200:
+                    logger.warning("mail renderer /scan answered %s", resp.status_code)
+                    return []
+                return [str(c["text"]) for c in resp.json().get("codes", []) if c.get("text")]
+            except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError) as exc:
+                logger.warning("QR scan skipped: %s", type(exc).__name__)
+                return []
 
     def _render_html_to_png(self, html: str) -> Optional[bytes]:
         # A session of our own with trust_env off: the renderer is an internal

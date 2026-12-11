@@ -56,6 +56,9 @@ FILES_BASE_DIR = Path(__file__).resolve().parent.parent
 
 from suspicious.secrets import get_secret
 
+# The release the image was built from (Dockerfile ARG APP_VERSION, set by the release workflow from the git tag).
+APP_VERSION = _os.environ.get("APP_VERSION") or "dev"
+
 SECRET_KEY = get_secret("app.secret_key", fail_fast=True)
 
 _debug_raw = _app.get("debug", False)
@@ -77,6 +80,10 @@ CSRF_TRUSTED_ORIGINS = _app.get("csrf_trusted_origins", ["https://localhost"])
 
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST   = True
+
+# Paths served over plain HTTP although SECURE_SSL_REDIRECT is on, for callers inside a trusted
+# network that cannot speak HTTPS (the feeder reading /api/config/ through a cluster Service).
+SECURE_REDIRECT_EXEMPT = list(_app.get("secure_redirect_exempt", []))
 
 if not DEBUG:
     SECURE_SSL_REDIRECT            = True
@@ -336,7 +343,7 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "api.exceptions.broker_aware_exception_handler",
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "api.authentication.KnoxCookieAuthentication",
-        "knox.auth.TokenAuthentication",
+        "api.authentication.KnoxHeaderAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
@@ -458,10 +465,6 @@ USE_I18N      = True
 USE_L10N      = True
 USE_TZ        = True
 
-# Submission groups
-
-SUBMISSION_ELEVATED_GROUPS = ("CERT", "CISO", "Admin")
-
 # Celery: broker (redis_broker container) + result backend (MariaDB)
 
 from celery.schedules import crontab
@@ -487,13 +490,21 @@ CELERY_BEAT_SCHEDULE = {
         "task": "tasp.tasks.fetch_emails",
         "schedule": 60.0,
     },
-    "sync-cortex": {
-        "task": "tasp.tasks.sync_cortex",
-        "schedule": 60.0,
-    },
     "update-ongoing-cases": {
         "task": "tasp.tasks.update_ongoing_cases",
         "schedule": 300.0,
+    },
+    "run-rechecks": {
+        "task": "tasp.tasks.run_rechecks",
+        "schedule": 300.0,
+    },
+    "recover-missing-ai": {
+        "task": "tasp.tasks.recover_missing_ai",
+        "schedule": 600.0,
+    },
+    "check-disk-space": {
+        "task": "tasp.tasks.check_disk_space",
+        "schedule": 600.0,
     },
     "fail-stale-jobs": {
         "task": "tasp.tasks.fail_stale_jobs",
@@ -539,7 +550,7 @@ APP_LOGGERS = [
     "hash_process", "file_process", "domain_process", "dashboard",
     "settings", "profiles", "tasp", "suspicious", "common", "ai_model",
 ]
-assert len(APP_LOGGERS) == len(set(APP_LOGGERS)), "duplicate name in APP_LOGGERS"
+assert len(APP_LOGGERS) == len(set(APP_LOGGERS)), "duplicate name in APP_LOGGERS"  # noqa: S101  # developer guard at import time
 
 
 def _app_logger(name: str) -> tuple[dict, dict]:

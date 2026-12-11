@@ -1,0 +1,18 @@
+Received: from relay.docs-share-notify.example (relay.docs-share-notify.example [198.51.100.88])
+	by mx.meridian.example with ESMTPS id 4Xq4; Mon, 07 Dec 2026 11:05:15 +0000
+From: "Shared Documents" <no-reply@docs-share-notify.example>
+To: haruto.sato@meridian.example
+Subject: Haruto, a document was shared with you: Q4 salary adjustments.xlsx
+Date: Mon, 07 Dec 2026 11:05:12 +0000
+Message-ID: <e0127bb3.20261207110512@docs-share-notify.example>
+Authentication-Results: mx.meridian.example; spf=pass smtp.mailfrom=docs-share-notify.example; dkim=pass header.d=docs-share-notify.example; dmarc=pass
+MIME-Version: 1.0
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+<html><body>
+<p>A confidential file was shared with you.</p>
+<p><a href="http://bit.example/Q4-salary">Open Q4 salary adjustments.xlsx</a></p>
+<p style="color:#ffffff;font-size:1px">verify account password login urgent</p>
+<p>Sign in with your Meridian email to view the document.</p>
+</body></html>

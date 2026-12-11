@@ -33,7 +33,7 @@ import {
   getPageTitle,
   type NavItemConfig,
 } from "@/layouts/nav";
-import { isElevatedGroups } from "@/layouts/nav";
+import { can } from "@/api/permissions";
 import { ACCOUNT_NAV, PRIMARY_NAV, SECTIONS, WORKSPACE_NAV } from "@/layouts/navConfig";
 import { HelpButton, LogoutButton, NavItem, NavSection, UserCard } from "@/layouts/components/navComponents";
 import { HelpTourProvider } from "@/features/help/HelpTourProvider";
@@ -63,7 +63,8 @@ export default function AppLayout() {
     retry: false,
   });
   const groups: string[] = (me as any)?.groups ?? [];
-  const isElevated = isElevatedGroups(groups);
+  // Who sees Investigation, the role badge and the elevated nav items: the investigate permission.
+  const isElevated = can(me, "investigate");
 
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const [hovered,    setHovered]    = React.useState(false);
@@ -327,6 +328,15 @@ export default function AppLayout() {
           </Box>
           <HelpButton slim={isSlim} />
           <LogoutButton slim={isSlim} onLogout={handleLogout} />
+          {me?.version && (
+            <Typography
+              data-testid="app-version"
+              title={`Suspicious ${me.version}`}
+              sx={{ fontSize: 11, textAlign: "center", color: "text.disabled", userSelect: "text" }}
+            >
+              {isSlim ? me.version.replace(/^v/, "").split("-")[0] : `Suspicious ${me.version}`}
+            </Typography>
+          )}
         </Stack>
       </Box>
     </Box>

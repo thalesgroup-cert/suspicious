@@ -13,6 +13,7 @@ import { getEnabledConnectors } from "@/features/settings/components/connectors"
 import { SECTIONS, SectionContent, isSectionVisible, parseSection } from "@/features/settings/components/sections";
 import { UnsavedProvider, useUnsavedKeys } from "@/features/settings/unsaved";
 import { useAccent } from "@/features/settings/useAccent";
+import { can } from "@/api/permissions";
 
 // Query roots the header Refresh covers: lists and scoring live under "settings", the feeder health chip under "feeder".
 const REFRESH_ROOTS = new Set(["settings", "connectors", "connector-config", "connector-deliveries", "feeder", "ai-model"]);
@@ -28,12 +29,12 @@ function SettingsBody() {
 
   const meQuery = useQuery<Me>({ queryKey: ["me"], queryFn: getMe, retry: false });
   const me = meQuery.data;
-  const groups = me?.groups ?? [];
+  const permissions = me?.permissions ?? [];
   // Same key the gallery toggle invalidates, so enabling ai_model shows the section without a reload.
   const enabledQuery = useQuery({ queryKey: ["enabledConnectors"], queryFn: getEnabledConnectors, staleTime: 60_000 });
   const enabled = enabledQuery.data ?? [];
-  const hidden = new Set(SECTIONS.filter((s) => !isSectionVisible(s, groups, enabled)).map((s) => s.key));
-  const isAllowed = groups.includes("Admin") || groups.includes("CERT");
+  const hidden = new Set(SECTIONS.filter((s) => !isSectionVisible(s, permissions, enabled)).map((s) => s.key));
+  const isAllowed = can(me, "manage_settings");
 
   if (meQuery.isLoading) {
     return (

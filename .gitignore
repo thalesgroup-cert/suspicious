@@ -1,3 +1,6 @@
+# ===== Python user installs (pip install --user in a working copy) =====
+.local/
+
 # ===== Logs =====
 *.log
 *.log.*
@@ -57,8 +60,11 @@ suspicious-ui/public/brand/*.svg
 
 # ===== Service data / runtime volumes =====
 chromadb
+# the Helm chart's templates for ChromaDB are code, not data
+!kubernetes/**/chromadb/
 elasticsearch
 cortex
+!Suspicious/Suspicious/connectors/contrib/cortex/
 minio
 db_suspicious/data
 backup
@@ -97,3 +103,4 @@ Thumbs.db
 .env.data
 .env.pre-db-auth.*
 .env.data.pre-db-auth.*
+docs/plans/.evidence/

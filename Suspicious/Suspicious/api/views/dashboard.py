@@ -48,6 +48,10 @@ class DashboardLimitOffsetPagination(LimitOffsetPagination):
     max_limit = 1000
 
 
+# The limits MonthYearQueryMixin and the summary serializer enforce; declared so a client does not send what is refused.
+MONTH_PARAM = OpenApiParameter("month", {"type": "integer", "minimum": 1, "maximum": 12}, OpenApiParameter.QUERY, required=True)
+YEAR_PARAM = OpenApiParameter("year", {"type": "integer", "minimum": 2000, "maximum": 2100}, OpenApiParameter.QUERY, required=True)
+
 class UserCasesMonthlyStatsFilter(django_filters.FilterSet):
     month = django_filters.CharFilter(field_name="month", required=True)
     year = django_filters.CharFilter(field_name="year", required=True)
@@ -69,8 +73,8 @@ class DashboardSummaryView(APIView):
 
     @extend_schema(
         parameters=[
-            OpenApiParameter("month", int, OpenApiParameter.QUERY, required=True),
-            OpenApiParameter("year", int, OpenApiParameter.QUERY, required=True),
+            MONTH_PARAM,
+            YEAR_PARAM,
             OpenApiParameter(
                 "scope",
                 str,
@@ -181,8 +185,8 @@ class MonthlyCasesSummaryAggregateView(MonthYearQueryMixin, APIView):
 
     @extend_schema(
         parameters=[
-            OpenApiParameter("month", int, OpenApiParameter.QUERY, required=True),
-            OpenApiParameter("year", int, OpenApiParameter.QUERY, required=True),
+            MONTH_PARAM,
+            YEAR_PARAM,
         ],
         responses=MonthlyCasesSummaryAggregateSerializer,
         description="Aggregate case statistics for a given month and year.",
@@ -227,8 +231,8 @@ class UserCasesMonthlyStatsAggregateView(MonthYearQueryMixin, APIView):
 
     @extend_schema(
         parameters=[
-            OpenApiParameter("month", int, OpenApiParameter.QUERY, required=True),
-            OpenApiParameter("year", int, OpenApiParameter.QUERY, required=True),
+            MONTH_PARAM,
+            YEAR_PARAM,
         ],
         responses=UserCasesMonthlyStatsAggregateRowSerializer(many=True),
         description="Aggregate per-user case statistics for a given month and year.",

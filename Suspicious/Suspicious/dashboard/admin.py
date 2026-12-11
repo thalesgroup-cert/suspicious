@@ -111,5 +111,6 @@ class UserCasesMonthlyStatsAdmin(ImportExportModelAdmin):
     list_display = ('id', 'user', 'month', 'year', 'total_cases', 'creation_date', 'last_update')
     list_filter = ('month', 'year', 'creation_date')
     list_select_related = ('user',)
-    search_fields = ('user__username', 'month', 'year')
+    autocomplete_fields = ('user',)
+    search_fields = ('user__username', 'user__email', 'user__last_name', 'month', 'year')
     ordering = ('-creation_date',)

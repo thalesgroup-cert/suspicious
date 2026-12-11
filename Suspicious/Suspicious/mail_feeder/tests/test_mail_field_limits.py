@@ -39,3 +39,29 @@ class OverLengthFieldsTest(TestCase):
     def test_short_values_are_untouched(self):
         res = EmailService().create_mail_instance(_data())
         self.assertEqual(Mail.objects.get(id=res.mail_id).subject, "hello")
+
+
+class SenderIsSavedTest(TestCase):
+    """The parser names the sender ``from_addr``; the mail record must still get it (it never did: ``mail_from`` stayed empty)."""
+
+    def _parsed(self, sender):
+        from mail_feeder.email_parser.models import EmailDataModel as Parsed
+
+        return Parsed(
+            reportedBy="jordan.kim@meridian.example",
+            **{
+                "from": sender, "to": "suspicious@meridian.example", "reportedSubject": "hello", "reportedText": ["hi"],
+                "date": "Tue, 06 Oct 2026 14:55:00 +0000", "headers": {}, "id": "<abc@x>", "attachments": [],
+            },
+        )
+
+    def test_the_sender_of_the_parsed_email_reaches_the_mail(self):
+        res = EmailService().create_mail_instance(self._parsed("Boss <boss@meridiangroup.com>").dict())
+        self.assertTrue(res.success, res.error)
+        self.assertEqual(Mail.objects.get(id=res.mail_id).mail_from, "Boss <boss@meridiangroup.com>")
+
+    def test_an_explicit_mail_from_still_wins_and_a_missing_sender_stays_empty(self):
+        res = EmailService().create_mail_instance(_data(from_addr="other@x.test"))
+        self.assertEqual(Mail.objects.get(id=res.mail_id).mail_from, "bad@evil.example")
+        res = EmailService().create_mail_instance(_data(mail_from=""))
+        self.assertEqual(Mail.objects.get(id=res.mail_id).mail_from, "")

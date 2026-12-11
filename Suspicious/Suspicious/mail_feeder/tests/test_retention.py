@@ -4,7 +4,7 @@ from dataclasses import replace
 from datetime import timedelta
 from unittest import mock
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 from django.utils import timezone
 
 from common.storage.fake import FakeObjectStore
@@ -57,6 +57,18 @@ class PurgeMailPreviewsTest(SimpleTestCase):
             result = purge_mail_previews(older_than_days=90, dry_run=True)
         self.assertEqual(_keys(store), ["1.png"])
         self.assertEqual(result.deleted_count, 1)
+
+    def test_sweeps_the_configured_preview_bucket_not_the_default(self):
+        store = FakeObjectStore()
+        for name in ("mail-previews", "acme-previews"):
+            store.ensure_bucket(name)
+            store.put(name, "1.png", io.BytesIO(b"x" * 10), length=10)
+            info = store._buckets[name]["1.png"]
+            store._buckets[name]["1.png"] = replace(info, last_modified=timezone.now() - timedelta(days=100))
+        with mock.patch(PATCH, return_value=store), override_settings(MAIL_PREVIEW_BUCKET="acme-previews"):
+            purge_mail_previews(older_than_days=90)
+        self.assertEqual([o.name for o in store.list("acme-previews")], [])
+        self.assertEqual([o.name for o in store.list("mail-previews")], ["1.png"])
 
     def test_missing_bucket_is_a_noop(self):
         with mock.patch(PATCH, return_value=FakeObjectStore()):

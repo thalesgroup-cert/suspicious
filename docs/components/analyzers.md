@@ -173,11 +173,15 @@ missing or wrong `Authorization: Bearer ...` header answers `401`. Generate one 
 4. Set `integrations.chromadb.collection_name` to `suspicious_mails` (see
    [Campaign detection](#campaign-detection)).
 
-Only one connector may provide `mail_ai` at a time. Enabling a second answers `409`
-(`<name> already provides mail_ai`); disable the first one before enabling the other.
+`ai_model` is an `analysis` engine beside Cortex, for the `mail_archive` data type only and not
+general-purpose: disabling it never needs `force`. Its jobs are deferred (see
+[Deferred jobs](backend/connectors.md#deferred-jobs)).
 
-With the connector enabled, the AI analyzer gets a ledger row (`CaseAnalyzerJob`) with a `provider-`
-id instead of a Cortex job id. The Celery worker (`suspicious_celery`) reads the mail text from the
+With the connector enabled, the mail's archive is dispatched to the enabled analysis engines: an
+enabled Cortex is asked for the AI analyzer's name (one catalogue lookup per mail), but only an
+analyzer that declares the `mail_archive` data type is started, so only `ai_model` starts a job. The AI analyzer gets a ledger row
+(`CaseAnalyzerJob`) with an `ai_model-` id and no Cortex report; rows with a `provider-` id come
+from the retired `mail_ai` provider slot and still finish after the upgrade. The Celery worker (`suspicious_celery`) reads the mail text from the
 object store first: the mail's `.txt` and `.headers` objects, under `<mail_id>/` in the submission's
 own bucket, or under `<submission_id>/<mail_id>/` in the feeder bucket (`storage.s3.feeder_bucket`)
 when the submission came through the prefix layout. It starts there because the e-mail fetch task
@@ -520,6 +524,14 @@ with SMOTE and random oversampling when `v0` is active). The six checks:
 The version's manifest records `eligible` (all six passed) and every check's value, threshold and
 detail. A candidate that failed a check is still registered, with `eligible: false`.
 
+The gate report also carries `ranking`, which no check reads: for the candidate and the baseline,
+per class (one against the rest, averaged over the three repeats), the area under the
+precision-recall curve (`pr_auc`, fair when classes are unbalanced), the Brier score (`brier`, lower
+is better) and `recall_at_precision`: the share of the class caught while precision stays at or above
+0.95, which is what a SOC can promise. It is 0 when the class never reaches that precision, and
+`null` for a class with no mail in the dataset. Use it to compare a candidate with the active version
+beyond the six checks.
+
 The stored tier cutoffs: Medium at 0.60, High at `max(0.85, t)`, where `t` is the smallest
 probability whose held-out rows at or above it are 0.95 precise. When no probability reaches 0.95,
 High is 1.01 (unreachable).
@@ -780,17 +792,24 @@ connector gallery tile for `ai_model` carries a line pointing here, with a link 
 
 Five tabs:
 
-- **Overview:** connector health, the circuit breaker state with a reset (only while open or
-  half-open), the active version and its age (a warning past 60 days), labels by source and class,
-  the schedule, and "Retrain now".
-- **Candidate:** the newest candidate, its gate checks with value and threshold (failed checks
-  first), the campaign held-out result and the tier cutoffs. "Start shadow" is unavailable when the
-  candidate is not eligible or a shadow exists. Discard.
-- **Shadow:** age and live results against the promotion minimums, agreement, verdict changes with
-  review, campaign effects and the alert delta, the promotion conditions (met and unmet, in words),
-  Promote, Extend, Recheck, Discard.
-- **Versions:** history with counters and purity, and Rollback on the `previous` version.
-- **Ledger:** label mix with its jump warning, flagged labels with resolve, and the review queue.
+- **Overview:** the model in use and its age (a warning past 60 days), a pointer to a waiting
+  candidate or a running shadow, two status chips (inference server reachable, calls allowed or
+  paused by the circuit breaker, with a reset while open or half-open), a one-line training-data
+  summary linking to the Ledger, the schedule, and "Retrain now".
+- **Candidate:** the newest candidate with a pass or fail verdict, its gate checks with value and
+  threshold (failed checks first, named in words), the campaign held-out result and the tier
+  cutoffs. "Test on live mail" (starts the shadow) is unavailable when the candidate is not
+  eligible or a shadow exists. Discard.
+- **Shadow:** age and live results against the promotion minimums, a one-sentence agreement
+  summary, a readiness card (the promotion conditions, met and unmet, in words) with Promote, and
+  a queue of only what blocks promotion (risky verdict changes and alert differences, with case
+  links). "Mark all reviewed" reviews every open item of one kind with one shared note
+  (`POST /api/ai-model/reviews/all/`; one review row per case is still written). The full verdict
+  changes, campaign effects and agreement table are folded away. Extend, Recheck, Discard.
+- **Versions:** history with status chips (counters and purity behind a Details toggle), and
+  Rollback on the `previous` version.
+- **Ledger:** where the labels come from, the share of each class with its jump warning, labels to
+  confirm (resolve), and cases to double-check.
 
 Retrain, promote, rollback, discard, resolve and the breaker reset each ask for confirmation. A
 `409` is shown in words from its `codes`; the card shows only what the server confirmed. Every

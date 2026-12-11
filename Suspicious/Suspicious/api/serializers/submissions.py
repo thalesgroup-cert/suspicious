@@ -59,6 +59,27 @@ def resolve_case_type(obj: Case) -> str:
     return "UNKNOWN"
 
 
+def observable_group_label(obj: Case) -> str | None:
+    """The indicators of a multi-indicator case as "a, b, c +N more" (at most three named), or
+    "N indicator(s)" when none has a readable value; None when the case has no group. The one
+    wording the Submissions and Investigations lists share."""
+    if not getattr(obj, "observable_group_id", None):
+        return None
+    # .all() hits the prefetch cache of the list querysets; slicing or .count() would query per row.
+    artifacts = list(obj.observable_group.artifacts.all())
+    values = []
+    for artifact in artifacts[:3]:
+        observable = artifact.observable()
+        value = (getattr(observable, "address", None) or getattr(observable, "value", None)) if observable else None
+        if value:
+            values.append(value)
+    total = len(artifacts)
+    if values:
+        extra = f" +{total - len(values)} more" if total > len(values) else ""
+        return ", ".join(values) + extra
+    return f"{total} indicator(s)"
+
+
 def resolve_case_artifact(obj: Case) -> str:
     linked_file_or_mail = getattr(obj, "fileOrMail", None)
     linked_non_file_iocs = getattr(obj, "nonFileIocs", None)
@@ -89,7 +110,7 @@ def resolve_case_artifact(obj: Case) -> str:
                 or str(linked_non_file_iocs.hash_id)
             )
 
-    return obj.description or ""
+    return observable_group_label(obj) or obj.description or ""
 
 
 def resolve_analyzer_report_target(obj: AnalyzerReport) -> dict:
@@ -182,7 +203,6 @@ class SubmissionAnalyzerReportSerializer(serializers.ModelSerializer):
             "categories",
             "report_summary",
             "report_taxonomy",
-            "report_full",
             "target",
             "created_at",
             "allow_listed",
@@ -199,6 +219,14 @@ class SubmissionAnalyzerReportSerializer(serializers.ModelSerializer):
     @extend_schema_field(AnalyzerReportTargetSerializer)
     def get_target(self, obj):
         return resolve_analyzer_report_target(obj)
+
+
+class SubmissionAnalyzerReportFullSerializer(SubmissionAnalyzerReportSerializer):
+    """The same report plus the raw analyzer output (``?include=report_full``). Large: a screenshot
+    or VirusTotal report makes a response of megabytes, and the UI does not read it."""
+
+    class Meta(SubmissionAnalyzerReportSerializer.Meta):
+        fields = [*SubmissionAnalyzerReportSerializer.Meta.fields, "report_full"]
 
 
 class BaseSubmissionSerializer(serializers.ModelSerializer):
@@ -316,13 +344,18 @@ class SubmissionDetailsSerializer(SubmissionRowSerializer):
             "challenge_reason",
         ]
 
+    @extend_schema_field({"type": "object", "nullable": True, "additionalProperties": True})
     def get_ai_assessment(self, obj):
         return ai_assessment_for(obj, self.context.get("request"))
 
+    @extend_schema_field({"type": "array", "items": {"type": "object", "additionalProperties": True}})
     def get_analyzer_reports(self, obj):
         reports = self.context.get("analyzer_reports", [])
-        return SubmissionAnalyzerReportSerializer(reports, many=True).data
+        serializer = SubmissionAnalyzerReportFullSerializer if self.context.get("include_report_full") \
+            else SubmissionAnalyzerReportSerializer
+        return serializer(reports, many=True).data
 
+    @extend_schema_field({"type": "array", "items": {"type": "object", "additionalProperties": True}})
     def get_url_artifacts(self, obj):
         """
         Return ALL distinct URL objects linked to this case, from both:
@@ -363,6 +396,7 @@ class SubmissionDetailsSerializer(SubmissionRowSerializer):
 
         return result
 
+    @extend_schema_field({"type": "object", "additionalProperties": True})
     def get_case_infos(self, obj):
         return {
             "score": obj.final_score,

@@ -3,7 +3,7 @@
 #   DOCKERFILE – EMAIL FEEDER SERVICE           #
 #                                               #
 #################################################
-FROM python:3.14-slim AS runtime
+FROM python:3.15-slim AS runtime
 
 # -------------------------
 # Build-time arguments
@@ -29,7 +29,11 @@ ENV HTTP_PROXY=${HTTP_PROXY} \
 # System dependencies
 # (minimal + no recommends)
 # -------------------------
-RUN apt-get update && \
+# The base image lags the Debian archive: apply the pending security updates (see Suspicious/Dockerfile).
+ARG REFRESH_OS_PACKAGES=0
+RUN echo "OS package refresh ${REFRESH_OS_PACKAGES}" && \
+    apt-get update && \
+    apt-get upgrade -y --no-install-recommends && \
     apt-get install -y --no-install-recommends \
         ca-certificates \
         curl \
@@ -48,6 +52,10 @@ WORKDIR /app
 # -------------------------
 # Install uv (pinned)
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+
+# Bring the base image's own pip to a patched release. pip itself, not uv: uv leaves the old
+# pip-*.dist-info behind, which audits still flag.
+RUN python -m pip install --no-cache-dir --upgrade pip
 
 COPY requirements.txt .
 

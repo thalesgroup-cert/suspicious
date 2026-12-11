@@ -16,6 +16,10 @@ import tldextract
 from pathlib import Path
 from email import policy
 from bs4 import BeautifulSoup
+
+from common.calendar_text import parse_ics
+from common.visible_text import content_flags
+from mail_feeder.mail_utils.link_mismatch import find_link_mismatches
 from email.utils import parseaddr
 from email import message_from_bytes
 
@@ -36,6 +40,7 @@ tldcache = tldextract.TLDExtract(
     cache_dir=None,
     suffix_list_urls=(PSL_FILE.as_uri(),) if PSL_FILE.is_file() else (),
     fallback_to_snapshot=True,
+    include_psl_private_domains=True,  # alice.github.io is its own domain, not github.io
 )
 fetch_mail_logger = logging.getLogger('tasp.cron.fetch_and_process_emails')
 
@@ -63,7 +68,7 @@ def normalize_headers(raw_email_bytes):
     
     lines = raw_email.splitlines()
     normalized_lines = []
-    for i, line in enumerate(lines):
+    for line in lines:
         if line.startswith((' ', '\t')):
             normalized_lines.append(line)
         else:
@@ -79,6 +84,8 @@ def normalize_headers(raw_email_bytes):
 
 def email_analysis(filename, exclude_private_ip, check_spf, check_dkim, file_output):
     urls_list = []
+    link_mismatches = []
+    html_parts, plain_parts = [], []
     body_Hash = []
     hops_list = []
     hops_list_ip = []
@@ -267,7 +274,14 @@ def email_analysis(filename, exclude_private_ip, check_spf, check_dkim, file_out
                     continue
                 text = payload.decode('utf-8', errors='ignore')
 
+                # An invitation hides its payload in LOCATION, DESCRIPTION, URL and the people: no body text shows them.
+                if part.get_content_type() in ("text/calendar", "application/ics") or (part.get_filename() or "").lower().endswith(".ics"):
+                    invite = parse_ics(payload)
+                    candidates.extend(invite.urls)
+                    body_email.extend(invite.emails)
+
                 if part.get_content_type() == "text/plain":
+                    plain_parts.append(text)
                     candidates.extend(re.findall(r'(?:https?://|www\.)[^\s<>"]+', text))
                     body_IP.extend(re.findall(r"[0-9]+(?:\.[0-9]+){3}", str(part.get_payload()), re.DOTALL | re.X))
 
@@ -278,10 +292,12 @@ def email_analysis(filename, exclude_private_ip, check_spf, check_dkim, file_out
                         body_Hash.extend(re.findall(pattern, part.get_content(), re.IGNORECASE))
 
                 if part.get_content_type() == "text/html":
+                    html_parts.append(text)
                     try:
                         soup = BeautifulSoup(text, 'html.parser')
                         for a in soup.find_all('a', href=True):
                             candidates.append(a['href'])
+                        link_mismatches.extend(find_link_mismatches(text))
                         body_IP.extend(re.findall(r"[0-9]+(?:\.[0-9]+){3}", str(part.get_payload()), re.DOTALL | re.X))
 
                         body_email.extend(re.findall(r"[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~\-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,6}", part.get_content(),
@@ -294,8 +310,8 @@ def email_analysis(filename, exclude_private_ip, check_spf, check_dkim, file_out
                 if part.get_filename():
                     if part.get_payload(decode=True):
                         filename = part.get_filename()
-                        filemd5 = hashlib.md5(part.get_payload(decode=True)).hexdigest()
-                        filesha1 = hashlib.sha1(part.get_payload(decode=True)).hexdigest()
+                        filemd5 = hashlib.md5(part.get_payload(decode=True), usedforsecurity=False).hexdigest()
+                        filesha1 = hashlib.sha1(part.get_payload(decode=True), usedforsecurity=False).hexdigest()
                         filesha256 = hashlib.sha256(part.get_payload(decode=True)).hexdigest()
 
                         attachments_ist.append({"filename": filename, "MD5": filemd5, "SHA1": filesha1,
@@ -337,6 +353,17 @@ def email_analysis(filename, exclude_private_ip, check_spf, check_dkim, file_out
         if urls_list:
             result_meioc["urls"] = dict(zip(range(len(urls_list)), urls_list))
             result_meioc["domains"] = dict(zip(range(len(domains_list)), domains_list))
+
+        if link_mismatches:
+            result_meioc["link_mismatches"] = link_mismatches
+
+        try:
+            flags = content_flags(html_parts, plain_parts)
+        except Exception as exc:  # noqa: BLE001 -- a flag is advice, never a reason to lose the IOCs
+            fetch_mail_logger.warning("Content flags skipped (%s)", type(exc).__name__)
+            flags = []
+        if flags:
+            result_meioc["content_flags"] = flags
 
         if attachments_ist:
             result_meioc["attachments"] = attachments_ist

@@ -77,3 +77,29 @@ class ValidateConfigTests(unittest.TestCase):
         cfg = SuspiciousConfig.model_validate(_minimal_valid())
         self.assertEqual(cfg.database.host, "localhost")
         self.assertFalse(cfg.app.debug)
+
+
+class SecureRedirectExemptTests(unittest.TestCase):
+    def _app(self, **extra):
+        raw = _minimal_valid()
+        raw["app"].update(extra)
+        return raw
+
+    def test_default_is_empty(self):
+        self.assertEqual(validate_config(_minimal_valid())["app"]["secure_redirect_exempt"], [])
+
+    def test_patterns_are_accepted(self):
+        cfg = validate_config(self._app(secure_redirect_exempt=[r"^api/config/", r"^health$"]))
+        self.assertEqual(cfg["app"]["secure_redirect_exempt"], [r"^api/config/", r"^health$"])
+
+    def test_an_invalid_regex_is_rejected_with_its_position(self):
+        with self.assertRaises(ConfigValidationError) as ctx:
+            validate_config(self._app(secure_redirect_exempt=[r"^ok/", r"(unclosed"]))
+        message = str(ctx.exception)
+        self.assertIn("app.secure_redirect_exempt", message)
+        self.assertIn("(unclosed", message)
+
+    def test_a_string_instead_of_a_list_is_rejected(self):
+        with self.assertRaises(ConfigValidationError):
+            validate_config(self._app(secure_redirect_exempt="^api/config/"))
+

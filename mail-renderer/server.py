@@ -14,7 +14,13 @@ cannot pile up memory. A job stuck past WATCHDOG_SECONDS takes the process down
 and the container restart policy brings back a clean one.
 
 POST /render   body: UTF-8 HTML        -> 200 image/png
+POST /scan     body: PNG               -> 200 {"codes": [{"text", "format"}], "count": n}
 GET  /health                           -> 200 {"status": "ok", ...}
+
+/scan reads QR codes out of a rendered mail (the ones drawn with table cells or block characters never exist as an image
+attachment, so only the rendered page shows them). It is a decoder on an untrusted image, so it lives here: no network, the
+same seccomp profile, bounded input (bytes, pixels, codes, time) and one scan at a time. It only answers with the decoded
+text and never fetches it.
 """
 from __future__ import annotations
 
@@ -26,6 +32,8 @@ import threading
 import time
 from concurrent.futures import Future, TimeoutError as FutureTimeout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import io
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
@@ -40,6 +48,11 @@ WATCHDOG_SECONDS = int(os.environ.get("RENDER_WATCHDOG_S", "45"))
 QUEUE_MAX = int(os.environ.get("RENDER_QUEUE_MAX", "4"))
 RECYCLE_AFTER = int(os.environ.get("RENDER_RECYCLE_AFTER", "200"))
 PORT = int(os.environ.get("PORT", "8080"))
+MAX_SCAN_BYTES = int(os.environ.get("SCAN_MAX_PNG_BYTES", str(16 * 1024 * 1024)))  # above the backend's 15 MB preview cap
+MAX_SCAN_PIXELS = int(os.environ.get("SCAN_MAX_PIXELS", str(24_000_000)))
+MAX_SCAN_CODES = int(os.environ.get("SCAN_MAX_CODES", "10"))
+MAX_CODE_CHARS = 2000
+SCAN_LOCK_WAIT_S = float(os.environ.get("SCAN_LOCK_WAIT_S", "2"))
 
 CHROMIUM_ARGS = [
     # No name resolves, whatever the page asks for.
@@ -55,7 +68,7 @@ logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"),
 log = logging.getLogger("mail-renderer")
 
 _jobs: "queue.Queue[tuple[str, Future]]" = queue.Queue(maxsize=QUEUE_MAX)
-_state = {"ready": False, "renders": 0, "busy_since": 0.0}
+_state = {"ready": False, "renders": 0, "busy_since": 0.0, "scan_since": 0.0}
 
 
 def _launch(pw):
@@ -121,10 +134,49 @@ def _worker() -> None:
 def _watchdog() -> None:
     while True:
         time.sleep(5)
-        started = _state["busy_since"]
-        if started and time.monotonic() - started > WATCHDOG_SECONDS:
-            log.error("render stuck for over %ss, exiting so the container restarts", WATCHDOG_SECONDS)
-            os._exit(3)
+        for key in ("busy_since", "scan_since"):
+            started = _state[key]
+            if started and time.monotonic() - started > WATCHDOG_SECONDS:
+                log.error("%s stuck for over %ss, exiting so the container restarts", key, WATCHDOG_SECONDS)
+                os._exit(3)
+
+
+_scan_lock = threading.Lock()
+
+
+class ScanRefused(Exception):
+    """The image is not something /scan will decode; the message is safe to return."""
+
+
+def scan_png(png: bytes) -> list[dict]:
+    """The QR codes of a PNG as [{"text", "format"}]. Raises ScanRefused for input outside the limits."""
+    import zxingcpp
+    from PIL import Image
+
+    if png[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ScanRefused("not a PNG")
+    Image.MAX_IMAGE_PIXELS = MAX_SCAN_PIXELS  # Pillow raises DecompressionBombError past twice this
+    try:
+        with Image.open(io.BytesIO(png)) as img:
+            if img.width * img.height > MAX_SCAN_PIXELS:
+                raise ScanRefused("image too large")
+            img.load()
+            rgb = img.convert("L")
+    except ScanRefused:
+        raise
+    except Exception as exc:  # noqa: BLE001 -- a damaged or hostile image is refused, not a server error
+        raise ScanRefused("unreadable image") from exc
+    formats = [zxingcpp.BarcodeFormat.QRCode, zxingcpp.BarcodeFormat.MicroQRCode, zxingcpp.BarcodeFormat.RMQRCode]
+    found = zxingcpp.read_barcodes(rgb, formats=formats, try_rotate=True, try_downscale=True, try_invert=True)
+    seen, codes = set(), []
+    for code in found:
+        text = (code.text or "")[:MAX_CODE_CHARS]
+        if text and text not in seen:
+            seen.add(text)
+            codes.append({"text": text, "format": getattr(code.format, "name", str(code.format))})
+        if len(codes) >= MAX_SCAN_CODES:
+            break
+    return codes
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -151,7 +203,35 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(503, {"status": "starting"})
         self._json(200, {"status": "ok", "renders": _state["renders"]})
 
+    def _scan(self):
+        try:
+            length = int(self.headers.get("Content-Length", "-1"))
+        except ValueError:
+            length = -1
+        if length < 0:
+            return self._json(411, {"detail": "Content-Length required"})
+        if length > MAX_SCAN_BYTES:
+            self.close_connection = True
+            return self._json(413, {"detail": f"PNG over {MAX_SCAN_BYTES} bytes"})
+        png = self.rfile.read(length)
+        if not _scan_lock.acquire(timeout=SCAN_LOCK_WAIT_S):
+            return self._json(503, {"detail": "scanner busy"})
+        _state["scan_since"] = time.monotonic()  # the watchdog restarts the container if a decode never returns
+        try:
+            codes = scan_png(png)
+        except ScanRefused as exc:
+            return self._json(422, {"detail": str(exc)})
+        except Exception:  # noqa: BLE001
+            log.exception("scan failed")
+            return self._json(500, {"detail": "scan failed"})
+        finally:
+            _state["scan_since"] = 0.0
+            _scan_lock.release()
+        self._json(200, {"codes": codes, "count": len(codes)})
+
     def do_POST(self):
+        if self.path == "/scan":
+            return self._scan()
         if self.path != "/render":
             return self._json(404, {"detail": "not found"})
         try:

@@ -42,9 +42,17 @@ describe("KpiTrendPanels", () => {
     expect(within(reports).getByText("per week, first and last weeks may be partial")).toBeInTheDocument();
   });
 
+  it("splits out phishing exercises only when the month has some", () => {
+    const { unmount } = renderWithProviders(<KpiTrendPanels summary={summary} />);
+    expect(screen.queryByText(/phishing exercise/)).toBeNull();
+    unmount();
+    renderWithProviders(<KpiTrendPanels summary={{ ...summary, exercises: 12 }} />);
+    expect(screen.getByText("12 phishing exercises, 500 real")).toBeInTheDocument();
+  });
+
   it("says no data, with no arrow, when the previous month has no reports", () => {
     const empty = { safe: 0, inconclusive: 0, suspicious: 0, dangerous: 0, failure: 0 };
-    renderWithProviders(<KpiTrendPanels summary={{ ...summary, previous: { reports: 0, outcomes: empty } }} />);
+    renderWithProviders(<KpiTrendPanels summary={{ ...summary, previous: { reports: 0, outcomes: empty, triage: summary.previous.triage } }} />);
     expect(within(screen.getByRole("region", { name: "Reports" })).getByText("vs September: no data")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Dangerous" })).getByText("vs September: no data")).toBeInTheDocument();
     expect(document.querySelector('[data-testid^="Trending"]')).toBeNull();

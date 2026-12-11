@@ -62,6 +62,9 @@ class ListSectionConfig:
     queryset_factory: Callable[[], QuerySet] | None = None
     bulk_create_handler: Callable[[list[str], User], CreateResult] | None = None
     allow_delete: bool = True
+    # Extra per-row fields (e.g. the allow-list's include_subdomains) and the ones a PATCH may change.
+    extra_getter: Callable[[Model], dict[str, Any]] | None = None
+    patchable: tuple[str, ...] = ()
 
     def get_queryset(self) -> QuerySet:
         if self.queryset_factory is not None:
@@ -339,6 +342,8 @@ SETTINGS_LIST_SECTIONS: dict[str, ListSectionConfig] = {
             user=user,
             through_model=AllowListDomain,
         ),
+        extra_getter=lambda obj: {"include_subdomains": obj.include_subdomains},
+        patchable=("include_subdomains",),
     ),
     "domains_deny": ListSectionConfig(
         section="domains_deny",
@@ -430,6 +435,7 @@ class SettingsListSectionService:
                 "value": config.value_getter(obj),
                 "created_at": getattr(obj, config.created_at_attr, None),
                 "added_by": obj.user.username if track_user and obj.user else None,
+                **(config.extra_getter(obj) if config.extra_getter else {}),
             }
             for obj in config.get_queryset()
         ]
@@ -454,6 +460,27 @@ class SettingsListSectionService:
             )
             for v in values
         )
+
+    @classmethod
+    @transaction.atomic
+    def update_item(cls, section: str, item_id: str, changes: dict[str, Any], user: User) -> dict[str, Any]:
+        """Change a patchable field of one row (audited: the history says who widened or narrowed an entry)."""
+        config = cls.get_config(section)
+        allowed = set(config.patchable)
+        if not allowed:
+            raise ValidationError({"section": "This section has no editable fields."})
+        unknown = set(changes) - allowed
+        if unknown or not changes:
+            raise ValidationError({"detail": f"Editable fields: {', '.join(sorted(allowed))}."})
+        obj = config.get_queryset().filter(id=item_id).first()
+        if obj is None:
+            raise NotFound("Not found.")
+        for field, value in changes.items():
+            setattr(obj, field, value)
+        obj.save(update_fields=[*changes, "last_update"])
+        label = ", ".join(f"{k}={'on' if v else 'off'}" if isinstance(v, bool) else f"{k}={v}" for k, v in changes.items())
+        cls._log(section, "changed", [f"{config.value_getter(obj)} ({label})"], user)
+        return {"id": str(obj.id), "value": config.value_getter(obj), **(config.extra_getter(obj) if config.extra_getter else {})}
 
     @classmethod
     @transaction.atomic

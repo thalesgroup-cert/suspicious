@@ -15,6 +15,7 @@ from rest_framework.views import APIView
 from django.shortcuts import redirect
 
 from api.views.auth import _set_auth_cookies
+from profiles.email_identity import find_user, normalize_email
 
 try:
     import jwt
@@ -400,7 +401,7 @@ def _get_or_create_user(claims: dict, email: str) -> "User":
     Name fields are updated on every login so they stay in sync with the
     directory (e.g. after a legal name change).
     """
-    email = email.lower().strip()
+    email = normalize_email(email)
 
     username = (
         claims.get("preferred_username")
@@ -416,14 +417,18 @@ def _get_or_create_user(claims: dict, email: str) -> "User":
 
     last_name  = (claims.get("family_name") or "")[:150]
 
-    user, created = User.objects.get_or_create(
-        email=email,
-        defaults={
-            "username":   username,
-            "first_name": first_name,
-            "last_name":  last_name,
-        },
-    )
+    # One lookup for SSO and for the mail feeder, through the domain aliases (profiles.email_identity). A person who already has
+    # an account under another address of theirs, or two accounts for one address, no longer stops the login.
+    user, created = find_user(email), False
+    if user is None:
+        user, created = User.objects.get_or_create(
+            email=email,
+            defaults={
+                "username":   username,
+                "first_name": first_name,
+                "last_name":  last_name,
+            },
+        )
 
     if not created:
         update_fields = []

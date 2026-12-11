@@ -5,6 +5,8 @@ the image:
         --shm-size=1g -e HOME=/tmp mail-renderer:local python -m unittest -v test_server
 """
 import http.server
+import io
+import json
 import struct
 import threading
 import time
@@ -136,3 +138,83 @@ class RendererTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+
+def _qr_image(text: str):
+    """A QR code (with its quiet zone) as a grey PIL image, one pixel per module."""
+    import zxingcpp
+    from PIL import Image
+    code = zxingcpp.create_barcode(text, zxingcpp.BarcodeFormat.QRCode)
+    pixels = zxingcpp.write_barcode_to_image(code, scale=1, add_quiet_zones=True)
+    height, width = pixels.shape[:2]
+    return Image.frombytes("L", (width, height), bytes(pixels))
+
+
+def _png(img) -> bytes:
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    return out.getvalue()
+
+
+class ScanTests(RendererTests):
+    """/scan: QR codes in a rendered mail. Inherits the browser set-up of RendererTests (and its tests, harmlessly)."""
+
+    def scan(self, png: bytes):
+        status, body = self.post(png, path="/scan")
+        return status, (json.loads(body) if body[:1] == b"{" else body)
+
+    def test_a_qr_png_is_decoded(self):
+        status, out = self.scan(_png(_qr_image("https://evil.example/login?x=1").resize((300, 300), 0)))
+        self.assertEqual(status, 200)
+        self.assertEqual(out["count"], 1)
+        self.assertEqual(out["codes"][0]["text"], "https://evil.example/login?x=1")
+        self.assertEqual(out["codes"][0]["format"], "QRCode")
+
+    def test_a_qr_drawn_with_table_cells_is_found_after_the_real_render(self):
+        """The evasion this exists for: no image attachment, only table cells that Chromium draws."""
+        img = _qr_image("https://table.example/pay")
+        w, h = img.size
+        rows = "".join(
+            "<tr>" + "".join(
+                f'<td style="width:6px;height:6px;padding:0;background:{"#000" if img.getpixel((x, y)) < 128 else "#fff"}"></td>'
+                for x in range(w)) + "</tr>"
+            for y in range(h))
+        html = f'<table style="border-collapse:collapse" cellspacing="0" cellpadding="0">{rows}</table>'
+        status, png = self.post(html)
+        self.assertEqual(status, 200)
+        status, out = self.scan(png)
+        self.assertEqual(status, 200)
+        self.assertEqual([c["text"] for c in out["codes"]], ["https://table.example/pay"])
+
+    def test_a_page_with_no_code_gives_an_empty_answer(self):
+        status, png = self.post("<p>Hello, your parcel is on its way.</p>")
+        self.assertEqual(self.scan(png), (200, {"codes": [], "count": 0}))
+
+    def test_the_same_code_twice_is_reported_once(self):
+        img = _qr_image("https://dup.example/")
+        from PIL import Image
+        canvas = Image.new("L", (img.width * 2 + 20, img.height), 255)
+        canvas.paste(img, (0, 0))
+        canvas.paste(img, (img.width + 20, 0))
+        status, out = self.scan(_png(canvas.resize((canvas.width * 8, canvas.height * 8), 0)))
+        self.assertEqual((status, out["count"]), (200, 1))
+
+    def test_input_that_is_not_a_png_is_refused(self):
+        self.assertEqual(self.scan(b"GIF89a....")[0], 422)
+        self.assertEqual(self.scan(b"\x89PNG\r\n\x1a\nnot really")[0], 422)
+        self.assertEqual(self.scan(b"")[0], 422)
+
+    def test_an_image_with_too_many_pixels_is_refused_before_it_is_decoded(self):
+        from PIL import Image
+        big = Image.new("L", (6000, 5000), 255)  # 30 million pixels, a few KB as a PNG
+        status, out = self.scan(_png(big))
+        self.assertEqual((status, out["detail"]), (422, "image too large"))
+
+    def test_an_oversized_body_is_refused(self):
+        status, _ = self.post(b"\x89PNG\r\n\x1a\n" + b"0" * (server.MAX_SCAN_BYTES + 1), path="/scan")
+        self.assertIn(status, (0, 413))
+
+    def test_the_browser_still_renders_after_scans(self):
+        self.scan(b"junk")
+        self.assertEqual(self.post("<p>still here</p>")[0], 200)

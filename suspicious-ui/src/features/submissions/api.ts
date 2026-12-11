@@ -64,7 +64,7 @@ export type SubmissionAnalyzerReport = {
   categories: string[];
   report_summary: unknown;
   report_taxonomy: unknown;
-  report_full: unknown;
+  report_full?: unknown;
   target: {
     kind: AnalyzerTargetKind;
     id: number | null;
@@ -161,7 +161,7 @@ export type PaginatedSubmissionsResponse = {
   results: SubmissionRow[];
 };
 
-export type ListSubmissionsParams = {
+type ListSubmissionsParams = {
   mine?: boolean;
   ordering?: SubmissionOrdering;
   page?: number;
@@ -189,7 +189,7 @@ export async function challengeSubmission(
   return res.data;
 }
 
-export type PushToTheHiveResponse = {
+type PushToTheHiveResponse = {
   status: "created" | "updated";
   alert_id: string;
   alert_url: string;
@@ -202,7 +202,7 @@ export async function pushSubmissionToTheHive(
   return res.data;
 }
 
-export type AnalyzeUrlResponse = { status: string; url_id: number };
+type AnalyzeUrlResponse = { status: string; url_id: number };
 
 export async function analyzeUrl(
   submissionId: number,
@@ -212,4 +212,51 @@ export async function analyzeUrl(
     `/submissions/${submissionId}/urls/${urlId}/analyze/`,
   );
   return res.data;
+}
+
+export type AboutDomainFact = {
+  kind: "monitored" | "legitimate" | "detection";
+  domain: string;
+  rating?: number | null;
+  rating_label?: string;
+  details?: Record<string, string | number | boolean>;
+  status?: string;
+  source?: string;
+  corporate?: string;
+};
+
+export type AboutDomain = {
+  domain: string;
+  url_ids: number[];
+  lines: string[];
+  /** Analysts only: what Watcher holds on the domain. */
+  details?: AboutDomainFact[];
+};
+
+/** One host of the case (a link, a domain found in the mail, or the sender) that Watcher knows, with where it came from. */
+export type AboutIndicator = {
+  domain: string;
+  sources: { kind: "url" | "domain" | "sender"; value: string }[];
+  lines: string[];
+  details?: AboutDomainFact[];
+};
+
+export type AboutDomains = { enabled: boolean; elevated: boolean; domains: AboutDomain[]; indicators: AboutIndicator[] };
+
+/** What Watcher knows about the domains of a submission's links; `enabled` is false unless both Watcher connectors are on. */
+export async function getAboutDomains(submissionId: number): Promise<AboutDomains> {
+  const res = await api.get<Partial<AboutDomains>>(`/submissions/${submissionId}/about-domains/`);
+  const d = res.data ?? {};
+  return {
+    enabled: d.enabled === true,
+    elevated: d.elevated === true,
+    domains: Array.isArray(d.domains)
+      ? d.domains.filter((x): x is AboutDomain => !!x && typeof x.domain === "string" && Array.isArray(x.url_ids))
+          .map((x) => ({ ...x, lines: Array.isArray(x.lines) ? x.lines : [] }))
+      : [],
+    indicators: Array.isArray(d.indicators)
+      ? d.indicators.filter((x): x is AboutIndicator => !!x && typeof x.domain === "string" && Array.isArray(x.sources))
+          .map((x) => ({ ...x, lines: Array.isArray(x.lines) ? x.lines : [] }))
+      : [],
+  };
 }

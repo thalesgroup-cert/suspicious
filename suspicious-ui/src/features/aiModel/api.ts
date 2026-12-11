@@ -3,7 +3,7 @@ import { endpoints } from "@/api/endpoints";
 
 const base = endpoints.aiModel;
 
-export type Paged<T> = { count: number; next: string | null; previous: string | null; results: T[] };
+type Paged<T> = { count: number; next: string | null; previous: string | null; results: T[] };
 /** limit/offset, or the per-prefix keys of the shadow and queue sub-lists (e.g. flips_limit). */
 export type PageParams = Record<string, number | string | undefined>;
 
@@ -93,13 +93,17 @@ export type ShadowDetail = VersionSummary & {
   agreement: { class: Agreement; verdict: Agreement };
   flips: SubList<{ case_id: number; flip: string; live_result: string; would_be_result: string; reviewable: boolean; reviewed?: boolean }>;
   campaign_effects: SubList<{ case_id: number; effect: string; live_campaign_id: string | null; reviewable: boolean; reviewed?: boolean }>;
-  alert_delta: { candidate_only: SubList<number>; active_only: SubList<number> };
+  alert_delta: { candidate_only: SubList<{ case_id: number; reviewed: boolean }>; active_only: SubList<{ case_id: number; reviewed: boolean }> };
   conditions: string[];
+  /** What still blocks promotion; `results` holds the first few, `count` the total. */
+  to_review: {
+    flips: SubList<{ case_id: number; live_result: string; would_be_result: string }>;
+    alerts: SubList<{ case_id: number; side: "candidate" | "active" }>;
+  };
 };
-export type ShadowResponse = { shadow: null } | ShadowDetail;
+type ShadowResponse = { shadow: null } | ShadowDetail;
 
 export type ReviewKind = "flip" | "campaign";
-export type ReviewRow = { version_id: string; kind: ReviewKind; case_id: number; user: string | null; note: string; at: string };
 
 export type LabelMix = {
   now: Record<string, number>;
@@ -128,15 +132,14 @@ export type QueueResponse = {
 const get = async <T>(path: string, params?: PageParams): Promise<T> => (await api.get(`${base}${path}`, { params })).data;
 const post = async <T>(path: string, body: object = {}): Promise<T> => (await api.post(`${base}${path}`, body)).data;
 
-export type Note = { note?: string };
+type Note = { note?: string };
 /** version_id: the version the screen shows, so a stale screen is refused (409 state_changed). */
-export type VersionAction = Note & { version_id?: string };
+type VersionAction = Note & { version_id?: string };
 
 export const getStatus = () => get<AiModelStatus>("status/");
 export const getVersions = (p?: PageParams) => get<Paged<VersionRow>>("versions/", p);
 export const getCandidates = (p?: PageParams) => get<Paged<CandidateRow>>("candidates/", p);
 export const getShadow = (p?: PageParams) => get<ShadowResponse>("shadow/", p);
-export const getReviews = (p?: PageParams) => get<Paged<ReviewRow>>("reviews/", p);
 export const getJobs = (p?: PageParams) => get<Paged<JobRow>>("jobs/", p);
 export const getLedger = () => get<LedgerResponse>("ledger/");
 export const getFlags = (p?: PageParams) => get<Paged<FlagRow>>("flags/", p);
@@ -150,6 +153,8 @@ export const postExtend = (b: VersionAction & { days: number }) => post<VersionS
 export const postRecheck = (b: VersionAction) => post<{ job_id: string }>("recheck/", b);
 export const postReview = (b: VersionAction & { kind: ReviewKind; case_id: number; note: string }) =>
   post<{ version_id: string; kind: ReviewKind; case_id: number }>("reviews/", b);
+export const postReviewAll = (b: VersionAction & { kind: ReviewKind; note: string }) =>
+  post<{ version_id: string; kind: ReviewKind; reviewed: number }>("reviews/all/", b);
 export const postRetrain = (b: Note = {}) => post<{ job_id: string }>("retrain/", b);
 export const postResolveFlag = ({ id, keep, note }: { id: number; keep: boolean; note: string }) =>
   post<FlagRow>(`flags/${id}/resolve/`, { keep, note });

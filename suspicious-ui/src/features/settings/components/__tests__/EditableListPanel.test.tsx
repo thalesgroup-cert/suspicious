@@ -7,11 +7,12 @@ vi.mock("@/features/settings/api", () => ({
   listItems: vi.fn(),
   addItems: vi.fn(),
   removeItem: vi.fn(),
+  setIncludeSubdomains: vi.fn(),
   addFromFile: vi.fn(),
   fetchListHistory: vi.fn(),
 }));
 
-import { addItems, listItems, removeItem } from "@/features/settings/api";
+import { addItems, listItems, removeItem, setIncludeSubdomains } from "@/features/settings/api";
 import { EditableListPanel } from "@/features/settings/components/EditableListPanel";
 
 const mockList = vi.mocked(listItems);
@@ -39,6 +40,32 @@ describe("EditableListPanel", () => {
     expect(await screen.findByText("evil.com")).toBeInTheDocument();
     expect(screen.getByText("phish.net")).toBeInTheDocument();
     expect(screen.getByText("2 total")).toBeInTheDocument();
+  });
+
+  it("shows a subdomains switch only on the domain allow-list, off unless the row says so", async () => {
+    const user = userEvent.setup();
+    mockList.mockResolvedValue([
+      { id: "1", value: "corp.example", include_subdomains: true },
+      { id: "2", value: "github.io", include_subdomains: false },
+    ]);
+    vi.mocked(setIncludeSubdomains).mockResolvedValue({});
+    renderWithProviders(
+      <EditableListPanel section="domains_allow" title="Domains allowlist" placeholder="Add domains" />
+    );
+    expect(await screen.findByRole("switch", { name: "Include subdomains of corp.example" })).toBeChecked();
+    const shared = screen.getByRole("switch", { name: "Include subdomains of github.io" });
+    expect(shared).not.toBeChecked();
+    await user.click(shared);
+    await waitFor(() => expect(setIncludeSubdomains).toHaveBeenCalledWith("domains_allow", "2", true));
+  });
+
+  it("shows no subdomains switch on other lists", async () => {
+    mockList.mockResolvedValue([{ id: "1", value: "evil.com", include_subdomains: false }]);
+    renderWithProviders(
+      <EditableListPanel section="domains_deny" title="Domains denylist" placeholder="Add domains" />
+    );
+    await screen.findByText("evil.com");
+    expect(screen.queryByRole("switch", { name: /Include subdomains/ })).toBeNull();
   });
 
   it("shows the empty state when the list has no items", async () => {
@@ -449,5 +476,64 @@ describe("EditableListPanel", () => {
     await screen.findByText("evil.com");
     await user.type(screen.getByPlaceholderText("Filter entries…"), "zzz");
     expect(await screen.findByText('No entries matching "zzz"')).toBeInTheDocument();
+  });
+});
+
+describe("EditableListPanel value validation", () => {
+  const isEven = (v: string) => /^\d+$/.test(v) && Number(v) % 2 === 0;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockList.mockResolvedValue([]);
+  });
+
+  const renderValidated = () =>
+    renderWithProviders(
+      <EditableListPanel section="ips_allow" title="IP allowlist" placeholder="Add IPs" validate={isEven} valueLabel="even number" />
+    );
+
+  it("refuses a batch with an invalid value, names it, and keeps what was typed", async () => {
+    const user = userEvent.setup();
+    renderValidated();
+    const box = screen.getByPlaceholderText("Add IPs");
+    await user.type(box, "2, 3, x, 4");
+    await user.click(screen.getByRole("button", { name: /^add$/i }));
+
+    expect(mockAdd).not.toHaveBeenCalled();
+    expect(await screen.findByText("Not a valid even number: 3, x. Nothing was added.")).toBeInTheDocument();
+    expect(box).toHaveValue("2, 3, x, 4");
+    expect(box).toBeInvalid();
+  });
+
+  it("clears the message once the text is edited", async () => {
+    const user = userEvent.setup();
+    renderValidated();
+    const box = screen.getByPlaceholderText("Add IPs");
+    await user.type(box, "3");
+    await user.click(screen.getByRole("button", { name: /^add$/i }));
+    await screen.findByText(/Not a valid even number: 3/);
+    await user.type(box, "0");
+    expect(screen.queryByText(/Not a valid even number/)).not.toBeInTheDocument();
+  });
+
+  it("submits a valid batch and clears the box", async () => {
+    const user = userEvent.setup();
+    mockAdd.mockResolvedValue({ created: ["1", "2"], duplicates: [], watcher_conflicts: [] });
+    renderValidated();
+    const box = screen.getByPlaceholderText("Add IPs");
+    await user.type(box, "2, 4");
+    await user.click(screen.getByRole("button", { name: /^add$/i }));
+
+    await waitFor(() => expect(mockAdd).toHaveBeenCalledWith("ips_allow", ["2", "4"]));
+    expect(box).toHaveValue("");
+  });
+
+  it("does not validate anything when no validator is given", async () => {
+    const user = userEvent.setup();
+    mockAdd.mockResolvedValue({ created: ["1"], duplicates: [], watcher_conflicts: [] });
+    renderWithProviders(<EditableListPanel section="domains_allow" title="Domains" placeholder="Add domains" />);
+    await user.type(screen.getByPlaceholderText("Add domains"), "anything goes");
+    await user.click(screen.getByRole("button", { name: /^add$/i }));
+    await waitFor(() => expect(mockAdd).toHaveBeenCalledWith("domains_allow", ["anything", "goes"]));
   });
 });

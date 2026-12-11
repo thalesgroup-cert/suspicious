@@ -6,9 +6,11 @@ import {
   Chip,
   Checkbox,
   CircularProgress,
+  FormControlLabel,
   IconButton,
   InputAdornment,
   Stack,
+  Switch,
   TextField,
   Typography,
 } from "@mui/material";
@@ -30,6 +32,7 @@ import {
   addItems,
   listItems,
   removeItem,
+  setIncludeSubdomains,
   type EditableListSection,
   type ListItem,
 } from "@/features/settings/api";
@@ -52,6 +55,7 @@ const ListItemRow = React.memo(function ListItemRow({
   deleting,
   deleteDisabled,
   checkColor,
+  onToggleSubdomains,
 }: {
   item: ListItem;
   selected: boolean;
@@ -63,6 +67,8 @@ const ListItemRow = React.memo(function ListItemRow({
   deleteDisabled: boolean;
   /** Checked-box colour, computed once by the parent so rows stay cheap and memoised. */
   checkColor: string;
+  /** Given only for the domain allow-list; the row then shows its "subdomains" switch. */
+  onToggleSubdomains?: (item: ListItem) => void;
 }) {
   const theme = useTheme();
   const { enqueueSnackbar } = useSnackbar();
@@ -74,9 +80,9 @@ const ListItemRow = React.memo(function ListItemRow({
         display: "grid",
         alignItems: "center",
         columnGap: 0.5,
-        gridTemplateColumns: "auto minmax(0, 1fr) auto auto",
+        gridTemplateColumns: "auto minmax(0, 1fr) auto auto auto",
         // Added-by sits on its own line under the value, on every width.
-        gridTemplateAreas: '"check value copy del" ". date date date"',
+        gridTemplateAreas: '"check value sub copy del" ". date date date date"',
         pl: 0.5,
         pr: 1,
         py: 0.25,
@@ -107,6 +113,22 @@ const ListItemRow = React.memo(function ListItemRow({
         by={item.added_by}
         sx={{ gridArea: "date", pb: 0.5, pl: 0.5 }}
       />
+
+      {onToggleSubdomains && item.include_subdomains !== undefined ? (
+        <FormControlLabel
+          sx={{ gridArea: "sub", m: 0, mr: 0.5 }}
+          label={<Typography variant="caption">Subdomains</Typography>}
+          title="Also treat every subdomain of this entry as allow-listed. Leave off for shared hosts such as github.io."
+          control={
+            <Switch
+              size="small"
+              checked={item.include_subdomains}
+              onChange={() => onToggleSubdomains(item)}
+              slotProps={{ input: { "aria-label": `Include subdomains of ${item.value}` } }}
+            />
+          }
+        />
+      ) : null}
 
       <IconButton
         size="small"
@@ -144,14 +166,20 @@ function AddBar({
   placeholder,
   loading,
   title,
+  validate,
+  valueLabel = "value",
 }: {
   onAdd: (values: string[]) => void;
   placeholder: string;
   loading: boolean;
   /** Names the field: a placeholder is not an accessible name. */
   title: string;
+  /** Checked before anything is sent: one invalid value refuses the batch, as the backend would. */
+  validate?: (value: string) => boolean;
+  valueLabel?: string;
 }) {
   const [input, setInput] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
   const hintId = React.useId();
   const theme = useTheme();
   // The theme's disabled contained button keeps the brand fill and loses the label; same neutral fill as the connector Save button.
@@ -163,6 +191,14 @@ function AddBar({
   const submit = () => {
     const values = parseMulti(input);
     if (!values.length) return;
+    const invalid = validate ? values.filter((v) => !validate(v)) : [];
+    if (invalid.length) {
+      // Keep the text so the typo can be fixed, not retyped.
+      const shown = invalid.slice(0, 3).join(", ") + (invalid.length > 3 ? ` +${invalid.length - 3} more` : "");
+      setError(`Not a valid ${valueLabel}: ${shown}. Nothing was added.`);
+      return;
+    }
+    setError(null);
     onAdd(values);
     setInput("");
   };
@@ -174,7 +210,8 @@ function AddBar({
         size="small"
         placeholder={placeholder}
         value={input}
-        onChange={(e) => setInput(e.target.value)}
+        onChange={(e) => { setInput(e.target.value); setError(null); }}
+        error={error !== null}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault();
@@ -185,7 +222,7 @@ function AddBar({
         maxRows={3}
         fullWidth
         slotProps={{ htmlInput: { "aria-label": `Add entries to ${title}` } }}
-        helperText="Enter, comma or space separated. Ctrl+Enter to submit"
+        helperText={error ?? "Enter, comma or space separated. Ctrl+Enter to submit"}
         sx={{
           "& .MuiFormHelperText-root": { fontSize: 11, mt: 0.4 },
         }}
@@ -285,6 +322,8 @@ export function EditableListPanel({
   placeholder,
   purpose,
   fileAccept = ".txt,.csv,.json",
+  validate,
+  valueLabel,
 }: {
   section: EditableListSection;
   /** Names the list in the bulk-delete confirmation. */
@@ -293,6 +332,9 @@ export function EditableListPanel({
   /** One documented sentence on what the list does; omitted when the repo does not say. */
   purpose?: string;
   fileAccept?: string;
+  /** See AddBar: refuses a batch holding an invalid value, naming it. */
+  validate?: (value: string) => boolean;
+  valueLabel?: string;
 }) {
   const qc = useQueryClient();
   const { enqueueSnackbar, closeSnackbar } = useSnackbar();
@@ -436,6 +478,15 @@ export function EditableListPanel({
     removeMutate(item);
   }, [removeMutate]);
 
+  const toggleSubdomains = React.useCallback(async (item: ListItem) => {
+    try {
+      await setIncludeSubdomains(section, item.id, !item.include_subdomains);
+      await qc.invalidateQueries({ queryKey: ["settings", "list", section] });
+    } catch {
+      enqueueSnackbar(`Could not change ${item.value}.`, { variant: "error" });
+    }
+  }, [section, qc, enqueueSnackbar]);
+
   function handleSelectAll() {
     setBulkStatus(null);
     setSelectedIds(new Set(allVisibleIds));
@@ -480,6 +531,8 @@ export function EditableListPanel({
         placeholder={placeholder}
         onAdd={(values) => addMutation.mutate(values)}
         loading={addMutation.isPending}
+        validate={validate}
+        valueLabel={valueLabel}
       />
 
       <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 1 }}>
@@ -578,6 +631,7 @@ export function EditableListPanel({
                   deleting={deletingId === it.id && (removeMutation.isPending || bulkRunning)}
                   deleteDisabled={bulkRunning || removeMutation.isPending}
                   checkColor={accent.mark}
+                  onToggleSubdomains={section === "domains_allow" ? toggleSubdomains : undefined}
                 />
               ))}
             </Box>

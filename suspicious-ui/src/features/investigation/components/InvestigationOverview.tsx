@@ -14,11 +14,12 @@ import {
   Typography,
 } from "@mui/material";
 import { CloseOutlined, SaveOutlined } from "@mui/icons-material";
-import type { UseMutationResult, UseQueryResult } from "@tanstack/react-query";
+import { useMutation, useQueryClient, type UseMutationResult, type UseQueryResult } from "@tanstack/react-query";
 
-import type { InvestigationDetails, InvestigationListResponse } from "@/features/investigation/api";
+import { setExercise, type InvestigationDetails, type InvestigationListResponse } from "@/features/investigation/api";
 import { AiAssessmentSection } from "@/features/submissions/components/AiAssessmentSection";
 import { AllowListSection } from "@/features/submissions/components/AllowListSection";
+import { WatcherPreview } from "@/features/submissions/components/WatcherPreview";
 import { VerdictExplanation } from "@/features/investigation/VerdictExplanation";
 import { ThreatBadge } from "@/features/investigation/ThreatBadge";
 import { AnalysisHealthBanner } from "@/features/investigation/AnalysisHealthBanner";
@@ -27,6 +28,7 @@ import { CopyIconButton } from "@/shared/components/CopyIconButton";
 import MailPreview from "@/shared/components/MailPreview";
 import { ScreenshotPanel } from "@/shared/components/ScreenshotPanel";
 import { Section, Stat } from "@/shared/components/SheetSection";
+import VerdictHistory from "./VerdictHistory";
 import { humanStatus, normalizeScore } from "@/shared/lib/scoreUtils";
 import { monoStack } from "@/styles/themes";
 
@@ -37,7 +39,7 @@ export const classificationOptions = [
 
 export type EditPayload = { caseId: number; score: number; confidence: number; classification: string };
 
-export type InvestigationOverviewProps = {
+type InvestigationOverviewProps = {
   row: InvestigationListResponse["results"][number] | InvestigationDetails;
   caseId: number;
   detailsQuery: UseQueryResult<InvestigationDetails>;
@@ -55,6 +57,59 @@ export type InvestigationOverviewProps = {
   setEditConfidence: (v: string) => void;
   editClassification: string;
   setEditClassification: (v: string) => void;
+  /** Investigators may confirm, remove or reset the exercise tag. */
+  canEdit?: boolean;
+  /** Opens the Watcher tab; the preview is left out without it. */
+  onOpenWatcher?: () => void;
+};
+
+/** The phishing-exercise tag: set by the campaign domain list, final once an analyst decides. */
+export function ExerciseSection({ caseId, d, canEdit }: { caseId: number; d?: InvestigationDetails; canEdit: boolean }) {
+  const qc = useQueryClient();
+  const m = useMutation({
+    mutationFn: (v: boolean | null) => setExercise(caseId, v),
+    onSuccess: () => Promise.all([
+      qc.invalidateQueries({ queryKey: ["investigationDetails"] }),
+      qc.invalidateQueries({ queryKey: ["investigation"] }),
+    ]),
+  });
+  const on = !!d?.is_exercise;
+  const ci = d?.case_infos;
+  const source = String(ci?.exercise_source ?? "");
+  const domain = String(ci?.exercise_domain ?? "");
+  if (!on && !canEdit) return null;
+  return (
+    <Section title="Phishing exercise">
+      <Stack spacing={1}>
+        <Typography variant="body2" color={on ? "text.primary" : "text.secondary"}>
+          {on
+            ? `Counted as a simulation${domain ? ` (campaign domain ${domain})` : ""}${source === "analyst" ? ", confirmed by an analyst" : ", matched automatically"}.`
+            : source === "analyst" ? "An analyst marked this as a real report." : "Not part of an exercise."}
+        </Typography>
+        {m.isError ? <Alert severity="warning" sx={{ py: 0.5 }}>Could not update the tag.</Alert> : null}
+        {canEdit ? (
+          <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
+            <Button size="small" variant="outlined" disabled={m.isPending} onClick={() => m.mutate(!on)} sx={{ textTransform: "none" }}>
+              {on ? "Not an exercise" : "Mark as exercise"}
+            </Button>
+            {source === "analyst" ? (
+              <Button size="small" disabled={m.isPending} onClick={() => m.mutate(null)} sx={{ textTransform: "none" }}>
+                Let the campaign list decide
+              </Button>
+            ) : null}
+          </Stack>
+        ) : null}
+      </Stack>
+    </Section>
+  );
+}
+
+const CONTENT_FLAG_TEXT: Record<string, (detail: string) => string> = {
+  ai_directed_text: () => "Contains text written for an AI assistant or scanner. It tries to influence automated analysis, which a normal mail never does.",
+  hidden_text: () => "Contains text a reader cannot see:",
+  unicode_tags: () => "Contains invisible Unicode tag characters, used to hide text from readers.",
+  invisible_characters: (n) => `Contains ${n} zero-width or direction-control characters.`,
+  plain_html_differ: () => "The plain-text and the HTML versions of the mail say different things.",
 };
 
 /** A monospace value in a quiet box with a copy button: artifacts are pasted into other tools and compared character by character. */
@@ -72,8 +127,8 @@ function CopyBlock({ text, title }: { text: string; title: string }) {
 
 export function InvestigationOverview({
   row, caseId, detailsQuery, multi, observableCount, noAnalyzersRan, verdictHex,
-  editMutation, editMode, onCancelEdit,
-  editScore, setEditScore, editConfidence, setEditConfidence, editClassification, setEditClassification,
+  editMutation, editMode, onCancelEdit, canEdit = false,
+  editScore, setEditScore, editConfidence, setEditConfidence, editClassification, setEditClassification, onOpenWatcher,
 }: InvestigationOverviewProps) {
   const d = detailsQuery.data;
   const ci = d?.case_infos;
@@ -133,6 +188,11 @@ export function InvestigationOverview({
               )}
               <Stat label="Confidence" value={confidence != null ? `${confidence}%` : null} pct={Math.min(100, confidence ?? 0)} hex={verdictHex} />
             </Box>
+            {d?.is_reviewed ? (
+              <Typography variant="body2" color="text.secondary">
+                {`Reviewed by ${String(ci?.reviewed_by || "an analyst")}${ci?.reviewed_at ? ` on ${new Date(String(ci.reviewed_at)).toLocaleString()}` : ""}.`}
+              </Typography>
+            ) : null}
             {noAnalyzersRan ? (
               <Typography variant="body2" color="text.secondary">No analyzers ran for this submission.</Typography>
             ) : null}
@@ -140,13 +200,75 @@ export function InvestigationOverview({
         )}
       </Section>
 
+      <ExerciseSection caseId={caseId} d={d} canEdit={canEdit} />
+      {ci?.watch_hits?.length ? (
+        <Section title="Watch rules">
+          <Stack spacing={0.75}>
+            {ci.watch_hits.map((h) => (
+              <Typography key={h.rule} variant="body2">
+                <strong>{h.rule}</strong> in {h.field}: <Box component="span" sx={{ fontFamily: monoStack }}>{h.excerpt}</Box>
+              </Typography>
+            ))}
+          </Stack>
+        </Section>
+      ) : null}
+      {ci?.link_mismatches?.length ? (
+        <Section title="Links that go elsewhere">
+          <Stack spacing={1}>
+            <Typography variant="body2" color="text.secondary">
+              These links show one address in the mail but open another. Shown as text on purpose: do not open them.
+            </Typography>
+            {ci.link_mismatches.map((l) => (
+              <Box key={`${l.shown}|${l.target}`}>
+                <Typography variant="body2">Shows <Box component="span" sx={{ fontFamily: monoStack, overflowWrap: "anywhere" }}>{l.shown}</Box></Typography>
+                <Typography variant="body2">Goes to <Box component="span" sx={{ fontFamily: monoStack, overflowWrap: "anywhere" }}>{l.target}</Box></Typography>
+              </Box>
+            ))}
+          </Stack>
+        </Section>
+      ) : null}
+
+      {ci?.content_flags?.some((f) => f.flag === "qr_code") ? (
+        <Section title="QR code in the mail">
+          <Stack spacing={0.75}>
+            <Typography variant="body2" color="text.secondary">
+              Found in the rendered mail, where it is drawn with page elements or an inline image. Shown as text on purpose: do not scan or open it.
+            </Typography>
+            {ci.content_flags.filter((f) => f.flag === "qr_code").flatMap((f) => f.detail.split(" | ")).map((t) => (
+              <Typography key={t} variant="body2" sx={{ fontFamily: monoStack, overflowWrap: "anywhere" }}>{t}</Typography>
+            ))}
+          </Stack>
+        </Section>
+      ) : null}
+
+      {ci?.content_flags?.some((f) => f.flag !== "qr_code") ? (
+        <Section title="Hidden content">
+          <Stack spacing={0.75}>
+            <Typography variant="body2" color="text.secondary">
+              Found when the mail was read. This does not change the verdict.
+            </Typography>
+            {ci.content_flags.filter((f) => f.flag !== "qr_code").map((f) => (
+              <Typography key={f.flag} variant="body2">
+                {(CONTENT_FLAG_TEXT[f.flag] ?? (() => f.flag))(f.detail)}
+                {f.flag === "hidden_text" && f.detail ? (
+                  <> <Box component="span" sx={{ fontFamily: monoStack, overflowWrap: "anywhere" }}>{f.detail}</Box></>
+                ) : null}
+              </Typography>
+            ))}
+          </Stack>
+        </Section>
+      ) : null}
+
       <AllowListSection reports={d?.analyzer_reports ?? []} />
+      {onOpenWatcher ? <WatcherPreview caseId={caseId} onOpen={onOpenWatcher} /> : null}
 
       {ci?.verdict_explanation ? (
         <Section title="Why this verdict">
           <VerdictExplanation data={ci.verdict_explanation} />
         </Section>
       ) : null}
+
+      {d?.verdict_history && d.verdict_history.length > 0 ? <VerdictHistory entries={d.verdict_history} /> : null}
 
       {d?.ai_assessment ? (
         <AiAssessmentSection assessment={d.ai_assessment} />

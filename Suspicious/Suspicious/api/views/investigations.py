@@ -5,21 +5,25 @@ import logging
 
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.exceptions import NotFound
-from rest_framework.permissions import BasePermission, IsAuthenticated
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from ai_model import ledger
+from case_handler.exercise import set_exercise
 from case_handler.lifecycle import IllegalTransition, LifecycleState, transition
 from case_handler.models import Case, Result
 from cortex_job.cortex_utils.case_targets import collect_case_targets
-from tasp.tasks import dispatch_case_analysis
+from tasp.tasks import AI_ARCHIVE_INTENT, dispatch_case_analysis
+from api.permissions.has_perm import HasPerm
 from api.utils.analyzer_reports import reports_for_case
 from api.utils.investigation_pagination import InvestigationPagination
 from api.serializers.investigations import (
+    InvestigationExerciseSerializer,
     API_RESULT_TO_INTERNAL,
     API_STATUS_TO_INTERNAL,
     BulkCaseIdsSerializer,
@@ -30,9 +34,11 @@ from api.serializers.investigations import (
     InvestigationRowSerializer,
 )
 from connectors.base import EVENT_CASE_MODIFIED
+from connectors.contrib.ai_model.mailtext import mail_archive_for
 from connectors.contrib.case_search.service import search_case_ids
 from connectors.dispatch import emit
 from profiles.profiles_utils.scope import scoped_case_queryset
+from profiles.roles import has_role_permission
 
 
 CASE_LIST_SELECT_RELATED = (
@@ -62,7 +68,7 @@ CASE_DETAIL_SELECT_RELATED = (
 
 
 def user_is_investigator(user) -> bool:
-    return user.groups.filter(name__in=["CERT", "CISO", "Admin"]).exists()
+    return has_role_permission(user, "investigate")
 
 
 logger = logging.getLogger(__name__)
@@ -73,6 +79,8 @@ def _apply_verdict(case: Case, user, validated: dict, *, notify_reporter: bool =
     case.final_confidence = validated["confidence"]
     case.results = API_RESULT_TO_INTERNAL[validated["classification"]]
     case.last_update_by = user
+    case.reviewed_by = user
+    case.reviewed_at = timezone.now()
     # The stored explanation described the previous verdict: drop it so a
     # stale "why" is never emailed / shown after an analyst override.
     case.verdict_explanation = None
@@ -83,6 +91,8 @@ def _apply_verdict(case: Case, user, validated: dict, *, notify_reporter: bool =
             "results",
             "verdict_explanation",
             "last_update_by",
+            "reviewed_by",
+            "reviewed_at",
             "last_update",
         ]
     )
@@ -121,39 +131,41 @@ def _redo_analysis(case: Case) -> tuple[int, dict]:
     case.final_score = 0
     case.description = ""
     case.verdict_explanation = None
+    case.reviewed_by = None  # the verdict a reviewer saw is gone
+    case.reviewed_at = None
     case.save(update_fields=[
         "results", "score", "final_score", "description", "verdict_explanation",
+        "reviewed_by", "reviewed_at",
     ])
 
     intents = [
         (f"{instance._meta.app_label}.{instance._meta.model_name}", instance.pk, data_type)
         for instance, data_type in targets
     ]
+    # A first submission hands a mail with a readable archive to the AI classifier as its last intent
+    # (gsubmission._defer_launch); a redo must too, or a case whose first AI job failed (the inference
+    # server was down) stays "analysis incomplete" however often it is redone.
+    archive = mail_archive_for(case)
+    if archive is not None and archive.archive is not None:
+        intents.append((f"{archive._meta.app_label}.{archive._meta.model_name}", archive.pk, AI_ARCHIVE_INTENT))
     dispatch_case_analysis.delay(case.id, intents)
     return status.HTTP_202_ACCEPTED, {"status": "queued", "dispatched": len(intents)}
 
 
-class IsCaseEditor(BasePermission):
+class IsCaseEditor(HasPerm):
     """CERT and Admin edit case details; a CISO reads and challenges but does not edit."""
-    message = "Not authorized."
-
-    def has_permission(self, request, view) -> bool:
-        user = request.user
-        return bool(user and user.is_authenticated and user.groups.filter(name__in=["CERT", "Admin"]).exists())
+    perm = "edit_case"
 
 
-class IsInvestigator(BasePermission):
-    message = "Not authorized."
-
-    def has_permission(self, request, view) -> bool:
-        user = request.user
-        return bool(user and user.is_authenticated and user_is_investigator(user))
+class IsInvestigator(HasPerm):
+    perm = "investigate"
 
 
 
 def _dedup_analyzer_reports(reports) -> list:
     """
-    Keep only the most recent AnalyzerReport per (analyzer_id, target_key).
+    Keep only the most recent AnalyzerReport per (analyzer_id, target_key); a newer report that failed or is still
+    running does not replace an older one that succeeded (cortex_job.cortex_utils.latest).
 
     The queryset is already ordered by -creation_date, -pk so the first
     occurrence of each key is the newest. We preserve that order in the
@@ -178,14 +190,9 @@ def _dedup_analyzer_reports(reports) -> list:
                 return (label, val)
         return ("unknown", None)
 
-    seen: set = set()
-    result: list = []
-    for report in reports:
-        key = (report.analyzer_id, _target_key(report))
-        if key not in seen:
-            seen.add(key)
-            result.append(report)
-    return result
+    from cortex_job.cortex_utils.latest import newest_per_key
+
+    return newest_per_key(reports, lambda r: (r.analyzer_id, _target_key(r)))
 
 
 class InvestigationAccessMixin:
@@ -198,6 +205,7 @@ class InvestigationAccessMixin:
                 "observable_group__artifacts__ip",
                 "observable_group__artifacts__hash",
                 "observable_group__artifacts__domain",
+                "watch_hits",
             ),
             self.request.user,
         )
@@ -216,6 +224,7 @@ class InvestigationAccessMixin:
                 "fileOrMail__mail__mail_artifacts__artifactIsHash",
                 "fileOrMail__mail__mail_artifacts__artifactIsDomain",
                 "fileOrMail__mail__mail_artifacts__artifactIsMailAddress",
+                "watch_hits",
             ),
             self.request.user,
         )
@@ -239,6 +248,7 @@ class InvestigationAccessMixin:
         status_filter = validated_filters.get("status", "ALL")
         type_filter = validated_filters.get("type", "ALL")
         result_filter = validated_filters.get("result", "ALL")
+        exercise_filter = validated_filters.get("exercise", "ALL")
         from_date = validated_filters.get("from_date")
         to_date = validated_filters.get("to_date")
         ordering = validated_filters.get("ordering", "-creation_date")
@@ -278,6 +288,9 @@ class InvestigationAccessMixin:
             else:
                 queryset = queryset.filter(status=API_STATUS_TO_INTERNAL[status_filter])
 
+        if exercise_filter != "ALL":
+            queryset = queryset.filter(is_exercise=exercise_filter == "true")
+
         if type_filter != "ALL":
             if type_filter == "FILE":
                 queryset = queryset.filter(fileOrMail__file_id__isnull=False)
@@ -312,6 +325,10 @@ class InvestigationAccessMixin:
                 queryset = queryset.exclude(results__in=API_RESULT_TO_INTERNAL.values())
             elif result_filter in API_RESULT_TO_INTERNAL:
                 queryset = queryset.filter(results=API_RESULT_TO_INTERNAL[result_filter])
+
+        reviewed = validated_filters.get("reviewed", "ALL")
+        if reviewed != "ALL":
+            queryset = queryset.filter(reviewed_at__isnull=(reviewed == "false"))
 
         if from_date:
             queryset = queryset.filter(creation_date__date__gte=from_date)
@@ -505,3 +522,23 @@ class InvestigationBulkRedoView(_BulkView):
         if code == status.HTTP_202_ACCEPTED:
             return {"outcome": "queued"}
         return {"outcome": "skipped", "detail": body["detail"]}
+
+
+@extend_schema(
+    tags=["Investigations"],
+    request=InvestigationExerciseSerializer,
+    responses={200: InvestigationExerciseSerializer, 400: OpenApiResponse(description="Invalid payload."),
+               403: OpenApiResponse(description="Not authorized."), 404: OpenApiResponse(description="Not found.")},
+    description="Mark a case as a phishing exercise (true), as a real report (false), or hand it back to the "
+                "automatic rule (null: a link, sender or domain of the campaign list makes it an exercise).",
+)
+class InvestigationExerciseView(InvestigationAccessMixin, APIView):
+    permission_classes = [IsAuthenticated, IsInvestigator]
+
+    def put(self, request, case_id: int):
+        case = self.get_case_or_404(case_id)
+        body = InvestigationExerciseSerializer(data=request.data)
+        body.is_valid(raise_exception=True)
+        set_exercise(case, body.validated_data["is_exercise"], request.user)
+        return Response({"is_exercise": case.is_exercise, "exercise_source": case.exercise_source,
+                         "exercise_domain": case.exercise_domain})

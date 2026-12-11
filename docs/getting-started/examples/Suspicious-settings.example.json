@@ -164,6 +164,7 @@
     },
     "email": {
         "api_base": "https://suspicious.meridian.example/api/",
+        "domain_aliases": {},
         "smtp": {
             "server": "smtp.meridian.example",
             "port": 25,

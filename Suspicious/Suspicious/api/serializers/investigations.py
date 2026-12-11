@@ -4,6 +4,7 @@ from typing import Any
 
 from rest_framework import serializers
 
+from api.serializers.submissions import observable_group_label
 from api.utils.ai_assessment import ai_assessment_for
 from case_handler.models import Case
 from cortex_job.models import AnalyzerReport
@@ -114,21 +115,9 @@ def get_case_info_value(obj: Case) -> str:
                 or ""
             )
 
-    if getattr(obj, "observable_group_id", None):
-        # .all() hits the prefetch cache set by get_case_list_queryset;
-        # slicing / .count() would each issue a fresh query per row.
-        arts = list(obj.observable_group.artifacts.all())
-        vals = []
-        for a in arts[:3]:
-            o = a.observable()
-            v = (getattr(o, "address", None) or getattr(o, "value", None)) if o else None
-            if v:
-                vals.append(v)
-        total = len(arts)
-        if vals:
-            extra = f" +{total - len(vals)} more" if total > len(vals) else ""
-            return ", ".join(vals) + extra
-        return f"{total} indicator(s)"
+    label = observable_group_label(obj)
+    if label:
+        return label
 
     return obj.description or ""
 
@@ -152,6 +141,10 @@ class InvestigationListQuerySerializer(serializers.Serializer):
         required=False,
         default="ALL",
     )
+    exercise = serializers.ChoiceField(
+        choices=("ALL", "true", "false"), required=False, default="ALL",
+    )
+    reviewed = serializers.ChoiceField(choices=("ALL", "true", "false"), required=False, default="ALL")
     from_date = serializers.DateField(required=False, input_formats=["%Y-%m-%d"])
     to_date = serializers.DateField(required=False, input_formats=["%Y-%m-%d"])
     ordering = serializers.ChoiceField(
@@ -255,14 +248,23 @@ class InvestigationRowSerializer(serializers.ModelSerializer):
     result = serializers.SerializerMethodField()
     reporter_email = serializers.EmailField(source="reporter.email", read_only=True)
     mail_preview_url = serializers.SerializerMethodField()
+    watch_rules = serializers.SerializerMethodField()
+    is_reviewed = serializers.SerializerMethodField()
 
     class Meta:
         model = Case
         fields = [
             "id", "reporter_email", "status", "info", "created_at",
             "tests_done", "type", "result", "is_challengeable", "is_challenged",
-            "mail_preview_url",
+            "is_exercise", "mail_preview_url", "watch_rules", "is_reviewed",
         ]
+
+    def get_watch_rules(self, obj: Case) -> list[str]:
+        """Names of the watch rules this case matched (prefetched by the views)."""
+        return [h.rule_name for h in obj.watch_hits.all()]
+
+    def get_is_reviewed(self, obj: Case) -> bool:
+        return obj.reviewed_at is not None
 
     def get_mail_preview_url(self, obj: Case):
         """Relative URL to the rendered eml→png preview, or null."""
@@ -297,6 +299,7 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
     threat_classification = serializers.SerializerMethodField()
     analysis_health = serializers.SerializerMethodField()
     ai_assessment = serializers.SerializerMethodField()
+    verdict_history = serializers.SerializerMethodField()
 
     class Meta(InvestigationRowSerializer.Meta):
         fields = InvestigationRowSerializer.Meta.fields + [
@@ -305,7 +308,25 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
             "reporter_context", "reporter_note", "thehive_alert_id",
             "is_allowlisted", "is_denylisted", "list_reason",
             "observable_group", "screenshot_url",
-            "threat_classification", "analysis_health", "ai_assessment",
+            "threat_classification", "analysis_health", "ai_assessment", "verdict_history",
+        ]
+
+    def get_verdict_history(self, obj: Case) -> list[dict[str, Any]]:
+        """Every verdict the case has had, oldest first. One row (the first analysis) is not a history: the
+        list is empty then, and the UI shows nothing."""
+        rows = list(obj.verdicts.all())
+        if len(rows) < 2:
+            return []
+        return [
+            {
+                "at": v.at.isoformat(),
+                "reason": v.reason,
+                "classification": normalize_result_to_api(v.results),
+                "score": v.score,
+                "confidence": v.confidence,
+                "previous": normalize_result_to_api((v.sources or {}).get("previous", "")) if (v.sources or {}).get("previous") else None,
+            }
+            for v in rows
         ]
 
     def get_ai_assessment(self, obj: Case):
@@ -362,6 +383,17 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
             "classification_ai": normalize_result_to_api(obj.results_ai),
             "category_ai": obj.category_ai,
             "verdict_explanation": obj.verdict_explanation,
+            "is_exercise": obj.is_exercise,
+            "exercise_domain": obj.exercise_domain,
+            "exercise_source": obj.exercise_source,
+            "watch_hits": [
+                {"rule": h.rule_name, "field": h.field, "excerpt": h.excerpt}
+                for h in obj.watch_hits.all()
+            ],
+            "reviewed_at": obj.reviewed_at,
+            "reviewed_by": getattr(obj.reviewed_by, "email", "") or getattr(obj.reviewed_by, "username", ""),
+            "link_mismatches": getattr(getattr(getattr(obj, "fileOrMail", None), "mail", None), "link_mismatches", None) or [],
+            "content_flags": getattr(getattr(getattr(obj, "fileOrMail", None), "mail", None), "content_flags", None) or [],
         }
 
     def get_reporter_note(self, obj: Case) -> str:
@@ -411,6 +443,9 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
                 "confidence_ai": obj.confidence_ai,
                 "category_ai": obj.category_ai,
                 "is_challenged": obj.is_challenged,
+                "is_exercise": obj.is_exercise,
+                "exercise_domain": obj.exercise_domain,
+                "exercise_source": obj.exercise_source,
                 "is_challengeable": obj.is_challengeable,
                 "challenged_result": obj.challenged_result,
                 "creation_date": obj.creation_date,
@@ -422,3 +457,8 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
             "nonFileIocs": non_file_iocs,
             "analyzer_report_ids": list(ids),
         }
+
+class InvestigationExerciseSerializer(serializers.Serializer):
+    """An analyst's decision: true or false is final, null hands the case back to the automatic rule."""
+
+    is_exercise = serializers.BooleanField(allow_null=True, required=True)

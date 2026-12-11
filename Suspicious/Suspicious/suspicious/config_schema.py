@@ -35,6 +35,23 @@ class AppConfig(_Permissive):
     csrf_trusted_origins: List[str] = Field(
         default_factory=lambda: ["https://localhost"]
     )
+    secure_redirect_exempt: List[str] = Field(
+        default_factory=list,
+        description="Regexes (Django SECURE_REDIRECT_EXEMPT, matched against the path without its "
+                    "leading slash) that are served over plain HTTP instead of being redirected to HTTPS",
+    )
+
+    @field_validator("secure_redirect_exempt")
+    @classmethod
+    def _valid_patterns(cls, value: List[str]) -> List[str]:
+        import re
+
+        for pattern in value:
+            try:
+                re.compile(pattern)
+            except re.error as exc:
+                raise ValueError(f"{pattern!r} is not a valid regular expression ({exc})") from None
+        return value
 
     @field_validator("secret_key")
     @classmethod
@@ -135,7 +152,15 @@ class FeaturesConfig(_Permissive):
 
 
 class EmailConfig(_Permissive):
-    pass
+    # Alias domain -> canonical domain, for people who write from more than one (see profiles.email_identity).
+    domain_aliases: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("domain_aliases")
+    @classmethod
+    def _aliases_are_straight(cls, v):
+        from profiles.email_identity import validate_aliases
+
+        return validate_aliases(v)
 
 
 class RedisConfig(_Permissive):

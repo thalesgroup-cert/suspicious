@@ -13,9 +13,11 @@ from common.locks import cache_lock
 from .client import MISPClient
 from .config_loader import load_misp_settings
 from .utils import (
+    add_analysis_link_attribute,
     add_case_number_attribute,
     current_month_event_name,
     first_day_of_month,
+    DETECTION_TAGS,
     get_detection_level_tag,
     parse_tags,
 )
@@ -63,6 +65,18 @@ class MISPEventManager:
 
     # ── Public API ────────────────────────────────────────────────────────
 
+    def _drop_stale_detection_tags(self, event_obj, keep: str) -> None:
+        """An event carries one ``level::`` tag: the verdict of the case now. A tag from an earlier verdict
+        (a case reassessed, or redone) is removed, so the event does not say both Safe and Dangerous."""
+        for existing in list(getattr(event_obj, "tags", None) or []):
+            name = getattr(existing, "name", "")
+            if name in DETECTION_TAGS.values() and name != keep:
+                try:
+                    self._misp.untag(event_obj.uuid, name)
+                    event_obj.tags = [t for t in event_obj.tags if t.name != name]
+                except Exception as exc:  # noqa: BLE001 -- a stale tag must not block the push
+                    logger.warning("Could not remove tag %s from MISP event: %s", name, type(exc).__name__)
+
     def get_or_create_event(self, case: Case) -> Optional[MISPEvent]:
         event_name = "Email Analysis - Case %s" % str(case.id)
         with _event_lock(event_name):
@@ -76,9 +90,11 @@ class MISPEventManager:
                 logger.info("Found existing MISP event %s for %r.", event_id, event_name)
                 event_data = self._misp.get_event(event_id)
                 add_case_number_attribute(self._misp, event_data["Event"]["id"], case.id)
+                add_analysis_link_attribute(self._misp, event_data["Event"]["id"], case.id)
                 event_obj = MISPEvent()
                 event_obj.load(event_data["Event"])
                 tag = get_detection_level_tag(case.results or "")
+                self._drop_stale_detection_tags(event_obj, tag)
                 if tag:
                     event_obj.add_tag(tag)
                 self._misp.update_event(event_obj)
@@ -94,6 +110,7 @@ class MISPEventManager:
             created = self._misp.add_event(event)
             if "Event" in created and "id" in created["Event"]:
                 add_case_number_attribute(self._misp, created["Event"]["id"], case.id)
+                add_analysis_link_attribute(self._misp, created["Event"]["id"], case.id)
                 event_obj = MISPEvent()
                 event_obj.load(created["Event"])
                 tag = get_detection_level_tag(case.results or "")

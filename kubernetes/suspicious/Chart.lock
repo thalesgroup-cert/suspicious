@@ -1,12 +1,12 @@
 dependencies:
-- name: mysql
-  repository: oci://registry-1.docker.io/bitnamicharts
-  version: 14.0.3
-- name: redis
-  repository: oci://registry-1.docker.io/bitnamicharts
-  version: 28.0.2
-- name: redis
-  repository: oci://registry-1.docker.io/bitnamicharts
-  version: 28.0.2
-digest: sha256:5a021f196227913373627e3f14a847c6925e86a54e11c8759bbf035b1659c936
-generated: "2026-08-12T17:16:45.126419739+02:00"
+- name: mariadb
+  repository: file://charts/mariadb
+  version: 1.0.0
+- name: valkey
+  repository: file://charts/valkey
+  version: 1.0.0
+- name: valkey
+  repository: file://charts/valkey
+  version: 1.0.0
+digest: sha256:f138f5c3b7c3fc335343887faa8fc811c035500529166b77215fd1347f051976
+generated: "2026-11-30T14:41:06.549509661+01:00"

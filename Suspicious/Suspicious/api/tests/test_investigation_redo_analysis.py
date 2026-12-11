@@ -116,3 +116,78 @@ class InvestigationRedoAnalysisTest(TestCase):
         self.client.force_authenticate(self.analyst)
         self.client.post(self._redo_url(case))
         self.assertEqual(AnalyzerReport.objects.count(), 1)
+
+
+class RedoRunsTheMailAiTest(TestCase):
+    """A first submission hands a mail with a readable archive to the AI classifier; a redo must too.
+    Otherwise a case whose first AI job failed stays "analysis incomplete" whatever the analyst does."""
+
+    def setUp(self):
+        from cortex_job.cortex_utils.case_targets import collect_case_targets  # noqa: F401 (the redo reads it)
+        from case_handler.models import CaseHasFileOrMail
+        from hash_process.models import Hash
+        from file_process.models import File
+        from mail_feeder.models import Mail, MailArchive
+        from django.utils import timezone
+
+        self.client = APIClient()
+        self.analyst = _make_user("redo_ai_analyst", groups=["CERT"])
+        reporter = _make_user("redo_ai_reporter")
+        self.case = Case.objects.create(
+            reporter=reporter, description="", lifecycle_state=LifecycleState.FINALIZED,
+            results=Result.INCONCLUSIVE, results_ai=Result.INCONCLUSIVE,
+        )
+        self.url = URL.objects.create(address="http://example.com/ai")
+        self.case.nonFileIocs = CaseHasNonFileIocs.objects.create(case=self.case, url=self.url)
+        self.mail = Mail.objects.create(subject="s", reportedBy="r", date=timezone.now(), to="t", mail_id="redo-ai-1")
+        self.case.fileOrMail = CaseHasFileOrMail.objects.create(case=self.case, mail=self.mail)
+        self.case.save()
+        self.file = File.objects.create(linked_hash=Hash.objects.create(value="ab" * 32), file_path="a.tar.gz",
+                                        tmp_path="", other_names="")
+        self._archive = (MailArchive, self.mail)
+
+    def _redo(self):
+        self.client.force_authenticate(self.analyst)
+        return self.client.post(reverse("investigation-redo-analysis", kwargs={"case_id": self.case.id}))
+
+    @patch("api.views.investigations.dispatch_case_analysis")
+    def test_a_mail_with_a_readable_archive_is_handed_to_the_ai_last(self, dispatch):
+        from tasp.tasks import AI_ARCHIVE_INTENT
+
+        MailArchive, mail = self._archive
+        archive = MailArchive.objects.create(mail=mail, archive=self.file)
+        self.assertEqual(self._redo().status_code, 202)
+        intents = dispatch.delay.call_args[0][1]
+        self.assertEqual(intents[-1], ("mail_feeder.mailarchive", archive.pk, AI_ARCHIVE_INTENT))
+
+    @patch("api.views.investigations.dispatch_case_analysis")
+    def test_no_archive_or_an_archive_without_a_file_means_no_ai_intent(self, dispatch):
+        MailArchive, mail = self._archive
+        self._redo()
+        self.assertNotIn("ai_archive", [i[2] for i in dispatch.delay.call_args[0][1]])
+        MailArchive.objects.create(mail=mail, archive=None)
+        Case.objects.filter(pk=self.case.pk).update(lifecycle_state=LifecycleState.FINALIZED)
+        self._redo()
+        self.assertNotIn("ai_archive", [i[2] for i in dispatch.delay.call_args[0][1]])
+
+    @patch("api.views.investigations.dispatch_case_analysis")
+    def test_a_case_without_a_mail_is_unchanged(self, dispatch):
+        other = Case.objects.create(reporter=self.case.reporter, description="", lifecycle_state=LifecycleState.FINALIZED)
+        other.nonFileIocs = CaseHasNonFileIocs.objects.create(case=other, url=self.url)
+        other.save()
+        self.client.force_authenticate(self.analyst)
+        self.client.post(reverse("investigation-redo-analysis", kwargs={"case_id": other.id}))
+        self.assertEqual(dispatch.delay.call_args[0][1], [("url_process.url", self.url.id, "url")])
+
+    def test_the_task_hands_the_redone_case_to_the_ai(self):
+        """End to end through dispatch_case_analysis: the intent resolves and dispatch_mail_ai runs for the case."""
+        MailArchive, mail = self._archive
+        MailArchive.objects.create(mail=mail, archive=self.file)
+        self.client.force_authenticate(self.analyst)
+        with patch("ai_model.mailinfo.dispatch_mail_ai") as ai, \
+                patch("connectors.engines.dispatch", return_value=[]), \
+                patch("tasp.tasks.reconcile_case"), \
+                self.captureOnCommitCallbacks(execute=True):
+            self.assertEqual(self._redo().status_code, 202)
+        ai.assert_called_once()
+        self.assertEqual(ai.call_args[0][0].pk, self.case.pk)

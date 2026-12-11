@@ -9,10 +9,14 @@ import {
   InsertDriveFileOutlined,
   MailOutlined,
   PsychologyOutlined,
+  FactCheckOutlined,
+  RouterOutlined,
   TuneOutlined,
+  VisibilityOutlined,
 } from "@mui/icons-material";
 
 import type { EditableListSection, SettingsSection } from "@/features/settings/api";
+import { isIpAddress } from "@/features/submit/parseIndicators";
 import { AiModelPanel } from "@/features/aiModel/components/AiModelPanel";
 import { ConnectorsPanel } from "@/features/settings/components/ConnectorsPanel";
 import { CisoUsersPanel } from "@/features/settings/components/CisoUsersPanel";
@@ -20,15 +24,18 @@ import { DomainPairPanel } from "@/features/settings/components/ReadOnlyListPane
 import { EditableListPanel } from "@/features/settings/components/EditableListPanel";
 import { FeederPanel } from "@/features/settings/components/FeederPanel";
 import { ScoringTable } from "@/features/settings/components/ScoringTable";
+import { WatchRulesPanel } from "@/features/settings/components/WatchRulesPanel";
+import { ConsistencyReviewPanel } from "@/features/settings/components/ConsistencyReviewPanel";
+import type { Permission } from "@/api/permissions";
 
-export type SectionKind = "list" | "toggle" | "scoring" | "ciso_users" | "domain_pair" | "connectors" | "ai_model";
+export type SectionKind = "list" | "toggle" | "scoring" | "ciso_users" | "domain_pair" | "connectors" | "ai_model" | "watch_rules" | "consistency_review";
 
 /** Sidebar keys: backend settings sections plus UI-only panels. */
-export type SectionKey = SettingsSection | "connectors" | "ai_model";
+export type SectionKey = SettingsSection | "connectors" | "ai_model" | "watch_rules" | "consistency_review";
 
-export type SectionGroupKey = "lists" | "access" | "ingestion" | "scoring" | "integrations";
+type SectionGroupKey = "lists" | "access" | "ingestion" | "scoring" | "integrations";
 
-export type SectionMeta = {
+type SectionMeta = {
   key: SectionKey;
   group: SectionGroupKey;
   title: string;
@@ -36,15 +43,15 @@ export type SectionMeta = {
   icon: React.ReactNode;
   kind: SectionKind;
   badge?: number;
-  /** Listed only for users in this group. */
-  requiresGroup?: string;
+  /** Listed only for users who hold this permission. */
+  requiresPermission?: Permission;
   /** Listed only while this connector is enabled. */
   requiresConnector?: string;
 };
 
-/** Ruling G1 and G2: the AI model card is Admin-only and follows the connector's toggle. */
-export function isSectionVisible(s: SectionMeta, groups: readonly string[], enabledConnectors: readonly string[]) {
-  return (!s.requiresGroup || groups.includes(s.requiresGroup)) &&
+/** Ruling G1 and G2: the AI model card needs manage_ai_model (Admin) and follows the connector's toggle. */
+export function isSectionVisible(s: SectionMeta, permissions: readonly string[], enabledConnectors: readonly string[]) {
+  return (!s.requiresPermission || permissions.includes(s.requiresPermission)) &&
     (!s.requiresConnector || enabledConnectors.includes(s.requiresConnector));
 }
 
@@ -59,6 +66,7 @@ const LIST_PURPOSE: Partial<Record<SectionKey, string>> = {
   domains_deny: "A domain on this list is marked dangerous when it appears in a submitted email.",
   emails_files_allow: "Files with these hashes are treated as safe and skip analysis.",
   filetypes_allow: "Files of these types are treated as safe and skip analysis.",
+  ips_allow: "IP addresses on this list are treated as safe and skip analysis.",
   campaign_domains_allow: "Authorised phishing simulations: still scored Dangerous, never shared to MISP.",
 };
 
@@ -72,15 +80,20 @@ export function SectionContent({ section }: { section: SectionMeta }) {
           purpose={LIST_PURPOSE[section.key]}
         />
       );
-    case "list":
+    case "list": {
+      const ips = section.key === "ips_allow";
       return (
         <EditableListPanel
           section={section.key as EditableListSection}
           title={section.title}
-          placeholder="Paste values, one per line or comma-separated…"
+          placeholder={ips ? "Paste IP addresses, one per line or comma-separated…" : "Paste values, one per line or comma-separated…"}
           purpose={LIST_PURPOSE[section.key]}
+          // The backend refuses the whole batch for one bad address; say which one before sending.
+          validate={ips ? isIpAddress : undefined}
+          valueLabel={ips ? "IP address" : undefined}
         />
       );
+    }
     case "toggle":
       return <FeederPanel />;
     case "scoring":
@@ -91,6 +104,10 @@ export function SectionContent({ section }: { section: SectionMeta }) {
       return <ConnectorsPanel />;
     case "ai_model":
       return <AiModelPanel />;
+    case "watch_rules":
+      return <WatchRulesPanel />;
+    case "consistency_review":
+      return <ConsistencyReviewPanel />;
     default:
       return null;
   }
@@ -122,6 +139,14 @@ export const SECTIONS: SectionMeta[] = [
     kind: "list",
   },
   {
+    key: "ips_allow",
+    group: "lists",
+    title: "IP allowlist",
+    subtitle: "Allow known safe IP addresses.",
+    icon: <RouterOutlined />,
+    kind: "list",
+  },
+  {
     key: "emails_files_allow",
     group: "lists",
     title: "Files allowlist",
@@ -136,6 +161,14 @@ export const SECTIONS: SectionMeta[] = [
     subtitle: "Allow known safe file extensions.",
     icon: <ExtensionOutlined />,
     kind: "list",
+  },
+  {
+    key: "watch_rules",
+    group: "lists",
+    title: "Watch rules",
+    subtitle: "Be told when a submission contains a pattern.",
+    icon: <VisibilityOutlined />,
+    kind: "watch_rules",
   },
   {
     key: "ciso_users",
@@ -170,13 +203,21 @@ export const SECTIONS: SectionMeta[] = [
     kind: "connectors",
   },
   {
+    key: "consistency_review",
+    group: "integrations",
+    title: "Mail consistency review",
+    subtitle: "Mark what the sender checks recorded as a false alarm or confirmed.",
+    icon: <FactCheckOutlined />,
+    kind: "consistency_review",
+  },
+  {
     key: "ai_model",
     group: "integrations",
     title: "AI model",
     subtitle: "Retrain, shadow, promote and roll back the mail classifier.",
     icon: <PsychologyOutlined />,
     kind: "ai_model",
-    requiresGroup: "Admin",
+    requiresPermission: "manage_ai_model",
     requiresConnector: "ai_model",
   },
 ];

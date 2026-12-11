@@ -135,6 +135,24 @@ AI and evidence disagree
 {% endif %}
 {% endif %}
 {% endif %}
+{% if report.watcher %}
+{% set w_n = report.watcher.indicators | length %}
+## Watcher
+
+{{ w_n }} domain{{ "s" if w_n != 1 else "" }} of this case {{ "are" if w_n != 1 else "is" }} known to Watcher, our external threat monitoring{{ ": the details below are for analysts." if report.watcher.elevated else "." }}
+
+{% for ind in report.watcher.indicators %}
+- {{ ind.domain | md_code }} ({% for s in ind.sources %}{{ s.label | md_text }}: {{ s.value | md_code }}{{ "; " if not loop.last }}{% endfor %})
+{% for line in ind.lines %}
+  - {{ line | md_text }}
+{% endfor %}
+{% for g in ind.groups or [] %}
+  - *{{ g.title | md_text }}*: {% for row in g.rows %}{{ row[0] | md_text }}: {{ row[1] | md_text }}{{ "; " if not loop.last }}{% endfor %}
+
+{% endfor %}
+{% endfor %}
+
+{% endif %}
 {% if report.case_connectors %}
 ## Case analyzers
 

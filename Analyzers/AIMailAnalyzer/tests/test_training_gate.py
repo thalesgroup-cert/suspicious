@@ -219,6 +219,9 @@ def test_run_gate_report_contents_and_eligibility():
     assert all(set(t) == {"hierarchy"} and t["hierarchy"] > 0 for t in report.temperatures)
     assert report.counts["rows"] == n
     json.dumps(asdict(report))  # plain values only, no arrays and no mail data
+    assert report.ranking["precision"] == 0.95
+    assert set(report.ranking["candidate"]) == set(report.ranking["baseline"]) == {"Safe", "Unwanted", "Dangerous"}
+    assert set(report.ranking["candidate"]["Dangerous"]) == {"pr_auc", "brier", "recall_at_precision"}
     # Same candidate and baseline: the comparison checks pass.
     assert report.checks["dangerous_called_safe"]["passed"]
     assert report.checks["macro_f1"]["passed"]
@@ -431,3 +434,35 @@ def test_legacy_recipe_records_a_head_smote_cannot_resample():
     out = legacy_recipe(X, folders, train, np.arange(8), seed=0, epochs=1)
     assert out[RESAMPLING_SKIPPED] == ["unwanted"]
     assert out["hierarchy"].shape == (8, 3)
+
+
+# --- ranking metrics ---------------------------------------------------------------------------
+
+def test_ranking_metrics_perfect_and_useless_scores():
+    labels = np.array([0, 0, 1, 1, 2, 2, 2, 2])
+    perfect = np.eye(3)[labels]
+    got = gate.ranking_metrics(perfect, labels)
+    assert got["Dangerous"] == {"pr_auc": 1.0, "brier": 0.0, "recall_at_precision": 1.0}
+    flat = np.full((8, 3), 1 / 3)
+    useless = gate.ranking_metrics(flat, labels)["Dangerous"]
+    assert useless["pr_auc"] == pytest.approx(0.5)  # the share of Dangerous mails: no ranking skill
+    assert useless["brier"] == pytest.approx(((1 / 3 - 1) ** 2 * 4 + (1 / 3) ** 2 * 4) / 8)
+    assert useless["recall_at_precision"] == 0.0  # precision 0.5 never reaches 0.95
+
+
+def test_recall_at_precision_counts_what_is_caught_before_the_first_mistake():
+    labels = np.array([2, 2, 2, 2, 0, 0, 0, 0, 1, 1])
+    dangerous = np.array([0.99, 0.98, 0.97, 0.40, 0.96, 0.10, 0.10, 0.10, 0.05, 0.05])
+    probs = np.stack([1 - dangerous, np.zeros(10), dangerous], axis=1)
+    got = gate.ranking_metrics(probs, labels, precision=0.95)["Dangerous"]
+    assert got["recall_at_precision"] == pytest.approx(0.75)  # three of four before the safe mail at .96
+    assert got["pr_auc"] < 1.0
+
+
+def test_ranking_metrics_names_a_class_with_no_mail_and_averages_repeats():
+    labels = np.array([0, 0, 2, 2])
+    probs = np.eye(3)[labels]
+    got = gate.ranking_metrics(probs, labels)
+    assert got["Unwanted"]["pr_auc"] is None and got["Unwanted"]["recall_at_precision"] is None
+    mean = gate._mean_ranking([got, got])
+    assert mean["Dangerous"]["pr_auc"] == 1.0 and mean["Unwanted"]["pr_auc"] is None

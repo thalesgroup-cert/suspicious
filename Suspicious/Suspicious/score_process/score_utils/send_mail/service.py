@@ -134,6 +134,26 @@ class MailNotificationService:
             recipient=recipient,
         )
 
+    def send_reassessed(self, case, previous_result: str) -> None:
+        """Tell the reporter that a second, automatic analysis changed the verdict (same layout as the
+        analyst review mail, with its own wording and subject)."""
+        user = case.reporter
+        if not self._can_notify(user):
+            return
+        recipient = user.email
+        subject = self.subjects.reassessed.format(case_id=case.id, result=case.results)
+        user_infos = build_user_infos(user)
+        profile = self._get_profile(user)
+
+        def action():
+            ModificationEmailService(
+                subject=subject, sender=self.suspicious_email, recipient=recipient,
+                recipient_name=user_infos, case=case, profile=profile,
+                reassessed=True, previous_result=previous_result,
+            )._send_action(user=recipient, user_infos=user_infos, subject=subject)
+
+        self._send(action, email_type="reassessed", case_id=case.id, recipient=recipient)
+
     def send_acknowledgement(self, mail) -> None:
         if not mail.is_received or mail.user_reception_informed:
             return

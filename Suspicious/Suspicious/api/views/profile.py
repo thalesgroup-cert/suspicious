@@ -307,6 +307,8 @@ class UserReportTemplateView(APIView):
             )
         except TemplateError as exc:
             return Response({"detail": f"Template rendering error: {exc}"}, status=400)
+        except Exception as exc:  # a template's own runtime error (1/0, bad types) is the author's to fix
+            return Response({"detail": f"Template rendering error: {type(exc).__name__}: {exc}"}, status=400)
 
         existing = UserReportTemplate.objects.filter(user=request.user).first()
         old_key = existing.object_key if existing is not None else None
@@ -451,6 +453,8 @@ class UserReportTemplatePreviewView(APIView):
             )
         except TemplateError as exc:
             return Response({"detail": f"Template rendering error: {exc}"}, status=400)
+        except Exception as exc:  # a template's own runtime error (1/0, bad types) is the author's to fix
+            return Response({"detail": f"Template rendering error: {type(exc).__name__}: {exc}"}, status=400)
 
         return Response(
             {

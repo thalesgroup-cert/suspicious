@@ -15,6 +15,8 @@ from email.utils import getaddresses
 
 import pydantic
 
+from classes.services.calendar_text import parse_ics, render
+
 CONTRACT_SCHEMA = 1
 EMAIL_METADATA_OBJECT_NAME = "email.json"
 
@@ -72,7 +74,15 @@ def extract_address(header_value: str | None) -> str | None:
 def extract_text_parts(msg: Message) -> list[str]:
     parts: list[str] = []
     for part in msg.walk():
-        if part.get_content_type() in ("text/plain", "text/html"):
+        if part.get_content_type() in ("text/calendar", "application/ics"):
+            # An invitation reads as text: its location, description and people, not the raw iCalendar.
+            try:
+                rendered = render(parse_ics(part.get_payload(decode=True)))
+            except Exception:
+                continue
+            if rendered:
+                parts.append(rendered)
+        elif part.get_content_type() in ("text/plain", "text/html"):
             try:
                 payload = part.get_payload(decode=True)
             except Exception:

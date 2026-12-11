@@ -14,6 +14,7 @@ from api.views.case_report import CaseReportMarkdownView, CaseReportView
 from api.views.case_screenshot import CaseScreenshotView
 from api.views.challenge import CaseChallengeTokenView
 from api.views.comments import CaseCommentListCreateView
+from api.views.consistency_review import ConsistencyReviewListView, ConsistencyReviewMarkView
 from api.views.dashboard import (
     DashboardScopesView,
     DashboardSummaryView,
@@ -32,6 +33,7 @@ from api.views.health import HealthView
 from api.views.mail_preview import MailPreviewView
 from api.views.investigations import (
     InvestigationDetailsView,
+    InvestigationExerciseView,
     InvestigationBulkRedoView,
     InvestigationBulkVerdictView,
     InvestigationGlobalEditView,
@@ -55,7 +57,10 @@ from api.views.settings import (
     SettingsListHistoryView,
     SettingsListItemDeleteView,
     SettingsListView,
+    WatchRuleDetailView,
+    WatchRuleListView,
 )
+from api.views.blocklist import BlocklistView
 from api.views.submit import (
     SubmitConfigView,
     SubmitFileView,
@@ -70,9 +75,10 @@ from api.views.submissions import (
     SubmissionListView,
     SubmissionTicketView,
     SubmissionVerdictView,
+    SubmissionDomainContextView,
 )
 from api.views.oidc import OIDCCallbackView, OIDCLoginView
-from api.views.cortex_webhook import CortexWebhookView
+from api.views.cortex_webhook import ConnectorWebhookView, CortexWebhookView
 from api.views.config import ServiceConfigView
 from api.views.connectors import (
     ConnectorConfigView,
@@ -137,10 +143,16 @@ urlpatterns = [
     path("submissions/<int:submission_id>/challenge/", SubmissionChallengeView.as_view(), name="submission-challenge"),
     path("submissions/<int:submission_id>/ticket/", SubmissionTicketView.as_view(), name="submission-ticket"),
     path("submissions/<int:submission_id>/verdict/", SubmissionVerdictView.as_view(), name="submission-verdict"),
+    path("submissions/<int:submission_id>/about-domains/", SubmissionDomainContextView.as_view(), name="submission-about-domains"),
     path("lookup/", ObservableLookupView.as_view(), name="observable-lookup"),
     path("submissions/<int:submission_id>/urls/<int:url_id>/analyze/",
          SubmissionUrlAnalyzeView.as_view(), name="submission-url-analyze"),
 
+    path("settings/consistency-review/", ConsistencyReviewListView.as_view(), name="settings-consistency-review"),
+    path("settings/consistency-review/<int:case_id>/", ConsistencyReviewMarkView.as_view(), name="settings-consistency-review-mark"),
+    path("settings/watch-rules/", WatchRuleListView.as_view(), name="settings-watch-rules"),
+    path("settings/watch-rules/<int:pk>/", WatchRuleDetailView.as_view(), name="settings-watch-rule"),
+    path("blocklist/<str:kind>/", BlocklistView.as_view(), name="blocklist"),
     path("settings/list/<str:section>/", SettingsListView.as_view(), name="settings-list"),
     path("settings/list/<str:section>/history/", SettingsListHistoryView.as_view(), name="settings-list-history"),
     path("settings/list/<str:section>/<int:item_id>/", SettingsListItemDeleteView.as_view(), name="settings-list-delete"),
@@ -152,6 +164,7 @@ urlpatterns = [
 
     path("investigations/", InvestigationListView.as_view(), name="investigation-list"),
     path("investigations/<int:case_id>/", InvestigationDetailsView.as_view(), name="investigation-details"),
+    path("investigations/<int:case_id>/exercise/", InvestigationExerciseView.as_view(), name="investigation-exercise"),
     path("investigations/bulk/verdict/", InvestigationBulkVerdictView.as_view(), name="investigation-bulk-verdict"),
     path("investigations/bulk/redo-analysis/", InvestigationBulkRedoView.as_view(), name="investigation-bulk-redo"),
     path("investigations/<int:case_id>/edit-global/", InvestigationGlobalEditView.as_view(), name="investigation-edit-global"),
@@ -173,6 +186,7 @@ urlpatterns = [
 
     path("connectors/", ConnectorListView.as_view(), name="connectors-list"),
     path("connectors/enabled/", EnabledConnectorsView.as_view(), name="connectors-enabled"),
+    path("connectors/<str:name>/webhook/", ConnectorWebhookView.as_view(), name="connector-webhook"),
     path("connectors/<str:name>/", ConnectorStateView.as_view(), name="connector-state"),
     path("connectors/<str:name>/config/", ConnectorConfigView.as_view(), name="connector-config"),
     path("connectors/<str:name>/test/", ConnectorTestView.as_view(), name="connector-test"),
@@ -187,6 +201,7 @@ urlpatterns = [
     path("ai-model/discard/", ai.DiscardView.as_view(), name="ai-model-discard"),
     path("ai-model/extend/", ai.ExtendView.as_view(), name="ai-model-extend"),
     path("ai-model/reviews/", ai.ReviewsView.as_view(), name="ai-model-reviews"),
+    path("ai-model/reviews/all/", ai.ReviewAllView.as_view(), name="ai-model-reviews-all"),
     path("ai-model/recheck/", ai.RecheckView.as_view(), name="ai-model-recheck"),
     path("ai-model/retrain/", ai.RetrainView.as_view(), name="ai-model-retrain"),
     path("ai-model/jobs/", ai.JobsView.as_view(), name="ai-model-jobs"),

@@ -10,6 +10,9 @@ Individual steps are also available: `make migrate`, `make collectstatic`,
 `make build`. Check health afterwards with `make status` and tail logs with
 `make logs s=<service>`.
 
+Upgrading across releases: the checklist for the move from 1.9.0 (what changes at once, what to switch on and in which
+order) is [Upgrading from 1.9.0](upgrading-from-1.9.0.md).
+
 To roll back, redeploy the previous image tags (set in `deployment/.env`) and
 run `make deploy` again.
 
@@ -95,6 +98,33 @@ All commands run from `deployment/` after editing the value.
 | `ELASTIC_PASSWORD` | Send the change through the security API with a curl config on stdin, so neither password appears in argv: `printf 'user = "elastic:OLD"\ndata = "{\"password\":\"NEW\"}"\n' \| docker compose exec -T elasticsearch curl -sS -K - -X POST -H 'Content-Type: application/json' http://localhost:9200/_security/user/elastic/_password` (run it with history disabled). Then update `.env.data` and `up -d --force-recreate --no-deps elasticsearch` (its healthcheck reads the container's `$ELASTIC_PASSWORD`) |
 | `CHROMA_TOKEN` | recreate `chromadb_proxy suspicious suspicious_celery` |
 
+## Database binary logs
+
+The MariaDB primary writes a binary log (`--log-bin`, row format) so that the read replica and point-in-time recovery
+work. Without an expiry the log is never removed and grows with every write until the data disk is full.
+
+- `DB_BINLOG_EXPIRE_SECONDS` (default `604800`, 7 days) sets `binlog_expire_logs_seconds` on the primary and on the
+  replica. **Keep it longer than the largest replica lag**, and longer than the interval between your backups if you
+  restore with point-in-time recovery.
+- `DB_BINLOG_PURGE_MIN_REPLICAS` (default `0`) sets `slave_connections_needed_for_purge`. MariaDB's own default is
+  `1`: a primary with **no replica connected never purges**, whatever the expiry says (measured on `mariadb:11.4` with a
+  5-second expiry: with the default six log files stayed, with `0` two remained). Set `1` only if you want logs kept
+  until a replica is attached.
+- Logs are checked when the server starts and when the log rotates; on a quiet server `FLUSH BINARY LOGS` forces a
+  check.
+
+Check it:
+
+```sql
+SHOW VARIABLES LIKE 'binlog_expire_logs_seconds';
+SHOW VARIABLES LIKE 'slave_connections_needed_for_purge';
+SHOW BINARY LOGS;   -- the oldest file should be younger than the expiry
+```
+
+On an existing deployment the change takes effect at the next restart of `db_suspicious`; logs older than the expiry
+go at the next rotation. To free space at once: `PURGE BINARY LOGS BEFORE NOW() - INTERVAL 7 DAY;` (never delete the
+files by hand). The Helm chart's MariaDB does not enable the binary log, so it needs no change.
+
 ## Network segmentation
 
 The stack no longer runs on one flat network. The shared network (Compose key
@@ -145,12 +175,99 @@ the Docker provider and its proxy were removed. A Traefik with the socket, or a
 read-only proxy, still exposes every container's environment variables (secrets
 included) to a compromised Traefik.
 
-The Cortex proxy is a narrower surface, not a complete fix. Cortex has to create
-containers to run analyzers, and the proxy filters by path and method, not by
-request body, so a compromised Cortex could still ask for a privileged
-container. Treat Cortex as high risk: run it on a host where the Docker daemon
-is rootless, or run analyzers on a dedicated host, if the platform handles
-hostile content from untrusted reporters.
+The socket proxy alone is a narrower surface, not a complete fix: it filters by path and
+method, not by request body, so a compromised Cortex could still ask for a privileged container.
+A second service, `docker_policy_cortex` (`deployment/docker/docker-policy-proxy/`), sits between
+Cortex and that proxy and reads the body of container create and image pull requests. It refuses:
+
+- an image that is not in the analyzer catalogs (`analyzers.json` of the public and custom
+  catalogs, plus `DOCKER_POLICY_EXTRA_IMAGES`, comma separated, for anything else);
+- `Privileged`, added capabilities, devices, device requests, `Mounts`, `VolumesFrom`, port
+  bindings, host PID, IPC, user or UTS namespaces, any network except the default, `bridge` or `none`
+  (a container on a user network could reach the socket proxy itself), `unconfined` or
+  `label=disable` security options, a non-default runtime;
+- a bind whose source is not a directory inside the Cortex job directory (`${CORTEX_PATH}/jobs`; the
+  directory itself is refused), including named volumes and `..` escapes;
+- any endpoint an analyzer run does not use (exec, update, archive, volumes, networks, build), connection upgrades, and any second request on a connection (one request is
+  forwarded per connection, the rest is never read). Docker decodes JSON keys case-insensitively, so
+  the body is parsed strictly: a key repeated in any case is refused.
+
+Beyond the create body, the policy also:
+
+- sits alone between Cortex and the raw socket proxy: the proxy is on its own internal network
+  (`docker_upstream`) shared only with the policy, so Cortex cannot skip the policy by using another
+  hostname (`make network-check` asserts it);
+- adds the label `org.thalesgroup.suspicious.cortex-analyzer=1` to every container it lets Cortex create,
+  and lets start, stop, kill, wait, logs, inspect and delete reach only containers with that label, so a
+  compromised Cortex cannot read the environment of, or stop, the stack's own containers. Containers made
+  before the label existed are refused after `enforce`: switch while no analyzer is running. The verdict for
+  a labelled container is remembered (labels never change); a container id that does not exist is let
+  through, so the daemon answers 404. `create` is also a legal container name: only `POST
+  /containers/create` is exempt from the check;
+- allows only the `HostConfig` fields an analyzer run sends (binds, network mode, resource limits,
+  `CapDrop`, `AutoRemove`) and refuses `NetworkingConfig.EndpointsConfig`, `MaskedPaths` and
+  `ReadonlyPaths`, non-ASCII JSON keys, and any security option except `no-new-privileges`;
+- refuses a body on every request except container create, and a create sent as a form;
+- reads the request head strictly, because Go's parser and HAProxy accept looser framing: a control
+  character (including a bare line feed), a folded or repeated header, a malformed request line or an HTTP
+  version other than 1.0 and 1.1 is answered 400 in both modes (these cannot be forwarded safely). `Expect:
+  100-continue` is answered by the policy and not forwarded;
+- allows only the top-level create fields Cortex sends with a value (`Image`, `Cmd`, `Entrypoint`, `Env`,
+  `User`, `WorkingDir`, `Labels`, the attach and tty flags, `HostConfig`): `Volumes`, `Healthcheck`,
+  `ExposedPorts` and the like are refused. The dev run showed Cortex sends only `Env`, `HostConfig` and
+  `Image`; the create log line lists the non-empty top-level fields (`NonEmptyTopLevel`);
+- turns any error while judging a request into a refusal (logged as `would_deny` in log mode), never a
+  dropped connection;
+- cuts off a client that stalls while sending a request (15 s), and closes the Docker connection when
+  Cortex drops a long wait or logs call;
+- re-reads the catalogs when a file changes in place (as `make init` does when it downloads over them). A
+  catalog replaced by rename stays the old file inside a single-file bind mount, for Cortex as well: run
+  `docker compose up -d --force-recreate docker_policy_cortex cortex` after replacing catalogs that way.
+  The analyzer and responder catalogs are both read.
+- the socket proxy behind it also drops every capability (haproxy needs none).
+
+It exits at start if a catalog cannot be read, or holds no image, instead of running with an empty
+allow-list. Bind sources are resolved through symlinks (the job directory is mounted read-only into the
+policy container), and a path the policy cannot inspect is refused. On an SELinux host Cortex's `:Z` mount
+is private to Cortex: label the job directory mounts of both services `:z` so the policy can read it, or it
+will refuse every bind. Known limits: a symlink swapped between the check and the daemon's mount is not
+caught, and an allowed analyzer still runs as root in its own container with outbound network access on
+the default bridge.
+
+The service has a healthcheck (`GET /_ping` through the whole path) and Cortex waits for it; `make deploy`
+starts it before Cortex. The Python image is pinned by digest.
+
+For a Cortex that runs on its own host, outside this compose stack, see [Docker policy proxy on a Cortex host](docker-policy-proxy.md).
+
+`DOCKER_POLICY_MODE` selects `log` (the default: everything is forwarded, and what would have been
+refused is logged as `would_deny`) or `enforce` (answers 403). Run in `log` first, run a few of
+each analyzer you use, then check
+`docker logs docker_policy_cortex | grep -E '"verdict": "(would_deny|deny)"'`. When that is empty,
+set `DOCKER_POLICY_MODE=enforce` in `.env` and recreate the service. Recreating `docker_policy_cortex` drops its connections for a
+couple of seconds: any analyzer job being started, waited on or collected at that moment fails with
+"Connection refused" (seen on the dev stack when switching to `enforce`). Switch modes while no
+analyzers are running; jobs lost anyway are failed by the stale-job rescue (`fail_stale_jobs`, after
+`STALE_JOB_TIMEOUT_SECONDS`) or can be redone from the case. On the dev stack a run of 14
+analyzers sent only a bind of the job directory in `HostConfig`; nothing was flagged. The policy is
+not a sandbox: an allowed analyzer image still runs as root in its own container with network
+access. Rootless Docker or a dedicated analyzer host remain the stronger options.
+
+Every service in the stack drops all Linux capabilities (`cap_drop: ALL`) and adds back only what its
+image needs, each tested on the dev stack with the capability set it ships with:
+
+| Service | Added back | Why |
+|---|---|---|
+| `elasticsearch`, `rustfs`, `ai_inference`, `chromadb`, both Valkey instances | none | run as a non-root user, or as root without needing a privilege |
+| `db_suspicious` (and the replica) | `CHOWN`, `DAC_OVERRIDE`, `SETGID`, `SETUID`, `SYS_NICE` | the entrypoint walks and chowns the data directory (mode 700 subdirectories need `DAC_OVERRIDE`), then runs MariaDB as `mysql` |
+| `chromadb_proxy` (nginx) | `CHOWN`, `SETGID`, `SETUID` | chowns its temp directories, runs workers as `nginx` |
+| `vault` | `IPC_LOCK`, `CHOWN`, `SETGID`, `SETUID`, `SETFCAP` | mlock, chown of its directories, `su-exec`, and the file capability the entrypoint sets on the binary (so no `no-new-privileges` here) |
+| `traefik` | `DAC_OVERRIDE` | reads the TLS key (mode 600, operator-owned) and writes the access log in the bind mounts |
+
+Traefik binds ports 80 and 443 inside its container with no capability, which relies on Docker's default
+`net.ipv4.ip_unprivileged_port_start=0` for containers (Docker 20.10 and later); on a runtime that does not
+set it, add `NET_BIND_SERVICE` to Traefik. `db_suspicious`, `db_suspicious_replica` and the databases now
+also set `no-new-privileges`. If you override one of these services with your own compose file, keep the
+list of what it needs: MariaDB fails to start on an existing data directory without `DAC_OVERRIDE`.
 
 **Required when you upgrade:** if your `traefik.yaml` defines a `providers.docker`
 section, remove it and declare those routes under `traefik/dynamic`. `make deploy`

@@ -5,6 +5,27 @@ import extract_msg
 
 logger = logging.getLogger(__name__)
 
+# Headers copied from the .msg's own transport headers when it carries them (an .msg made by Exchange often does).
+_KEPT_HEADERS = ("Date", "Message-ID", "Reply-To")
+
+
+def _original_header(msg, name: str) -> str:
+    """A header of the original mail as stored in the .msg (PR_TRANSPORT_MESSAGE_HEADERS), or "" when there is none."""
+    try:
+        header = getattr(msg, "header", None)
+        return str(header.get(name) or "") if header is not None else ""
+    except Exception:  # noqa: BLE001 (a damaged header block must not stop the conversion)
+        return ""
+
+
+def _sender(msg) -> str:
+    """The sender with an address if any source has one: the original From header, then what the .msg says, else a bare name.
+
+    For a sender inside Exchange ``msg.sender`` is often only a display name; the SMTP address is in the transport headers."""
+    candidates = [_original_header(msg, "From"), getattr(msg, "sender", "") or "", getattr(msg, "senderEmail", "") or ""]
+    return next((c for c in candidates if "@" in c), next((c for c in candidates if c), ""))
+
+
 def convert_msg_to_eml(msg_path: str, eml_path: str = None) -> str:
     """
     Convert an .msg to .eml file, while keeping body, headers and attachments.
@@ -15,7 +36,7 @@ def convert_msg_to_eml(msg_path: str, eml_path: str = None) -> str:
         str: Full path of the generated .eml file
     """
     msg = extract_msg.Message(msg_path)
-    msg_sender = msg.sender or ""
+    msg_sender = _sender(msg)
     msg_to = msg.to or ""
     msg_cc = msg.cc or ""
     msg_subject = msg.subject or ""
@@ -27,6 +48,13 @@ def convert_msg_to_eml(msg_path: str, eml_path: str = None) -> str:
     if msg_cc:
         email_msg['Cc'] = msg_cc
     email_msg['Subject'] = msg_subject
+    for name in _KEPT_HEADERS:
+        value = _original_header(msg, name)
+        if value:
+            try:
+                email_msg[name] = value
+            except ValueError:  # a header the mail library refuses (a line break inside it): leave it out
+                logger.warning("Skipping header %s of the .msg: not a valid header value", name)
     email_msg.set_content(msg_body)
 
     for att in msg.attachments:

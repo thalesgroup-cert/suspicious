@@ -19,7 +19,7 @@ tests:
           value: ["python", "manage.py", "migrate", "--no-input"]
       - equal:
           path: spec.template.spec.containers[0].image
-          value: "ghcr.io/thalesgroup-cert/suspicious:1.0.0"
+          value: "ghcr.io/thalesgroup-cert/suspicious:1.9.0"
       - equal:
           path: spec.template.spec.restartPolicy
           value: Never

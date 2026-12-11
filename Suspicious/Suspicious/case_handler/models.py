@@ -74,7 +74,13 @@ class Case(models.Model):
     challenged_result = models.CharField(max_length=20, choices=Result.choices, default=Result.UNCHALLENGED, verbose_name='Challenged Result')
     creation_date = models.DateTimeField(auto_now_add=True, db_index=True)
     last_update = models.DateTimeField(auto_now=True)
-    last_update_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='cases_last_update_by', null=True, blank=True)
+    last_update_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, related_name='cases_last_update_by', null=True, blank=True)
+    # Set when an analyst saves a verdict (single or bulk); a redo of the analysis clears it.
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, related_name="cases_reviewed",
+        null=True, blank=True,
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True, db_index=True)
     lifecycle_state = models.CharField(
         max_length=20, choices=LifecycleState.choices,
         default=LifecycleState.CREATED, db_index=True,
@@ -102,6 +108,14 @@ class Case(models.Model):
     external_ref = models.CharField(
         max_length=255, blank=True, default="", db_index=True,
         verbose_name="External Reference",
+    )
+    # A phishing exercise (an authorised simulation) is reported separately in the KPIs. Set by the scoring path
+    # when the case refers to a domain of the campaign list, or by an analyst; an analyst's choice is final.
+    is_exercise = models.BooleanField(default=False, db_index=True, verbose_name="Is Exercise")
+    exercise_domain = models.CharField(max_length=255, blank=True, default="", verbose_name="Exercise Domain")
+    exercise_source = models.CharField(
+        max_length=8, blank=True, default="", choices=[("auto", "auto"), ("analyst", "analyst")],
+        verbose_name="Exercise Source",
     )
     is_allowlisted = models.BooleanField(default=False, verbose_name="Is Allowlisted")
     is_denylisted = models.BooleanField(default=False, verbose_name="Is Denylisted")
@@ -140,6 +154,71 @@ class Case(models.Model):
         """
         now = timezone.now()
         return now - datetime.timedelta(days=1) <= self.creation_date <= now
+
+
+class CaseVerdict(models.Model):
+    """One verdict a case has had: the history behind Case.results, Case.final_score and
+    Case.final_confidence, which keep holding the current one. A row is written when the case is
+    finalised (reason ``initial``); later reasons come with re-analysis, analyst decisions and
+    challenges. ``sources`` is for what changed between two verdicts and is empty for ``initial``."""
+
+    class Reason(models.TextChoices):
+        INITIAL = "initial", "Initial analysis"
+        RECHECK = "recheck", "Re-analysis"
+        RECOVERY = "recovery", "AI analysis completed"
+        ANALYST = "analyst", "Analyst decision"
+        CHALLENGE = "challenge", "Challenge"
+
+    case = models.ForeignKey(Case, on_delete=models.CASCADE, related_name="verdicts")
+    at = models.DateTimeField(auto_now_add=True, db_index=True)
+    reason = models.CharField(max_length=20, choices=Reason.choices, default=Reason.INITIAL)
+    results = models.CharField(max_length=20, choices=Result.choices)
+    score = models.FloatField(default=0)
+    confidence = models.FloatField(default=0)
+    sources = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["at", "pk"]
+        indexes = [models.Index(fields=["case", "at"], name="caseverdict_case_at_idx")]
+
+    def __str__(self):
+        return f"Case #{self.case_id:06d} {self.reason}: {self.results}"
+
+
+class CaseRecheck(models.Model):
+    """One planned re-analysis of a finalised case (living verdict). Rows are planned when the case is
+    finalised, one per stage, and a Celery beat task starts the due ones. ``outcome`` holds what the
+    re-analysis found: the verdict before and the verdict it would give now, and whether it changed."""
+
+    class State(models.TextChoices):
+        PLANNED = "planned", "Planned"
+        RUNNING = "running", "Running"
+        DONE = "done", "Done"
+        SKIPPED = "skipped", "Skipped"
+
+    case = models.ForeignKey(Case, on_delete=models.CASCADE, related_name="rechecks")
+    stage = models.PositiveSmallIntegerField()
+    due_at = models.DateTimeField(db_index=True)
+    state = models.CharField(max_length=10, choices=State.choices, default=State.PLANNED, db_index=True)
+    started_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    outcome = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        ordering = ["case_id", "stage"]
+        constraints = [models.UniqueConstraint(fields=["case", "stage"], name="caserecheck_case_stage_uniq")]
+        indexes = [models.Index(fields=["state", "due_at"], name="caserecheck_state_due_idx")]
+
+    def __str__(self):
+        return f"Case #{self.case_id:06d} recheck {self.stage} ({self.state})"
+
+
+def record_verdict(case, reason: str = CaseVerdict.Reason.INITIAL, sources: dict | None = None) -> CaseVerdict:
+    """Write the case's current verdict (results, final_score, final_confidence) to its history."""
+    return CaseVerdict.objects.create(
+        case=case, reason=reason, results=case.results, score=case.final_score,
+        confidence=case.final_confidence, sources=sources or {},
+    )
 
 
 class CaseChallengeToken(models.Model):
@@ -428,3 +507,23 @@ class CampaignMember(models.Model):
 
     class Meta:
         ordering = ["joined_at", "id"]
+
+
+class ChallengeTriage(models.Model):
+    """What the challenge triage decided for a challenge, and whether it was acted on.
+
+    ``applied`` is False in log mode: the alert went out as before and this row only
+    shows what enforce mode would have done.
+    """
+
+    case = models.ForeignKey(Case, on_delete=models.CASCADE, related_name="challenge_triages")
+    decision = models.CharField(max_length=10)
+    reason_code = models.CharField(max_length=40)
+    ruleset = models.CharField(max_length=20)
+    mode = models.CharField(max_length=10)
+    applied = models.BooleanField(default=False)
+    facts = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]

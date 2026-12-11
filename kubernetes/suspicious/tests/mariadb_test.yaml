@@ -1,0 +1,95 @@
+suite: MariaDB (the chart's database, as in the Compose file)
+templates:
+  - charts/mysql/templates/statefulset.yaml
+  - charts/mysql/templates/service.yaml
+  - generated-secrets.yaml
+  - secret-settings.yaml
+release:
+  name: suspicious
+tests:
+  - it: runs mariadb 11.4 as the image's mysql user (999) with every capability dropped
+    template: charts/mysql/templates/statefulset.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.containers[0].image", value: "mariadb:11.4"}
+      - equal: {path: "spec.template.spec.automountServiceAccountToken", value: false}
+      - equal: {path: "spec.template.spec.securityContext.runAsNonRoot", value: true}
+      - equal: {path: "spec.template.spec.securityContext.runAsUser", value: 999}
+      - equal: {path: "spec.template.spec.securityContext.fsGroup", value: 999}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL]}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+  - it: gets both passwords from the generated Secret, the database and user from values
+    template: charts/mysql/templates/statefulset.yaml
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content:
+            name: MARIADB_PASSWORD
+            valueFrom: {secretKeyRef: {name: suspicious-generated, key: DB_PASSWORD}}
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content:
+            name: MARIADB_ROOT_PASSWORD
+            valueFrom: {secretKeyRef: {name: suspicious-generated, key: DB_ROOT_PASSWORD}}
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: {name: MARIADB_DATABASE, value: suspicious}
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: {name: MARIADB_USER, value: suspicious}
+  - it: keeps its data on a PVC at /var/lib/mysql and gives a slow first start time to finish
+    template: charts/mysql/templates/statefulset.yaml
+    asserts:
+      - equal: {path: "spec.volumeClaimTemplates[0].spec.resources.requests.storage", value: 10Gi}
+      - contains:
+          path: "spec.template.spec.containers[0].volumeMounts"
+          content: {name: data, mountPath: /var/lib/mysql}
+      - equal: {path: "spec.template.spec.containers[0].startupProbe.failureThreshold", value: 60}
+  - it: states resources and the InnoDB arguments that fit them
+    template: charts/mysql/templates/statefulset.yaml
+    asserts:
+      - isNotNull: {path: "spec.template.spec.containers[0].resources.limits.memory"}
+      - contains:
+          path: "spec.template.spec.containers[0].args"
+          content: --innodb-buffer-pool-size=256M
+  - it: the Service is <release>-mysql, the name the app is given
+    template: charts/mysql/templates/service.yaml
+    asserts:
+      - equal: {path: metadata.name, value: suspicious-mysql}
+      - equal: {path: "spec.ports[0].port", value: 3306}
+  - it: both passwords are generated, so no password has to be set to install
+    template: generated-secrets.yaml
+    asserts:
+      - isNotNull: {path: data.DB_PASSWORD}
+      - isNotNull: {path: data.DB_ROOT_PASSWORD}
+  - it: a password set in values is the one used
+    template: generated-secrets.yaml
+    set: {mysql.auth.password: "mine123", mysql.auth.rootPassword: "root456"}
+    asserts:
+      - equal: {path: data.DB_PASSWORD, value: bWluZTEyMw==}
+      - equal: {path: data.DB_ROOT_PASSWORD, value: cm9vdDQ1Ng==}
+  - it: the passwords of an existing Secret are kept on upgrade
+    template: generated-secrets.yaml
+    kubernetesProvider:
+      scheme:
+        "v1/Secret": {gvr: {version: v1, resource: secrets}, namespaced: true}
+      objects:
+        - kind: Secret
+          apiVersion: v1
+          metadata: {name: suspicious-generated, namespace: NAMESPACE}
+          data: {DB_PASSWORD: ZXhpc3RpbmdkYg==, DB_ROOT_PASSWORD: ZXhpc3Rpbmdyb290}
+    asserts:
+      - equal: {path: data.DB_PASSWORD, value: ZXhpc3RpbmdkYg==}
+      - equal: {path: data.DB_ROOT_PASSWORD, value: ZXhpc3Rpbmdyb290}
+  - it: settings.json points the app at the Service with the generated password
+    template: secret-settings.yaml
+    asserts:
+      - matchRegex:
+          path: stringData["settings.json"]
+          pattern: '"database":\{"engine":\s*"mysql","host":\s*"suspicious-mysql","name":\s*"suspicious","password":\s*"[A-Za-z0-9]{32}","port":\s*3306,"user":\s*"suspicious"\}'
+  - it: a password set in values reaches settings.json too
+    template: secret-settings.yaml
+    set: {mysql.auth.password: "mine123"}
+    asserts:
+      - matchRegex:
+          path: stringData["settings.json"]
+          pattern: '"password":\s*"mine123"'

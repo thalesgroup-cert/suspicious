@@ -8,7 +8,9 @@ from email.message import EmailMessage
 from email.parser import HeaderParser
 from email.utils import parseaddr, getaddresses
 import chardet
-from bs4 import BeautifulSoup
+
+from common.visible_text import html_to_visible, strip_invisible
+from common.calendar_text import parse_ics, render
 from dateutil import parser as dt_parser, tz
 
 from case_handler.case_utils.form_handlers.mail.email_processing.utils import (
@@ -106,14 +108,32 @@ class EmailParser:
         html = to_str(raw_html)
 
         if not plain and html:
-            plain = BeautifulSoup(html, "html.parser").get_text()
+            # The text the classifier reads: what a reader sees, not CSS-hidden text or script (common.visible_text).
+            plain = html_to_visible(html).visible
+        if plain:
+            plain = strip_invisible(plain)[0]
         if not html and plain:
             html = plain
+
+        if plain is None and html is None:
+            invitation = self._calendar_text(msg)
+            if invitation:
+                return invitation, invitation
 
         if msg.get_content_type() in ("application/pkcs7-mime", "multipart/encrypted") or (plain is None and html is None):
             return "Encrypted email", "Encrypted email"
 
         return plain or "", html or ""
+
+    @staticmethod
+    def _calendar_text(msg: EmailMessage) -> str:
+        """The readable text of the invitation of a mail whose only body is a calendar part ("" when there is none)."""
+        for part in msg.walk():
+            if part.get_content_type() in ("text/calendar", "application/ics"):
+                text = render(parse_ics(part.get_payload(decode=True)))
+                if text:
+                    return text
+        return ""
 
     def _clean_body(self, text: Optional[str]) -> str:
         if not text:

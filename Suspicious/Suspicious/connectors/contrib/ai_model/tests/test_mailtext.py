@@ -464,3 +464,15 @@ class TextFromMessageTest(SimpleTestCase):
         from email import message_from_bytes, policy
         raw = b"Subject: s\r\nContent-Type: text/plain; charset=bogus-9\r\n\r\nhello world\r\n"
         self.assertEqual(mailtext.text_from_message(message_from_bytes(raw, policy=policy.default)), "hello world")
+
+
+class SyntheticTextTest(SimpleTestCase):
+    def test_what_the_ingestion_makes_up_is_recognised(self):
+        for text in ("Encrypted email", "  Encrypted email\n", "Calendar invitation\nSubject: A", "Calendar invitation\nOrganizer: HR <h@x.test>\nWhere: y",
+                     "Calendar invitation\nDetails: Open https://x.example/"):
+            self.assertTrue(mailtext.is_synthetic_text(text), text)
+
+    def test_what_a_person_wrote_is_not(self):
+        for text in ("Hello, please see the Calendar invitation below", "Calendar invitation: Monday", "Calendar invitation\nSee you there",
+                     "encrypted email", "Encrypted email about the audit", "", None):
+            self.assertFalse(mailtext.is_synthetic_text(text), text)

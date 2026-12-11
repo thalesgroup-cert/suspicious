@@ -92,6 +92,10 @@ access_log_format = (
 # forking cleanly. The RAM saving from copy-on-write is not worth these bugs.
 preload_app = False
 
+# Gunicorn 27 opens a management socket (/app/.gunicorn/gunicorn.ctl) by default. Nothing here uses it, and a
+# read-only or non-root image has nowhere safe to put it, so it is off. Older gunicorn releases ignore the name.
+control_socket_disable = True
+
 # ---------------------------------------------------------------------------
 # Hooks
 # ---------------------------------------------------------------------------

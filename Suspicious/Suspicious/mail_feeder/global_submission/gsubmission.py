@@ -14,8 +14,8 @@ from mail_feeder.email_info.email_info import MailInfoService
 
 from mail_feeder.utils.user_creation.creation import UserCreationService
 
-from connectors.providers import mark_ai_missing, queue_mail_ai
-from cortex_job.cortex_utils.cortex_and_job_management import CortexJob
+from ai_model.mailinfo import dispatch_mail_ai, mark_ai_missing
+from connectors import engines
 
 from .models import MailSubmissionData
 from .utils import safe_execution, extract_email_address
@@ -97,7 +97,7 @@ class GlobalSubmissionService:
             fetch_mail_logger.debug(f"Getting mail zip path for MinIO email: {email_id}")
             mail_zip = self._get_mail_zip_path(workdir, email_id)
             fetch_mail_logger.debug(f"Handling common tasks for MinIO email: {email_id}")
-            self._handle_common_tasks(instance, email_id, mail_zip, bucket_name)
+            self._handle_common_tasks(instance, email_id, mail_zip, bucket_name, defer_launch=True)
             fetch_mail_logger.info(f"Finalized MinIO email for email_id={email_id}")
 
     def _extract_reported_by_from_user_submission(self, workdir: str) -> Optional[str]:
@@ -135,8 +135,10 @@ class GlobalSubmissionService:
 
         `defer_launch` hands the launching to a Celery task and returns once the case
         exists. The web upload uses it: a link-heavy mail took longer than the gunicorn
-        timeout when every job was launched inside the request. The IMAP feeder already
-        runs in a worker and keeps launching inline.
+        timeout when every job was launched inside the request. The IMAP feeder's bucket
+        scan uses it too: starting a Cortex job costs about a second and a case starts
+        about six, so launching inline in the one serial scan loop capped ingest at
+        about nine cases a minute; as tasks, the worker's processes launch in parallel.
         """
 
         user = UserCreationService().get_or_create_user(instance.reportedBy)
@@ -178,10 +180,9 @@ class GlobalSubmissionService:
         artifact_service.dispatch_pending(case)
         for service in attachment_result.services:
             service.dispatch_pending(case)
-        cortex = CortexJob()
         for value, data_type in header_intents + body_intents:
             try:
-                cortex.launch_cortex_jobs(value=value, data_type=data_type, case=case)
+                engines.dispatch(value=value, data_type=data_type, case=case)
             except Exception:
                 fetch_mail_logger.exception(
                     "Failed to launch Cortex jobs (case=%s data_type=%s)",
@@ -190,7 +191,7 @@ class GlobalSubmissionService:
                 )
         if attachment_result.ai_archive is not None:
             try:
-                queue_mail_ai(case)
+                dispatch_mail_ai(case)
             except Exception:
                 fetch_mail_logger.exception(
                     "Failed to hand the case to the mail AI provider (case=%s)",

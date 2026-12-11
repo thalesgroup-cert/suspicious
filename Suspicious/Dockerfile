@@ -43,6 +43,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Install uv (pinned)
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
 
+# Bring the base image's own pip to a patched release (it is copied into the runtime stage with the rest
+# of /usr/local). pip itself, not uv: uv leaves the old pip-*.dist-info behind, which audits still flag.
+RUN python -m pip install --no-cache-dir --upgrade pip
+
 COPY requirements.txt .
 
 # Install dependencies directly into system python
@@ -79,6 +83,15 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# The base image lags the Debian archive: apply the pending security updates. The release build passes a new value
+# each time so this layer is not served from the build cache.
+ARG REFRESH_OS_PACKAGES=0
+RUN echo "OS package refresh ${REFRESH_OS_PACKAGES}" && \
+    apt-get update && \
+    apt-get upgrade -y --no-install-recommends && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
+
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
     curl \
@@ -110,6 +123,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && mkdir -p /var/log \
     && touch /var/log/cron.log
 
+# This stage starts from its own base image, with its own pip. Upgrade it here too, before the copy:
+# COPY merges the builder's /usr/local over it without deleting, so the old pip-*.dist-info would stay
+# next to the new one and audits would still flag it.
+RUN python -m pip install --no-cache-dir --upgrade pip
+
 # Copy Python environment from builder
 COPY --from=builder /usr/local /usr/local
 
@@ -137,6 +155,10 @@ COPY . .
 # owner for a fresh volume to inherit it.
 RUN mkdir -p /app/log /app/case /tmp/mail_feeder_global_submission \
     && chown -R suspicious:suspicious /app /var/log/cron.log /tmp/mail_feeder_global_submission
+
+# The release this image is built from, shown in the UI (the release workflow passes the git tag; a local build says dev).
+ARG APP_VERSION=dev
+ENV APP_VERSION=${APP_VERSION}
 
 WORKDIR /app/Suspicious
 

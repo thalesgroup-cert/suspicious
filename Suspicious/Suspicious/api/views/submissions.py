@@ -59,14 +59,14 @@ CASE_DETAIL_SELECT_RELATED = CASE_LIST_SELECT_RELATED + (
 AI_SELECT_RELATED = ("ai_assessment", "campaign_membership__campaign")
 
 
-def case_analyzer_reports(case) -> list:
+def case_analyzer_reports(case, *, defer_full: bool = False) -> list:
     """Newest AnalyzerReport per (analyzer, target) across every observable of a
     case. Shared by the submission detail and ticket views.
 
     Byte-equivalent to what the investigation detail builds: same targets, same
     select_related, same ``-creation_date, -pk`` order, same Python dedup.
     """
-    return _dedup_analyzer_reports(reports_for_case(case))
+    return _dedup_analyzer_reports(reports_for_case(case, defer_full=defer_full))
 
 
 class SubmissionPagination(PageNumberPagination):
@@ -95,7 +95,13 @@ class SubmissionListView(ListAPIView):
         return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
     def get_base_queryset(self):
-        return Case.objects.select_related(*CASE_DETAIL_SELECT_RELATED)
+        # The group artifacts are prefetched so naming a multi-indicator case costs no query per row.
+        return Case.objects.select_related(*CASE_DETAIL_SELECT_RELATED).prefetch_related(
+            "observable_group__artifacts__url",
+            "observable_group__artifacts__ip",
+            "observable_group__artifacts__hash",
+            "observable_group__artifacts__domain",
+        )
 
     def get_queryset(self):
         queryset = submission_list_queryset(self.get_base_queryset(), self.request.user)
@@ -197,22 +203,24 @@ class SubmissionDetailsView(RetrieveAPIView):
         self.check_object_permissions(self.request, obj)
         return obj
 
-    def _get_analyzer_reports_queryset(self, obj: Case):
+    def _get_analyzer_reports_queryset(self, obj: Case, *, defer_full: bool = False):
         # No .distinct() needed: every filter is a plain equality/IN on
         # AnalyzerReport's own FK columns, and every select_related() relation
         # is forward FK/O2O: structurally can't fan out into duplicate rows.
-        return case_analyzer_reports(obj)
+        return case_analyzer_reports(obj, defer_full=defer_full)
 
     @extend_schema(summary="Retrieve submission details")
     def retrieve(self, request, *args, **kwargs):
         obj = self.get_object()
-        analyzer_reports = list(self._get_analyzer_reports_queryset(obj))
+        include_full = "report_full" in request.query_params.get("include", "").split(",")
+        analyzer_reports = list(self._get_analyzer_reports_queryset(obj, defer_full=not include_full))
 
         serializer = self.get_serializer(
             obj,
             context={
                 **self.get_serializer_context(),
                 "analyzer_reports": analyzer_reports,
+                "include_report_full": include_full,
             },
         )
         return Response(serializer.data)
@@ -368,6 +376,29 @@ class SubmissionVerdictView(APIView):
         case = get_object_or_404(queryset, pk=submission_id)
         self.check_object_permissions(request, case)
         return Response(build_verdict(case))
+
+
+class SubmissionDomainContextView(APIView):
+    """What Watcher knows about the domains of a submission's links ("About this domain"). Open to whoever can open the
+    submission; the details (rating, registrar, takedown...) are for analysts only, a reporter gets plain sentences."""
+
+    permission_classes = [IsAuthenticated, CanAccessSubmission]
+
+    @extend_schema(summary="What Watcher knows about the domains of a submission's links")
+    def get(self, request, submission_id: int):
+        from api.utils.domain_context import domain_context_for
+
+        queryset = submission_queryset(
+            Case.objects.select_related(*CASE_DETAIL_SELECT_RELATED).prefetch_related(
+                "fileOrMail__mail__mail_artifacts__artifactIsUrl__url",
+                "fileOrMail__mail__mail_artifacts__artifactIsDomain__domain",
+            ),
+            request.user,
+        )
+        case = get_object_or_404(queryset, pk=submission_id)
+        self.check_object_permissions(request, case)
+        urls = SubmissionDetailsSerializer().get_url_artifacts(case)
+        return Response(domain_context_for(case, request, urls))
 
 
 class SubmissionTicketView(APIView):

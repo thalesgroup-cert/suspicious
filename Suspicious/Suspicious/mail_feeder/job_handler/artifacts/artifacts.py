@@ -4,9 +4,9 @@ from pydantic import ValidationError
 
 from .models import ArtifactModel
 from .utils import safe_execution
-from cortex_job.cortex_utils.cortex_and_job_management import CortexJob
-from settings.models import AllowListFile, AllowListDomain, WatcherLegitDomain, DenyListDomain, WatcherMonitoredDomain
-from settings.allow_lists import is_ip_allow_listed, overrides_allow_list
+from connectors import engines
+from settings.models import AllowListFile, AllowListDomain, WatcherLegitDomain, DenyListDomain
+from settings.allow_lists import is_ip_allow_listed, is_watcher_denied, overrides_allow_list, subdomain_allow_listed
 from url_process.url_utils.url_handler import URLHandler
 
 fetch_mail_logger = logging.getLogger("tasp.cron.fetch_and_process_emails")
@@ -90,12 +90,11 @@ class ArtifactJobLauncherService:
         """
         from url_process.url_utils.url_planner import filter_dispatch_intents
         job_ids: list = []
-        cortex = CortexJob()
         sender_domain = _sender_domain_for_case(case)
         intents = filter_dispatch_intents(self.pending_dispatch_intents, sender_domain=sender_domain)
         for value, data_type in intents:
             try:
-                job_ids.extend(cortex.launch_cortex_jobs(value, data_type, case=case))
+                job_ids.extend(engines.dispatch(value, data_type, case=case))
             except Exception as e:
                 fetch_mail_logger.error(
                     "Failed to launch Cortex jobs (case=%s data_type=%s value=%r): %s",
@@ -201,6 +200,7 @@ class ArtifactJobLauncherService:
         if domain_obj and (
             AllowListDomain.objects.filter(domain=domain_obj).exists()
             or WatcherLegitDomain.objects.filter(domain=domain_obj).exists()
+            or subdomain_allow_listed(domain_obj.value)
         ) and not overrides_allow_list(domain_obj):
             fetch_mail_logger.info(f"Domain {domain_obj} is allow-listed")
             domain_obj.ioc_score = 0
@@ -220,7 +220,7 @@ class ArtifactJobLauncherService:
         """
         Checks if a domain is deny-listed. Updates its and optionally related object's IOC attributes if it is.
         """
-        if domain_obj and DenyListDomain.objects.filter(domain=domain_obj).exists() or WatcherMonitoredDomain.objects.filter(domain=domain_obj).exists():
+        if domain_obj and (DenyListDomain.objects.filter(domain=domain_obj).exists() or is_watcher_denied(domain_obj)):
             fetch_mail_logger.info(f"Domain {domain_obj} is deny-listed")
             domain_obj.ioc_score = 100
             domain_obj.ioc_confidence = 100

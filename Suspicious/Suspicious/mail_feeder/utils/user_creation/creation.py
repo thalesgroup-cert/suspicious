@@ -7,6 +7,7 @@ from .utils import initialize_email_validator, create_ldap_user
 from mail_feeder.utils.kpi_updating.kpis import (
     KpiService
 )
+from profiles.email_identity import find_user, normalize_email
 from settings.models import WatcherLegitDomain
 
 
@@ -44,8 +45,12 @@ class UserCreationService:
         month, year = today.strftime("%m"), today.year
 
         try:
-            user = User.objects.get(username=validated.username)
-            return user
+            # By address, through the domain aliases, and by email as well as username: an SSO account is named by an employee id,
+            # so a username-only lookup never found it and made a second account for the same person.
+            user = find_user(validated.username)
+            if user is not None:
+                return user
+            return self._handle_user_creation(validated.username, month, year)
         except ObjectDoesNotExist:
             return self._handle_user_creation(validated.username, month, year)
         except Exception as e:
@@ -53,9 +58,12 @@ class UserCreationService:
             return None
 
     def _handle_user_creation(self, username: str, month: str, year: int) -> User:
+        # A company address on either domain of an aliased pair is a company address; the account is made under the canonical one.
         validation_result = self.email_validator.is_company_email(username)
+        if not validation_result.is_valid:
+            validation_result = self.email_validator.is_company_email(normalize_email(username))
         if validation_result.is_valid:
-            user = self.create_user(validation_result.normalized)
+            user = self.create_user(normalize_email(validation_result.normalized))
         else:
             fetch_mail_logger.warning(
                 "Reporter %s is not a company address; attributing the case to the shared user %s",

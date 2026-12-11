@@ -165,6 +165,15 @@ class GlobalSubmissionServiceTests(TestCase):
         instance.save.assert_called_once()
         m_common.assert_called_once()
 
+    @patch.object(GlobalSubmissionService, "_handle_common_tasks")
+    @patch.object(GlobalSubmissionService, "_extract_reported_by_from_user_submission")
+    def test_the_feeder_path_hands_the_launching_to_a_task(self, m_extract, m_common):
+        """The IMAP feeder's scan used to start every analyzer inline: about 1 s per Cortex job and six jobs a case
+        made a burst of mails take 6.5 s each to become cases. The case is created, the launch is queued."""
+        m_extract.return_value = "minio@example.com"
+        self.service._handle_instance_for_minio(MagicMock(), "email123", "/tmp/work", "bucket-1")
+        self.assertIs(m_common.call_args.kwargs.get("defer_launch"), True)
+
     # =========================
     # list_eml_files
     # =========================
@@ -196,7 +205,7 @@ class HandleCommonTasksOrderingTest(django.test.TestCase):
     """Verify dispatch happens strictly after Case creation."""
 
     @patch("tasp.tasks.reconcile_case")
-    @patch("mail_feeder.global_submission.gsubmission.CortexJob")
+    @patch("connectors.engines.dispatch")
     @patch("mail_feeder.global_submission.gsubmission.CaseCreatorService")
     @patch("mail_feeder.global_submission.gsubmission.UserCreationService")
     @patch("mail_feeder.global_submission.gsubmission.Handlers")
@@ -247,10 +256,10 @@ class DeferredLaunchTest(django.test.TestCase):
     never started) and the user got "Internal Server Error".
     """
 
-    @patch("mail_feeder.global_submission.gsubmission.queue_mail_ai")
+    @patch("mail_feeder.global_submission.gsubmission.dispatch_mail_ai")
     @patch("tasp.tasks.reconcile_case")
     @patch("tasp.tasks.dispatch_case_analysis")
-    @patch("mail_feeder.global_submission.gsubmission.CortexJob")
+    @patch("connectors.engines.dispatch")
     @patch("mail_feeder.global_submission.gsubmission.CaseCreatorService")
     @patch("mail_feeder.global_submission.gsubmission.UserCreationService")
     @patch("mail_feeder.global_submission.gsubmission.Handlers")
@@ -280,7 +289,7 @@ class DeferredLaunchTest(django.test.TestCase):
                 instance, "email-1", "mail.tar.gz", "", defer_launch=True
             )
 
-        mock_cortex_cls.return_value.launch_cortex_jobs.assert_not_called()
+        mock_cortex_cls.assert_not_called()
         mock_queue.assert_not_called()
         mock_dispatch.delay.assert_called_once_with(
             7,
@@ -306,7 +315,7 @@ class InlineAiHandOffTest(django.test.TestCase):
         order = []
         gs = "mail_feeder.global_submission.gsubmission"
         with patch("tasp.tasks.reconcile_case"), \
-                patch(f"{gs}.CortexJob") as cortex_cls, \
+                patch("connectors.engines.dispatch") as cortex_cls, \
                 patch(f"{gs}.CaseCreatorService") as case_cls, \
                 patch(f"{gs}.UserCreationService") as user_cls, \
                 patch(f"{gs}.Handlers") as handlers_cls:
@@ -316,13 +325,13 @@ class InlineAiHandOffTest(django.test.TestCase):
             handlers.handle_attachments.return_value.ai_missing = ai_missing
             user_cls.return_value.get_or_create_user.return_value = user
             case_cls.return_value.create_case.return_value = case
-            cortex_cls.return_value.launch_cortex_jobs.side_effect = lambda **_: order.append("jobs")
+            cortex_cls.side_effect = lambda **_: order.append("jobs")
             instance = MagicMock()
             instance.reportedBy = "x@example.com"
             GlobalSubmissionService()._handle_common_tasks(instance, "email-1", "mail.tar.gz", "")
-        return case, cortex_cls.return_value, order
+        return case, cortex_cls, order
 
-    @patch("mail_feeder.global_submission.gsubmission.queue_mail_ai")
+    @patch("mail_feeder.global_submission.gsubmission.dispatch_mail_ai")
     def test_a_readable_archive_hands_the_case_over_once_after_the_cortex_jobs(self, mock_queue):
         order = []
         mock_queue.side_effect = lambda *a: order.append("ai")
@@ -330,12 +339,12 @@ class InlineAiHandOffTest(django.test.TestCase):
         mock_queue.assert_called_once_with(case)
         self.assertEqual(jobs + order, ["jobs", "ai"])
 
-    @patch("mail_feeder.global_submission.gsubmission.queue_mail_ai")
+    @patch("mail_feeder.global_submission.gsubmission.dispatch_mail_ai")
     def test_no_archive_hands_nothing_over(self, mock_queue):
         self.run_inline(None)
         mock_queue.assert_not_called()
 
-    @patch("mail_feeder.global_submission.gsubmission.queue_mail_ai",
+    @patch("mail_feeder.global_submission.gsubmission.dispatch_mail_ai",
            side_effect=RuntimeError("boom"))
     def test_a_failed_hand_off_still_marks_the_case_dispatched(self, mock_queue):
         case, _, _ = self.run_inline(MagicMock())
@@ -347,7 +356,8 @@ class InlineAiHandOffTest(django.test.TestCase):
 
         case, cortex, _ = self.run_inline(MagicMock())
         self.assertFalse(CaseAnalyzerJob.objects.exists())
-        self.assertEqual([name for name, *_ in cortex.method_calls], ["launch_cortex_jobs"])
+        # The mail body, then the AI hand-off (dispatch_mail_ai), which starts nothing here.
+        self.assertEqual([c.kwargs["data_type"] for c in cortex.call_args_list], ["mail_body", "mail_archive"])
         self.assertEqual(case.results_ai, "Inconclusive")
         case.save.assert_any_call(update_fields=["results_ai"])
 

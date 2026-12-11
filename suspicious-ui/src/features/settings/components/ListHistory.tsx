@@ -50,12 +50,12 @@ export function ListHistory({ section }: { section: EditableListSection }) {
                 >
                   {/* The sentence below carries the same word; the icon + word is the visual cue only. */}
                   <Box aria-hidden="true" sx={{ minWidth: 88 }}>
-                    <StatusLabel size="small" tone={e.action === "added" ? "ok" : "danger"} label={e.action === "added" ? "Added" : "Removed"} />
+                    <StatusLabel size="small" tone={e.action === "added" ? "ok" : e.action === "changed" ? "warning" : "danger"} label={e.action === "added" ? "Added" : e.action === "changed" ? "Changed" : "Removed"} />
                   </Box>
                   <Typography component="span" sx={{ fontFamily: "monospace", fontWeight: 600, fontSize: 13.5, overflowWrap: "anywhere" }}>
                     {e.value}
                   </Typography>
-                  <EntryDate iso={e.created_at} label={e.action === "added" ? "Added" : "Removed"} by={e.username || null} withTime />
+                  <EntryDate iso={e.created_at} label={e.action === "added" ? "Added" : e.action === "changed" ? "Changed" : "Removed"} by={e.username || null} withTime />
                 </Box>
               ))}
             </Box>

@@ -57,9 +57,47 @@ class DashboardByTypeSerializer(serializers.Serializer):
     UNKNOWN = serializers.IntegerField(min_value=0)
 
 
+class DashboardSpreadSerializer(serializers.Serializer):
+    """Seconds; median and p90 are null when no case could be measured."""
+    median = serializers.IntegerField(min_value=0, allow_null=True)
+    p90 = serializers.IntegerField(min_value=0, allow_null=True)
+    n = serializers.IntegerField(min_value=0)
+
+
+class DashboardCampaignKpiSerializer(serializers.Serializer):
+    count = serializers.IntegerField(min_value=0)
+    largest = serializers.IntegerField(min_value=0)
+    cases = serializers.IntegerField(min_value=0)
+
+
+class DashboardTriageSerializer(serializers.Serializer):
+    time_to_verdict = DashboardSpreadSerializer()
+    time_to_report = DashboardSpreadSerializer()
+    finished = serializers.IntegerField(min_value=0)
+    handled_without_analyst = serializers.IntegerField(min_value=0)
+    challenged = serializers.IntegerField(min_value=0)
+    campaigns = DashboardCampaignKpiSerializer()
+
+
+class DashboardReassessedCaseSerializer(serializers.Serializer):
+    case_id = serializers.IntegerField(min_value=1)
+    at = serializers.CharField()
+    previous = serializers.CharField(allow_blank=True)
+    now = serializers.CharField()
+
+
+class DashboardReassessmentSerializer(serializers.Serializer):
+    """Re-analysis of finalised cases: how many were looked at again, how many would change, and how many were raised."""
+    rechecked = serializers.IntegerField(min_value=0)
+    would_change = serializers.IntegerField(min_value=0)
+    escalated = serializers.IntegerField(min_value=0)
+    recent = DashboardReassessedCaseSerializer(many=True)
+
+
 class DashboardPreviousSerializer(serializers.Serializer):
     reports = serializers.IntegerField(min_value=0)
     outcomes = DashboardOutcomesSerializer()
+    triage = DashboardTriageSerializer()
 
 
 class DashboardTrendPointSerializer(serializers.Serializer):
@@ -76,7 +114,10 @@ class DashboardSummaryResponseSerializer(serializers.Serializer):
     in_progress = serializers.IntegerField(min_value=0)
     by_type = DashboardByTypeSerializer()
     reporters = serializers.IntegerField(min_value=0)
+    exercises = serializers.IntegerField(min_value=0, default=0)
     new_users = serializers.IntegerField(min_value=0)
+    triage = DashboardTriageSerializer()
+    reassessment = DashboardReassessmentSerializer()
     previous = DashboardPreviousSerializer()
     trend = DashboardTrendPointSerializer(many=True)
     top_reporters = DashboardPrefixSerializer(many=True, allow_null=True)

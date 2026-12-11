@@ -1,0 +1,21 @@
+{{- /* Chroma still listens on 8000 on the pod address; only the proxy port may be reached, and only by pods of
+this release. Needs a CNI that enforces NetworkPolicy; harmless without one. */ -}}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "suspicious.fullname" . }}-chromadb
+  labels:
+    {{- include "suspicious.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/component: chromadb
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/instance: {{ .Release.Name }}
+      ports:
+        - port: 8080

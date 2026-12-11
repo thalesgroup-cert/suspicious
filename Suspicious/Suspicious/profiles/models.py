@@ -5,6 +5,8 @@ from django.db import models
 from django.utils.translation import gettext_lazy as _
 from knox.models import AuthToken
 
+from .roles import PERMISSIONS
+
 DEFAULT_SEMANTIC_COLORS = {
     "result": {
         "safe":         {"main": "#22C55E"},
@@ -174,6 +176,14 @@ class CISOProfile(SemanticColorsMixin, models.Model):
     last_update = models.DateTimeField(auto_now=True)
     def __str__(self):
         return self.user.username
+
+class Access(models.Model):
+    """No table: the home of the platform's permissions (see ``profiles/roles.py``)."""
+
+    class Meta:
+        managed = False
+        default_permissions = ()
+        permissions = PERMISSIONS
 
 
 class UserReportTemplate(models.Model):

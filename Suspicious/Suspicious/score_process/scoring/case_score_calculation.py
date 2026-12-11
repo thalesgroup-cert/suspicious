@@ -7,7 +7,8 @@ from typing import Optional, Set, Type, Union
 from urllib.parse import urlparse
 from email.utils import parseaddr
 
-from settings.models import CampaignDomainAllowList, DenyListDomain, WatcherMonitoredDomain
+from settings.allow_lists import watcher_denied_values
+from settings.models import CampaignDomainAllowList, DenyListDomain
 from domain_process.models import Domain
 from email_process.models import MailAddress
 from url_process.models import URL
@@ -87,8 +88,8 @@ def get_score_level(score: int) -> str:
 
 def get_deny_listed_domains_set() -> Set[str]:
     """
-    Return the union of deny-listed, campaign, and watcher domains.
-    Issues a single SQL UNION query instead of three separate queries.
+    Return the union of deny-listed, campaign, and Watcher domains (Watcher's own rating decides, see
+    ``settings.allow_lists.watcher_denies``).
     """
     qs = (
         DenyListDomain.objects
@@ -99,13 +100,8 @@ def get_deny_listed_domains_set() -> Set[str]:
                 .filter(domain__value__isnull=False)
                 .values_list("domain__value", flat=True)
         )
-        .union(
-            WatcherMonitoredDomain.objects
-                .filter(domain__value__isnull=False)
-                .values_list("domain__value", flat=True)
-        )
     )
-    domains = set(qs)
+    domains = set(qs) | watcher_denied_values()
     update_cases_logger.info("Fetched %d deny-listed domains.", len(domains))
     return domains
 

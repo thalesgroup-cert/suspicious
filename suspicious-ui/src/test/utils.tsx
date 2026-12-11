@@ -4,6 +4,7 @@ import { CssBaseline } from "@mui/material";
 import { SnackbarProvider } from "notistack";
 import { render, type RenderOptions } from "@testing-library/react";
 import { AppThemeProvider } from "@/styles/ThemeStore";
+import { permissionsFor } from "./permissions";
 
 export function createTestQueryClient() {
   return new QueryClient({
@@ -57,7 +58,7 @@ export const mockMe = {
   email: "alice@example.com",
   first_name: "Alice",
   last_name: "Smith",
-  groups: ["CERT"],
+  groups: ["CERT"], permissions: permissionsFor(["CERT"]),
   semantic_colors: undefined,
   theme: undefined,
   auto_seasonal: false,

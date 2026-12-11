@@ -29,6 +29,9 @@ overrides:
   # guard. 5.0.12 fixes the recursion DoS (GHSA-qhr7-859c-m2p7,
   # GHSA-6j4f-fj2g-mc7p) and quadratic expansion (GHSA-q2hr-2g5m-vwhr).
   brace-expansion: 5.0.12
+  # minimatch >=7.0.0 <11.0.1 (via eslint's @eslint/config-array, dev-only): denial of service through
+  # globparts amplification (GHSA-g3hv-75wg-m249), fixed in 11.0.1; 11.0.7 also fixes the quadratic compile time (GHSA-cf2h-pxjq-68xw).
+  minimatch: 11.0.7
   # source-map-js <1.2.2 (via postcss/css-tree, dev-only): event-loop DoS
   # through indexed source maps (GHSA-68fv-2mgg-jv7q).
   source-map-js: 1.2.2
@@ -46,3 +49,10 @@ overrides:
   # crash / prototype write when fed untrusted browserslist-stats.json
   # custom stats (GHSA-c83g-rgw3-j3cx). 4.28.7 fixes both.
   browserslist: 4.28.7
+  # cross-spawn 7.0.x (via eslint, cross-env, dev-only): command injection on
+  # Windows when spawning batch files (GHSA-ghv9-86vm-4v8m), fixed in 7.1.0;
+  # 7.1.2 is the newest 7.x, which every consumer here accepts.
+  cross-spawn: 7.1.2
+  # ws <8.23.0 (via @vitest/browser, dev-only): memory exhaustion through
+  # unbounded automatic pong responses (GHSA-37g9-w4hg-h9qr).
+  ws: 8.23.1

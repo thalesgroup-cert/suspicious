@@ -2,6 +2,7 @@ import chardet
 import datetime
 import dateutil
 import email
+import email.errors
 import email.utils
 import email.message
 import email.header
@@ -17,20 +18,28 @@ import shutil
 import typing
 import uuid
 
-import bs4
 
 import classes.models.mail
 import classes.models.mail_attachment
 import classes.models.mail_exceptions
 import classes.models.mail_tags
 import classes.models.configs.internals.imap
+import classes.services.calendar_text as calendar_text
 import classes.services.mail_client_service as mail_client_service
+import classes.services.visible_text as visible_text
 
 
 # --- Configuration & Constants ---
 MAILBOX_LOGGER_NAME = "email-feeder.mailbox"
 ATTACHMENTS_DIR_NAME = "attachments"
 ANALYSIS_DIR_PREFIX = "analysis_"
+
+
+# A mail the parser cannot read (a header with a newline, bad encoding) fails the same way every cycle. After this
+# many failures in a row it is marked seen and logged once, so it stops being re-read every poll. Transient errors
+# (storage, IMAP, network) are never counted: a mail must stay unseen until its upload succeeds.
+MAX_POISON_TRIES = 3
+_UNREADABLE = (email.errors.MessageError, UnicodeError, ValueError)
 
 
 class Mailbox:
@@ -247,19 +256,37 @@ class Mailbox:
 
         return processed_emails
 
+    def _give_up_on(self, email_id: bytes, error: Exception) -> None:
+        """Mark a mail that failed to parse MAX_POISON_TRIES times seen, so it is not re-read forever."""
+        self.__logger.error(
+            f"giving up on email ID {email_id} after {MAX_POISON_TRIES} unreadable attempts ({type(error).__name__}); "
+            f"marking it seen. It stays in the mailbox for an analyst."
+        )
+        try:
+            self.mark_emails_as_seen([email_id])
+        except classes.models.mail_exceptions.MailboxOperationError:
+            pass  # still unseen: it is tried again, and the failure is already logged
+
     def process_unseen_emails(self, email_ids: list[bytes]):
         processed_emails: list[classes.models.mail.SuspiciousMailResponse] = []
 
         # Process each fetched email ID
         for email_id in email_ids:
+            tries = self.__dict__.setdefault("_Mailbox__poison_tries", {})
             try:
                 _processed_mails = self.process_unseen_email(email_id)
             except Exception as e:
                 self.__logger.error(
                     f"An unexpected error occured while processing email with ID {email_id}.\n{repr(e)}"
                 )
+                if isinstance(e, _UNREADABLE):
+                    tries[email_id] = tries.get(email_id, 0) + 1
+                    if tries[email_id] >= MAX_POISON_TRIES:
+                        self._give_up_on(email_id, e)
+                        tries.pop(email_id, None)
                 continue
             else:
+                tries.pop(email_id, None)
                 processed_emails.extend(_processed_mails)
 
         return processed_emails
@@ -422,9 +449,9 @@ class Mailbox:
             email_from.split("@")[0], 0, default_base="submitter"
         )
         folder_name = f"{safe_local}-submission"
-        safe_ref = self._sanitize_filename(
-            source_ref.split("-", maxsplit=1)[0], 0, default_base="ref"
-        )
+        # The whole reference, random part included: its date part has a one-second resolution, so two mails from
+        # one sender in the same second would otherwise share a folder and collide when it is moved.
+        safe_ref = self._sanitize_filename(source_ref, 0, default_base="ref")
 
         processing_root_dir = pathlib.Path(
             self.__tmp_path, f"{folder_name}-{safe_ref}"
@@ -731,9 +758,17 @@ class Mailbox:
         body_html = self.try_decode_bytes(raw_html)
 
         if body_plain is None and body_html is not None:
-            body_plain = bs4.BeautifulSoup(body_html, "html.parser").get_text()
+            # The text the classifier reads: what a reader sees, not CSS-hidden text or script.
+            body_plain = visible_text.html_to_visible(body_html).visible
+        if body_plain:
+            body_plain = visible_text.strip_invisible(body_plain)[0]
         if body_html is None and body_plain is not None:
             body_html = body_plain
+
+        if body_plain is None and body_html is None:
+            invitation = self._calendar_text(msg)
+            if invitation:
+                return invitation, invitation
 
         ctype = msg.get_content_type()
         if ctype in {"application/pkcs7-mime", "multipart/encrypted"} or (
@@ -743,6 +778,16 @@ class Mailbox:
             return placeholder, placeholder
 
         return body_plain or "", body_html or ""
+
+    @staticmethod
+    def _calendar_text(msg: email.message.EmailMessage) -> str:
+        """The readable text of the invitation of a mail whose only body is a calendar part ("" when there is none)."""
+        for part in msg.walk():
+            if part.get_content_type() in ("text/calendar", "application/ics"):
+                text = calendar_text.render(calendar_text.parse_ics(part.get_payload(decode=True)))
+                if text:
+                    return text
+        return ""
 
     def process_recipients_field(self, raw: typing.Optional[str]) -> list[str]:
         """

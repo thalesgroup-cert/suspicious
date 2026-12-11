@@ -7,6 +7,7 @@ import type {
   MailVolumeResponse,
 } from "@/features/campaigns/api";
 import type { UserProfile } from "@/features/profile/api";
+import { permissionsFor } from "./permissions";
 
 export const fixtureMe: Me = {
   id: 1,
@@ -14,7 +15,7 @@ export const fixtureMe: Me = {
   email: "alice@example.com",
   first_name: "Alice",
   last_name: "Smith",
-  groups: ["CERT"],
+  groups: ["CERT"], permissions: permissionsFor(["CERT"]),
   ciso_scope: undefined,
   semantic_colors: undefined,
   theme: undefined,
@@ -24,7 +25,7 @@ export const fixtureMe: Me = {
 export const fixtureMeSuperuser: Me = {
   ...fixtureMe,
   username: "admin",
-  groups: ["CERT", "Admin"],
+  groups: ["CERT", "Admin"], permissions: permissionsFor(["CERT", "Admin"]),
 };
 
 export const fixtureDashboardSummary: DashboardSummary = {
@@ -32,14 +33,32 @@ export const fixtureDashboardSummary: DashboardSummary = {
   year: 2026,
   scope: { key: "ALL", label: "Overall" },
   reports: 512,
+  exercises: 0,
   outcomes: { safe: 200, inconclusive: 80, suspicious: 150, dangerous: 60, failure: 1 },
   in_progress: 21,
   by_type: { MAIL: 400, FILE: 50, URL: 40, IP: 10, HASH: 5, IOC: 5, UNKNOWN: 2 },
   reporters: 128,
   new_users: 4,
+  reassessment: { rechecked: 0, would_change: 0, escalated: 0, recent: [] },
+  triage: {
+    time_to_verdict: { median: 540, p90: 5400, n: 440 },
+    time_to_report: { median: 7200, p90: 86400, n: 380 },
+    finished: 491,
+    handled_without_analyst: 400,
+    challenged: 12,
+    campaigns: { count: 9, largest: 31, cases: 120 },
+  },
   previous: {
     reports: 480,
     outcomes: { safe: 190, inconclusive: 70, suspicious: 140, dangerous: 55, failure: 2 },
+    triage: {
+      time_to_verdict: { median: 780, p90: 7200, n: 400 },
+      time_to_report: { median: null, p90: null, n: 0 },
+      finished: 457,
+      handled_without_analyst: 380,
+      challenged: 10,
+      campaigns: { count: 7, largest: 22, cases: 90 },
+    },
   },
   trend: [
     { week_start: "2026-09-28", reports: 90 },

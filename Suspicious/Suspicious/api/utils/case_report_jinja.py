@@ -42,6 +42,8 @@ logger = logging.getLogger(__name__)
 
 MAX_TEMPLATE_BYTES = 256 * 1024  # 256 KiB ceiling for custom/global Jinja2 templates
 MAX_RANGE_ITEMS = 1000
+MAX_OUTPUT_BYTES = 2 * 1024 * 1024  # a rendered report larger than this is a runaway template
+MAX_REPEAT_ITEMS = 100_000  # `"x" * n` / `[0] * n` result length
 DEFAULT_CUSTOM_TEMPLATES_DIR = Path("/app/custom_templates")
 
 _FORBIDDEN_AST_NODES: tuple[type[Node], ...] = (Include, Extends, Import, FromImport)
@@ -337,6 +339,18 @@ class StrictMarkdownSandboxEnvironment(ImmutableSandboxedEnvironment):
                 "header_get": filter_header_get,
             }
         )
+
+    intercepted_binops = frozenset({"*"})
+
+    def call_binop(self, context: Any, operator: str, left: Any, right: Any) -> Any:
+        if operator == "*":
+            for seq, n in ((left, right), (right, left)):
+                if isinstance(seq, (str, bytes, list, tuple)) and isinstance(n, int):
+                    if len(seq) * max(n, 0) > MAX_REPEAT_ITEMS:
+                        raise TemplateSecurityError(
+                            f"Repeating a sequence beyond {MAX_REPEAT_ITEMS} items is forbidden."
+                        )
+        return super().call_binop(context, operator, left, right)
 
     def is_safe_attribute(self, obj: Any, attr: str, value: Any) -> bool:
         if not isinstance(attr, str) or attr.startswith("_"):
@@ -651,6 +665,20 @@ class TemplateResolver:
         return load_builtin_default_template()
 
 
+def _render_bounded(compiled: Any, ctx: Mapping[str, Any]) -> str:
+    """Render, stopping a runaway template once its output passes MAX_OUTPUT_BYTES."""
+    parts: list[str] = []
+    size = 0
+    for chunk in compiled.generate(**ctx):
+        size += len(chunk)
+        if size > MAX_OUTPUT_BYTES:
+            raise TemplateSecurityError(
+                f"Rendered report exceeds {MAX_OUTPUT_BYTES} bytes."
+            )
+        parts.append(chunk)
+    return "".join(parts)
+
+
 def render_template_string(
     template_source: str,
     context: Mapping[str, Any],
@@ -663,7 +691,7 @@ def render_template_string(
     assert_no_orm_instances(ctx_dict)
     validate_template_ast(template_source, env=active_env)
     compiled = active_env.from_string(template_source)
-    return compiled.render(**ctx_dict)
+    return _render_bounded(compiled, ctx_dict)
 
 
 def render_case_report_markdown(
@@ -707,7 +735,7 @@ def render_case_report_markdown(
                 config=resolver.config,
             )
             compiled = env.from_string(candidate.source)
-            rendered = compiled.render(**ctx)
+            rendered = _render_bounded(compiled, ctx)
             return rendered, candidate
         except (TemplateSecurityError, TemplateSyntaxError, TemplateError, Exception) as exc:
             last_error = exc

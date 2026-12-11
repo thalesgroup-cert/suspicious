@@ -43,7 +43,7 @@ RUSTFS_VERSION=1.0.0-alpha.90
 CORTEX_VERSION=4.1.0-1
 ELASTICSEARCH_VERSION=8.19.23
 TRAEFIK_VERSION=v3.6
-CHROMADB_VERSION=1.5.5
+CHROMADB_VERSION=1.5.9
 CHROMA_PROXY_VERSION=1.29-alpine   # nginx in front of chromadb (token check)
 REDIS_BROKER_VERSION=9-alpine
 REDIS_CACHE_VERSION=9-alpine
@@ -213,6 +213,7 @@ Created by `make init` from `settings-sample.json` if absent.
 | `debug` | `false` in production. **Set `true` for local development** — with `false`, Django redirects to HTTPS, so `http://localhost:9020` is unreachable without Traefik. |
 | `allowed_hosts` | Hostnames Django responds to (it always adds `localhost` and `127.0.0.1`). **For the Traefik/HTTPS path, include your `DOMAIN_CORP`** or requests return `DisallowedHost`. |
 | `csrf_trusted_origins` | Full origins allowed to POST (scheme + host), e.g. `http://localhost:9020` for local and `https://<DOMAIN_CORP>` for the proxy. |
+| `secure_redirect_exempt` | Optional list of regular expressions (Django `SECURE_REDIRECT_EXEMPT`, matched against the path without its leading slash) served over plain HTTP although `debug` is false and HTTPS is otherwise forced. Default empty. For callers inside a trusted network that cannot use HTTPS, for example the email feeder reading `GET /api/config/feeder/` through a cluster Service: `["^api/config/"]`. Keep it as narrow as the path you need; an invalid regular expression stops startup with the key named. |
 | `timezone` | Django timezone — affects timestamps and scheduled tasks |
 | `log_level` | `DEBUG` / `INFO` / `WARNING` / `ERROR` |
 
@@ -423,13 +424,21 @@ names from `storage.s3`. Keep a `storage.s3` section when selecting `gcs`.
 Bucket names are global on GCS. Set explicit, unique names and never keep the
 defaults, which anyone could claim; the system check `storage.W001` warns while
 they are in use. `suspicious-media` and `suspicious-avatars` are set with
-`storage.s3.media_bucket` and `storage.s3.avatars_bucket`. `mail-previews` and
-`analyzer-screenshots` are only the Django settings `MAIL_PREVIEW_BUCKET` and
-`SCREENSHOT_BUCKET`, which cannot be set from `settings.json` or the
-environment today (known limitation): the warning for those two cannot be
-cleared until a later stage adds configuration for them. Web submissions still create one
-bucket per submission until a prefix mode is added (known limitation, on the
-backlog).
+`storage.s3.media_bucket` and `storage.s3.avatars_bucket`. The other four are set with
+`storage.s3` keys too (or an environment variable of the same purpose, which wins):
+
+| Purpose | `storage.s3` key | Environment variable | Default |
+|---|---|---|---|
+| Mail preview images | `previews_bucket` | `MAIL_PREVIEW_BUCKET` | `mail-previews` |
+| URL screenshots | `screenshots_bucket` | `SCREENSHOT_BUCKET` | `analyzer-screenshots` |
+| AI model bundles | `ai_models_bucket` | `AI_MODELS_BUCKET` | `ai-models` |
+| AI training datasets | `ai_datasets_bucket` | `AI_DATASETS_BUCKET` | `ai-datasets` |
+
+A Django setting of the same name as the variable is read as well (before the key), and the preview
+retention sweep uses the configured preview bucket. A bucket name left empty keeps the default, so
+nothing changes for existing deployments; `storage.W001` lists any of the six still on its default.
+Web submissions still create one bucket per submission until a prefix mode is added (known limitation,
+on the backlog).
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -735,6 +744,30 @@ Controls SMTP settings, email content, links, social icons, and per-template log
 }
 ```
 
+#### `observability.disk`: free disk space
+
+```json
+"observability": {
+    "disk": {
+        "paths": [{"label": "database", "path": "/watch/db"}],
+        "warn_percent": 80,
+        "critical_percent": 90,
+        "alert_email": "soc@meridian.example",
+        "reminder_hours": 24
+    }
+}
+```
+
+| Key | Type | Default | Description |
+|---|---|---|---|
+| `paths` | list | the logs (`/app/log`) and case work directory (`/app/case`) | Filesystems to watch, as `"/path"` or `{"label", "path"}`. A path the container does not have is skipped. To watch the database or the object store, mount their volumes read-only into the Celery beat container (see `docs/operations/disk-monitoring.md`). |
+| `warn_percent` | number | `80` | Used share that is a warning. |
+| `critical_percent` | number | `90` | Used share that is critical (never below the warning). |
+| `alert_email` | string or list | none | Who is mailed when a filesystem crosses a threshold, as a reminder while it stays there, and when it is back to normal. Without it the check only logs. |
+| `reminder_hours` | number | `24` | Hours between two reminders while a filesystem stays at or above the warning. |
+
+`GET /api/health/` reports the same figures under `disk` without ever failing the probe. The beat task `check_disk_space` runs every 10 minutes.
+
 To collect traces, set `observability.opentelemetry.enabled` to `true` (above)
 and start the Tempo + Grafana stack manually from its compose files under
 `deployment/docker/monitoring/` (Grafana serves on port 3000). The old
@@ -872,6 +905,33 @@ the dev/CI fallback for both.
   `app.secret_key` and `database.password` even under Vault — the boot-time
   schema check requires them, and the real values are overlaid from Vault when
   `VAULT_ADDR` is set.
+
+- **Secrets without Vault (encrypted in the database).** Where Vault is not run (for example
+  Kubernetes), set `SECRETS_MASTER_KEY` instead and the Settings UI can change connector secrets
+  (TheHive and Watcher API keys, and the other connector secrets). The value is stored in
+  `settings.StoredSecret`, encrypted with Fernet (AES-128-CBC and HMAC-SHA256), with the secret's own
+  name sealed inside the ciphertext so a row copied onto another key does not decrypt. Rules:
+  - Vault wins when `VAULT_ADDR` is set; with neither Vault nor a master key, secrets stay read-only
+    from `settings.json`, as before (the UI answers 409 "secret store not configured").
+  - A stored value beats the `settings.json` value; with no stored row, `settings.json` is used, so
+    nothing changes until the first UI save.
+    If a stored value differs from a non-empty `settings.json` value, the app logs a warning once per
+    process with the key name (never the values), and the connector's Test button adds "A value saved in
+    the UI overrides settings.json for ...", because a later change to `settings.json` (for example a
+    rotation in Vault that is rendered into it at pod start) is otherwise ignored silently.
+  - `SECRETS_PREFER_SETTINGS=1` (also `true` or `yes`) reverses the order: a non-empty `settings.json`
+    value wins and the stored value is only the fallback for keys `settings.json` leaves empty. Use it where
+    `settings.json` is rendered from Vault (GKE with the Vault Secrets Operator): Vault stays the source of
+    truth for the keys it provides, and the UI store only serves keys Vault does not. If the database is unreachable the `settings.json` value
+    is used, with a warning.
+  - `app.secret_key` and `database.password` are never kept in the database.
+  - Generate a key with `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`
+    and give it to every backend pod (a Kubernetes Secret, not the ConfigMap or `settings.json`).
+    **Losing the key loses the stored values** (re-enter them in the UI); back it up like a password.
+  - Rotation: set `SECRETS_MASTER_KEY=<new>,<old>`. Reads accept both; a value is re-encrypted with the
+    new key the next time it is saved. Drop `<old>` once every secret has been saved again.
+  - A wrong key stops the read with an error naming the secret, never its value. A change made in the UI
+    reaches the other pods within 60 seconds.
 
 See [deployment/VAULT.md](./deployment/VAULT.md) for the secret map, prod
 bring-up order, and the dev/CI path.

@@ -38,6 +38,8 @@ import { DashboardLoading } from "@/features/dashboard/components/StatePanels";
 import KpiTrendPanels from "@/features/dashboard/components/KpiTrendPanels";
 import OutcomesPanel from "@/features/dashboard/components/OutcomesPanel";
 import ByTypePanel from "@/features/dashboard/components/ByTypePanel";
+import ReassessmentPanel from "@/features/dashboard/components/ReassessmentPanel";
+import TriagePanel from "@/features/dashboard/components/TriagePanel";
 import { EmptyState } from "@/shared/components/EmptyState";
 
 const OVERALL_ONLY: DashboardScopes = { default: "ALL", options: [{ key: "ALL", label: "Overall" }] };
@@ -411,11 +413,16 @@ export default function DashboardPage() {
   const panels: Array<[string, React.ReactNode]> = data
     ? [
         [PANEL_KEYS.KPI_TRENDS, <KpiTrendPanels summary={data} />],
+        [PANEL_KEYS.TRIAGE, <TriagePanel summary={data} />],
         [PANEL_KEYS.OUTCOMES, <OutcomesPanel outcomes={data.outcomes} inProgress={data.in_progress} reports={data.reports} />],
         [PANEL_KEYS.BY_TYPE, <ByTypePanel byType={data.by_type} />],
         // Names reach the page only for elevated users; null means no panel at all.
         ...(data.top_reporters
           ? [[PANEL_KEYS.TOP_REPORTERS, <TopReportersPanel reporters={data.top_reporters} />] as [string, React.ReactNode]]
+          : []),
+        // Only once the re-analysis of finalised cases has looked at a case of the period.
+        ...(data.reassessment.rechecked > 0 || data.reassessment.escalated > 0
+          ? [[PANEL_KEYS.REASSESSMENT, <ReassessmentPanel reassessment={data.reassessment} />] as [string, React.ReactNode]]
           : []),
       ]
     : [];

@@ -1,0 +1,96 @@
+suite: AI inference server (the ai_model connector's model server)
+templates:
+  - ai-inference/deployment.yaml
+  - ai-inference/service.yaml
+  - ai-inference/pvc.yaml
+  - secret-settings.yaml
+  - generated-secrets.yaml
+set:
+  mysql.auth.password: x
+  mysql.auth.rootPassword: y
+tests:
+  - it: is off by default
+    template: ai-inference/deployment.yaml
+    asserts:
+      - hasDocuments: {count: 0}
+  - it: off leaves no ai_model block in the settings
+    template: secret-settings.yaml
+    asserts:
+      - notMatchRegex:
+          path: stringData["settings.json"]
+          pattern: 'ai_model'
+  - it: refuses to render without the bundle hosts
+    set: {aiInference.enabled: true}
+    template: ai-inference/deployment.yaml
+    asserts:
+      - failedTemplate:
+          errorPattern: aiInference.bundleHosts is required
+  - it: serves on 8090 with the generated token, one replica, Recreate
+    set: {aiInference.enabled: true, aiInference.bundleHosts: "storage.example:443"}
+    template: ai-inference/deployment.yaml
+    asserts:
+      - equal: {path: spec.replicas, value: 1}
+      - equal: {path: spec.strategy.type, value: Recreate}
+      - equal: {path: "spec.template.spec.containers[0].ports[0].containerPort", value: 8090}
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content:
+            name: AI_INFERENCE_TOKEN
+            valueFrom: {secretKeyRef: {name: RELEASE-NAME-generated, key: AI_INFERENCE_TOKEN}}
+      - contains:
+          path: "spec.template.spec.containers[0].env"
+          content: {name: AI_BUNDLE_HOSTS, value: "storage.example:443"}
+      - equal: {path: "spec.template.spec.containers[0].image", value: "aimailanalyzer-inference:1.9.0"}
+  - it: runs as the image's uid 10001 with every capability dropped and no API token
+    set: {aiInference.enabled: true, aiInference.bundleHosts: "storage.example:443"}
+    template: ai-inference/deployment.yaml
+    asserts:
+      - equal: {path: "spec.template.spec.automountServiceAccountToken", value: false}
+      - equal: {path: "spec.template.spec.securityContext.runAsUser", value: 10001}
+      - equal: {path: "spec.template.spec.securityContext.fsGroup", value: 10001}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.capabilities.drop", value: [ALL]}
+      - equal: {path: "spec.template.spec.containers[0].securityContext.allowPrivilegeEscalation", value: false}
+  - it: mounts the weights read-only and probes /health at start and /v2/health/live afterwards
+    set: {aiInference.enabled: true, aiInference.bundleHosts: "storage.example:443"}
+    template: ai-inference/deployment.yaml
+    asserts:
+      - contains:
+          path: "spec.template.spec.containers[0].volumeMounts"
+          content: {name: models, mountPath: /worker/AIMailAnalyzer/models, readOnly: true}
+      - equal: {path: "spec.template.spec.containers[0].startupProbe.httpGet.path", value: /health}
+      - equal: {path: "spec.template.spec.containers[0].livenessProbe.httpGet.path", value: /v2/health/live}
+      - equal: {path: "spec.template.spec.volumes[0].persistentVolumeClaim.claimName", value: RELEASE-NAME-suspicious-ai-models}
+  - it: the Service and the weights volume (which survives an uninstall)
+    set: {aiInference.enabled: true, aiInference.bundleHosts: "storage.example:443"}
+    templates:
+      - ai-inference/service.yaml
+    asserts:
+      - equal: {path: metadata.name, value: RELEASE-NAME-suspicious-ai-inference}
+      - equal: {path: "spec.ports[0].port", value: 8090}
+  - it: keeps the weights volume on uninstall
+    set: {aiInference.enabled: true, aiInference.bundleHosts: "storage.example:443"}
+    template: ai-inference/pvc.yaml
+    asserts:
+      - equal: {path: "metadata.annotations[\"helm.sh/resource-policy\"]", value: keep}
+      - equal: {path: "spec.resources.requests.storage", value: 4Gi}
+  - it: the app is told where the server is and gets the same generated token
+    set: {aiInference.enabled: true, aiInference.bundleHosts: "storage.example:443"}
+    template: secret-settings.yaml
+    asserts:
+      - matchRegex:
+          path: stringData["settings.json"]
+          pattern: '"ai_model":\{"token":\s*"[A-Za-z0-9]{48}","url":\s*"http://RELEASE-NAME-suspicious-ai-inference:8090"\}'
+  - it: the token is generated once and kept
+    template: generated-secrets.yaml
+    set: {aiInference.enabled: true, aiInference.bundleHosts: "storage.example:443"}
+    kubernetesProvider:
+      scheme:
+        "v1/Secret": {gvr: {version: v1, resource: secrets}, namespaced: true}
+      objects:
+        - kind: Secret
+          apiVersion: v1
+          metadata: {name: RELEASE-NAME-generated, namespace: NAMESPACE}
+          data:
+            AI_INFERENCE_TOKEN: b2xkaW5mZXJlbmNldG9rZW4=
+    asserts:
+      - equal: {path: data.AI_INFERENCE_TOKEN, value: b2xkaW5mZXJlbmNldG9rZW4=}

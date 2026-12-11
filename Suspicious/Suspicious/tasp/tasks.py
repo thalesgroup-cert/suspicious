@@ -82,11 +82,9 @@ def push_challenge_to_thehive(self, case_id: int, mail_header: str):
 
 @shared_task(bind=True, **_RETRY)
 def sync_cortex(self):
-    from tasp.cron.sync_cortex import sync_cortex_analyzers
-    try:
-        sync_cortex_analyzers()
-    except Exception as exc:
-        raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries)
+    # Kept for manual calls; the schedule is the cortex connector's own sync entry.
+    from connectors.delivery import run_sync_now
+    run_sync_now("cortex")
 
 
 @shared_task(bind=True, **_RETRY)
@@ -94,6 +92,36 @@ def update_ongoing_cases(self):
     from tasp.cron.user_and_cases import update_ongoing_cases as _update_ongoing_cases
     try:
         _update_ongoing_cases()
+    except Exception as exc:
+        raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries)
+
+
+@shared_task(bind=True, **_RETRY)
+def run_rechecks(self):
+    """Living verdict: start the due re-analyses and settle the finished ones (log mode only)."""
+    from case_handler.recheck import run
+    try:
+        run()
+    except Exception as exc:
+        raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries)
+
+
+@shared_task(bind=True, **_RETRY)
+def recover_missing_ai(self):
+    """Give the AI another chance on mails that finalised without it, and score the ones it answered."""
+    from case_handler.ai_recovery import run
+    try:
+        run()
+    except Exception as exc:
+        raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries)
+
+
+@shared_task(bind=True, **_RETRY)
+def check_disk_space(self):
+    """Log the filesystems that are filling up and mail what changed (common/disk_monitor.py)."""
+    from common.disk_monitor import run
+    try:
+        run()
     except Exception as exc:
         raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries)
 
@@ -161,25 +189,26 @@ def materialise_dashboard_snapshots(self):
 
 @shared_task(bind=True, **_RETRY)
 def fail_stale_jobs(self):
-    """Auto-fail CaseAnalyzerJob rows pending beyond STALE_JOB_TIMEOUT.
+    """Auto-fail CaseAnalyzerJob rows pending beyond their engine's stale timeout.
 
-    Mirrors the existing AnalyzerReport stale-rescue but operates on the
-    ledger so per-case visibility is preserved even when AnalyzerReport
-    rows have been GC'd by delete_old_reports.
+    Each row waits for the ``stale_job_timeout_seconds`` of the connector owning its
+    analyzer (``Analyzer.source``), 7200 s when absent. Works on the ledger so per-case
+    visibility is preserved even when AnalyzerReport rows have been GC'd by delete_old_reports.
     """
     from datetime import timedelta
     from django.utils import timezone
+    from connectors.engines import stale_timeout
     from cortex_job.models import CaseAnalyzerJob
-    from cortex_job.cortex_utils.cortex_and_job_management import (
-        STALE_JOB_TIMEOUT_SECONDS,
-    )
 
     try:
-        cutoff = timezone.now() - timedelta(seconds=STALE_JOB_TIMEOUT_SECONDS)
-        n = CaseAnalyzerJob.objects.filter(
-            status__in=CaseAnalyzerJob.PENDING_STATUSES,
-            created_at__lt=cutoff,
-        ).update(status=CaseAnalyzerJob.STATUS_FAILURE, completed_at=timezone.now())
+        now = timezone.now()
+        pending = CaseAnalyzerJob.objects.filter(status__in=CaseAnalyzerJob.PENDING_STATUSES)
+        n = 0
+        for source in pending.values_list("analyzer__source", flat=True).distinct():
+            n += pending.filter(
+                analyzer__source=source,
+                created_at__lt=now - timedelta(seconds=stale_timeout(source)),
+            ).update(status=CaseAnalyzerJob.STATUS_FAILURE, completed_at=now)
         if n:
             logger.warning(
                 "fail_stale_jobs: marked %d CaseAnalyzerJob rows as Failure", n
@@ -308,13 +337,13 @@ def dispatch_case_analysis(self, case_id: int, intents: list, use_sender_domain:
     (model instances aren't JSON-serializable, so callers resolve+serialize
     them before enqueueing); we re-fetch the objects here. A `PATH_INTENT` entry
     carries its value in the pk slot, and an `AI_ARCHIVE_INTENT` entry hands the case to
-    the mail AI provider after every other job. `use_sender_domain` lets the URL planner
+    the mail AI engine after every other job. `use_sender_domain` lets the URL planner
     see the mail's sender, as the inline mail path did.
     """
     from django.apps import apps
     from django.utils import timezone
-    from connectors.providers import queue_mail_ai
-    from cortex_job.cortex_utils.cortex_and_job_management import CortexJob
+    from ai_model.mailinfo import dispatch_mail_ai
+    from connectors import engines
     from url_process.url_utils.url_planner import filter_dispatch_intents
 
     case = Case.objects.filter(id=case_id).first()
@@ -345,17 +374,16 @@ def dispatch_case_analysis(self, case_id: int, intents: list, use_sender_domain:
         from mail_feeder.job_handler.artifacts.artifacts import _sender_domain_for_case
         sender_domain = _sender_domain_for_case(case)
     filtered = filter_dispatch_intents(resolved, sender_domain=sender_domain)
-    cortex = CortexJob()
     for value, data_type in filtered:
         try:
-            cortex.launch_cortex_jobs(value=value, data_type=data_type, case=case)
+            engines.dispatch(value=value, data_type=data_type, case=case)
         except Exception:
             logger.exception(
                 "Failed to launch Cortex jobs (case=%s data_type=%s)", case_id, data_type
             )
     if ai_archives:
         try:
-            queue_mail_ai(case)
+            dispatch_mail_ai(case)
         except Exception:
             logger.exception("Failed to hand the case to the mail AI provider (case=%s)", case_id)
 

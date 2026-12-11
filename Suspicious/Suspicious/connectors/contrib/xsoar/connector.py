@@ -13,6 +13,7 @@ from django.db import transaction
 from case_handler.models import Case
 from connectors.base import (
     EVENT_CASE_FINALISED,
+    EVENT_CASE_REASSESSED,
     ConfigField,
     Connector,
     ConnectorManifest,
@@ -60,7 +61,7 @@ class XsoarConnector(Connector):
             ConfigField("ui_base_url", "url", required=False,
                         help="Suspicious UI base URL; when set, incidents carry a link to the case."),
         ),
-        events=(EVENT_CASE_FINALISED,),
+        events=(EVENT_CASE_FINALISED, EVENT_CASE_REASSESSED),
         enabled_by_default=False,
     )
 
@@ -71,6 +72,11 @@ class XsoarConnector(Connector):
         except ValueError as exc:
             return HealthStatus(ok=False, detail=str(exc))
         return client.health()
+
+    def on_case_reassessed(self, event) -> None:
+        """An escalation can lift a case over ``min_verdict``: the incident is then created. A case that
+        already has one is left as it is (the link row makes a second delivery a no-op)."""
+        self.on_case_finalised(event)
 
     def on_case_finalised(self, event) -> None:
         try:

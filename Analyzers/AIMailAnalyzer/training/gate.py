@@ -21,7 +21,7 @@ import numpy as np
 import torch
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
-from sklearn.metrics import f1_score
+from sklearn.metrics import average_precision_score, f1_score, precision_recall_curve
 from sklearn.model_selection import GroupKFold, StratifiedGroupKFold
 
 from .recipe import (
@@ -71,6 +71,41 @@ def ece(probs, labels, bins: int = 15) -> float:
     b = np.clip(np.ceil(conf * bins).astype(int) - 1, 0, bins - 1)
     return float(sum(abs(conf[m].mean() - correct[m].mean()) * m.mean()
                      for k in range(bins) if (m := b == k).any()))
+
+
+RANKING_PRECISION = 0.95  # the precision at which ranking_metrics reads recall
+
+
+def ranking_metrics(probs, labels, precision: float = RANKING_PRECISION) -> dict:
+    """Per class, one-vs-rest, from held-out probabilities: the area under the precision-recall
+    curve (average precision; fair when classes are unbalanced, unlike accuracy), the Brier score
+    (squared error of the probability, lower is better), and the recall reached while precision
+    stays at or above `precision` (what a SOC can promise: catches this share at that precision;
+    0 when the class never reaches it). Informational, no check reads it."""
+    probs, labels = np.asarray(probs), np.asarray(labels)
+    out = {}
+    for c, name in enumerate(CLASSES):
+        y, p = labels == c, probs[:, c]
+        if not y.any():
+            out[name] = {"pr_auc": None, "brier": float(np.mean(p ** 2)), "recall_at_precision": None}
+            continue
+        prec, rec, _ = precision_recall_curve(y, p)
+        reach = rec[prec >= precision]
+        out[name] = {"pr_auc": float(average_precision_score(y, p)),
+                     "brier": float(np.mean((p - y) ** 2)),
+                     "recall_at_precision": float(reach.max()) if reach.size else 0.0}
+    return out
+
+
+def _mean_ranking(rows) -> dict:
+    """Per class and measure, the mean over repeats (None when a repeat had no such class)."""
+    out = {}
+    for name in CLASSES:
+        out[name] = {}
+        for key in rows[0][name]:
+            vals = [r[name][key] for r in rows if r[name][key] is not None]
+            out[name][key] = float(np.mean(vals)) if vals else None
+    return out
 
 
 def _dangerous_safe(labels, pred) -> float:
@@ -324,6 +359,8 @@ class GateReport:
     pooled_repeats: int = 1
     note: str = ""
     legacy_resampling_skipped: list = field(default_factory=list)
+    # Informational: {candidate, baseline, precision}, per class pr_auc, brier, recall_at_precision.
+    ranking: dict = field(default_factory=dict)
 
     @property
     def eligible(self) -> bool:
@@ -409,6 +446,9 @@ def run_gate(X, folders, groups_dup, groups_campaign, *, baseline_recipe, recipe
         ece=candidate["ece"], head_counts=head_counts, high_tier=high_tier,
         campaign_dangerous_safe=camp_ds, baseline_campaign_dangerous_safe=camp_base_ds)
     temps = [t for _, ts, _ in cal for t in ts]
+    ranking = {"precision": RANKING_PRECISION,
+               "candidate": _mean_ranking([ranking_metrics(p, labels) for p in probs]),
+               "baseline": _mean_ranking([ranking_metrics(p, labels) for p in base_probs])}
     return GateReport(
         checks=checks, seeds=seeds, counts=counts, per_class=per_class,
         confusion_matrix=cm.tolist(), tiers=tiers,
@@ -421,4 +461,4 @@ def run_gate(X, folders, groups_dup, groups_campaign, *, baseline_recipe, recipe
         high_tier=high_tier, pooled_repeats=R,
         note=f"counts are pooled over {R} repeats, so each mail is counted {R} times; Wilson "
              f"intervals use the per-repeat mean counts",
-        legacy_resampling_skipped=sorted(skipped | camp_skipped))
+        legacy_resampling_skipped=sorted(skipped | camp_skipped), ranking=ranking)
