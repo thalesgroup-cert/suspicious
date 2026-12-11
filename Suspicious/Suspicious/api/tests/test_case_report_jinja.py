@@ -32,7 +32,6 @@ from api.utils.case_report_jinja import (
     TemplateResolutionError,
     TemplateSecurityError,
     defang_ioc,
-    filter_dig,
     filter_header_get,
     load_confined_global_template,
     render_case_report_markdown,
