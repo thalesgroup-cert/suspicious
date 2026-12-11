@@ -26,7 +26,7 @@ from typing import Any
 from jinja2 import ChainableUndefined, Undefined, pass_environment
 from jinja2.filters import do_attr
 from jinja2.exceptions import SecurityError, TemplateError, TemplateSyntaxError
-from jinja2.nodes import Const, Extends, FromImport, Getattr, Import, Include, Node
+from jinja2.nodes import Extends, FromImport, Getattr, Import, Include, Node
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 from jinja2.utils import Namespace
 
