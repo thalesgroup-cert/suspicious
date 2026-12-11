@@ -30,6 +30,7 @@ User = get_user_model()
 
 # Relations with a uniqueness rule or a security meaning, each handled by its own step below (or left alone, for tokens).
 SPECIAL = (("profiles.UserProfile", "user"), ("profiles.CISOProfile", "user"),
+           ("profiles.UserReportTemplate", "user"),
            ("dashboard.UserCasesMonthlyStats", "user"), ("knox.AuthToken", "user"))
 
 
@@ -228,8 +229,16 @@ def _deactivate_step(ctx):
     return [_row(ctx, "deactivate secondary", f"kept as username={s.username!r} email={s.email!r}; tokens stay on it and stop working", 1)]
 
 
+def _report_template_step(ctx):
+    """A stored template's object key names its owner, so it cannot move: it stays on the secondary."""
+    model = apps.get_model("profiles.UserReportTemplate")
+    if not model._base_manager.filter(user=ctx["secondary"]).exists():
+        return []
+    return [_row(ctx, "leave report template", "its stored key is bound to the secondary account; upload it again on the canonical one", 1)]
+
+
 STEPS = (_relations_step, _stats_step, _profile_step(apps.get_model("profiles.UserProfile")),
-         _profile_step(apps.get_model("profiles.CISOProfile")), _groups_step, _permissions_step, _deactivate_step)
+         _profile_step(apps.get_model("profiles.CISOProfile")), _report_template_step, _groups_step, _permissions_step, _deactivate_step)
 
 
 def _directory_rows(ctx):

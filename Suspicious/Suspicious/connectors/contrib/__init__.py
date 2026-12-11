@@ -22,4 +22,5 @@ BUILTIN_CONNECTOR_PATHS: tuple[str, ...] = (
     "connectors.contrib.mail_consistency.connector:MailConsistencyConnector",
     "connectors.contrib.url_evidence.connector:UrlEvidenceConnector",
     "connectors.contrib.watcher_context.connector:WatcherContextConnector",
+    "connectors.contrib.markdown_report.connector:MarkdownReportConnector",
 )

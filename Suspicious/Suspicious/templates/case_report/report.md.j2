@@ -1,0 +1,196 @@
+{% macro render_block(b, heading) -%}
+{{ heading }}
+
+Verdict: {{ b.band | md_verdict(b.confidence) }}
+
+{% if b.why %}
+**Why this verdict**
+
+{% for w in b.why %}
+- {{ w | md_text }}
+{% endfor %}
+
+{% endif %}
+{% if b.derived_from %}
+Found in {{ b.derived_from.value | md_code }} by {{ b.derived_from.via_analyzer | md_text }}.
+
+{% endif %}
+{% if b.escalation_note %}
+{{ b.escalation_note | md_text }}
+
+{% endif %}
+{% if b.findings %}
+**Key findings**
+
+{% for f in b.findings %}
+- {{ f | md_text }}
+{% endfor %}
+
+{% endif %}
+{% set non_empty_groups = (b.details or []) | selectattr("rows") | list %}
+{% if non_empty_groups %}
+**Details**
+
+{% for g in non_empty_groups %}
+*{{ g.title | md_text }}*
+
+{% for row in g.rows %}
+- {{ row[0] | md_text }}: {{ row[1] | md_text }}
+{% endfor %}
+
+{% endfor %}
+{% endif %}
+{% if b.vt_link %}
+VirusTotal: {{ b.vt_link | md_code }}
+
+{% endif %}
+{% if b.connectors %}
+**Connectors**
+
+{% for c in b.connectors %}
+- {{ c.icon }} {{ c.name | md_text }}: {{ c.label | md_text }}
+{% endfor %}
+
+{% endif %}
+{%- endmacro -%}
+# Case #{{ report.case_id }}: {{ report.band | md_text }}
+
+**Verdict:** {{ report.band | band_icon }} {{ report.band | md_text }}{% if report.confidence %} · confidence {{ report.confidence | md_text }}{% endif %}
+
+{% if report.threat %}
+**Threat:** {{ report.threat.label | md_text }} ({{ report.threat.category | md_text }})
+{% endif %}
+{% if report.health %}
+**Analysis:** {{ report.health | md_text }}.
+{% endif %}
+
+{% if report.lead %}
+{{ report.lead | md_text }}
+
+{% endif %}
+Reporter: {{ report.reporter | md_text }}  
+{% if report.created %}
+Case created: {{ report.created | md_text }}  
+{% endif %}
+Report generated: {{ report.generated | md_text }}
+
+{% if report.description %}
+## Description
+
+{{ report.description | md_text }}
+
+{% endif %}
+{% if report.reporter_context %}
+## Reporter context
+
+{{ report.reporter_context | md_text }}
+
+{% endif %}
+{% if report.why %}
+## Why this verdict
+
+{% for w in report.why %}
+- {{ w | md_text }}
+{% endfor %}
+
+{% endif %}
+{% if report.ai %}
+## AI model assessment
+
+{{ report.ai.result | md_text }}{% if report.ai.sub_class %} ({{ report.ai.sub_class | md_text }}){% endif %}{% if report.ai.tier %} · {{ (report.ai.tier ~ '').title() | md_text }} confidence{% endif %}{% if report.ai.runner_up is mapping and report.ai.runner_up.result %} · runner-up: {{ report.ai.runner_up.result | md_text }}{% endif %}
+
+
+Model {{ report.ai.model_version | md_text }} · analysed {{ report.ai.analysed_at | md_text }}
+
+Reads: {{ report.ai.reads | md_text }}
+
+{% if report.ai.campaign is mapping %}
+{% set ns = namespace(label_parts=[]) %}
+{% if report.ai.campaign.labels is mapping and report.ai.campaign.labels %}
+{% for k, v in report.ai.campaign.labels.items() %}
+{% set ns.label_parts = ns.label_parts + [(k | md_text) ~ ' ' ~ (v | md_text)] %}
+{% endfor %}
+{% endif %}
+Campaign {{ report.ai.campaign.ref | md_text }} · {{ report.ai.campaign.size | md_text }} mails{% if ns.label_parts %} · labels {{ ns.label_parts | join(', ') }}{% endif %}
+
+
+{% endif %}
+{% for sc in report.ai.similar_cases or [] %}
+{% if sc is mapping %}
+Similar case #{{ sc.case_id | md_text }}: {{ sc.label | md_text }}
+
+{% endif %}
+{% endfor %}
+{% if report.ai.cross_check is mapping %}
+{% set valid_facts = (report.ai.cross_check.facts or []) | select("mapping") | list %}
+{% if valid_facts %}
+{% for f in valid_facts %}
+- {{ f.text | md_text }}
+{% endfor %}
+
+{% endif %}
+{% if report.ai.cross_check.disagrees %}
+AI and evidence disagree
+
+{% endif %}
+{% endif %}
+{% endif %}
+{% if report.watcher %}
+{% set w_n = report.watcher.indicators | length %}
+## Watcher
+
+{{ w_n }} domain{{ "s" if w_n != 1 else "" }} of this case {{ "are" if w_n != 1 else "is" }} known to Watcher, our external threat monitoring{{ ": the details below are for analysts." if report.watcher.elevated else "." }}
+
+{% for ind in report.watcher.indicators %}
+- {{ ind.domain | md_code }} ({% for s in ind.sources %}{{ s.label | md_text }}: {{ s.value | md_code }}{{ "; " if not loop.last }}{% endfor %})
+{% for line in ind.lines %}
+  - {{ line | md_text }}
+{% endfor %}
+{% for g in ind.groups or [] %}
+  - *{{ g.title | md_text }}*: {% for row in g.rows %}{{ row[0] | md_text }}: {{ row[1] | md_text }}{{ "; " if not loop.last }}{% endfor %}
+
+{% endfor %}
+{% endfor %}
+
+{% endif %}
+{% if report.case_connectors %}
+## Case analyzers
+
+**Legend** {{ legend }}
+
+{% for c in report.case_connectors %}
+- {{ c.icon }} {{ c.name | md_text }}: {{ c.label | md_text }}
+{% endfor %}
+
+{% endif %}
+{% if report.case_analysis %}
+{{ render_block(report.case_analysis, "## Case analysis") -}}
+
+{% endif %}
+## Indicators
+
+{% if report.kind == "none" or not (report.rows or report.blocks) %}
+No indicator observables on this case.
+
+{% else %}
+**Legend** {{ legend }}
+
+{% if report.rows %}
+| Value | Type | Verdict | Top finding |
+| --- | --- | --- | --- |
+{% for x in report.rows %}
+| {{ x.value | md_table_code }} | {{ (x.type ~ '') | upper | md_text }} | {{ x.band | md_verdict }} | {{ x.top_finding | md_text }} |
+{% endfor %}
+
+{% endif %}
+{% for b in report.blocks %}
+{{ render_block(b, "### " ~ ((b.type ~ "") | upper | md_text) ~ " · " ~ (b.value | md_code)) -}}
+
+{% endfor %}
+{% if report.more %}
++{{ report.more }} more flagged indicators are listed in the table only.
+
+{% endif %}
+{% endif %}
+---
+Generated by Suspicious. Screenshots are in the HTML report.

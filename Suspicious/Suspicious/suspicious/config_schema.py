@@ -104,6 +104,9 @@ class S3Config(_Permissive):
     secret_key: Optional[str] = None
     endpoint_url: Optional[str] = None
     bucket_name: Optional[str] = None
+    media_bucket: Optional[str] = None
+    reports_bucket: Optional[str] = "suspicious-reports"
+    templates_bucket: Optional[str] = "suspicious-templates"
     fast_metadata: bool = False
 
 
@@ -121,9 +124,27 @@ class ChromaDbIntegrationConfig(_Permissive):
     host: Optional[str] = None
 
 
+class MarkdownReportIntegrationConfig(_Permissive):
+    enabled: bool = False
+    default_template_path: str = ""
+    reports_bucket: str = "suspicious-reports"
+    key_prefix: str = "reports/cases"
+    regenerate_on_modified: bool = True
+    generate_on_allowlisted_create: bool = True
+    use_case_owner_template: bool = False
+    include_internal_comments: bool = True
+    fallback_on_error: bool = True
+    ui_base_url: str = ""
+    default_tlp: str = ""
+    default_pap: str = ""
+
+
 class IntegrationsConfig(_Permissive):
     cortex: CortexIntegrationConfig = Field(default_factory=CortexIntegrationConfig)
     chromadb: ChromaDbIntegrationConfig = Field(default_factory=ChromaDbIntegrationConfig)
+    markdown_report: MarkdownReportIntegrationConfig = Field(
+        default_factory=MarkdownReportIntegrationConfig
+    )
 
 
 class FeaturesConfig(_Permissive):

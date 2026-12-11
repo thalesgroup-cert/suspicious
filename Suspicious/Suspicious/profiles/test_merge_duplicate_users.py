@@ -301,4 +301,4 @@ class RelationCoverageTest(MergeCase):
 
     def test_the_explicitly_handled_relations_exist(self):
         labels = {m._meta.label for m, _ in user_merge.special_relations()}
-        self.assertEqual(labels, {"profiles.UserProfile", "profiles.CISOProfile", "dashboard.UserCasesMonthlyStats", "knox.AuthToken"})
+        self.assertEqual(labels, {"profiles.UserProfile", "profiles.CISOProfile", "profiles.UserReportTemplate", "dashboard.UserCasesMonthlyStats", "knox.AuthToken"})

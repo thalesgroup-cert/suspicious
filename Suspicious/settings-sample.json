@@ -49,7 +49,9 @@
             "secret_key": "",
             "secure": false,
             "auto_create_bucket": true,
-            "media_bucket": "suspicious-media"
+            "media_bucket": "suspicious-media",
+            "reports_bucket": "suspicious-reports",
+            "templates_bucket": "suspicious-templates"
         }
     },
     "integrations": {
@@ -118,6 +120,20 @@
             "url": "http://ai_inference:8090",
             "token": "",
             "timeout_seconds": 20
+        },
+        "markdown_report": {
+            "enabled": false,
+            "default_template_path": "",
+            "reports_bucket": "suspicious-reports",
+            "key_prefix": "reports/cases",
+            "regenerate_on_modified": true,
+            "generate_on_allowlisted_create": true,
+            "use_case_owner_template": false,
+            "include_internal_comments": true,
+            "fallback_on_error": true,
+            "ui_base_url": "https://suspicious.test",
+            "default_tlp": "",
+            "default_pap": ""
         }
     },
     "authentication": {

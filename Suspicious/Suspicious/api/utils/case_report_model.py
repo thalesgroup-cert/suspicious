@@ -1,4 +1,4 @@
-"""One data model for the downloadable case report (group, mail and file cases)."""
+"""One data model for the downloadable case report (group, mail, file and IOC cases)."""
 from __future__ import annotations
 
 import os
@@ -130,6 +130,52 @@ def _case_connectors(reports) -> list[ConnectorLine]:
     return connector_lines(sources, vt_facts(None, None, "file", ""))
 
 
+def _assemble_non_file_ioc_observables(case, non_file_iocs, *, full: bool = True) -> list[dict]:
+    """Assemble observable rows for `CaseHasNonFileIocs` cases (`url`, `ip`, `hash`)."""
+    from api.utils.observable_report import _screenshot_url, _source_rows, _verdict_dict
+    from score_process.scoring.observable_collect import _bucket_reports
+
+    candidates = []
+    for field_name, val_attr in (
+        ("url", "address"),
+        ("ip", "address"),
+        ("hash", "value"),
+        ("domain", "address"),
+    ):
+        fk_id = getattr(non_file_iocs, f"{field_name}_id", None)
+        obj = getattr(non_file_iocs, field_name, None) if fk_id else None
+        if obj is not None:
+            candidates.append((field_name, obj, getattr(obj, val_attr, "") or ""))
+
+    if not candidates:
+        return []
+
+    buckets = _bucket_reports([((f, o.pk), o, f) for (f, o, _v) in candidates])
+    rows = []
+    for field_name, obj, val in candidates:
+        ioc_reports = buckets.get((field_name, obj.pk), [])
+        sources, svs = _source_rows(ioc_reports, full=full)
+        verdict = _verdict_dict(svs)
+        if verdict is None:
+            verdict = {
+                "band": str(case.results),
+                "confidence": round(case.final_confidence) if case.final_confidence else 0,
+                "rationale": list(case.verdict_rationale or []),
+            }
+        rows.append(
+            {
+                "value": val,
+                "type": field_name,
+                "verdict": verdict,
+                "sources": sources,
+                "derived_from": None,
+                "escalation_note": "",
+                "screenshot_url": _screenshot_url(case, ioc_reports),
+            }
+        )
+    return rows
+
+
 _AI_ICON = {"Dangerous": "🔴", "Unwanted": "🟠", "Safe": "🟢"}
 
 
@@ -139,7 +185,14 @@ def ai_connector_line(payload: dict) -> ConnectorLine:
     return ConnectorLine(_AI_ICON.get(result, "⚪"), "AI model", label, result, 0)
 
 
-def build_case_report(case, request, *, now: datetime | None = None) -> CaseReport:
+def build_case_report(
+    case,
+    request=None,
+    *,
+    viewer=None,
+    elevated: bool | None = None,
+    now: datetime | None = None,
+) -> CaseReport:
     from api.utils.analyzer_reports import reports_for_case
     from api.utils.observable_report import (
         assemble_file_observable, assemble_mail_observables, assemble_observables,
@@ -151,7 +204,8 @@ def build_case_report(case, request, *, now: datetime | None = None) -> CaseRepo
     from api.utils.ai_assessment import viewer_is_elevated
 
     now = now or datetime.now(dt_tz.utc)
-    elevated = request is not None and viewer_is_elevated(case, request)
+    if elevated is None:
+        elevated = request is not None and viewer_is_elevated(case, request)
     reports = _dedup_analyzer_reports(reports_for_case(case, defer_full=True))
     fom = case.fileOrMail if case.fileOrMail_id else None
     expl = case.verdict_explanation or {}
@@ -176,7 +230,9 @@ def build_case_report(case, request, *, now: datetime | None = None) -> CaseRepo
         rep.case_connectors = _case_connectors(reports)
         from api.utils.ai_assessment import ai_assessment_for
 
-        ai = ai_assessment_for(case, request)  # None while the connector is off; redacted per viewer
+        ai = ai_assessment_for(
+            case, request, viewer=viewer, elevated=elevated
+        )  # None while the connector is off; redacted per viewer
         if ai:
             rep.ai = {**ai, "analysed_at": iso_utc(ai.get("analysed_at"))}
             rep.case_connectors.append(ai_connector_line(ai))
@@ -196,5 +252,15 @@ def build_case_report(case, request, *, now: datetime | None = None) -> CaseRepo
         rep.blocks, rep.more = blocks[:BLOCK_CAP], max(0, len(blocks) - BLOCK_CAP)
         if len(blocks) > BLOCK_CAP:
             rep.rows = [IndicatorRow(b.type, b.value, b.band, b.findings[0] if b.findings else None) for b in blocks]
+    elif getattr(case, "nonFileIocs_id", None):
+        rep.kind = "ioc"
+        ioc_rows = _assemble_non_file_ioc_observables(case, case.nonFileIocs, full=True)
+        blocks = sorted((build_block(r, now=now, elevated=elevated) for r in ioc_rows), key=_sort_key)
+        rep.blocks, rep.more = blocks[:BLOCK_CAP], max(0, len(blocks) - BLOCK_CAP)
+        if blocks:
+            rep.rows = [
+                IndicatorRow(b.type, b.value, b.band, b.findings[0] if b.findings else None)
+                for b in blocks
+            ]
     rep.watcher = watcher_section(case, request)
     return rep

@@ -20,4 +20,8 @@ regexes = [
   '''meridian_dev_minio_pw''',
   # base64 of "wrong:key": the elastic_siem live tests send a bad key on purpose
   '''d3Jvbmc6a2V5''',
+  # made-up passwords the report-template tests give their throwaway users (2026-12-11)
+  '''pw-123456789''',
+  '''pw-alice-12345''',
+  '''pw-cert-12345''',
 ]
