@@ -2,7 +2,7 @@
 django==6.1.2
 django-auth-ldap==5.4.0
 django-mysql==4.19.0
-mysqlclient==2.3.0
+mysqlclient==2.3.2
 python-ldap==3.4.8
 djangorestframework==3.18.3
 django-rest-knox==5.1.0
