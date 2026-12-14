@@ -1,0 +1,212 @@
+"""What the checks read: the message, its items, the lists and the sender proof, from a case or from a mail file.
+
+Everything that reads a store or a table happens here, once; the checks only read the result. Errors are caught and
+written down: a message that cannot be read is ``msg=None`` with the reason, never an exception.
+"""
+from __future__ import annotations
+
+import email
+import email.policy
+import logging
+import re
+from dataclasses import dataclass
+from email.message import EmailMessage
+
+from connectors.contrib.ai_model.mailtext import mail_archive_for
+from connectors.contrib.attachment_checks.checks import attachments
+from connectors.contrib.attachment_checks.source import MAX_EML_BYTES, read_eml
+from connectors.contrib.domain_intel.connector import company_domains
+from connectors.contrib.domain_intel.names import find_lookalike, registrable
+from connectors.contrib.mail_consistency.checks import _URL, _addresses, _hrefs
+from connectors.contrib.misp.internal import url_host
+from connectors.contrib.url_evidence import facts as url_facts
+from connectors.contrib.watcher.brand import watcher_brand
+from cortex_job.cortex_utils.case_targets import collect_case_targets
+from score_process.scoring.case_score_calculation import _is_address_deny_listed, get_deny_listed_domains_set
+from score_process.scoring.trusted_sender import _listed, ai_may_be_overruled, authenticated_company_sender
+from settings.config import get_config
+
+from .facts import from_lookalike, total
+
+logger = logging.getLogger("workflows")
+
+MAX_LINKS = 20
+MAX_DOMAINS = 20
+SORTED_LINKS = 200  # links whose points are worked out to pick the worst
+MAX_LABEL = 300
+TYPES = {"url": "link", "domain": "domain", "mail": "address", "ip": "ip", "hash": "hash", "file": "file"}
+_DENY_SOURCE = {"link": "URL", "domain": "Domain", "address": "Mail Address"}
+_LISTED_KIND = {"link": "url", "domain": "domain", "ip": "ip", "address": "address"}
+_HEADER_END = re.compile(rb"\r?\n\r?\n")
+
+
+@dataclass(frozen=True)
+class Item:
+    type: str  # link | domain | address | ip | hash | file
+    label: str
+    obj: object | None = None  # the stored observable; for a mail file, the full text when the label had to be cut
+
+
+@dataclass
+class Material:
+    msg: EmailMessage | None
+    error: str  # why msg is None
+    items: list[Item]
+    left_out: dict[str, int]
+    deny_reason: str
+    sender_proven: bool
+    case: object | None
+    items_error: str = ""  # the items could not be read: no item check may say "nothing found"
+    lists_error: str = ""  # the deny list could not be read: not "not listed"
+
+
+def label(text) -> str:
+    return "".join(c for c in str(text) if c.isprintable())[:MAX_LABEL]
+
+
+def value(item: Item) -> str:
+    """The full text of an item: its label may have been cut."""
+    obj = item.obj
+    if obj is None or isinstance(obj, str):
+        return obj or item.label
+    return str(getattr(obj, "address", None) or getattr(obj, "value", None) or item.label)
+
+
+def host_of(item: Item) -> str:
+    text = value(item).strip().lower().rstrip(".")
+    if item.type == "link":
+        return url_host(text).rstrip(".")
+    if item.type == "address":
+        return text.rpartition("@")[2]
+    return text if item.type == "domain" else ""
+
+
+def parse(raw: bytes) -> EmailMessage:
+    return email.message_from_bytes(raw, policy=email.policy.default)
+
+
+def _cap(items: list[Item]) -> tuple[list[Item], dict[str, int]]:
+    """The worst links and domains first, at most MAX_LINKS and MAX_DOMAINS of them; the others are counted."""
+    company = company_domains()
+    keywords, watched = watcher_brand()
+    links = [i for i in items if i.type == "link"]
+    head = sorted(links[:SORTED_LINKS], key=lambda i: -url_facts.total(url_facts.evaluate(value(i), company | watched, keywords)))
+    kept_links = (head + links[SORTED_LINKS:])[:MAX_LINKS]
+    checked = {host_of(i) for i in kept_links}
+    domains = [i for i in items if i.type == "domain" and host_of(i) not in checked]
+    domains.sort(key=lambda i: -total(from_lookalike(find_lookalike(host_of(i), company), host_of(i))))
+    kept_domains = domains[:MAX_DOMAINS]
+    left_out = {k: n for k, n in (("link", len(links) - len(kept_links)), ("domain", len(domains) - len(kept_domains))) if n}
+    others = [i for i in items if i.type not in ("link", "domain")]
+    return kept_links + kept_domains + others, left_out
+
+
+def _deny(items: list[Item]) -> str:
+    """The first deny-listed host of the items, "" when none is. Raises when the list cannot be read."""
+    deny = get_deny_listed_domains_set()
+    for item in items:
+        host = host_of(item)
+        if item.type in _DENY_SOURCE and host and _is_address_deny_listed(host, deny, logger):
+            return f"{_DENY_SOURCE[item.type]} deny-listed: {label(host)}"
+    return ""
+
+
+def _build(msg, error, items, case, items_error, proof) -> Material:
+    deny_reason, lists_error = "", items_error
+    if not items_error:
+        try:
+            deny_reason = _deny(items)
+        except Exception as exc:  # noqa: BLE001 -- an unread deny list is a failed check, never "not listed"
+            lists_error = f"the deny list could not be read ({type(exc).__name__})"
+    proven = False
+    if not lists_error:
+        try:
+            proven = bool(proof())
+        except Exception:  # noqa: BLE001 -- the sender proof fails closed
+            logger.warning("workflows: sender proof failed", exc_info=True)
+    try:
+        kept, left_out = _cap(items)
+    except Exception as exc:  # noqa: BLE001 -- items that cannot be ordered cannot be checked
+        kept, left_out, items_error = [], {}, items_error or f"the items could not be read ({type(exc).__name__})"
+    return Material(msg, error, kept, left_out, deny_reason, proven, case, items_error, lists_error or items_error)
+
+
+def from_case(case) -> Material:
+    msg, error = None, ""
+    try:
+        archive = mail_archive_for(case)
+        raw = read_eml(archive) if archive else None
+        if archive is None:
+            error = "the case has no mail"
+        elif raw is None:
+            error = "not stored or too large"
+        else:
+            msg = parse(raw)
+    except Exception:  # noqa: BLE001 -- the store or the parser: the message checks fail with the reason
+        msg, error = None, error or "store unavailable"
+    items, items_error = [], ""
+    try:
+        for obj, data_type in collect_case_targets(case):
+            if data_type in TYPES:
+                text = getattr(obj, "address", None) or getattr(obj, "value", None) or str(obj)
+                items.append(Item(TYPES[data_type], label(text), obj))
+    except Exception as exc:  # noqa: BLE001
+        items_error = f"the items could not be read ({type(exc).__name__})"
+    return _build(msg, error, items, case, items_error, lambda: ai_may_be_overruled(case))
+
+
+def _texts(msg):
+    for part in msg.walk():
+        if part.get_content_maintype() != "text" or part.get_content_disposition() == "attachment":
+            continue
+        try:
+            yield part.get_content()
+        except Exception:  # noqa: BLE001 -- an unknown charset: read the bytes as UTF-8
+            yield (part.get_payload(decode=True) or b"").decode("utf-8", "replace")
+
+
+def _items_of(msg) -> list[Item]:
+    found: dict[tuple[str, str], Item] = {}
+
+    def add(kind, text):
+        text = str(text).strip()
+        if text:
+            found.setdefault((kind, text), Item(kind, label(text), text if len(label(text)) < len(text) else None))
+
+    for url in [*_hrefs(msg), *(u for text in _texts(msg) for u in _URL.findall(text))]:
+        add("link", url)
+    for header in ("From", "Sender", "Reply-To", "To", "Cc"):
+        for address in _addresses(msg, header):
+            add("address", address.lower())
+    for item in list(found.values()):
+        host = host_of(item)
+        if registrable(host) is not None:
+            add("domain", host)
+    return list(found.values())
+
+
+def _proven(raw: bytes, msg, items: list[Item]) -> bool:
+    """Our gateway says DMARC passed for a company sender, every item is allow-listed or ours, and nothing is attached."""
+    company = company_domains()
+    headers = _HEADER_END.split(raw, 1)[0].decode("utf-8", "replace")
+    return (authenticated_company_sender(headers, get_config("scoring.trusted_authserv_ids"), company)
+            and not attachments(msg)
+            and all(i.type in _LISTED_KIND and _listed(_LISTED_KIND[i.type], value(i), company) for i in items))
+
+
+def _unread(error: str) -> Material:
+    return Material(None, error, [], {}, "", False, None, items_error=error, lists_error=error)
+
+
+def from_bytes(raw: bytes) -> Material:
+    if len(raw) > MAX_EML_BYTES:
+        return _unread("not stored or too large")
+    try:
+        msg = parse(raw)
+    except Exception:  # noqa: BLE001
+        return _unread("the mail could not be parsed")
+    try:
+        items, items_error = _items_of(msg), ""
+    except Exception as exc:  # noqa: BLE001 -- a broken part: the item checks fail, the message checks still run
+        items, items_error = [], f"the items could not be read ({type(exc).__name__})"
+    return _build(msg, "", items, None, items_error, lambda: _proven(raw, msg, items))
