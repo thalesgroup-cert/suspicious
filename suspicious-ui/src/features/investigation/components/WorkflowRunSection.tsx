@@ -120,7 +120,7 @@ export function WorkflowRunSection({ caseId }: { caseId: number }) {
             {`${run.workflow}, version ${run.version} · ${seconds} · finished ${new Date(run.finished_at).toLocaleString()}`}
           </Typography>
           <Stack direction="row" useFlexGap spacing={2.5} sx={{ flexWrap: "wrap" }}>
-            <Typography variant="body2">{`At the time of the run: ${humanStatus(run.today)}`}</Typography>
+            <Typography variant="body2">{`At the time of the run: ${run.today ? humanStatus(run.today) : "no verdict"}`}</Typography>
             <Typography variant="body2" sx={{ fontWeight: 650 }}>
               {`Workflow: ${humanStatus(run.level)}, ${run.points} point${run.points === 1 ? "" : "s"}`}
             </Typography>

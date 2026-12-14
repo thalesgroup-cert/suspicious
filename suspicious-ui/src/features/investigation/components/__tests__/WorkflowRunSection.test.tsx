@@ -39,6 +39,12 @@ describe("WorkflowRunSection", () => {
     expect(get).toHaveBeenCalledWith(7);
   });
 
+  it("says there was no verdict when none was frozen", async () => {
+    get.mockResolvedValue(run({ today: "" }));
+    renderWithProviders(<WorkflowRunSection caseId={7} />);
+    expect(await screen.findByText("At the time of the run: no verdict")).toBeInTheDocument();
+  });
+
   it.each([
     ["there is no run", () => Promise.resolve(null)],
     ["the case is not found", () => Promise.reject({ response: { status: 404 } })],

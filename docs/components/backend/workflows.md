@@ -35,11 +35,12 @@ The default is `off`. Set it in `settings.json`:
 "workflows": {"mode": {"mail": "compare"}}
 ```
 
-or add a runtime config entry with key `workflows.mode.mail` and value `compare` (Django admin, no restart, cached for
-one minute). Any other value counts as `off` and logs a warning. The Celery worker and beat must run.
+or add a runtime config entry with key `workflows.mode.mail` and value `compare` (Django admin, no restart: saving or
+deleting the entry takes effect at once; the admin's bulk delete action, or a change made straight in the database, can
+take up to a minute). Any other value counts as `off` and logs a warning. The Celery worker and beat must run.
 
 - The beat task `workflows.tasks.sweep_runs` runs every 5 minutes. It queues again a run nobody is working on, after
-  10 minutes, up to 3 attempts. A run no worker ever picked up fails after one hour.
+  10 minutes, up to 3 attempts. A run no worker picks up, the first time or again, fails after one hour.
 - Switching the mode off fails the waiting runs. Stored results stay.
 
 ## The starter workflow

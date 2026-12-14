@@ -76,6 +76,21 @@ class WorkflowRunViewTests(CisoSubmissionScopeBase):
         self.step(run, 0, "lists", "Allow and deny lists", status="done")
         self.assertEqual(self.get(self.analyst).data["run"]["not_reached"], ["Headers", "Links of the mail"])
 
+    def test_a_block_without_a_type_is_not_an_error(self):
+        self.version.definition = {"blocks": {"odd": {}, "links": {"type": "check", "check": "base.links"}}}
+        self.version.save()
+        self.make_run()
+        self.assertEqual(self.get(self.analyst).data["run"]["not_reached"], ["Links"])
+
+    def test_a_case_without_a_run_costs_few_queries(self):
+        self.get(self.analyst)  # warm the permission caches
+        # none of them loads what the investigation page shows: roles, the case, the run
+        with CaptureQueriesContext(connection) as queries:
+            self.assertEqual(self.get(self.analyst).data, {"run": None})
+        sql = [q["sql"] for q in queries.captured_queries]
+        self.assertFalse([s for s in sql if "watch" in s or "fileormail" in s.lower()], sql)
+        self.assertLessEqual(len(sql), 6, sql)
+
     def test_step_points_add_the_message_to_the_worst_item(self):
         run = self.make_run()
         self.step(run, 0, "domains", "Domains", status="done", facts=[_fact(3, "sender", "lookalike")])

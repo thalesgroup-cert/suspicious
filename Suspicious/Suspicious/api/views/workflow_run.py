@@ -11,7 +11,9 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from api.permissions.submissions import has_elevated_view
-from api.views.investigations import InvestigationAccessMixin, IsInvestigator
+from api.views.investigations import IsInvestigator
+from case_handler.models import Case
+from profiles.profiles_utils.scope import scoped_case_queryset
 from workflows.checks import CHECKS, DONE, FAILED, NO_DATA, NOTHING, SKIPPED
 from workflows.facts import Fact, total
 from workflows.models import WorkflowRun
@@ -48,7 +50,7 @@ def _not_reached(definition, reached) -> list[str]:
     """The labels of the checks of the version that left no row, named as the runner names them."""
     return [block.get("label") or getattr(CHECKS.get(block.get("check")), "label", ident)
             for ident, block in definition.get("blocks", {}).items()
-            if block["type"] == "check" and ident not in reached]
+            if block.get("type") == "check" and ident not in reached]
 
 
 def _payload(run: WorkflowRun) -> dict:
@@ -64,13 +66,14 @@ def _payload(run: WorkflowRun) -> dict:
 
 
 @extend_schema(responses={200: OpenApiTypes.OBJECT, 404: OpenApiResponse(description="Investigation not found.")})
-class WorkflowRunView(InvestigationAccessMixin, APIView):
+class WorkflowRunView(APIView):
     permission_classes = [IsAuthenticated, IsInvestigator]
 
     def get(self, request, case_id: int):
-        case = self.get_case_or_404(case_id)
+        # the scope of the investigation page without its prefetches: this is asked on every case page
+        case = scoped_case_queryset(Case.objects.only("reporter_id"), request.user).filter(pk=case_id).first()
         # A CISO on their own submission is its reporter, not its analyst.
-        if not has_elevated_view(request.user, case):
+        if case is None or not has_elevated_view(request.user, case):
             raise NotFound("Investigation not found.")
         run = (WorkflowRun.objects.filter(case=case, state=WorkflowRun.State.DONE)
                .select_related("version__workflow").order_by("-pk").first())

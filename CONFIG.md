@@ -260,7 +260,7 @@ Assets accept either a `data:image/...;base64,...` string or an `https://` URL. 
 |-----|------|---------|-------------|
 | `workflows.mode.mail` | string | `off` | `off` or `compare`. In `compare`, the mail workflow also runs on each finalised mail case and records its verdict and steps in the `workflows_*` tables, next to today's verdict. It changes nothing on the case, starts no analyzer and sends nothing. Any other value counts as `off` and logs a warning. |
 
-It can also be set without a restart, as a runtime config entry (Django admin) with key `workflows.mode.mail`; the value is cached for a minute.
+It can also be set without a restart, as a runtime config entry (Django admin) with key `workflows.mode.mail`. Saving or deleting that entry takes effect at once; the admin's bulk delete action, or a change made straight in the database, can take up to a minute. A change to `settings.json` needs a restart.
 
 While `scoring.trusted_authserv_ids` is empty, the workflow calls no mail Safe. See [analysis workflows](docs/components/backend/workflows.md).
 

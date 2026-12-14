@@ -256,6 +256,21 @@ class TaskTests(Base):
         self.assertEqual((run.state, run.reason), ("failed", "never picked up"))
         self.assertIsNotNone(run.finished_at)
 
+    def test_a_stale_run_no_worker_takes_again_ends_after_an_hour(self):
+        hour_old = timezone.now() - timedelta(minutes=61)
+        run = self.waiting_run(state="running", started_at=hour_old, created_at=hour_old, attempts=1)
+        with mock.patch.object(tasks.run_workflow, "apply_async") as queued:
+            tasks.sweep_runs()
+        queued.assert_not_called()
+        run.refresh_from_db()
+        self.assertEqual((run.state, run.reason), ("failed", "never picked up"))
+        self.assertIsNotNone(run.finished_at)
+        # an old run a worker claimed just now is left to it
+        WorkflowRun.objects.update(state="running", started_at=timezone.now())
+        tasks.sweep_runs()
+        run.refresh_from_db()
+        self.assertEqual(run.state, "running")
+
     def test_the_soft_time_limit_ends_the_attempt(self):
         run = self.waiting_run()
         # inside one item, inside a check and while the case's mail is read: none of them may swallow it

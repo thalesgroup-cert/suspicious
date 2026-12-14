@@ -142,5 +142,7 @@ def sweep() -> None:
     stuck = WorkflowRun.objects.filter(Q(state=WorkflowRun.State.PENDING, created_at__lt=stale)
                                        | Q(state=WorkflowRun.State.RUNNING, started_at__lt=stale))
     _fail(stuck.filter(attempts__gte=MAX_ATTEMPTS), f"gave up after {MAX_ATTEMPTS} attempts")
+    _fail(WorkflowRun.objects.filter(state=WorkflowRun.State.RUNNING,  # queued again, and no worker claimed it
+                                     started_at__lt=timezone.now() - NEVER_PICKED_UP), "never picked up")
     for run_id in stuck.filter(attempts__lt=MAX_ATTEMPTS).order_by("pk").values_list("pk", flat=True)[:SWEEP_BATCH]:
         _queue(run_id)
