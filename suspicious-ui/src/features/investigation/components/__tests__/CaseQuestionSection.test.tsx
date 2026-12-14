@@ -91,6 +91,56 @@ describe("CaseQuestionSection", () => {
     expect(box).toHaveAttribute("maxlength", "1000");
   });
 
+  it("announces the wait and then the answer", async () => {
+    let resolve!: (v: ReturnType<typeof answer>) => void;
+    ask.mockReturnValue(new Promise((r) => { resolve = r; }));
+    setup();
+    const status = await screen.findByRole("status");
+    expect(status).toBeEmptyDOMElement();
+
+    await submit("why?");
+    expect(status).toHaveTextContent("Waiting for an answer…");
+    expect(screen.getByRole("button", { name: "Ask" }).querySelector('[role="progressbar"]')).not.toBeNull();
+
+    resolve(answer());
+    await waitFor(() => expect(status).toHaveTextContent("Because."));
+    expect(status).not.toHaveTextContent("Waiting for an answer…");
+    expect(screen.queryByRole("progressbar")).toBeNull();
+  });
+
+  it("keeps a pending question and its answer for the same case across a remount", async () => {
+    let resolve!: (v: ReturnType<typeof answer>) => void;
+    ask.mockReturnValue(new Promise((r) => { resolve = r; }));
+    const section = <CaseQuestionSection key={7} caseId={7} />;
+    const { rerender } = setup(section);
+    await submit("why?");
+
+    rerender(<></>);
+    rerender(section);
+    expect(screen.getByRole("textbox", { name: "Question" })).toHaveValue("why?");
+    expect(screen.getByRole("status")).toHaveTextContent("Waiting for an answer…");
+    expect(screen.getByRole("button", { name: "Ask" })).toBeDisabled();
+
+    rerender(<></>);
+    resolve(answer());
+    await new Promise((r) => setTimeout(r, 0));
+    rerender(section);
+    expect(screen.getByRole("status")).toHaveTextContent("Because.");
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not carry a remounted question or answer to another case", async () => {
+    ask.mockResolvedValue(answer());
+    const { rerender } = setup(<CaseQuestionSection key={7} caseId={7} />);
+    await submit("why?");
+    await screen.findByText("Because.");
+
+    rerender(<></>);
+    rerender(<CaseQuestionSection key={70} caseId={70} />);
+    expect(screen.getByRole("textbox", { name: "Question" })).toHaveValue("");
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+  });
+
   it("starts empty for another case, even while an answer is in flight", async () => {
     let resolve!: (v: ReturnType<typeof answer>) => void;
     ask.mockReturnValue(new Promise((r) => { resolve = r; }));
