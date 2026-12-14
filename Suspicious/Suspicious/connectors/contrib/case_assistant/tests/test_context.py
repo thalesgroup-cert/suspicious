@@ -60,6 +60,26 @@ class MailPromptTest(TestCase):
         self.assertNotIn("a" * 4001, prompt)
         self.assertIn("mail body cut", fenced(prompt))
 
+    def test_long_observables_do_not_push_out_findings_and_attachments(self):
+        mail = self.case.fileOrMail.mail
+        for i in range(50):
+            url = URL.objects.create(address=f"https://evil.example/{i}/" + "a" * 180)
+            artifact = MailArtifact.objects.create(mail=mail, artifact_type="URL")
+            artifact.artifactIsUrl = ArtifactIsUrl.objects.create(url=url, artifact=artifact)
+            artifact.save()
+        file = File.objects.create(linked_hash=Hash.objects.create(value="att"), file_path="files/invoice.exe")
+        MailAttachment.objects.create(mail=mail, file=file)
+        findings = [{"analyzer": "Yara_3_0", "level": "malicious", "category": "", "summary": ""}]
+        with mock.patch("connectors.contrib.case_assistant.context.analyzer_reports_for_prompt", return_value=findings):
+            data = fenced(self.build())
+        for expected in ("invoice.exe", "Yara_3_0", "more lines of case data not shown"):
+            self.assertIn(expected, data)
+
+    def test_only_the_first_64k_of_the_body_is_cleaned(self):
+        data = fenced(self.build("\n" * (64 * 1024) + "past the limit"))
+        self.assertNotIn("past the limit", data)
+        self.assertIn("mail body cut", data)
+
     def test_cut_attachments_are_announced(self):
         for i in range(25):
             file = File.objects.create(linked_hash=Hash.objects.create(value=f"att{i}"), file_path=f"files/{i}.exe")

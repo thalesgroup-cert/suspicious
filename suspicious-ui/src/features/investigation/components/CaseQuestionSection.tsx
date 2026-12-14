@@ -20,7 +20,7 @@ export function CaseQuestionSection({ caseId }: { caseId: number }) {
     () => (qc.getMutationCache().findAll({ mutationKey }).at(-1)?.state.variables as string | undefined) ?? "",
   );
   const enabled = useQuery({ queryKey: ["enabledConnectors"], queryFn: getEnabledConnectors, staleTime: 60_000 });
-  const { mutate } = useMutation({ mutationKey, mutationFn: (q: string) => askCaseQuestion(caseId, q) });
+  const { mutate } = useMutation({ mutationKey, mutationFn: (q: string) => askCaseQuestion(caseId, q), gcTime: Infinity });
   // Read from the cache, not from useMutation: its result is lost when this unmounts.
   const last = useMutationState({ filters: { mutationKey }, select: (x) => x.state }).at(-1);
 

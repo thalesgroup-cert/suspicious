@@ -15,24 +15,33 @@ export type ProviderSwitchSpec = {
  * The facts come from the backend: the automatic case_finalised path allows only ollama and openai_compatible
  * (connectors/contrib/ai_narration select.py AUTO_PROVIDERS) and an empty value means ollama; the other keys are used by manual runs.
  */
+const AUTO_PROVIDER_OPTIONS: ProviderSwitchSpec["options"] = [
+  { value: "ollama", label: "Ollama", fields: ["ollama_url", "ollama_model"] },
+  {
+    value: "openai_compatible",
+    label: "OpenAI-compatible",
+    fields: ["openai_compatible_base_url", "openai_compatible_api_key", "openai_compatible_model"],
+  },
+];
+
 export const PROVIDER_SWITCH: Record<string, ProviderSwitchSpec> = {
   ai_narration: {
     key: "narration_provider",
     label: "Provider used when narration runs automatically",
-    options: [
-      { value: "ollama", label: "Ollama", fields: ["ollama_url", "ollama_model"] },
-      {
-        value: "openai_compatible",
-        label: "OpenAI-compatible",
-        fields: ["openai_compatible_base_url", "openai_compatible_api_key", "openai_compatible_model"],
-      },
-    ],
+    options: AUTO_PROVIDER_OPTIONS,
     fallback: "ollama",
     manual: {
       label: "Manual-run providers (OpenAI, Anthropic, Gemini)",
       note: "These keys are used only by manual runs (manage.py test_ai_narration), not when a case is finalised.",
       fields: ["openai_api_key", "openai_model", "anthropic_api_key", "anthropic_model", "gemini_api_key", "gemini_model"],
     },
+  },
+  case_assistant: {
+    key: "provider",
+    label: "Provider that answers case questions",
+    options: AUTO_PROVIDER_OPTIONS,
+    fallback: "ollama",
+    manual: { label: "", note: "", fields: [] }, // no manual runs: the block is hidden when it has no fields
   },
 };
 
