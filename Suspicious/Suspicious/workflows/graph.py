@@ -1,8 +1,8 @@
 """The shape of a workflow: which block can run next, which were skipped, how a decision chooses a way out.
 
 Pure data in, data out: the definition is JSON typed by a person, and mail values read by a decision are data, never code.
-A block has a type (start, check, decision, end). Start and check have one way out, ``next``; a decision has the ``way`` of
-each branch plus ``else``. A way with no link goes to the end block.
+A block has a type (start, check, decision, end). Start has one way out, ``next``; a check leaves by ``done``, ``no_data``
+or ``failed``; a decision has the ``way`` of each branch plus ``otherwise``. A way with no link goes to the end block.
 """
 from __future__ import annotations
 
@@ -13,7 +13,8 @@ TYPES = ("start", "check", "decision", "end")
 OPERATORS = ("is", "is_not", "at_least", "at_most", "contains")
 OVERS = ("any", "all", "count")
 JOINS = ("all", "any")
-ELSE = "else"
+OTHERWISE = "otherwise"
+CHECK_WAYS = ["done", "no_data", "failed"]
 
 
 @dataclass(frozen=True)
@@ -31,11 +32,13 @@ def _blocks(definition) -> dict:
 
 
 def _ways(block: dict) -> list[str]:
+    if block.get("type") == "check":
+        return CHECK_WAYS
     if block.get("type") != "decision":
         return [] if block.get("type") == "end" else ["next"]  # a block of unknown type is reported once, not on every link
     branches = block.get("branches")
     named = [b["way"] for b in branches if isinstance(b, dict) and isinstance(b.get("way"), str)] if isinstance(branches, list) else []
-    return [*named, ELSE]
+    return [*named, OTHERWISE]
 
 
 def _links(definition, blocks: dict) -> list[tuple[str, str, str]]:
@@ -119,9 +122,12 @@ def _compare(op: str, left, right) -> bool:
 def _holds(condition, results: dict) -> bool:
     if not isinstance(condition, dict):
         return False
-    items = results.get(condition.get("block"))
+    source, name = condition.get("block"), condition.get("output")
+    items = results.get(source) if isinstance(source, str) and isinstance(results, dict) else None
     items = [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
-    name, op, value = condition.get("output"), condition.get("op"), condition.get("value")
+    op, value = condition.get("op"), condition.get("value")
+    if not isinstance(name, str):
+        return False
     over = condition.get("over", "any")
     if over == "count":
         return _compare(op, sum(1 for i in items if i.get(name)), value)
@@ -140,7 +146,7 @@ def decide(block: dict, results: dict[str, list[dict]]) -> str:
         held = [_holds(c, results) for c in branch["conditions"]]
         if (any(held) if branch.get("join") == "any" else all(held)):
             return str(branch.get("way"))
-    return ELSE
+    return OTHERWISE
 
 
 def _ancestors(links, block: str) -> set[str]:
@@ -252,12 +258,15 @@ def _check_decision(ident: str, body: dict, blocks: dict, links, outputs: dict) 
     if not isinstance(branches, list):
         return [Problem(ident, "A decision needs a list of branches.")]
     earlier = _ancestors(links, ident)
+    names = [b["way"] for b in branches if isinstance(b, dict) and isinstance(b.get("way"), str)]
+    for name in sorted({n for n in names if names.count(n) > 1}):
+        found.append(Problem(ident, f"Two branches are named {name[:40]!r}: each way out needs its own name."))
     for branch in branches:
         if not isinstance(branch, dict) or not isinstance(branch.get("way"), str):
             found.append(Problem(ident, "A branch needs a way name."))
             continue
-        if branch["way"] == ELSE:
-            found.append(Problem(ident, "A branch cannot be named 'else': that is the way out when none matches."))
+        if branch["way"] == OTHERWISE:
+            found.append(Problem(ident, "A branch cannot be named 'otherwise': that is the way out when none matches."))
         if branch.get("join") not in JOINS:
             found.append(Problem(ident, f"Branch {branch['way'][:40]!r}: join must be 'all' or 'any'."))
         conditions = branch.get("conditions")
@@ -281,7 +290,8 @@ def _check_condition(ident: str, condition, blocks: dict, earlier: set, outputs:
         return [Problem(ident, f"The condition reads the unknown block {str(source)[:60]!r}.")]
     if source not in earlier:
         return [Problem(ident, f"The condition reads {source!r}, which does not come earlier in the flow.")]
-    declared = outputs.get(blocks[source].get("check")) if blocks[source].get("type") == "check" else None
-    if not isinstance(declared, dict) or name not in declared:
+    check = blocks[source].get("check")
+    declared = outputs.get(check) if blocks[source].get("type") == "check" and isinstance(check, str) else None
+    if not isinstance(declared, dict) or not isinstance(name, str) or name not in declared:
         return [Problem(ident, f"The block {source!r} has no output named {str(name)[:60]!r}.")]
     return []
