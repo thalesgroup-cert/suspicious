@@ -248,6 +248,20 @@ Assets accept either a `data:image/...;base64,...` string or an `https://` URL. 
 |-----|-------------|
 | `dual_storage_write` | Write artifacts to both local storage and MinIO simultaneously |
 
+### 2.3.1 Analysis workflows
+
+```json
+"workflows": {
+    "mode": {"mail": "off"}
+}
+```
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `workflows.mode.mail` | string | `off` | `off` or `compare`. In `compare`, the mail workflow also runs on each finalised mail case and records its verdict and steps in the `workflows_*` tables, next to today's verdict. It changes nothing on the case, starts no analyzer and sends nothing. Any other value counts as `off` and logs a warning. |
+
+It can also be set without a restart, as a runtime config entry (Django admin) with key `workflows.mode.mail`; the value is cached for a minute.
+
 ### 2.4 URL Analysis
 
 ```json

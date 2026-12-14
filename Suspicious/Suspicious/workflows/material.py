@@ -19,6 +19,8 @@ import re
 from dataclasses import dataclass
 from email.message import EmailMessage
 
+from celery.exceptions import SoftTimeLimitExceeded
+
 from connectors.contrib.ai_model.mailtext import mail_archive_for
 from connectors.contrib.attachment_checks.checks import attachments
 from connectors.contrib.attachment_checks.source import MAX_EML_BYTES, read_eml
@@ -124,18 +126,24 @@ def _build(msg, error, items, case, items_error, proof, skipped_links=0) -> Mate
     if not items_error:
         try:
             deny_reason = _deny(items)
+        except SoftTimeLimitExceeded:
+            raise
         except Exception as exc:  # noqa: BLE001 -- an unread deny list is a failed check, never "not listed"
             lists_error = f"the deny list could not be read ({type(exc).__name__})"
     proven = False
     if not lists_error:
         try:
             proven = bool(proof())
+        except SoftTimeLimitExceeded:
+            raise
         except Exception:  # noqa: BLE001 -- the sender proof fails closed
             logger.warning("workflows: sender proof failed", exc_info=True)
     try:
         kept, left_out = _cap(items)
         if skipped_links:
             left_out["link"] = left_out.get("link", 0) + skipped_links
+    except SoftTimeLimitExceeded:
+        raise
     except Exception as exc:  # noqa: BLE001 -- items that cannot be ordered cannot be checked
         kept, left_out, items_error = [], {}, items_error or f"the items could not be read ({type(exc).__name__})"
     return Material(msg, error, kept, left_out, deny_reason, proven, case, items_error, lists_error or items_error)
@@ -152,11 +160,15 @@ def from_case(case) -> Material:
             error = "not stored or too large"
         else:
             msg = parse(raw)
+    except SoftTimeLimitExceeded:
+        raise
     except Exception:  # noqa: BLE001 -- the store or the parser: the message checks fail with the reason
         msg, error = None, error or "store unavailable"
     items, items_error = [], ""
     try:
         items = case_items(case)
+    except SoftTimeLimitExceeded:
+        raise
     except Exception as exc:  # noqa: BLE001
         items_error = f"the items could not be read ({type(exc).__name__})"
     return _build(msg, error, items, case, items_error, lambda: msg is not None and ai_may_be_overruled(case))
@@ -178,6 +190,8 @@ def _texts(msg):
             continue
         try:
             yield part.get_content()
+        except SoftTimeLimitExceeded:
+            raise
         except Exception:  # noqa: BLE001 -- an unknown charset: read the bytes as UTF-8
             yield (part.get_payload(decode=True) or b"").decode("utf-8", "replace")
 
@@ -238,10 +252,14 @@ def from_bytes(raw: bytes, headers_trusted: bool = False) -> Material:
         return _unread("not stored or too large")
     try:
         msg = parse(raw)
+    except SoftTimeLimitExceeded:
+        raise
     except Exception:  # noqa: BLE001
         return _unread("the mail could not be parsed")
     try:
         (items, skipped), items_error = _items_of(msg), ""
+    except SoftTimeLimitExceeded:
+        raise
     except Exception as exc:  # noqa: BLE001 -- a broken part: the item checks fail, the message checks still run
         items, skipped, items_error = [], 0, f"the items could not be read ({type(exc).__name__})"
     # a link only counted cannot be shown to be listed

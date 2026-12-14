@@ -8,6 +8,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable
 
+from celery.exceptions import SoftTimeLimitExceeded
+
 from connectors.contrib.attachment_checks.checks import EXECUTABLE_REAL, analyse_message
 from connectors.contrib.domain_intel.connector import LOOKALIKE, _skipped
 from connectors.contrib.domain_intel.names import find_lookalike, registrable
@@ -90,6 +92,8 @@ def _per_item(m: Material, kind: str, judge) -> list[CheckResult]:
     for item in (i for i in m.items if i.type == kind):
         try:
             results.append(judge(item))
+        except SoftTimeLimitExceeded:
+            raise
         except Exception as exc:  # noqa: BLE001 -- one broken item costs one result
             results.append(CheckResult(FAILED, item=item, detail=type(exc).__name__))
     return results or [CheckResult(NOTHING)]
@@ -128,6 +132,8 @@ def _domains(m: Material) -> list[CheckResult]:
             host = address.rpartition("@")[2].strip().lower().rstrip(".")
             sender = _domain_result(host, None) if address else CheckResult(NO_DATA, detail="no From")
             sender_domain = registrable(host)
+        except SoftTimeLimitExceeded:
+            raise
         except Exception as exc:  # noqa: BLE001
             sender, sender_domain = CheckResult(FAILED, detail=type(exc).__name__), None
     # the sender's domain is a fact about the message, so it does not come back as an item
@@ -184,6 +190,8 @@ def _guarded(run, needs_msg: bool):
             return [CheckResult(FAILED, detail=m.error)]
         try:
             return run(m)
+        except SoftTimeLimitExceeded:
+            raise
         except Exception as exc:  # noqa: BLE001 -- the class name only: an exception's text may quote the mail
             return [CheckResult(FAILED, detail=type(exc).__name__)]
     return guarded

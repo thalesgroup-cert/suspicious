@@ -18,6 +18,7 @@ logger = logging.getLogger("workflows")
 OFF, COMPARE = "off", "compare"
 STALE = timedelta(minutes=10)  # past the task's time limit: a run this old has no live worker
 MAX_ATTEMPTS = 3
+NEVER_PICKED_UP = timedelta(hours=1)  # a task no worker takes adds no attempt: queueing it again has to end
 SWEEP_BATCH = 200
 SWITCHED_OFF = "compare mode was switched off"
 
@@ -39,7 +40,7 @@ def start_safely(case) -> None:
 
         from .starter import current_version
 
-        if road_of(case) != "mail" or mode("mail") != COMPARE:
+        if mode("mail") != COMPARE or road_of(case) != "mail":  # off costs no query
             return
         with transaction.atomic():  # a savepoint: a failed write leaves the caller's transaction usable
             run = WorkflowRun.objects.create(case=case, version=current_version("mail"), mode=COMPARE)
@@ -135,6 +136,8 @@ def sweep() -> None:
     if mode("mail") != COMPARE:
         _fail(WorkflowRun.objects.filter(_waiting()), SWITCHED_OFF)
         return
+    _fail(WorkflowRun.objects.filter(state=WorkflowRun.State.PENDING,
+                                     created_at__lt=timezone.now() - NEVER_PICKED_UP), "never picked up")
     stale = timezone.now() - STALE
     stuck = WorkflowRun.objects.filter(Q(state=WorkflowRun.State.PENDING, created_at__lt=stale)
                                        | Q(state=WorkflowRun.State.RUNNING, started_at__lt=stale))

@@ -1,13 +1,17 @@
 import io
+import re
 from datetime import timedelta
 from email.message import EmailMessage
 from unittest import mock
 
+from celery.exceptions import SoftTimeLimitExceeded
 from django.apps import apps
 from django.conf import settings
 from django.core import mail as django_mail
 from django.core.cache import cache
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from case_handler.lifecycle import LifecycleState, transition
@@ -49,6 +53,9 @@ def everything_else():
     return {m._meta.label: list(m._base_manager.order_by("pk").values())
             for m in apps.get_models(include_auto_created=True)
             if m._meta.app_label != "workflows" and m._meta.managed}
+
+
+WRITE = re.compile(r'\s*(?:INSERT(?: OR \w+)? INTO|REPLACE INTO|UPDATE|DELETE FROM)\s+["`]?(\w+)', re.I)
 
 
 class Base(TestCase):
@@ -123,6 +130,14 @@ class ModeTests(Base):
         self.assertEqual(WorkflowRun.objects.count(), 0)
 
 
+    def test_off_costs_the_finalisation_no_query(self):
+        case = self.mail_case()
+        compare.mode("mail")  # the setting is cached, as on a busy worker
+        with mock.patch("score_process.replay.road_of") as road, self.assertNumQueries(0):
+            compare.start_safely(case)
+        road.assert_not_called()
+
+
 class FinalisationTests(Base):
     def test_finalising_a_mail_case_leaves_one_finished_run(self):
         set_mode("compare")
@@ -160,8 +175,11 @@ class FinalisationTests(Base):
         case.refresh_from_db()
         before, sent = everything_else(), len(django_mail.outbox)
         with mock.patch("connectors.dispatch.emit") as emit, mock.patch("connectors.engines.dispatch") as dispatch, \
-                mock.patch("socket.socket.connect") as connect:
+                mock.patch("socket.socket.connect") as connect, CaptureQueriesContext(connection) as queries:
             self.start(case)
+        written = [m.group(1) for q in queries.captured_queries if (m := WRITE.match(q["sql"]))]
+        self.assertIn("workflows_workflowstep", written)
+        self.assertEqual([t for t in written if not t.startswith("workflows_")], [])
         self.assertEqual(WorkflowRun.objects.get().state, "done")
         self.assertEqual(everything_else(), before)
         self.assertEqual(len(django_mail.outbox), sent)
@@ -228,6 +246,28 @@ class TaskTests(Base):
             WorkflowRun.objects.update(created_at=long_ago())
             tasks.sweep_runs()
         queued.assert_called_once_with(args=[run.pk], retry=False)
+
+    def test_a_run_nobody_picks_up_ends_after_an_hour(self):
+        run = self.waiting_run(created_at=timezone.now() - timedelta(minutes=61))
+        with mock.patch.object(tasks.run_workflow, "apply_async") as queued:
+            tasks.sweep_runs()
+        queued.assert_not_called()
+        run.refresh_from_db()
+        self.assertEqual((run.state, run.reason), ("failed", "never picked up"))
+        self.assertIsNotNone(run.finished_at)
+
+    def test_the_soft_time_limit_ends_the_attempt(self):
+        run = self.waiting_run()
+        # inside one item, inside a check and while the case's mail is read: none of them may swallow it
+        for target in ("workflows.checks._link", "workflows.checks.collect_signals", "workflows.material.read_eml",
+                       "connectors.contrib.attachment_checks.source.get_store",
+                       "workflows.material.case_items", "workflows.material.get_deny_listed_domains_set"):
+            WorkflowRun.objects.update(state="pending", attempts=0)
+            with self.subTest(target), mock.patch(target, side_effect=SoftTimeLimitExceeded()), \
+                    self.assertRaises(SoftTimeLimitExceeded):
+                tasks.run_workflow(run.pk)
+            run.refresh_from_db()
+            self.assertEqual((run.state, run.steps.count()), ("running", 0))
 
     def test_switched_off_while_runs_wait(self):
         run = self.waiting_run()
