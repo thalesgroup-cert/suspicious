@@ -17,6 +17,7 @@ vi.mock("@/api/auth", () => ({
 }));
 
 vi.mock("@/features/investigation/api", () => ({
+  getWorkflowRun: vi.fn().mockResolvedValue(null),
   getAllInvestigations: vi.fn(),
   getInvestigationDetails: vi.fn(),
   editGlobalCase: vi.fn(),
