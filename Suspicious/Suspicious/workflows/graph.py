@@ -57,6 +57,16 @@ def _links(definition, blocks: dict) -> list[tuple[str, str, str]]:
     return links
 
 
+def _known(blocks: dict, taken: dict) -> dict:
+    """``taken`` with a way the block does not have read as its failure way, so that a run can still reach the end."""
+    out = dict(taken)
+    for block, way in taken.items():
+        ways = _ways(blocks.get(block, {}))
+        if ways and way not in ways:
+            out[block] = {"check": "failed", "decision": OTHERWISE}.get(str(blocks[block].get("type")), "next")
+    return out
+
+
 def _skipped(blocks: dict, links, taken: dict) -> set[str]:
     """The unreached blocks, grown until nothing changes: a block is unreached when it has incoming links and each comes
     from a finished block that chose another way, or from an unreached block."""
@@ -76,7 +86,7 @@ def _skipped(blocks: dict, links, taken: dict) -> set[str]:
 
 def unreached(definition: dict, taken: dict[str, str]) -> set[str]:
     blocks = _blocks(definition)
-    return _skipped(blocks, _links(definition, blocks), taken)
+    return _skipped(blocks, _links(definition, blocks), _known(blocks, taken))
 
 
 def ready(definition: dict, taken: dict[str, str]) -> list[str]:
@@ -84,6 +94,7 @@ def ready(definition: dict, taken: dict[str, str]) -> list[str]:
     The end block waits until every other block is finished or unreached."""
     blocks = _blocks(definition)
     links = _links(definition, blocks)
+    taken = _known(blocks, taken)
     skipped = _skipped(blocks, links, taken)
     settled = skipped | set(taken)
     out = []
@@ -130,6 +141,8 @@ def _holds(condition, results: dict) -> bool:
         return False
     over = condition.get("over", "any")
     if over == "count":
+        if not any(name in i for i in items):
+            return False
         return _compare(op, sum(1 for i in items if i.get(name)), value)
     hits = [name in i and _compare(op, i[name], value) for i in items]
     if over == "all":
@@ -138,7 +151,7 @@ def _holds(condition, results: dict) -> bool:
 
 
 def decide(block: dict, results: dict[str, list[dict]]) -> str:
-    """The way out of a decision: the first branch whose conditions hold, ``else`` when none does."""
+    """The way out of a decision: the first branch whose conditions hold, ``otherwise`` when none does."""
     branches = block.get("branches") if isinstance(block, dict) else None
     for branch in branches if isinstance(branches, list) else []:
         if not isinstance(branch, dict) or not isinstance(branch.get("conditions"), list) or not branch["conditions"]:
@@ -294,4 +307,15 @@ def _check_condition(ident: str, condition, blocks: dict, earlier: set, outputs:
     declared = outputs.get(check) if blocks[source].get("type") == "check" and isinstance(check, str) else None
     if not isinstance(declared, dict) or not isinstance(name, str) or name not in declared:
         return [Problem(ident, f"The block {source!r} has no output named {str(name)[:60]!r}.")]
+    if "value" not in condition:
+        return [Problem(ident, f"The condition on {name!r} has no value.")]
+    value = condition["value"]
+    number = isinstance(value, (int, float)) and not isinstance(value, bool)
+    count = condition.get("over") == "count"
+    if (count or condition["op"] in ("at_least", "at_most")) and not number:
+        return [Problem(ident, f"The condition on {name!r} needs a number.")]
+    kind = declared[name]
+    if not count and ((kind == "bool" and not isinstance(value, bool)) or (kind == "int" and not number)
+                      or (kind == "str" and not isinstance(value, str))):
+        return [Problem(ident, f"The condition on {name!r} needs a value of type {kind}.")]
     return []

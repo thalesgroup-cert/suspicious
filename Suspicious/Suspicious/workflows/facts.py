@@ -17,7 +17,8 @@ GROUP_CAPS = {
     # this app
     "auth": 6, "header": 8, "text": 8, "lookalike": 12, "attachment_file": 15,
 }
-_FAILED = ("pass", "none", "neutral", "bestguesspass", "")
+# the results that say a mechanism failed; errors and policy results say nothing about the sender
+_FAILS = {"dmarc": ("fail",), "spf": ("fail", "softfail"), "dkim": ("fail", "softfail")}
 _ATTACHMENT_POINTS = {
     "double_extension": 15,
     "rtl_override": 12, "executable_attachment": 12, "macro_in_macro_free_name": 12,
@@ -65,7 +66,8 @@ def _auth_facts(results) -> list[Fact]:
         if result.get("trusted") is False:
             continue  # stamped by a server that is not ours: the sender may have written it
         result = {**result, **{k: str(result.get(k) or "").lower() for k in ("dmarc", "spf", "dkim")}}
-        failed = [k for k in ("dmarc", "spf", "dkim") if result[k] not in _FAILED]
+        # DMARC passes when either SPF or DKIM passes for the sender's domain: the other one failing is then normal
+        failed = [] if result["dmarc"] == "pass" else [k for k, bad in _FAILS.items() if result[k] in bad]
         if result.get("trusted") is True:
             for k in failed:
                 facts[f"auth_{k}_fail"] = Fact(f"auth_{k}_fail", "auth", 6 if k == "dmarc" else 3,
@@ -108,12 +110,16 @@ def from_signals(signals: dict) -> list[Fact]:
 
 
 def from_findings(findings: list) -> dict[str, list[Fact]]:
-    """Facts from ``attachment_checks`` findings, by file name. A type mismatch of level info is worth nothing."""
-    out: dict[str, list[Fact]] = {}
+    """Facts from ``attachment_checks`` findings, by file name. A type mismatch of level info is worth nothing.
+
+    Attachments can share a name (or have none), so a name keeps one fact per kind, the one worth the most."""
+    out: dict[str, dict[str, Fact]] = {}
     for f in findings:
         points = 0 if f.kind == "type_mismatch" and f.level == "info" else _ATTACHMENT_POINTS.get(f.kind, 0)
-        out.setdefault(f.filename, []).append(Fact(f.kind, "attachment_file", points, _clip(f.detail)))
-    return out
+        kinds = out.setdefault(f.filename, {})
+        if f.kind not in kinds or points > kinds[f.kind].points:
+            kinds[f.kind] = Fact(f.kind, "attachment_file", points, _clip(f.detail))
+    return {name: list(kinds.values()) for name, kinds in out.items()}
 
 
 def from_lookalike(found, host: str) -> list[Fact]:

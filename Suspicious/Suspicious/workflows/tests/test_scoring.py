@@ -90,3 +90,16 @@ class ScoreRunTests(TestCase):
     def test_confidence(self):
         self.assertEqual(score_run(run(planned=3, answered=2)).confidence, 67)
         self.assertEqual(score_run(run(planned=0, answered=0)).confidence, 0)
+
+    def test_text_in_the_reason_is_clipped_and_stripped_of_hidden_characters(self):
+        label = "https://\u202e" + "q" * 300
+        key = ("link", label)
+        flagged = [src("a", 2, "malicious"), src("c", 1, "clean")]
+        for data in (run(item_sources={key: flagged}), run(item_sources={key: [src("a", 1, "malicious")]}),
+                     run(deny_reason=label)):
+            reason = score_run(data).reason
+            self.assertNotIn("\u202e", reason)
+            self.assertLessEqual(reason.count("q"), 120)
+
+    def test_confidence_never_passes_one_hundred(self):
+        self.assertEqual(score_run(run(planned=2, answered=5)).confidence, 100)

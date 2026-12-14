@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from score_process.scoring.observable_engine import score_observable
 from score_process.scoring.sources import SourceVerdict
 
-from .facts import MAX_TEXT, Fact, total
+from .facts import Fact, _clip, total
 
 DANGEROUS_POINTS = 15
 SUSPICIOUS_POINTS = 6
@@ -57,22 +57,22 @@ def _score(level: str, points: int) -> int:
 
 def score_run(data: RunInput) -> RunVerdict:
     points = _points(data)
-    confidence = round(100 * data.answered / data.planned) if data.planned > 0 else 0
+    confidence = min(100, round(100 * data.answered / data.planned)) if data.planned > 0 else 0
 
     def verdict(level: str, rule: str, reason: str) -> RunVerdict:
         return RunVerdict(level, _score(level, points), confidence, points, rule, reason)
 
     if data.deny_reason:
-        return RunVerdict("Dangerous", 10, 100, points, "deny-listed", f"On a deny list: {data.deny_reason[:MAX_TEXT]}")
+        return RunVerdict("Dangerous", 10, 100, points, "deny-listed", f"On a deny list: {_clip(data.deny_reason)}")
     bands = {key: score_observable(sources).band for key, sources in data.item_sources.items()}
     dangerous = next((key for key, band in bands.items() if band == "Dangerous"), None)
     if dangerous:
-        return verdict("Dangerous", "item-dangerous", f"The sources agree that {dangerous[0]} {dangerous[1][:MAX_TEXT]} is dangerous.")
+        return verdict("Dangerous", "item-dangerous", f"The sources agree that {dangerous[0]} {_clip(dangerous[1])} is dangerous.")
     if points >= DANGEROUS_POINTS:
         return verdict("Dangerous", "points-dangerous", f"The facts add up to {points} points.")
     suspicious = next((key for key, band in bands.items() if band == "Suspicious"), None)
     if suspicious and points < SUSPICIOUS_POINTS:
-        return verdict("Suspicious", "item-suspicious", f"A source flags {suspicious[0]} {suspicious[1][:MAX_TEXT]}.")
+        return verdict("Suspicious", "item-suspicious", f"A source flags {suspicious[0]} {_clip(suspicious[1])}.")
     if points >= SUSPICIOUS_POINTS:
         return verdict("Suspicious", "points-suspicious", f"The facts add up to {points} points.")
     if data.unsatisfied:

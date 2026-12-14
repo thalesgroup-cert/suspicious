@@ -50,6 +50,20 @@ class SignalFactTests(TestCase):
         self.assertEqual(pts(facts), {"auth_fail_unverified": 2})
         self.assertIn("DMARC fail", facts[0].note)
 
+    def test_only_a_fail_is_a_failure(self):
+        for result in ("temperror", "permerror", "policy", "neutral", "none", "pass", "hardfail", ""):
+            for trusted in (True, None):
+                self.assertEqual(from_signals(auth(trusted, spf=result, dkim=result, dmarc=result)), [], result)
+        self.assertEqual(from_signals(auth(True, dmarc="softfail")), [])
+        self.assertEqual(pts(from_signals(auth(True, dkim="softfail"))), {"auth_dkim_fail": 3})
+
+    def test_dmarc_pass_in_the_same_header_forgives_spf_and_dkim(self):
+        for trusted in (True, None):
+            self.assertEqual(from_signals(auth(trusted, dmarc="pass", spf="fail", dkim="fail")), [])
+        both = {"authentication_results": [*auth(True, dmarc="pass")["authentication_results"],
+                                           *auth(True, spf="fail")["authentication_results"]]}
+        self.assertEqual(pts(from_signals(both)), {"auth_spf_fail": 3})
+
     def test_header_facts(self):
         s = {"text": {"from_count": 2}, "message_id": {"present": False}, "thread": {"fake_thread": True},
              "envelope": {"reply_to_differs": True, "reply_to_domain": "other.example"},
@@ -103,6 +117,11 @@ class FindingFactTests(TestCase):
         out = from_findings([F("type_mismatch", "info"), NS(kind="double_extension", level="suspicious", filename="b.exe", detail="x")])
         self.assertEqual({k: [f.points for f in v] for k, v in out.items()}, {"a.pdf": [0], "b.exe": [15]})
         self.assertEqual(from_findings([]), {})
+
+    def test_two_attachments_of_one_name_do_not_add_up(self):
+        out = from_findings([F("type_mismatch", "info"), F("type_mismatch"), F("type_mismatch"), F("pdf_active")])
+        self.assertEqual([(f.key, f.points) for f in out["a.pdf"]], [("type_mismatch", 10), ("pdf_active", 2)])
+        self.assertEqual(total(out["a.pdf"]), 12)
 
     def test_the_note_is_clipped(self):
         self.assertEqual(len(from_findings([F("pdf_active", detail="z" * 500)])["a.pdf"][0].note), 120)

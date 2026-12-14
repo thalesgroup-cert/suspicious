@@ -88,6 +88,24 @@ class ReadyTests(TestCase):
         self.assertEqual(unreached([], {}), set())
 
 
+class UnknownWayTests(TestCase):
+    def test_a_way_a_check_does_not_have_counts_as_failed(self):
+        d = {"blocks": {"start": {"type": "start"}, "a": check("base.headers"), "b": check("base.headers"),
+                        "c": check("base.headers"), "end": {"type": "end"}},
+             "links": [link("start", "a"), link("a", "b", "done"), link("a", "c", "failed"), link("b", "end"),
+                       link("c", "end")]}
+        for way in ("next", "nonsense", None):
+            taken = {"start": "next", "a": way}
+            self.assertEqual((ready(d, taken), unreached(d, taken)), (["c"], {"b"}), way)
+            self.assertEqual(ready(d, {**taken, "c": way}), ["end"], way)
+
+    def test_a_way_a_decision_does_not_have_counts_as_otherwise(self):
+        d = diamond()
+        taken = {"start": "next", "lists": "done", "listed": "gone"}
+        self.assertEqual(ready(d, taken), ["b"])
+        self.assertEqual(unreached(d, taken), {"a"})
+
+
 class DecideTests(TestCase):
     def block(self, **cond):
         c = {"block": "lists", "output": "hits", "op": "at_least", "value": 2, **cond}
@@ -120,6 +138,11 @@ class DecideTests(TestCase):
         self.assertEqual(decide(self.block(over="count", output="hits", op="at_least", value=2), items), "many")
         self.assertEqual(decide(self.block(over="count", output="hits", op="at_least", value=3), items), "otherwise")
         self.assertEqual(decide(self.block(over="count", op="is", value=0), {"lists": [{"hits": 0}]}), "many")
+
+    def test_count_is_false_when_no_item_has_the_output(self):
+        for results in ({}, {"lists": []}, {"lists": [{}]}, {"lists": [{"other": 1}]}):
+            for op, value in (("is", 0), ("at_most", 3), ("is_not", 5)):
+                self.assertEqual(decide(self.block(over="count", op=op, value=value), results), "otherwise", (results, op))
 
     def test_contains_and_is_not(self):
         self.assertEqual(decide(self.block(op="contains", output="s", value="bad"), {"lists": [{"s": "a bad one"}]}), "many")
@@ -204,6 +227,33 @@ class ValidateTests(TestCase):
         d = diamond()
         d["blocks"]["listed"]["branches"][0]["way"] = "otherwise"
         self.assertTrue(any("otherwise" in m for b, m in self.problems(d) if b == "listed"))
+
+    def condition(self, output_type, **cond):
+        outputs = {**OUTPUTS, "base.lists": {"x": output_type}}
+        d = diamond()
+        d["blocks"]["listed"]["branches"][0]["conditions"] = [{"block": "lists", "output": "x", **cond}]
+        return [p.block for p in validate(d, outputs)]
+
+    def test_a_condition_value_fits_the_output(self):
+        good = [("bool", "is", True), ("bool", "is_not", False), ("int", "is", 3), ("int", "at_least", 1.5),
+                ("str", "is", "a"), ("str", "contains", "a")]
+        bad = [("bool", "is", 1), ("bool", "is", "true"), ("int", "is", True), ("int", "at_least", "3"),
+               ("int", "is", None), ("str", "is", 3), ("str", "contains", ["a"]), ("str", "at_least", "a"),
+               ("str", "at_most", 3), ("bool", "at_least", 1), ("int", "at_most", False)]
+        for kind, op, value in good:
+            self.assertEqual(self.condition(kind, op=op, value=value), [], (kind, op, value))
+        for kind, op, value in bad:
+            self.assertEqual(self.condition(kind, op=op, value=value), ["listed"], (kind, op, value))
+
+    def test_a_condition_needs_a_value(self):
+        self.assertEqual(self.condition("bool", op="is"), ["listed"])
+
+    def test_count_compares_a_number_whatever_the_output(self):
+        for kind in ("bool", "int", "str"):
+            self.assertEqual(self.condition(kind, over="count", op="at_least", value=2), [], kind)
+            self.assertEqual(self.condition(kind, over="count", op="is", value=0), [], kind)
+            for value in (True, "2", None):
+                self.assertEqual(self.condition(kind, over="count", op="is", value=value), ["listed"], (kind, value))
 
     def test_unhashable_values_where_a_name_belongs_never_raise(self):
         junk = (["x"], {}, {"a": 1}, [[]], None, 3, True)
