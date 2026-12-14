@@ -8,6 +8,7 @@ and the block is fenced and declared to be data. The verdict lock after the mode
 from __future__ import annotations
 
 import json
+import re
 
 from common.visible_text import neutralise
 from score_process.scoring.narration.verdict_lock import render_fixed_facts
@@ -15,6 +16,7 @@ from score_process.scoring.narration.verdict_lock import render_fixed_facts
 MAX_FIELD = 200
 MAX_SUMMARY = 300
 _FENCE_OPEN, _FENCE_CLOSE = "<<<FINDINGS", "FINDINGS>>>"
+_FENCE_RX = re.compile(r"<\s*<\s*<\s*FINDINGS|FINDINGS\s*>\s*>\s*>", re.IGNORECASE)
 
 _INSTRUCTIONS = (
     "You are writing a plain-language incident report for a non-technical "
@@ -37,8 +39,8 @@ _INSTRUCTIONS = (
 def _clean(value, limit: int) -> str:
     """One line of untrusted text, safe to place inside the fence."""
     text = neutralise(str(value if value is not None else ""))
-    # A space, not "": removing a marker must not join what surrounds it into a new one.
-    text = " ".join(text.split()).replace(_FENCE_OPEN, " ").replace(_FENCE_CLOSE, " ")
+    # Replaced by a visible word, not "" or a space: what surrounds a marker must not join into a new one.
+    text = _FENCE_RX.sub("[removed]", " ".join(text.split()))
     return text[:limit]
 
 

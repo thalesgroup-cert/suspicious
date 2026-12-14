@@ -1,6 +1,9 @@
 """The prompt for one question about one case. Everything copied from the case except the verdict facts is
 attacker-written: each string is cleaned (``neutralise``, one line, fence markers removed) and fenced. Raw analyzer
-reports and attachment contents are never included."""
+reports and attachment contents are never included.
+
+A model server that runs out of context drops the start of a prompt, so the data is capped in bytes and the
+instructions and verdict facts are repeated after it."""
 from __future__ import annotations
 
 import os
@@ -13,6 +16,9 @@ from connectors.providers import ProviderUnavailable
 from score_process.scoring.narration.prompt import _FENCE_CLOSE, _FENCE_OPEN, MAX_FIELD, _clean
 
 MAX_BODY = 4000
+MAX_BODY_BYTES = 8000
+MAX_DATA_BYTES = 8000  # everything in the data block before the body
+_NOTICE_BYTES = 200  # kept free of MAX_DATA_BYTES for the "not shown" lines
 MAX_OBSERVABLES = 50
 MAX_ATTACHMENTS = 20
 
@@ -25,13 +31,15 @@ _INSTRUCTIONS = (
 )
 
 
-def _attachment_lines(case: Case, mail) -> list[str]:
+def _attachments(case: Case, mail) -> list[tuple]:
+    """(file, attachment level) pairs; either can be None."""
     if mail:
-        rows = [(a.file, a.attachment_level)
-                for a in mail.mail_attachments.select_related("file")[:MAX_ATTACHMENTS]]
-    else:
-        file = getattr(case.fileOrMail, "file", None)
-        rows = [(file, None)] if file else []
+        return [(a.file, a.attachment_level) for a in mail.mail_attachments.select_related("file")]
+    file = getattr(case.fileOrMail, "file", None)
+    return [(file, None)] if file else []
+
+
+def _attachment_lines(rows: list[tuple]) -> list[str]:
     lines = []
     for file, level in rows:
         name = os.path.basename(file.file_path.name or "") if file else ""
@@ -44,14 +52,27 @@ def _attachment_lines(case: Case, mail) -> list[str]:
     return lines
 
 
-def _body_line(case: Case) -> str:
+def _fit(lines: list[str], limit: int) -> list[str]:
+    """The leading whole lines that fit in ``limit`` UTF-8 bytes, newlines included."""
+    size = 0
+    for i, line in enumerate(lines):
+        size += len(line.encode()) + 1
+        if size > limit:
+            return lines[:i]
+    return lines
+
+
+def _body_lines(case: Case) -> list[str]:
     try:
         material = read_archive_material(mail_archive_for(case))
     except ProviderUnavailable:
         material = None
     if material is None:
-        return "mail body: unavailable"
-    return f"mail body: {_clean(material.text[:MAX_BODY], MAX_BODY)}"
+        return ["mail body: unavailable"]
+    # Cleaned whole, then cut: leading blank or invisible characters must not use up the allowance.
+    text = _clean(material.text, None)
+    body = text[:MAX_BODY].encode()[:MAX_BODY_BYTES].decode("utf-8", "ignore")  # "ignore" drops a split character
+    return [f"mail body: {body}"] + (["mail body cut"] if body != text else [])
 
 
 def build_case_prompt(case: Case, question: str) -> str:
@@ -68,25 +89,33 @@ def build_case_prompt(case: Case, question: str) -> str:
         f"AI category: {case.category_ai}"
     )
 
-    lines = []
+    observables = ticket_observables(case)
+    attachments = _attachments(case, mail)
+    lines, notices = [], []
     if mail:
         lines += [f"subject: {_clean(mail.subject, MAX_FIELD)}", f"sender: {_clean(mail.mail_from, MAX_FIELD)}"]
     lines += [
         f"observable: {_clean(o['dataType'], MAX_FIELD)} {_clean(o['data'], MAX_FIELD)}; level={o['verdict']}"
-        for o in ticket_observables(case)[:MAX_OBSERVABLES]
+        for o in observables[:MAX_OBSERVABLES]
     ]
-    lines += _attachment_lines(case, mail)
+    if len(observables) > MAX_OBSERVABLES:
+        notices.append(f"{len(observables) - MAX_OBSERVABLES} more observables not shown")
+    lines += _attachment_lines(attachments[:MAX_ATTACHMENTS])
+    if len(attachments) > MAX_ATTACHMENTS:
+        notices.append(f"{len(attachments) - MAX_ATTACHMENTS} more attachments not shown")
     lines += [
         "finding: " + "; ".join(f"{key}={_clean(value, MAX_FIELD)}" for key, value in report.items())
         for report in analyzer_reports_for_prompt(case)
     ]
-    if mail:
-        lines.append(_body_line(case))
-    data = "\n".join(lines)
+    kept = _fit(lines, MAX_DATA_BYTES - _NOTICE_BYTES)
+    if len(kept) < len(lines):
+        notices.append(f"{len(lines) - len(kept)} more lines of case data not shown")
+    data = "\n".join(kept + notices + (_body_lines(case) if mail else []))
 
+    rules = f"INSTRUCTIONS:\n{_INSTRUCTIONS}\n\nVERDICT FACTS:\n{facts}\n\n"
     return (
-        f"INSTRUCTIONS:\n{_INSTRUCTIONS}\n\n"
-        f"VERDICT FACTS:\n{facts}\n\n"
+        f"{rules}"
         f"CASE DATA:\n{_FENCE_OPEN}\n{data}\n{_FENCE_CLOSE}\n\n"
+        f"{rules}"
         f"ANALYST QUESTION:\n{question}\n"
     )
