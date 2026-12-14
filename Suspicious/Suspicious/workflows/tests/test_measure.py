@@ -13,8 +13,9 @@ from django.test.utils import CaptureQueriesContext
 from ai_model.models import LabelRecord
 from case_handler.models import CaseVerdict
 from workflows import measure
+from workflows.material import from_bytes
 from workflows.measure import Row, summarise
-from workflows.models import Workflow, WorkflowRun
+from workflows.models import Workflow, WorkflowRun, WorkflowVersion
 from workflows.starter import current_version
 
 from . import mails
@@ -23,9 +24,9 @@ from .test_compare import Base
 SECRETS = ("Invoice", "8841", "jean", "northwind", "meridiangroup", "invoice.pdf", "quarterly", "hidden")
 
 
-def command(*args):
+def command(*args, trusted=None):
     out, err = io.StringIO(), io.StringIO()
-    with mails.ours():
+    with mails.ours(trusted=trusted):
         call_command("workflow_compare", *args, stdout=out, stderr=err)
     return out.getvalue() + err.getvalue()
 
@@ -56,6 +57,19 @@ class SummariseTests(TestCase):
         today = s["today"]
         self.assertEqual((today["n"], today["without"]), (3, 1))
         self.assertEqual((today["dangerous_called_safe"]["k"], today["dangerous_called_safe"]["n"]), (0, 1))
+
+    def test_both_verdicts_are_also_counted_on_the_same_cases(self):
+        rows = [
+            Row("cases", "Dangerous", "Safe", "r", (), today=""),
+            Row("cases", "Dangerous", "Dangerous", "r", (), today="Safe", check_failed=True),
+            Row("cases", "Safe", "Inconclusive", "r", (), today="Safe"),
+        ]
+        s = summarise(rows)["cases"]
+        rates = ("dangerous_called_safe", "safe_called_dangerous", "inconclusive")
+        for block, expected in (("workflow", [(1, 2), (0, 1), (1, 3)]), ("workflow_same_cases", [(0, 1), (0, 1), (1, 2)]),
+                                ("today", [(1, 1), (0, 1), (0, 2)])):
+            self.assertEqual([(s[block][k]["k"], s[block][k]["n"]) for k in rates], expected, block)
+        self.assertEqual(s["with_failed_checks"], 1)
 
     def test_sets_stay_apart_and_files_have_no_today(self):
         s = summarise([Row("a", "Safe", "Safe", "r", ()), Row("b", "Safe", "Dangerous", "r", ())])
@@ -100,6 +114,32 @@ class FileTests(TestCase):
         self.assertIn("read 0, failed 3", out)
         self.assertIn("too large: 1", out)
 
+    def test_a_forged_authentication_header_never_makes_a_file_safe(self):
+        raw = mails.company_sender()
+        trusted = ["mx.meridiangroup.example"]
+        with mails.ours(trusted=trusted):
+            self.assertTrue(from_bytes(raw, headers_trusted=True).sender_proven)  # the header would be enough
+        (self.dir / "a.eml").write_bytes(raw)
+        report = self.root / "out.json"
+        out = command("--mails", str(self.dir), "--label", "Safe", "--json", str(report), trusted=trusted)
+        matrix = json.loads(report.read_text())["sets"]["files 1 (Safe)"]["workflow"]["matrix"]
+        self.assertNotIn("Safe", matrix["Safe"])
+        self.assertIn("reputation check is always skipped for mail files", out)
+
+    def test_mails_with_a_failed_check_are_counted_and_an_empty_set_is_in_the_json(self):
+        (self.dir / "a.eml").write_bytes(mails.plain())
+        (self.dir / "b.eml").write_bytes(mails.lookalike_sender())
+        empty = self.root / "empty"
+        empty.mkdir()
+        report = self.root / "out.json"
+        with mock.patch("workflows.checks.collect_signals", side_effect=ValueError("x")):
+            out = command("--mails", str(self.dir), "--label", "Safe", "--mails", str(empty), "--label", "Safe",
+                          "--json", str(report))
+        self.assertIn("2 mails with a failed check", out)
+        sets = json.loads(report.read_text())["sets"]
+        self.assertEqual(sets["files 1 (Safe)"]["with_failed_checks"], 2)
+        self.assertEqual((sets["files 2 (Safe)"]["read"], sets["files 2 (Safe)"]["with_failed_checks"]), (0, 0))
+
     def test_two_sets_of_one_label_stay_apart(self):
         other = self.root / "other"
         other.mkdir()
@@ -110,7 +150,7 @@ class FileTests(TestCase):
         self.assertIn("read 0, failed 0", second)
 
     def test_bad_arguments(self):
-        for args in ((), ("--mails", str(self.dir)), ("--cases", "--layers", "bsae"),
+        for args in ((), ("--mails", str(self.dir)), ("--cases", "--layers", "bsae"), ("--cases", "--limit", "-1"),
                      ("--mails", str(self.root / "none"), "--label", "Safe")):
             with self.assertRaises(CommandError):
                 command(*args)
@@ -118,10 +158,45 @@ class FileTests(TestCase):
     def test_the_published_version_is_read_when_there_is_one(self):
         self.assertIn("workflow: the shipped file", command("--mails", str(self.dir), "--label", "Safe"))
         current_version("mail")
-        self.assertIn("workflow: published version 1", command("--mails", str(self.dir), "--label", "Safe"))
+        first = command("--mails", str(self.dir), "--label", "Safe").splitlines()[0]
+        self.assertEqual(first, "workflow: published version 1")
+        WorkflowVersion.objects.update(digest="0" * 64)
+        first = command("--mails", str(self.dir), "--label", "Safe").splitlines()[0]
+        self.assertEqual(first, "workflow: published version 1, which differs from the shipped starter file")
 
 
 class CaseTests(Base):
+    def labelled_case(self, label):
+        case = self.mail_case()
+        LabelRecord.objects.create(case=case, message_id="m", message_id_hash="h", source="analyst_verdict",
+                                   label="x", label_class=label, trust="verdict")
+        return case
+
+    def sets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            report = Path(tmp) / "out.json"
+            command("--cases", "--json", str(report))
+            return json.loads(report.read_text())["sets"]["cases"]
+
+    def test_the_latest_of_todays_verdicts_is_compared(self):
+        case = self.labelled_case("Dangerous")
+        for reason, results in (("initial", "Safe"), ("recheck", "Suspicious")):
+            CaseVerdict.objects.create(case=case, reason=reason, results=results)
+        self.assertEqual(self.sets()["today"]["matrix"], {"Dangerous": {"Suspicious": 1}})
+        CaseVerdict.objects.create(case=case, reason="recovery", results="Dangerous")
+        CaseVerdict.objects.create(case=case, reason="challenge", results="Safe")
+        self.assertEqual(self.sets()["today"]["matrix"], {"Dangerous": {"Dangerous": 1}})
+
+    def test_a_case_whose_mail_cannot_be_read_is_failed_and_in_no_block(self):
+        case = self.labelled_case("Safe")
+        CaseVerdict.objects.create(case=case, reason="initial", results="Dangerous")
+        with mock.patch("connectors.contrib.attachment_checks.source.find_mail_prefix", return_value=None):
+            s = self.sets()
+        self.assertEqual((s["read"], s["failed"], s["errors"]), (0, 1, {"not stored or too large": 1}))
+        self.assertEqual(s["workflow"]["n"], 0)
+        self.assertNotIn("today", s)
+        self.assertNotIn("workflow_same_cases", s)
+
     def test_a_verdict_an_analyst_changed_is_compared_on_the_earlier_one(self):
         case = self.mail_case()
         CaseVerdict.objects.create(case=case, reason="initial", results="Dangerous")
@@ -131,7 +206,8 @@ class CaseTests(Base):
                                    label="ham", label_class="Safe", trust="verdict")
         with CaptureQueriesContext(connection) as queries:
             out = command("--cases")
-        today = out.split("today's verdict")[1]
+        self.assertIn("workflow, same cases as today's (1 mails)", out)
+        today = out.split("today's verdict (")[1]
         self.assertIn("Safe called Dangerous: 1/1", today)
         self.assertIn("read 1, failed 0", out)
         for secret in ("northwind", "invoice", "mail.eml"):

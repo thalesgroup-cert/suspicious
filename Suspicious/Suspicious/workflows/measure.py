@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from case_handler.models import CaseVerdict
 from score_process.replay import wilson
 
+from .checks import FAILED
 from .material import MAX_EML_BYTES, from_bytes, from_case
 from .runner import execute
 
@@ -29,12 +30,14 @@ class Row:
     checks_fired: tuple[str, ...]  # the keys of the facts that fired, each once
     today: str | None = None  # None for a mail file; "" for a case with no verdict of today
     error: str | None = None
+    check_failed: bool = False  # at least one step failed
 
 
 def _run(set_name, label, definition, material, layers, today=None) -> Row:
     record = execute(definition, material, layers=layers)
     fired = sorted({f.key for step in record.steps for result in step.results for f in result.facts})
-    return Row(set_name, label, record.verdict.level, record.verdict.rule, tuple(fired), today)
+    failed = any(result.status == FAILED for step in record.steps for result in step.results)
+    return Row(set_name, label, record.verdict.level, record.verdict.rule, tuple(fired), today, check_failed=failed)
 
 
 def _failed(set_name, label, reason) -> Row:
@@ -109,8 +112,9 @@ def _verdicts(pairs: list[tuple[str, str]]) -> dict:
     }
 
 
-def summarise(rows: list[Row]) -> dict:
-    sets: dict[str, list[Row]] = {}
+def summarise(rows: list[Row], set_names=()) -> dict:
+    """``set_names``: sets that are reported even when they have no row."""
+    sets: dict[str, list[Row]] = {name: [] for name in set_names}
     for row in rows:
         sets.setdefault(row.set_name, []).append(row)
     out = {}
@@ -124,11 +128,15 @@ def summarise(rows: list[Row]) -> dict:
             "read": len(read),
             "failed": len(of_set) - len(read),
             "errors": dict(Counter(r.error for r in of_set if r.error)),
+            "with_failed_checks": sum(r.check_failed for r in read),
             "workflow": _verdicts([(r.label, r.level) for r in read]),
             "rules": dict(Counter(r.rule for r in read)),
             "facts": {key: dict(labels) for key, labels in sorted(facts.items())},
         }
         if any(r.today is not None for r in read):
-            summary["today"] = _verdicts([(r.label, r.today) for r in read if r.today])
+            compared = [r for r in read if r.today]
+            # today's rates cover these mails only: the workflow is counted on them too, to be read side by side
+            summary["workflow_same_cases"] = _verdicts([(r.label, r.level) for r in compared])
+            summary["today"] = _verdicts([(r.label, r.today) for r in compared])
             summary["today"]["without"] = sum(r.today == "" for r in read)
     return out
