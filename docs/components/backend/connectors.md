@@ -243,19 +243,21 @@ promotion and rollback. Setup, failures, the replay command and the runbook:
 
 Answers an analyst's question about one case (`POST /api/investigations/<case_id>/ask/`,
 `{"question": "..."}`, answered with `answer`, `provider` and `model`). Off by default, subscribes
-to no event, and stores neither the question nor the answer.
+to no event. Suspicious does not store or log the question or answer (the model server may).
 
 **The case's text, the mail body included, is sent to the configured address.** Point it at a model
 server you trust with reported mails. Config (`integrations.case_assistant`): `provider` (`ollama`,
-the default, or `openai_compatible`; no hosted provider is accepted), `ollama_url` (default
+the default, or `openai_compatible`; the `openai`, `anthropic` and `gemini` provider names are refused,
+but the OpenAI-compatible URL may point anywhere, hosted services included), `ollama_url` (default
 `http://localhost:11434`), `ollama_model`, `openai_compatible_base_url` (with its version prefix, no
 default), `openai_compatible_api_key` (secret, optional) and `openai_compatible_model`.
 
 The caller must be an investigator with the analyst view of the case (a CISO: in scope and not their
-own submission). The question is 1 to 1000 characters, at most 10 per minute per user. Errors are
+own submission). The question is 1 to 1000 characters, at most 10 per minute per user. A user has one
+pending question at a time (429 for a second one). Errors are
 `{"detail": ...}`: 409 when the connector is disabled, 502 when the model does not answer (the log
 holds the error type only). Each question sent writes a `CASE_QUESTION` audit line (user, case,
-outcome, address), never its text.
+outcome, client IP) to `cert_downloads.log`, never its text.
 
 ## case_search
 

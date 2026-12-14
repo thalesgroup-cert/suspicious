@@ -34,8 +34,9 @@ class CaseAssistantConnector(Connector):
         author="Thales CERT",
         category="AI",
         description=(
-            "Answers an analyst's question about one case with a local Ollama model or an operator-declared "
-            "OpenAI-compatible endpoint. The case's text, mail body included, is sent to the configured address."
+            "Answers an analyst's question about one case with an Ollama model (local by default) or an "
+            "operator-declared OpenAI-compatible endpoint. The case's text, mail body included, is sent to the "
+            "configured address."
         ),
         config_schema=(
             ConfigField("provider", type="str", default="ollama", help="'ollama' or 'openai_compatible'."),

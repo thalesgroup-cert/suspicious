@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 
+from django.core.cache import cache
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound
@@ -16,7 +17,7 @@ from api.audit import log_case_question
 from api.permissions.submissions import has_elevated_view
 from api.views.downloads import get_request_ip
 from api.views.investigations import InvestigationAccessMixin, IsInvestigator
-from connectors.contrib.case_assistant.connector import answer
+from connectors.contrib.case_assistant.connector import TIMEOUT_SECONDS, answer
 from connectors.contrib.case_assistant.context import build_case_prompt
 from connectors.delivery import get_state
 from connectors.registry import registry
@@ -41,7 +42,7 @@ class CaseAnswerSerializer(serializers.Serializer):
         400: OpenApiResponse(description="The question is blank or longer than 1000 characters."),
         404: OpenApiResponse(description="Investigation not found."),
         409: OpenApiResponse(description="The case_assistant connector is disabled."),
-        429: OpenApiResponse(description="More than 10 questions in a minute."),
+        429: OpenApiResponse(description="More than 10 questions in a minute, or one is still pending."),
         502: OpenApiResponse(description="The model could not answer."),
     },
 )
@@ -66,7 +67,15 @@ class CaseQuestionView(InvestigationAccessMixin, APIView):
 
         try:
             config = registry.instantiate("case_assistant").config
-            text, provider, model = answer(config, build_case_prompt(case, body.validated_data["question"]))
+            prompt = build_case_prompt(case, body.validated_data["question"])
+            # One pending question per user: a call can hold a sync gunicorn worker for TIMEOUT_SECONDS.
+            pending = f"case_assistant:pending:{request.user.pk}"
+            if not cache.add(pending, 1, TIMEOUT_SECONDS + 10):  # expires if the worker is killed
+                return Response({"detail": "Your previous question is still being answered."}, status=429)
+            try:
+                text, provider, model = answer(config, prompt)
+            finally:
+                cache.delete(pending)
         except Exception as exc:  # the type only: the message can hold the server's address or a key
             logger.warning("case question on case %s failed: %s", case.id, type(exc).__name__)
             audit("failed")

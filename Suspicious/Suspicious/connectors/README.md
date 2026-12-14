@@ -152,6 +152,7 @@ connectors/
 | `ai_model` | AI | `case_finalised`; scheduled `label-sync` (daily) | off | Provides `analysis` for `mail_archive` only (the mail AI verdict, from the `ai_inference` server, as a deferred engine job), detects campaigns on `case_finalised`, syncs analyst labels from an IMAP review mailbox. See [`ai_model/README.md`](../ai_model/README.md) |
 | `watcher` | Threat Intelligence | scheduled (every 300s) | off | Reconciles the allow/deny domain lists against the Watcher service — moved here from `tasp`; see `tasp/README.md` |
 | `ai_narration` | AI | `case_finalised` | off | See below — the one connector with an extra, hardcoded data-governance allowlist on its automatic path |
+| `case_assistant` | AI | none (`POST /api/investigations/<case_id>/ask/`) | off | Answers an analyst's question about one case with Ollama or an OpenAI-compatible endpoint. The case's text, mail body included, is sent to the configured address. See [Connectors](../../../docs/components/backend/connectors.md#case_assistant) |
 | `template` | — | — | — | Not a real connector; copy this directory to start a new one |
 
 ### `ai_narration`'s automatic-path allowlist

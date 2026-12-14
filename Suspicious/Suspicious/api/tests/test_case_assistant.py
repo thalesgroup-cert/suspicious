@@ -50,9 +50,45 @@ class CaseQuestionViewTests(CisoSubmissionScopeBase):
         self.answer.assert_not_called()
 
     def test_ciso_own_case_404(self):
+        self.set_scope("ALL")  # in the queryset, so only the analyst-view check refuses
         own = _build_case_with_non_file_ioc(self.ciso, _make_url("https://mine.example.com/"))
         self.assertDetail(self.ask(self.ciso, own), 404)
         self.answer.assert_not_called()
+
+    def test_ciso_gets_answer_in_scope(self):
+        self.assertEqual(self.ask(self.ciso).status_code, 200)
+
+    def test_missing_case_404(self):
+        url = reverse("investigation-ask", kwargs={"case_id": self.out_scope.id + 999})
+        self.assertDetail(self.as_user(self.analyst).post(url, {"question": QUESTION}, format="json"), 404)
+        self.answer.assert_not_called()
+
+    def test_exactly_1000_chars_accepted(self):
+        self.assertEqual(self.ask(self.analyst, question="a" * 1000).status_code, 200)
+
+    def test_second_question_while_one_is_pending_429(self):
+        other = _user("ca_cert_2", groups=["CERT"])
+        inner = {}
+
+        def slow(config, prompt):
+            if not inner:
+                inner["same"] = None  # the nested calls must not nest again
+                inner["same"] = self.ask(self.analyst)
+                inner["other"] = self.ask(other)
+            return "A", "ollama", "m"
+
+        self.answer.side_effect = slow
+        self.assertEqual(self.ask(self.analyst).status_code, 200)
+        self.assertDetail(inner["same"], 429)
+        self.assertEqual(inner["same"].data["detail"], "Your previous question is still being answered.")
+        self.assertEqual(inner["other"].status_code, 200)
+
+    def test_pending_question_released_after_success_and_failure(self):
+        self.assertEqual(self.ask(self.analyst).status_code, 200)
+        self.answer.side_effect = ValueError("x")
+        self.assertEqual(self.ask(self.analyst).status_code, 502)
+        self.answer.side_effect = None
+        self.assertEqual(self.ask(self.analyst).status_code, 200)
 
     def test_disabled_connector_409(self):
         self.enable(False)
