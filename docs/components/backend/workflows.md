@@ -47,6 +47,9 @@ one minute). Any other value counts as `off` and logs a warning. The Celery work
 Allow and deny lists come first. A deny-listed host ends the run at once: the other checks are not run. Otherwise five
 base checks run, then the reputation check.
 
+The deny check reads only the hosts of links, domains and addresses, not IP, hash or file observables. A host, or a
+parent of it, is denied when it is on the domain deny list, on the campaign domain list or denied by Watcher.
+
 | Check | Reads | Required |
 |---|---|---|
 | `base.lists` | Deny list, and whether the sender is proven | yes |
@@ -60,8 +63,9 @@ base checks run, then the reputation check.
 A check leaves by `done`, `no_data` or `failed`. A required check is **not answered** when it failed, was skipped or had
 no data for any of its results. This can only turn a result that would be Safe or "nothing found" into "not checked".
 
-At most 20 links and 20 domains are checked, those with the most points first. The others are counted and shown. A mail
-over 40 MB is not read. A run has 240 seconds; checks not started by then fail.
+At most 20 links and 20 domains are checked, those with the most points first; only the first 200 of each are ranked.
+The others are counted and shown. From a mail file, at most 1000 distinct links are read and the rest only counted. The
+reputation check is not limited: it reads every stored observable of the case. A mail over 40 MB is not read. A run has 240 seconds; checks not started by then fail.
 
 ## Points
 
@@ -93,12 +97,16 @@ SPF and DKIM failures are not counted when DMARC passed. A trusted server is one
 | Sender domain imitates a domain of the quoted conversation: look-alike characters or one or two letters off / name contains the other / other extension | 12 / 8 / 3 | thread (15) |
 | Reply-To domain imitates the sender or a participant, same three kinds | 10 / 6 / 3 | reply_to (12) |
 | Earlier message pasted in, no thread headers: subject says reply / otherwise | 8 / 6 | history (10) |
-| Addressed only to its own sender, with a first link the conversation never mentions | 10 | self_reply (12) |
+| Addressed only to its own sender, carries a quoted conversation, and its first link is one that conversation never mentions | 10 | self_reply (12) |
 | File name holds the password the text gives | 8 | attachment (12) |
 | Attachment is, by content, another kind than the text says | 4 to 8 | attachment (12) |
 | Named file is not attached | 5 | attachment (12) |
 | Text says attached, nothing is attached, or only images are | 4 | attachment (12) |
 | File name holds the recipient's name, outside sender | 3 | attachment (12) |
+
+The pasted-message, own-sender and attachment facts of this table are not looked for in machine mail: mailing-list mail
+(`List-Id`), calendar mail, attached messages, delivery reports and bounces, and auto-submitted mail. The two imitated-domain
+facts still are.
 
 ### Links
 
@@ -173,7 +181,7 @@ Confidence is the share of checks that answered, in percent. It is 100 for a den
 The sender is proven only when a server named in `scoring.trusted_authserv_ids` reports DMARC pass for a company sender,
 every artifact of the case is allow-listed or the company's own, and nothing is attached. **While
 `scoring.trusted_authserv_ids` is empty, no mail is Safe.** A mail file is never proven either, because anyone can write
-its headers.
+its headers. A case from a web upload is never proven, for the same reason.
 
 ## Reading the case section
 

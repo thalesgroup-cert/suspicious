@@ -28,6 +28,9 @@ read-only, an in-memory database and the development `settings.json`. The run to
 - No Watcher brand, and empty deny and allow lists.
 - Mail files never prove a sender, so **no mail can be Safe**, the legitimate set included.
 - No stored analyzer reports: the reputation check is skipped.
+- All 400 kernel list mails have a `List-Id` header. The workflow treats them as machine mail and does not look for
+  `fake_history`, `self_reply` or the attachment-text facts in them. Their zeros in the table below are not a
+  false-positive measurement.
 
 ## Verdicts
 
@@ -40,7 +43,8 @@ No mail failed to be read, and no check failed.
 | kernel list (Safe), 400 | 0 | 318 (79.5%) | 82 (20.5%) | 0 |
 
 95% intervals: Dangerous called Safe 0/300 (0.0% to 1.3%); Safe called Dangerous 0/400 (0.0% to 1.0%); Inconclusive
-70.9% to 80.5%, 76.1% to 77.7% and 75.3% to 83.2% in the order of the table.
+70.9% to 80.5%, 76.1% to 77.7% and 75.3% to 83.2% in the order of the table. The 0 Dangerous called Safe is by
+construction: no mail file can be Safe.
 
 | Deciding rule | phishing_pot | untroubled | kernel list |
 |---|---|---|---|
@@ -48,6 +52,8 @@ No mail failed to be read, and no check failed.
 | `points-suspicious` | 62 | 2,444 | 82 |
 | `points-dangerous` | 10 | 53 | 0 |
 | `not-checked` | 0 | 56 | 0 |
+
+The 56 `not-checked` mails have no `From` address that could be read, so the required domain check had no data.
 
 ## Facts, in how many mails
 
@@ -84,7 +90,7 @@ No mail failed to be read, and no check failed.
 - All 82 false Suspicious on the kernel list carry `address_in_url`: 6 points, which is the Suspicious threshold on its
   own. In 64 of them every link with that fact points to `lore.kernel.org` itself, whose message links hold an id that
   has the shape of an address.
-- Three phishing mails in four give nothing at base level.
+- Three phishing mails in four stay under 6 points. Of those 228, 100 carry at least one fact and 128 none.
 
 Next measurement: past cases with an analyst verdict (`workflow_compare --cases`), which also reads the stored
 reputation reports, with a trusted server and the real company domains configured.
