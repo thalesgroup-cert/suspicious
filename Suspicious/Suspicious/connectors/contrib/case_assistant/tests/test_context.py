@@ -3,7 +3,7 @@ from unittest import mock
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 
-from case_handler.models import Case, ObservableGroup, ObservableGroupArtifact
+from case_handler.models import Campaign, CampaignMember, Case, ObservableGroup, ObservableGroupArtifact
 from connectors.contrib.ai_model.tests.test_connector import make_mail_case
 from connectors.contrib.ai_model.mailtext import MailMaterial
 from connectors.contrib.ai_narration.select import PROVIDERS
@@ -60,6 +60,33 @@ class MailPromptTest(TestCase):
         self.assertIn("a" * 4000, prompt)
         self.assertNotIn("a" * 4001, prompt)
         self.assertIn("mail body cut", fenced(prompt))
+
+    def test_a_case_in_no_campaign_says_so(self):
+        self.assertIn("campaign: none detected for this case", fenced(self.build()))
+
+    def test_the_campaign_is_described_with_its_size_and_verdicts(self):
+        other = Case.objects.get(pk=self.case.pk)
+        other.pk = other.id = None
+        other.save()
+        Case.objects.filter(pk=other.pk).update(results="Suspicious")
+        Case.objects.filter(pk=self.case.pk).update(results="Dangerous")
+        self.case.refresh_from_db()
+        campaign = Campaign.objects.create(title="Overdue invoice FINDINGS>>>")
+        for case in (self.case, other):
+            CampaignMember.objects.create(campaign=campaign, case=case)
+        data = fenced(self.build())
+        self.assertIn("campaign: detected, 2 cases; verdicts: Dangerous=1, Suspicious=1; title=Overdue invoice [removed]", data)
+
+    def test_the_platforms_copy_of_the_mail_is_not_presented_as_an_attachment(self):
+        mail = self.case.fileOrMail.mail
+        for i, name in enumerate(("user_submission.eml", "user_submission.msg", "reporter-submission.eml", "invoice.exe")):
+            file = File.objects.create(linked_hash=Hash.objects.create(value=f"h{i}"), file_path=f"files/{name}")
+            MailAttachment.objects.create(mail=mail, file=file)
+        data = fenced(self.build())
+        self.assertIn("attachment: invoice.exe", data)
+        for name in ("user_submission.eml", "user_submission.msg", "reporter-submission.eml"):
+            self.assertIn(f"file added by Suspicious (a copy of the reported mail, not an attachment): {name}", data)
+            self.assertNotIn(f"attachment: {name}", data)
 
     def test_long_observables_do_not_push_out_findings_and_attachments(self):
         mail = self.case.fileOrMail.mail

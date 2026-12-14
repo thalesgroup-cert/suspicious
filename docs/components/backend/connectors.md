@@ -245,7 +245,8 @@ Answers an analyst's question about one case (`POST /api/investigations/<case_id
 `{"question": "..."}`, answered with `answer`, `provider` and `model`). Off by default, subscribes
 to no event. Suspicious does not store or log the question or answer (the model server may).
 
-**The case's text, the mail body included, is sent to the configured address.** Point it at a model
+**The case's text, the mail body included, is sent to the configured address**, with the detected campaign's
+title, size and verdict counts when the case is in one. Point it at a model
 server you trust with reported mails. Config (`integrations.case_assistant`): `provider` (`ollama`,
 the default, or `openai_compatible`; the `openai`, `anthropic` and `gemini` provider names are refused,
 but the OpenAI-compatible URL may point anywhere, hosted services included), `ollama_url` (default

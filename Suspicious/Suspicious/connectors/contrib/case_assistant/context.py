@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import os
 
-from case_handler.models import Case
+from django.db.models import Count
+
+from case_handler.models import Case, CampaignMember
 from connectors.contrib.ai_model.mailtext import mail_archive_for, read_archive_material
 from connectors.contrib.ai_narration.adapters import analyzer_reports_for_prompt
 from connectors.contrib.thehive.phishing import ticket_observables
@@ -40,11 +42,28 @@ def _attachments(case: Case, mail) -> list[tuple]:
     return [(file, None)] if file else []
 
 
+# Copies of the reported mail that the platform itself puts in the case archive.
+_WRAPPERS = ("user_submission.eml", "user_submission.msg", "reporter-submission.eml")
+
+
+def _campaign_line(case: Case) -> str:
+    member = CampaignMember.objects.filter(case=case).select_related("campaign").first()
+    if not member:
+        return "campaign: none detected for this case"
+    counts = member.campaign.members.values_list("case__results").annotate(n=Count("id")).order_by("case__results")
+    verdicts = ", ".join(f"{result}={n}" for result, n in counts)
+    return (f"campaign: detected, {sum(n for _, n in counts)} cases; verdicts: {verdicts}; "
+            f"title={_clean(member.campaign.title, MAX_FIELD)}")
+
+
 def _attachment_lines(rows: list[tuple]) -> list[str]:
     lines = []
     for file, level in rows:
         name = os.path.basename(file.file_path.name or "") if file else ""
-        line = f"attachment: {_clean(name or 'unknown', MAX_FIELD)}"
+        # Labelled, not hidden: a sender can give a real attachment one of these names.
+        label = ("file added by Suspicious (a copy of the reported mail, not an attachment)"
+                 if name in _WRAPPERS else "attachment")
+        line = f"{label}: {_clean(name or 'unknown', MAX_FIELD)}"
         if level:
             line += f"; attachment level={_clean(level, MAX_FIELD)}"
         if file:
@@ -95,6 +114,7 @@ def build_case_prompt(case: Case, question: str) -> str:
     lines, notices = [], []
     if mail:
         lines += [f"subject: {_clean(mail.subject, MAX_FIELD)}", f"sender: {_clean(mail.mail_from, MAX_FIELD)}"]
+    lines.append(_campaign_line(case))
     # _fit drops from the end, so the longest and most repetitive part (observables) comes last.
     lines += [
         "finding: " + "; ".join(f"{key}={_clean(value, MAX_FIELD)}" for key, value in report.items())
