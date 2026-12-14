@@ -1,4 +1,4 @@
-# "Ask about this case": design (draft, awaiting approval)
+# "Ask about this case": design (approved 2026-12-14)
 
 ## Intent
 
