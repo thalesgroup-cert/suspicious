@@ -290,9 +290,19 @@ The switch to `decide` is made by CERT. The page shows these marks and warns whe
 
 Inconclusive is reported, with no mark: the base alone is expected to say it more often than the classifier does.
 
-**Known gap:** the 2,267 labelled mailbox mails kept only their text. Headers, links and attachments cannot be judged on them.
-The public raw sets (phishing_pot, SpamAssassin) are usable for building, but old and one-sided. The raw labelled mails have
-to come from the labelled IMAP folders the AI ledger already reads, or from past cases with an analyst verdict.
+**Mail to measure with.** The 2,267 labelled mailbox mails kept only their text. Original mails with headers, checked on 2026-12-14:
+
+| Set | Mails | Use | Limit |
+|---|---|---|---|
+| phishing_pot | 300, mostly 2023 to 2026, all with authentication results | phishing | some may be plain spam; licence CC BY-NC 4.0, so commercial use must be cleared |
+| untroubled.org, 2025 | 10,830; 2,788 with an unsubscribe header | unwanted | unlabelled, some is phishing: label a sample by hand; only 538 have authentication results |
+| lore.kernel.org lists | 400 sampled, all with authentication results, more available | normal, recent | technical discussions in plain text: no HTML, few attachments, 42 sender domains |
+| SpamAssassin ham | 1,400 from 2002 | normal | too old, no authentication results |
+
+Still missing: recent ordinary business mail (HTML, invoices, newsletters people asked for, shared documents). No open set was found. It
+decides how many safe mails are wrongly flagged, so it has to come from the labelled mailbox, exported again with headers, or from past
+cases. Each class comes from a different source, so a check that only recognises the source must not earn points: results are reported
+per set, and every header check is read against how that set was collected. Rewritten or generated mails are never used here.
 
 ## Parts, each with its own plan
 
