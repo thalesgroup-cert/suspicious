@@ -104,3 +104,9 @@ Thumbs.db
 .env.pre-db-auth.*
 .env.data.pre-db-auth.*
 docs/plans/.evidence/
+
+# ===== Real mail and datasets: never committed (CI: scripts/ci/check-no-mail.sh) =====
+corpora/
+*.mbox
+*.eml
+*.msg
