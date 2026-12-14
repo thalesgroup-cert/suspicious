@@ -1,4 +1,4 @@
-# Analysis workflows: design (draft for approval, 2026-12-14)
+# Analysis workflows: design (approved 2026-12-14)
 
 ## Intent
 
@@ -187,11 +187,13 @@ tier 1 source, or two tier 2 sources on the *same* item, make it Dangerous; a ti
 2. A Dangerous item: **Dangerous**. A Suspicious item makes the case at least **Suspicious**.
 3. Points: 15 or more **Dangerous**, 6 to 14 **Suspicious**. Facts about the message add up, each group to its cap. For links, domains and
    attachments only the worst item of each type counts, so a long newsletter does not become Dangerous by volume.
-4. Under 6 points, the sender proven (the existing trusted-sender rule) or every item allow-listed, and every required check done: **Safe**.
+4. Under 6 points, every required check done, and the existing trusted-sender rule (`ai_may_be_overruled`) holds: one of our own gateways
+   reports DMARC pass for a company sender, and every item is allow-listed or ours: **Safe**. Allow-listed items alone are not enough: a
+   mail with no link and a forged company sender would pass. With `scoring.trusted_authserv_ids` empty (the default) no mail is Safe.
 5. Otherwise **Inconclusive**, with the reason: "nothing suspicious found, sender not proven", or what could not be checked.
 
-**Decision for CERT, rule 5.** An ordinary mail from an unknown sender with nothing wrong in it is Inconclusive without AI. The other
-choice is Safe. This design picks Inconclusive: a careful phishing mail also has nothing technically wrong, and no measurement yet says how
+**Decided by the user, 2026-12-14, rule 5.** An ordinary mail from an unknown sender with nothing wrong in it is Inconclusive without AI. The other
+choice was Safe. Inconclusive was chosen: a careful phishing mail also has nothing technically wrong, and no measurement yet says how
 often that happens.
 
 **Score and confidence** keep today's scales, so the rest of the product does not change: Safe 0 to 4, Suspicious 5 to 7, Dangerous 8 to 10, placed
@@ -308,6 +310,9 @@ per set, and every header check is read against how that set was collected. Rewr
 
 1. **Engine and base:** the app, block contract, base blocks, scoring, starter mail workflow, `compare` mode, "How this was
    decided", `workflow_compare`. Cortex and existing engines as blocks. The workflow is loaded from a file.
+   In `compare` every report already exists, so a run is one task that walks the graph; waiting on Cortex, parallel steps and
+   `advance_run` come with part 3 (slow direct calls) and part 5 (`decide`). The connector methods `blocks()` and `run_block()` come with part 3,
+   their first user; part 1 reads engine results through one reputation block. Conditions and their outputs are complete.
 2. **Editor page:** editor, versions, try on a past case, `manage_workflows`.
 3. **Direct connectors:** `custom_endpoint`, then VirusTotal and the Cortex analyzers that fail or are slow.
 4. **AI layer:** `system_one`, question blocks, classifier block, summary from the record, per-question measurement.
