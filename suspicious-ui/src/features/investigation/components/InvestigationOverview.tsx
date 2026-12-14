@@ -30,6 +30,7 @@ import { ScreenshotPanel } from "@/shared/components/ScreenshotPanel";
 import { Section, Stat } from "@/shared/components/SheetSection";
 import VerdictHistory from "./VerdictHistory";
 import { CaseQuestionSection } from "./CaseQuestionSection";
+import { WorkflowRunSection } from "./WorkflowRunSection";
 import { humanStatus, normalizeScore } from "@/shared/lib/scoreUtils";
 import { monoStack } from "@/styles/themes";
 
@@ -268,6 +269,8 @@ export function InvestigationOverview({
           <VerdictExplanation data={ci.verdict_explanation} />
         </Section>
       ) : null}
+
+      <WorkflowRunSection caseId={caseId} />
 
       {d?.verdict_history && d.verdict_history.length > 0 ? <VerdictHistory entries={d.verdict_history} /> : null}
 

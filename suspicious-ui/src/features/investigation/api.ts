@@ -543,3 +543,41 @@ export async function askCaseQuestion(
   const res = await api.post(`/investigations/${caseId}/ask/`, { question });
   return res.data;
 }
+
+export type WorkflowStatus = "done" | "nothing" | "no_data" | "failed" | "skipped";
+export type WorkflowItem = {
+  item: string;
+  status: WorkflowStatus;
+  facts: { points: number; note: string }[];
+  sources: { name: string; verdict: string }[];
+  detail: string;
+};
+export type WorkflowStep = {
+  label: string;
+  layer: string;
+  status: WorkflowStatus;
+  way: string;
+  points: number;
+  /** Worst first. */
+  items: WorkflowItem[];
+};
+export type WorkflowRun = {
+  workflow: string;
+  version: number;
+  finished_at: string;
+  duration_ms: number;
+  today: string;
+  level: string;
+  score: number;
+  confidence: number;
+  points: number;
+  rule: string;
+  reason: string;
+  left_out: Record<string, number>;
+  steps: WorkflowStep[];
+};
+
+export async function getWorkflowRun(caseId: number): Promise<WorkflowRun | null> {
+  const res = await api.get(`/investigations/${caseId}/workflow-run/`);
+  return res.data.run;
+}

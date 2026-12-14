@@ -11,6 +11,7 @@ from api.views.campaigns import (
     CampaignSummaryView,
 )
 from api.views.case_assistant import CaseQuestionView
+from api.views.workflow_run import WorkflowRunView
 from api.views.case_report import CaseReportMarkdownView, CaseReportView
 from api.views.case_screenshot import CaseScreenshotView
 from api.views.challenge import CaseChallengeTokenView
@@ -173,6 +174,7 @@ urlpatterns = [
          InvestigationRedoAnalysisView.as_view(), name="investigation-redo-analysis"),
 
     path("investigations/<int:case_id>/ask/", CaseQuestionView.as_view(), name="investigation-ask"),
+    path("investigations/<int:case_id>/workflow-run/", WorkflowRunView.as_view(), name="investigation-workflow-run"),
 
     path("submit/config/", SubmitConfigView.as_view(), name="submit-config"),
     path("submit/url/", SubmitUrlView.as_view(), name="submit-url"),
