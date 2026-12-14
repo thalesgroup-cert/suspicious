@@ -313,12 +313,51 @@ per set, and every header check is read against how that set was collected. Rewr
    In `compare` every report already exists, so a run is one task that walks the graph; waiting on Cortex, parallel steps and
    `advance_run` come with part 3 (slow direct calls) and part 5 (`decide`). The connector methods `blocks()` and `run_block()` come with part 3,
    their first user; part 1 reads engine results through one reputation block. Conditions and their outputs are complete.
+1b. **Mail checklist:** the gaps between the base checks and a full checklist of what a mail can tell, added as steps of the
+   starter mail workflow (see "Mail checklist" below). Built after part 1, before the editor.
 2. **Editor page:** editor, versions, try on a past case, `manage_workflows`.
 3. **Direct connectors:** `custom_endpoint`, then VirusTotal and the Cortex analyzers that fail or are slow.
 4. **AI layer:** `system_one`, question blocks, classifier block, summary from the record, per-question measurement.
 5. **`decide`, one subject at a time:** mail, then IOC, then file, each with its starter workflow.
 
 Parts 1 and 2 are useful with no AI. Part 4 can start once part 1 is in. Part 5 waits for the measurement.
+
+## Mail checklist (part 1b)
+
+Source: the signal and layer tables and the three routes (internal, external, probable spoofing) of the maintainer's
+whiteboard, 2026-12-14. Each line is one step of the starter mail workflow, and each step records what it found, that it
+found nothing, or that it did not run.
+
+| Step | Check | Part |
+|---|---|---|
+| Allow and deny lists | `base.lists` | 1 |
+| Where the mail comes from: company, company spoofed, external, unknown | `base.origin` | 1b |
+| Sender authentication, headers and route | `base.headers` | 1 |
+| Sender identity and conversation | `base.conversation`, `base.domains` | 1 |
+| Links | `base.links` (1b adds shorteners) | 1, 1b |
+| Shown address differs from the target, QR codes | `base.link_text` | 1b |
+| Content: forms, scripts, hidden text, image-only mail, text aimed at an AI | `base.content` | 1b |
+| Wording: payment, credentials, urgency (English and French) | `base.wording` | 1b |
+| Attachments | `base.attachments` | 1 |
+| Context: the sender in earlier reported mails | `base.seen_before` | 1b |
+| Reputation | `connector.reputation` | 1 |
+
+Choices:
+
+- **Origin informs, it does not route around checks.** A compromised internal account sends authentic mail, so every
+  route runs every check.
+- **Spoofing needs a trusted gateway.** "Company spoofed" means the sender's domain is ours and a server named in
+  `scoring.trusted_authserv_ids` says DMARC failed. With no such server the origin is `unknown`.
+- **Microsoft 365 internal headers are not read.** They can only be believed where the gateway removes copies written by
+  the sender. That is a property of the deployment and has to be confirmed first.
+- **Existing detectors are reused:** `find_link_mismatches` and `content_flags` (today advice only), and the QR codes the
+  case already recorded. A check never calls the renderer.
+- **Context is weak and gives no points.** Only reported mails are known, so a real first contact cannot be told. That
+  needs mailbox access (a connector, later). Campaigns stay with the campaign detection that already runs.
+- **Points are starting proposals.** In `compare` they change no verdict. phishing_pot is used to see what fires, never to
+  choose a shipped value.
+- **Later, as connector blocks** (part 3): sending IP reputation, country and ASN, domain age (RDAP, off by default),
+  logo recognition.
 
 ## Testing
 
