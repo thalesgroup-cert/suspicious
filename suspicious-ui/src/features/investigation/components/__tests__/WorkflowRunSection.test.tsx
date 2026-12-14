@@ -15,7 +15,7 @@ const step = (label: string, over: Partial<WorkflowStep> = {}): WorkflowStep =>
 const run = (over: Partial<WorkflowRun> = {}): WorkflowRun => ({
   workflow: "Starter mail", version: 1, finished_at: "2026-12-14T10:00:00Z", duration_ms: 2100, today: "Suspicious",
   level: "Dangerous", score: 8, confidence: 80, points: 16, rule: "points-dangerous",
-  reason: "The facts add up to 16 points.", left_out: {}, steps: [], ...over,
+  reason: "The facts add up to 16 points.", left_out: {}, steps: [], not_reached: [], ...over,
 });
 
 const row = async (label: string) => (await screen.findByText(label, { exact: false, selector: "[data-step]" })).closest("li")!;
@@ -27,10 +27,13 @@ describe("WorkflowRunSection", () => {
     get.mockResolvedValue(run({ steps: [step("Allow and deny lists")] }));
     renderWithProviders(<WorkflowRunSection caseId={7} />);
     expect(await screen.findByRole("heading", { name: "Workflow comparison" })).toBeInTheDocument();
-    expect(screen.getByText("Today: Suspicious")).toBeInTheDocument();
+    expect(screen.getByText("At the time of the run: Suspicious")).toBeInTheDocument();
+    expect(screen.getByText(new Date("2026-12-14T10:00:00Z").toLocaleString(), { exact: false })).toBeInTheDocument();
+    expect(screen.queryByText(/^Today/)).toBeNull();
+    expect(screen.queryByText(/^Not reached/)).toBeNull();
     expect(screen.getByText("Workflow: Dangerous, 16 points")).toBeInTheDocument();
     expect(screen.getByText("The workflow does not change this case.")).toBeInTheDocument();
-    expect(screen.getByText("Starter mail, version 1 · 2 s")).toBeInTheDocument();
+    expect(screen.getByText("Starter mail, version 1 · 2 s", { exact: false })).toBeInTheDocument();
     expect(screen.getByText("Decided by: 15 points or more")).toBeInTheDocument();
     expect(await row("Allow and deny lists")).toHaveTextContent("Nothing found");
     expect(get).toHaveBeenCalledWith(7);
@@ -48,8 +51,17 @@ describe("WorkflowRunSection", () => {
     expect(screen.queryByText("Workflow comparison")).toBeNull();
   });
 
-  it("says when a run could not be loaded", async () => {
-    get.mockRejectedValue({ response: { status: 500 } });
+  it("names the checks the run never reached", async () => {
+    get.mockResolvedValue(run({ rule: "deny-listed", not_reached: ["Headers", "Links"] }));
+    renderWithProviders(<WorkflowRunSection caseId={7} />);
+    expect(await screen.findByText("Not reached: Headers, Links")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the server fails", { response: { status: 500 } }],
+    ["there is no response", new Error("Network Error")],
+  ])("says when a run could not be loaded because %s", async (_, error) => {
+    get.mockRejectedValue(error);
     renderWithProviders(<WorkflowRunSection caseId={7} />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the workflow comparison.");
   });

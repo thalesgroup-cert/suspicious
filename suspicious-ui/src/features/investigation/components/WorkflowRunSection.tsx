@@ -99,11 +99,11 @@ function Step({ step }: { step: WorkflowStep }) {
   );
 }
 
-/** What the workflow would have said about this case, beside today's verdict. Absent when no run is stored. */
+/** What the workflow would have said about this case, beside the verdict of that time. Absent when no run is stored. */
 export function WorkflowRunSection({ caseId }: { caseId: number }) {
   const { data: run, error } = useQuery({ queryKey: ["workflowRun", caseId], queryFn: () => getWorkflowRun(caseId) });
   const status = (error as { response?: { status?: number } } | null)?.response?.status;
-  if (status && status !== 404) {
+  if (error && status !== 404) {
     return (
       <Section title="Workflow comparison">
         <Alert severity="warning" sx={{ py: 0.5 }}>Could not load the workflow comparison.</Alert>
@@ -117,10 +117,10 @@ export function WorkflowRunSection({ caseId }: { caseId: number }) {
       <Stack spacing={1.25}>
         <Box>
           <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-            {`${run.workflow}, version ${run.version} · ${seconds}`}
+            {`${run.workflow}, version ${run.version} · ${seconds} · finished ${new Date(run.finished_at).toLocaleString()}`}
           </Typography>
           <Stack direction="row" useFlexGap spacing={2.5} sx={{ flexWrap: "wrap" }}>
-            <Typography variant="body2">{`Today: ${humanStatus(run.today)}`}</Typography>
+            <Typography variant="body2">{`At the time of the run: ${humanStatus(run.today)}`}</Typography>
             <Typography variant="body2" sx={{ fontWeight: 650 }}>
               {`Workflow: ${humanStatus(run.level)}, ${run.points} point${run.points === 1 ? "" : "s"}`}
             </Typography>
@@ -133,6 +133,9 @@ export function WorkflowRunSection({ caseId }: { caseId: number }) {
         <Box>
           <Typography variant="body2">{`Decided by: ${DECIDED_BY[run.rule] ?? run.rule}`}</Typography>
           <Typography variant="body2" color="text.secondary" sx={wrap}>{run.reason}</Typography>
+          {run.not_reached.length ? (
+            <Typography variant="body2" sx={wrap}>{`Not reached: ${run.not_reached.join(", ")}`}</Typography>
+          ) : null}
           {Object.entries(run.left_out).map(([kind, n]) => (
             <Typography key={kind} variant="body2">{`${n} more ${kind}${n === 1 ? "" : "s"} not checked`}</Typography>
           ))}

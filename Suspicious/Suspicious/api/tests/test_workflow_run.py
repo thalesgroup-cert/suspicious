@@ -63,6 +63,19 @@ class WorkflowRunViewTests(CisoSubmissionScopeBase):
                                                       {"points": 4, "note": "lesser"}])
         self.assertEqual(links["items"][2]["detail"], "ValueError")
 
+    def test_checks_the_run_never_reached_are_named(self):
+        self.version.definition = {"blocks": {
+            "start": {"type": "start"},
+            "lists": {"type": "check", "check": "base.lists"},
+            "headers": {"type": "check", "check": "base.headers"},
+            "links": {"type": "check", "check": "base.links", "label": "Links of the mail"},
+            "end": {"type": "end"},
+        }}
+        self.version.save()
+        run = self.make_run()
+        self.step(run, 0, "lists", "Allow and deny lists", status="done")
+        self.assertEqual(self.get(self.analyst).data["run"]["not_reached"], ["Headers", "Links of the mail"])
+
     def test_step_points_add_the_message_to_the_worst_item(self):
         run = self.make_run()
         self.step(run, 0, "domains", "Domains", status="done", facts=[_fact(3, "sender", "lookalike")])

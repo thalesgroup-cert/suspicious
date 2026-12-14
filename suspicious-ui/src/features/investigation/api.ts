@@ -575,6 +575,8 @@ export type WorkflowRun = {
   reason: string;
   left_out: Record<string, number>;
   steps: WorkflowStep[];
+  /** Labels of the checks the run did not get to. */
+  not_reached: string[];
 };
 
 export async function getWorkflowRun(caseId: number): Promise<WorkflowRun | null> {

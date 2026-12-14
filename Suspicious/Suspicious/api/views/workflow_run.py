@@ -12,7 +12,7 @@ from rest_framework.views import APIView
 
 from api.permissions.submissions import has_elevated_view
 from api.views.investigations import InvestigationAccessMixin, IsInvestigator
-from workflows.checks import DONE, FAILED, NO_DATA, NOTHING, SKIPPED
+from workflows.checks import CHECKS, DONE, FAILED, NO_DATA, NOTHING, SKIPPED
 from workflows.facts import Fact, total
 from workflows.models import WorkflowRun
 
@@ -44,6 +44,13 @@ def _step(rows):
             "items": [_item(r) for r in worst_first]}
 
 
+def _not_reached(definition, reached) -> list[str]:
+    """The labels of the checks of the version that left no row, named as the runner names them."""
+    return [block.get("label") or getattr(CHECKS.get(block.get("check")), "label", ident)
+            for ident, block in definition.get("blocks", {}).items()
+            if block["type"] == "check" and ident not in reached]
+
+
 def _payload(run: WorkflowRun) -> dict:
     checks = [list(rows) for _, rows in groupby(run.steps.order_by("position", "pk"), key=lambda r: r.position)]
     return {
@@ -52,6 +59,7 @@ def _payload(run: WorkflowRun) -> dict:
         "today": run.current_result, "level": run.level, "score": run.score, "confidence": run.confidence,
         "points": run.points, "rule": run.rule, "reason": run.reason, "left_out": run.left_out,
         "steps": [_step(rows) for rows in checks if rows[0].status],  # decisions and ends have no status
+        "not_reached": _not_reached(run.version.definition, {rows[0].block for rows in checks}),
     }
 
 

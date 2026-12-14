@@ -11,7 +11,6 @@ from api.views.campaigns import (
     CampaignSummaryView,
 )
 from api.views.case_assistant import CaseQuestionView
-from api.views.workflow_run import WorkflowRunView
 from api.views.case_report import CaseReportMarkdownView, CaseReportView
 from api.views.case_screenshot import CaseScreenshotView
 from api.views.challenge import CaseChallengeTokenView
@@ -92,6 +91,7 @@ from api.views.connectors import (
 )
 from api.views.lookup import ObservableLookupView
 from api.views.url_analysis import SubmissionUrlAnalyzeView
+from api.views.workflow_run import WorkflowRunView
 
 urlpatterns = [
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
