@@ -107,6 +107,7 @@ docs/plans/.evidence/
 
 # ===== Real mail and datasets: never committed (CI: scripts/ci/check-no-mail.sh) =====
 corpora/
-*.mbox
-*.eml
-*.msg
+Corpora/
+*.[Mm][Bb][Oo][Xx]
+*.[Ee][Mm][Ll]
+*.[Mm][Ss][Gg]
