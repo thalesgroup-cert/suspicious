@@ -105,6 +105,12 @@ class UnknownWayTests(TestCase):
         self.assertEqual(ready(d, taken), ["b"])
         self.assertEqual(unreached(d, taken), {"a"})
 
+    def test_a_taken_block_that_is_not_in_the_definition_is_skipped(self):
+        d = diamond()
+        taken = {"start": "next", "removed": "done"}
+        self.assertEqual(ready(d, taken), ready(d, {"start": "next"}))
+        self.assertEqual(unreached(d, taken), set())
+
 
 class DecideTests(TestCase):
     def block(self, **cond):
@@ -244,6 +250,12 @@ class ValidateTests(TestCase):
             self.assertEqual(self.condition(kind, op=op, value=value), [], (kind, op, value))
         for kind, op, value in bad:
             self.assertEqual(self.condition(kind, op=op, value=value), ["listed"], (kind, op, value))
+
+    def test_contains_reads_text_only(self):
+        for output, value in (("hits", 1), ("deny_listed", True)):
+            d = diamond()
+            d["blocks"]["listed"]["branches"][0]["conditions"][0].update(output=output, op="contains", value=value)
+            self.assertIn("contains", self.only(d, "listed"), output)
 
     def test_a_condition_needs_a_value(self):
         self.assertEqual(self.condition("bool", op="is"), ["listed"])

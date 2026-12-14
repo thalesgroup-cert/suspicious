@@ -61,7 +61,9 @@ def _known(blocks: dict, taken: dict) -> dict:
     """``taken`` with a way the block does not have read as its failure way, so that a run can still reach the end."""
     out = dict(taken)
     for block, way in taken.items():
-        ways = _ways(blocks.get(block, {}))
+        if block not in blocks:
+            continue
+        ways = _ways(blocks[block])
         if ways and way not in ways:
             out[block] = {"check": "failed", "decision": OTHERWISE}.get(str(blocks[block].get("type")), "next")
     return out
@@ -315,6 +317,8 @@ def _check_condition(ident: str, condition, blocks: dict, earlier: set, outputs:
     if (count or condition["op"] in ("at_least", "at_most")) and not number:
         return [Problem(ident, f"The condition on {name!r} needs a number.")]
     kind = declared[name]
+    if condition["op"] == "contains" and (count or kind != "str"):
+        return [Problem(ident, f"'contains' reads text only, not {name!r}.")]
     if not count and ((kind == "bool" and not isinstance(value, bool)) or (kind == "int" and not number)
                       or (kind == "str" and not isinstance(value, str))):
         return [Problem(ident, f"The condition on {name!r} needs a value of type {kind}.")]

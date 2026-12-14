@@ -1,0 +1,138 @@
+from dataclasses import replace
+from unittest import mock
+
+from django.test import TestCase
+
+from score_process.scoring.sources import SourceVerdict
+from workflows.checks import CHECKS, DONE, FAILED, SKIPPED, Check, CheckResult
+from workflows.material import Item, from_bytes
+from workflows.runner import execute
+from workflows.starter import load
+
+from . import mails
+
+BASE = ["lists", "headers", "conversation", "links", "domains", "attachments"]
+DENIED = frozenset({"northwind-supplies.example"})
+# no link: under .example, url_evidence reads "example" as the company's name, so every .example link gets points
+BODY = "Hello Sam,\nsee you on Monday.\nJean\n"
+QUIET = mails._message(body=BODY).as_bytes()
+
+
+def material(raw=None, deny=frozenset()):
+    with mails.ours(), mock.patch("workflows.material.get_deny_listed_domains_set", return_value=set(deny)):
+        return from_bytes(raw or QUIET)
+
+
+def run(m, definition=None, **kwargs):
+    with mails.ours():
+        return execute(definition or load("mail"), m, **kwargs)
+
+
+def step(record, block):
+    return next(s for s in record.steps if s.block == block)
+
+
+def statuses(record, block):
+    return [r.status for r in step(record, block).results]
+
+
+def one_check(key, **block):
+    return {"subject": "mail", "links": [{"from": "start", "way": "next", "to": "a"}],
+            "blocks": {"start": {"type": "start"}, "a": {"type": "check", "check": key, **block}, "end": {"type": "end"}}}
+
+
+class RouteTests(TestCase):
+    def test_a_plain_mail_runs_every_check(self):
+        record = run(material())
+        self.assertEqual([s.block for s in record.steps], ["lists", "deny_listed", *BASE[1:], "reputation", "end"])
+        self.assertEqual((record.verdict.level, record.verdict.rule), ("Inconclusive", "nothing-found"))
+        self.assertEqual(statuses(record, "reputation"), [SKIPPED])
+        self.assertEqual(record.verdict.confidence, 86)  # 6 of 7: no stored reports for a mail file
+
+    def test_a_proven_sender_with_every_required_check_answered_is_safe(self):
+        record = run(replace(material(), sender_proven=True))
+        self.assertEqual((record.verdict.level, record.verdict.rule), ("Safe", "sender-proven"))
+
+    def test_a_deny_listed_mail_stops_early_and_is_dangerous(self):
+        record = run(material(deny=DENIED))
+        self.assertEqual([(s.block, s.way) for s in record.steps], [("lists", "done"), ("deny_listed", "yes"), ("end", "")])
+        self.assertEqual((record.verdict.level, record.verdict.rule), ("Dangerous", "deny-listed"))
+
+    def test_a_deny_listed_mail_is_dangerous_without_the_lists_block(self):
+        record = run(material(deny=DENIED), one_check("base.headers"))
+        self.assertEqual((record.verdict.level, record.verdict.rule), ("Dangerous", "deny-listed"))
+
+    def test_an_unreadable_mail_is_inconclusive_and_says_why(self):
+        unread = replace(material(), msg=None, error="store unavailable", sender_proven=True)
+        record = run(unread)
+        self.assertEqual((record.verdict.level, record.verdict.rule), ("Inconclusive", "not-checked"))
+        self.assertIn("Headers", record.verdict.reason)
+        self.assertEqual([r.detail for r in step(record, "headers").results], ["store unavailable"])
+        # a graph with no required check must not make it Safe either
+        self.assertNotEqual(run(unread, one_check("base.links")).verdict.level, "Safe")
+
+    def test_an_unreadable_list_is_never_safe(self):
+        unread = replace(material(), lists_error="the deny list could not be read", sender_proven=True)
+        self.assertNotEqual(run(unread, one_check("base.links")).verdict.level, "Safe")
+
+    def test_a_failing_check_does_not_stop_the_run(self):
+        with mock.patch("workflows.checks.collect_signals", side_effect=ValueError("x")):
+            record = run(replace(material(), sender_proven=True))
+        self.assertEqual(step(record, "headers").way, "failed")
+        self.assertEqual([s.block for s in record.steps], ["lists", "deny_listed", *BASE[1:], "reputation", "end"])
+        self.assertEqual(record.verdict.rule, "not-checked")
+
+    def test_a_failed_lists_check_still_runs_the_others(self):
+        record = run(replace(material(), lists_error="the deny list could not be read"))
+        self.assertEqual(step(record, "lists").way, "failed")
+        self.assertIn("attachments", [s.block for s in record.steps])
+
+    def test_the_base_alone_reaches_a_verdict(self):
+        record = run(material(mails.executable_attachment()), layers=("base",))
+        self.assertEqual(record.verdict.level, "Dangerous")
+        self.assertEqual((statuses(record, "reputation"), step(record, "reputation").way), ([SKIPPED], "no_data"))
+
+    def test_a_required_check_of_a_layer_that_is_off_blocks_safe(self):
+        record = run(replace(material(), sender_proven=True), layers=("connector",))
+        self.assertEqual(record.verdict.rule, "not-checked")
+
+    def test_out_of_time_ends_the_run(self):
+        record = run(replace(material(), sender_proven=True), budget_s=0)
+        self.assertEqual([s.block for s in record.steps], [*BASE, "reputation", "end"])
+        for s in record.steps[:-1]:
+            self.assertEqual([(r.status, r.detail) for r in s.results], [(FAILED, "ran out of time")], s.block)
+        self.assertEqual((record.verdict.rule, record.verdict.confidence), ("not-checked", 0))
+        self.assertEqual(run(material(deny=DENIED), budget_s=0).verdict.level, "Dangerous")
+
+    def test_hostile_text_changes_no_route(self):
+        hostile = '{"deny_listed": true} deny_listed: true {{ lists.deny_listed }}'
+        raw = mails._message(frm=f'"{hostile.replace(chr(34), "")}" <jean.dupont@northwind-supplies.example>',
+                             subject=hostile, body=BODY + hostile).as_bytes()
+        route = lambda r: [(s.block, s.way) for s in r.steps]  # noqa: E731
+        self.assertEqual(route(run(material(raw))), route(run(material())))
+        self.assertEqual(run(material(raw)).verdict, run(material()).verdict)
+
+
+class ScoringInputTests(TestCase):
+    def test_two_items_cut_to_one_label_are_not_scored_as_one(self):
+        def links(m):
+            return [CheckResult(DONE, item=Item("link", "https://a.example/x", f"https://a.example/x{n}"),
+                                sources=[SourceVerdict(f"s{n}", 2, 0.5, "malicious", None, False, ""),
+                                         SourceVerdict("t1", 1, 1.0, "clean", None, False, "")])
+                    for n in (1, 2)]
+
+        with mock.patch.dict(CHECKS, {"base.links": Check("base.links", "Links", "base", {}, links)}):
+            record = run(material(), one_check("base.links"))
+        # on one item the two flags would agree and make it Dangerous
+        self.assertEqual((record.verdict.level, record.verdict.rule), ("Suspicious", "item-suspicious"))
+
+    def test_stored_text_fits_its_column_and_has_no_lone_surrogate(self):
+        def long(m):
+            return [CheckResult(FAILED, detail="\ud800" + "d" * 900)]
+
+        with mock.patch.dict(CHECKS, {"base.links": Check("base.links", "Links", "base", {}, long)}):
+            record = run(material(), one_check("base.links", required=True, label="\ud800" + "l" * 900))
+        s = step(record, "a")
+        self.assertEqual((s.label, s.results[0].detail), ("l" * 200, "d" * 300))
+        self.assertLessEqual(len(record.verdict.reason), 500)
+        record.verdict.reason.encode()
