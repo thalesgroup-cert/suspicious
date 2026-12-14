@@ -10,6 +10,7 @@ from api.views.campaigns import (
     CampaignPcaView,
     CampaignSummaryView,
 )
+from api.views.case_assistant import CaseQuestionView
 from api.views.case_report import CaseReportMarkdownView, CaseReportView
 from api.views.case_screenshot import CaseScreenshotView
 from api.views.challenge import CaseChallengeTokenView
@@ -170,6 +171,8 @@ urlpatterns = [
     path("investigations/<int:case_id>/edit-global/", InvestigationGlobalEditView.as_view(), name="investigation-edit-global"),
     path("investigations/<int:case_id>/redo-analysis/",
          InvestigationRedoAnalysisView.as_view(), name="investigation-redo-analysis"),
+
+    path("investigations/<int:case_id>/ask/", CaseQuestionView.as_view(), name="investigation-ask"),
 
     path("submit/config/", SubmitConfigView.as_view(), name="submit-config"),
     path("submit/url/", SubmitUrlView.as_view(), name="submit-url"),

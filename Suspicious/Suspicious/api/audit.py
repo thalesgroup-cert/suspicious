@@ -31,3 +31,14 @@ def log_thehive_push(*, user, case_id, alert_id, outcome, ip, error=""):
             "error": error,
         },
     )
+
+
+case_assistant_audit_logger = logging.getLogger("audit.case_assistant")
+
+
+def log_case_question(*, user, case_id, outcome, ip):
+    """One line per question sent to the model (outcome: answered | failed). Never the question or the answer."""
+    case_assistant_audit_logger.info(
+        "CASE_QUESTION",
+        extra={"username": user.username, "case_id": case_id, "outcome": outcome, "ip_address": ip},
+    )

@@ -1,9 +1,9 @@
 # connectors
 
 Plugin framework every integration with an external system is built on. The
-eleven built-in connectors are `thehive`, `misp`, `watcher`, `smtp_notify`,
+twelve built-in connectors are `thehive`, `misp`, `watcher`, `smtp_notify`,
 `chromadb`, `ai_narration`, `case_search`, `elastic_siem`, `xsoar`,
-`ai_model` and `cortex`. The framework provides registry, event dispatch, retry + circuit breaker, and a
+`ai_model`, `case_assistant` and `cortex`. The framework provides registry, event dispatch, retry + circuit breaker, and a
 `ConnectorDelivery` audit ledger.
 
 See [`Suspicious/Suspicious/connectors/README.md`](https://github.com/thalesgroup-cert/suspicious/blob/main/Suspicious/Suspicious/connectors/README.md)
@@ -238,6 +238,24 @@ through its detection. While a model version is the shadow, `case_finalised` als
 dry run for it, and the `/api/ai-model/` endpoints (Admin and CISO read, Admin write) manage shadow,
 promotion and rollback. Setup, failures, the replay command and the runbook:
 [AI / ML Analyzers](../analyzers.md).
+
+## case_assistant
+
+Answers an analyst's question about one case (`POST /api/investigations/<case_id>/ask/`,
+`{"question": "..."}`, answered with `answer`, `provider` and `model`). Off by default, subscribes
+to no event, and stores neither the question nor the answer.
+
+**The case's text, the mail body included, is sent to the configured address.** Point it at a model
+server you trust with reported mails. Config (`integrations.case_assistant`): `provider` (`ollama`,
+the default, or `openai_compatible`; no hosted provider is accepted), `ollama_url` (default
+`http://localhost:11434`), `ollama_model`, `openai_compatible_base_url` (with its version prefix, no
+default), `openai_compatible_api_key` (secret, optional) and `openai_compatible_model`.
+
+The caller must be an investigator with the analyst view of the case (a CISO: in scope and not their
+own submission). The question is 1 to 1000 characters, at most 10 per minute per user. Errors are
+`{"detail": ...}`: 409 when the connector is disabled, 502 when the model does not answer (the log
+holds the error type only). Each question sent writes a `CASE_QUESTION` audit line (user, case,
+outcome, address), never its text.
 
 ## case_search
 

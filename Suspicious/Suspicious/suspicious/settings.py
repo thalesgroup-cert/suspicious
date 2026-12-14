@@ -359,6 +359,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login": "5/min",
         "service_config": "30/min",
+        "case_assistant": "10/min",
         "user": "3000/hour",
         "anon": "100/hour",
     },
@@ -769,6 +770,12 @@ LOGGING = {
         "audit.cert_download": {
             "handlers":  ["audit"],
             "level":     _trace_level,
+            "propagate": False,
+        },
+
+        "audit.case_assistant": {
+            "handlers":  ["audit"],
+            "level":     "INFO",
             "propagate": False,
         },
 
