@@ -1,0 +1,218 @@
+# Analysis workflows (`workflows`)
+
+A workflow is a graph of checks and decisions that reads one message and gives a verdict. Suspicious ships one, the
+starter mail workflow (`workflows/starter/mail.json`). It can only run in **compare mode**, beside today's analysis.
+It does not decide anything yet.
+
+## What compare mode does
+
+- When a mail case is finalised, a Celery task runs the workflow on it.
+- It stores the workflow's verdict, its steps and today's verdict of that moment in the `workflows_*` tables.
+- An analyst reads both on the investigation page.
+
+## What it does not do
+
+- It does not change the case, its verdict, its score or any notification.
+- It starts no analyzer and no connector job. It sends nothing to a third party.
+- It reads the stored mail, the case's observables, the lists and the analyzer reports already stored.
+- It does not query the company directory, so the directory facts of [mail consistency](../../operations/mail-consistency.md)
+  never fire here.
+- It does not use the AI verdict.
+- It runs for mail cases only, not for IOC or file cases.
+- A re-check of an already finalised case starts no new run.
+
+The connectors whose code the checks reuse (`url_evidence`, `mail_consistency`, `attachment_checks`, `mail_signals`,
+`domain_intel`) do not need to be enabled, and their connector settings are not read.
+
+The tables hold no mail body, header block or attachment content. They do hold the labels of links, domains and
+addresses, attachment names, and fact notes that quote short pieces of the mail. A case's runs are deleted with the case.
+
+## Switching it on
+
+The default is `off`. Set it in `settings.json`:
+
+```json
+"workflows": {"mode": {"mail": "compare"}}
+```
+
+or add a runtime config entry with key `workflows.mode.mail` and value `compare` (Django admin, no restart, cached for
+one minute). Any other value counts as `off` and logs a warning. The Celery worker and beat must run.
+
+- The beat task `workflows.tasks.sweep_runs` runs every 5 minutes. It queues again a run nobody is working on, after
+  10 minutes, up to 3 attempts. A run no worker ever picked up fails after one hour.
+- Switching the mode off fails the waiting runs. Stored results stay.
+
+## The starter workflow
+
+Allow and deny lists come first. A deny-listed host ends the run at once: the other checks are not run. Otherwise five
+base checks run, then the reputation check.
+
+| Check | Reads | Required |
+|---|---|---|
+| `base.lists` | Deny list, and whether the sender is proven | yes |
+| `base.headers` | Authentication results and header oddities | yes |
+| `base.conversation` | Whether the sender fits the quoted conversation and the text | yes |
+| `base.links` | Each link's address, no page is fetched | yes |
+| `base.domains` | The sender's domain and other domains, against the company's domains | yes |
+| `base.attachments` | Each attachment, nothing is executed | yes |
+| `connector.reputation` | Stored analyzer reports of the case's observables | no |
+
+A check leaves by `done`, `no_data` or `failed`. A required check is **not answered** when it failed, was skipped or had
+no data for any of its results. This can only turn a result that would be Safe or "nothing found" into "not checked".
+
+At most 20 links and 20 domains are checked, those with the most points first. The others are counted and shown. A mail
+over 40 MB is not read. A run has 240 seconds; checks not started by then fail.
+
+## Points
+
+A check gives facts, and a fact has points. Facts of one group count up to the group's cap.
+
+### Headers
+
+| Fact | Points | Group (cap) |
+|---|---|---|
+| DMARC failed, according to a trusted server | 6 | auth (6) |
+| SPF or DKIM failed, according to a trusted server | 3 each | auth (6) |
+| A failure no trusted server vouches for | 2 | auth (6) |
+| More than one From header | 6 | header (8) |
+| No Message-ID | 3 | header (8) |
+| Subject says reply, no In-Reply-To or References | 3 | header (8) |
+| Reply-To on another domain | 2 | header (8) |
+| Date more than a day away from the first server | 2 | header (8) |
+| Received headers out of order | 1 | header (8) |
+| A word of the subject or sender name mixes alphabets | 6 | text (8) |
+| Invisible characters in the subject or sender name | 5 | text (8) |
+
+SPF and DKIM failures are not counted when DMARC passed. A trusted server is one named in
+`scoring.trusted_authserv_ids`. When that list is set, results stamped by other servers are ignored.
+
+### Sender and conversation
+
+| Fact | Points | Group (cap) |
+|---|---|---|
+| Sender domain imitates a domain of the quoted conversation: look-alike characters or one or two letters off / name contains the other / other extension | 12 / 8 / 3 | thread (15) |
+| Reply-To domain imitates the sender or a participant, same three kinds | 10 / 6 / 3 | reply_to (12) |
+| Earlier message pasted in, no thread headers: subject says reply / otherwise | 8 / 6 | history (10) |
+| Addressed only to its own sender, with a first link the conversation never mentions | 10 | self_reply (12) |
+| File name holds the password the text gives | 8 | attachment (12) |
+| Attachment is, by content, another kind than the text says | 4 to 8 | attachment (12) |
+| Named file is not attached | 5 | attachment (12) |
+| Text says attached, nothing is attached, or only images are | 4 | attachment (12) |
+| File name holds the recipient's name, outside sender | 3 | attachment (12) |
+
+### Links
+
+| Fact | Points | Group (cap) |
+|---|---|---|
+| A domain-like name before the `@` | 12 | obfuscation (15) |
+| A character that looks like a slash in the host | 12 | obfuscation (15) |
+| IP address written as a number, hex or octal | 10 | obfuscation (15) |
+| Bare IP address as host | 6 | host (12) |
+| Dynamic DNS name | 6 | host (12) |
+| Host anyone can register under | 4 | host (12) |
+| A company or watched brand name on another host | 10 | brand (10) |
+| An email address inside the link | 6 | target (6) |
+| Any of the above in a URL hidden inside the link | the same, at most 12 | nested (12) |
+
+A link also gets the look-alike points below for its host. A host of the company, or an allow-listed one, is not judged.
+
+### Domains
+
+| Fact | Points | Group (cap) |
+|---|---|---|
+| Company domain written with look-alike characters | 12 | lookalike (12) |
+| Company domain one or two letters off | 10 | lookalike (12) |
+| Name that contains a company domain, or the reverse | 6 | lookalike (12) |
+| Company name on another extension | 3 | lookalike (12) |
+
+The company's domains are the Watcher legitimate domains, plus those of `branding.contact_email`,
+`email.smtp.username` and `email.content.global_domain`. With none, this check finds nothing.
+
+### Attachments
+
+Group `attachment_file`, cap 15 for each attachment.
+
+| Fact | Points |
+|---|---|
+| Double extension | 15 |
+| Right-to-left override in the name, executable, macro in a format that should have none | 12 |
+| Content does not match the extension, archive with an executable, PDF that launches, padded name | 10 |
+| Invisible characters in the name | 6 |
+| Encrypted archive | 4 |
+| Office macros | 3 |
+| PDF with active content, mail or calendar carrier | 2 |
+
+A type mismatch that the attachment checks rate as information only gives 0.
+
+The points are a starting proposal. They have not been fitted on data.
+
+## Verdict
+
+The run's points are the facts about the message (headers, conversation, sender domain), plus, for links, domains and
+attachments, the **worst single item** of each kind. Three hundred links weigh as much as the worst one.
+
+Reputation sources give no points. They give each item a band, with the same rules as today's observable scoring.
+
+The first matching row decides.
+
+| # | Condition | Verdict | Score | Rule name |
+|---|---|---|---|---|
+| 1 | A host is deny-listed | Dangerous | 10 | `deny-listed` |
+| 2 | The sources agree an item is dangerous | Dangerous | 8 to 10 | `item-dangerous` |
+| 3 | 15 points or more | Dangerous | 8 to 10 | `points-dangerous` |
+| 4 | A source flags an item, under 6 points | Suspicious | 5 | `item-suspicious` |
+| 5 | 6 points or more | Suspicious | 5 to 7 | `points-suspicious` |
+| 6 | A required check was not answered | Inconclusive | 5 | `not-checked` |
+| 7 | The sender is proven | Safe | the points, at most 4 | `sender-proven` |
+| 8 | Otherwise | Inconclusive | 5 | `nothing-found` |
+
+Confidence is the share of checks that answered, in percent. It is 100 for a deny-listed result.
+
+### No mail is Safe without a trusted server
+
+The sender is proven only when a server named in `scoring.trusted_authserv_ids` reports DMARC pass for a company sender,
+every artifact of the case is allow-listed or the company's own, and nothing is attached. **While
+`scoring.trusted_authserv_ids` is empty, no mail is Safe.** A mail file is never proven either, because anyone can write
+its headers.
+
+## Reading the case section
+
+The investigation page shows **Workflow comparison** when a run is done for the case, to users with the analyst view of
+it. It shows the newest run.
+
+- The workflow and its version, the run time and when it finished.
+- **At the time of the run**: today's verdict when the run finished. The case may have changed since.
+- **Workflow**: its verdict and points.
+- One line for each check reached, with its worst item. Open "more in" for the other items.
+- "Failed", "Skipped" or "No data" means that part was not checked. It does not mean clean.
+- **Decided by**: the rule of the table above, and its reason.
+- **Not reached**: checks the graph did not run, for example after a deny list hit.
+- A count of links or domains left out by the limit.
+
+The same data is at `GET /api/investigations/<case_id>/workflow-run/`. Runs, steps and versions are read-only in the
+Django admin.
+
+## Measuring
+
+`workflow_compare` runs the workflow on labelled mails and prints counts. It writes nothing to the database and shows
+nothing of a mail. It uses the published starter version, or the shipped file when none is published yet. It does not
+need compare mode to be on.
+
+```bash
+# past mail cases that have an analyst verdict, beside today's own verdict
+python manage.py workflow_compare --cases
+
+# folders of mail files, each with its label: Safe, Unwanted or Dangerous
+python manage.py workflow_compare --mails /path/a --label Dangerous --mails /path/b --label Safe
+```
+
+Options: `--limit N` (with `--cases`, the newest N), `--layers base,connector` (default both), `--json FILE`.
+
+For each set it prints: mails read and failed, mails with a failed check, the labels against the levels, three rates with
+their intervals (Dangerous called Safe, Safe called Dangerous, Inconclusive), the deciding rules, and in how many mails
+each fact fired.
+
+Mail files and cases do not give the same items, so read them apart. A mail file has no stored reports (the reputation
+check is skipped) and proves no sender. Keep mail and datasets out of the repository.
+
+First numbers, on public mail sets: `docs/plans/2026-12-14-workflow-first-measurement.md` in the repository.

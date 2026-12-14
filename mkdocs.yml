@@ -106,6 +106,7 @@ nav:
           - case_handler: components/backend/case_handler.md
           - cortex_job: components/backend/cortex_job.md
           - score_process: components/backend/score_process.md
+          - workflows: components/backend/workflows.md
           - connectors: components/backend/connectors.md
           - ai_model: components/backend/ai_model.md
           - email_process: components/backend/email_process.md

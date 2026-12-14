@@ -91,6 +91,7 @@ python manage.py createsuperuser
 | `email_process` | Email parsing and submission |
 | `cortex_job` | Cortex job orchestration (cortex4py). Defines `Analyzer`, `AnalyzerReport`, and the `CaseAnalyzerJob` junction ledger that powers the webhook lookup |
 | `score_process` | Risk scoring; rule-based verdict explanation (`scoring/explanation/`) and the deterministic narration safety-lock + prompt builder (`scoring/narration/`) that `ai_narration` calls |
+| `workflows` | Analysis workflows: a graph of checks that runs on a finalised mail case in compare mode, beside today's verdict (`workflows.mode.mail`, off by default), and `workflow_compare` to measure it. Writes only the `workflows_*` tables. See [Workflows](docs/components/backend/workflows.md) |
 | `ai_model` | AI classifier lifecycle: label ledger, model registry (`ModelVersion`, `ModelEvent`), retrain orchestration, shadow and promotion, server sync, `/api/ai-model/` backend. Works with the `ai_model` connector |
 | `common` | Shared infrastructure: object-store providers (`common/storage`, S3 and GCS), locks, HTTP client |
 | `connectors` | Connector framework: registry, dispatch, delivery ledger, circuit breaker, contrib connectors for TheHive/MISP/Watcher/SMTP-notify/ChromaDB/`ai_narration`/`ai_model` (the mail AI classifier and campaign detection). See [Connectors](docs/components/backend/connectors.md) |

@@ -262,6 +262,8 @@ Assets accept either a `data:image/...;base64,...` string or an `https://` URL. 
 
 It can also be set without a restart, as a runtime config entry (Django admin) with key `workflows.mode.mail`; the value is cached for a minute.
 
+While `scoring.trusted_authserv_ids` is empty, the workflow calls no mail Safe. See [analysis workflows](docs/components/backend/workflows.md).
+
 ### 2.4 URL Analysis
 
 ```json
