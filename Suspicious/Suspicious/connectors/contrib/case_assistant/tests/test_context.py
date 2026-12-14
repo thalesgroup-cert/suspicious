@@ -6,6 +6,7 @@ from django.test import SimpleTestCase, TestCase
 from case_handler.models import Case, ObservableGroup, ObservableGroupArtifact
 from connectors.contrib.ai_model.tests.test_connector import make_mail_case
 from connectors.contrib.ai_model.mailtext import MailMaterial
+from connectors.contrib.ai_narration.select import PROVIDERS
 from connectors.contrib.case_assistant.connector import CaseAssistantConnector, answer
 from connectors.contrib.case_assistant.context import build_case_prompt
 from connectors.providers import ProviderUnavailable
@@ -170,6 +171,13 @@ class AnswerTest(SimpleTestCase):
         with self.post({"response": " yes "}) as post:
             self.assertEqual(answer({"provider": "ollama"}, "p"), ("yes", "ollama", "qwen2.5:7b-instruct"))
         self.assertEqual(post.call_args.kwargs["timeout"], 90)
+        # A thinking model otherwise spends most of the 90 s before answering.
+        self.assertIs(post.call_args.kwargs["json"]["think"], False)
+
+    def test_narration_call_leaves_thinking_to_the_model(self):
+        with self.post({"response": "report"}) as post:
+            PROVIDERS["ollama"]("p", {"narration_provider": "ollama"})
+        self.assertNotIn("think", post.call_args.kwargs["json"])
 
     def test_openai_compatible_gets_90s_and_its_model(self):
         config = {"provider": "openai_compatible", "openai_compatible_base_url": "http://gw/v1",
@@ -177,6 +185,7 @@ class AnswerTest(SimpleTestCase):
         with self.post({"choices": [{"message": {"content": "yes"}}]}) as post:
             self.assertEqual(answer(config, "p"), ("yes", "openai_compatible", "m"))
         self.assertEqual(post.call_args.kwargs["timeout"], 90)
+        self.assertNotIn("think", post.call_args.kwargs["json"])
 
     def test_empty_answer_raises(self):
         with self.post({"response": ""}), self.assertRaises(ValueError):

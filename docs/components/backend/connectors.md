@@ -251,6 +251,7 @@ the default, or `openai_compatible`; the `openai`, `anthropic` and `gemini` prov
 but the OpenAI-compatible URL may point anywhere, hosted services included), `ollama_url` (default
 `http://localhost:11434`), `ollama_model`, `openai_compatible_base_url` (with its version prefix, no
 default), `openai_compatible_api_key` (secret, optional) and `openai_compatible_model`.
+With Ollama, thinking is turned off; for a thinking model behind an OpenAI-compatible server, turn it off on that server.
 
 The caller must be an investigator with the analyst view of the case (a CISO: in scope and not their
 own submission). The question is 1 to 1000 characters, at most 10 per minute per user. A user has one

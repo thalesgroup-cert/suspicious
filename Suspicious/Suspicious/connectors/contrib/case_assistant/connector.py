@@ -20,7 +20,8 @@ def answer(config: dict, prompt: str) -> tuple[str, str, str]:
     name = _provider(config)
     if name not in AUTO_PROVIDERS:
         raise ValueError(f"provider {name!r} is not allowed (allowed: {', '.join(AUTO_PROVIDERS)})")
-    text = (PROVIDERS[name](prompt, {**config, "timeout": TIMEOUT_SECONDS}) or "").strip()
+    # think=False: thinking models otherwise miss the timeout. Only the Ollama provider reads it.
+    text = (PROVIDERS[name](prompt, {**config, "timeout": TIMEOUT_SECONDS, "think": False}) or "").strip()
     if not text:
         raise ValueError(f"{name} returned an empty answer")
     model = config.get(f"{name}_model") or (OLLAMA_MODEL if name == "ollama" else "")
