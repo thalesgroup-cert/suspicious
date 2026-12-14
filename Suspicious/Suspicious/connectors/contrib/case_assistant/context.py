@@ -52,18 +52,25 @@ def _campaign_line(case: Case) -> str:
         return "campaign: none detected for this case"
     counts = member.campaign.members.values_list("case__results").annotate(n=Count("id")).order_by("case__results")
     verdicts = ", ".join(f"{result}={n}" for result, n in counts)
-    return (f"campaign: detected, {sum(n for _, n in counts)} cases; verdicts: {verdicts}; "
-            f"title={_clean(member.campaign.title, MAX_FIELD)}")
+    return _campaign_text(sum(n for _, n in counts), verdicts, member.campaign.title)
+
+
+def _campaign_text(cases: int, verdicts: str, title: str) -> str:
+    return f"campaign: detected, {cases} cases; verdicts: {verdicts}; title={_clean(title, MAX_FIELD)}"
+
+
+def _attachment_name_line(name: str) -> str:
+    # Labelled, not hidden: a sender can give a real attachment one of these names.
+    label = ("file added by Suspicious (a copy of the reported mail, not an attachment)"
+             if name in _WRAPPERS else "attachment")
+    return f"{label}: {_clean(name or 'unknown', MAX_FIELD)}"
 
 
 def _attachment_lines(rows: list[tuple]) -> list[str]:
     lines = []
     for file, level in rows:
         name = os.path.basename(file.file_path.name or "") if file else ""
-        # Labelled, not hidden: a sender can give a real attachment one of these names.
-        label = ("file added by Suspicious (a copy of the reported mail, not an attachment)"
-                 if name in _WRAPPERS else "attachment")
-        line = f"{label}: {_clean(name or 'unknown', MAX_FIELD)}"
+        line = _attachment_name_line(name)
         if level:
             line += f"; attachment level={_clean(level, MAX_FIELD)}"
         if file:
@@ -87,12 +94,16 @@ def _body_lines(case: Case) -> list[str]:
         material = read_archive_material(mail_archive_for(case))
     except ProviderUnavailable:
         material = None
-    if material is None:
+    return _body(material.text if material else None)
+
+
+def _body(raw: str | None) -> list[str]:
+    if raw is None:
         return ["mail body: unavailable"]
     # Cleaned first, then cut: leading blank or invisible characters must not use up the allowance.
-    text = _clean(material.text[:MAX_RAW_BODY], None)
+    text = _clean(raw[:MAX_RAW_BODY], None)
     body = text[:MAX_BODY].encode()[:MAX_BODY_BYTES].decode("utf-8", "ignore")  # "ignore" drops a split character
-    return [f"mail body: {body}"] + (["mail body cut"] if body != text or len(material.text) > MAX_RAW_BODY else [])
+    return [f"mail body: {body}"] + (["mail body cut"] if body != text or len(raw) > MAX_RAW_BODY else [])
 
 
 def build_case_prompt(case: Case, question: str) -> str:
@@ -134,6 +145,10 @@ def build_case_prompt(case: Case, question: str) -> str:
         notices.append(f"{len(lines) - len(kept)} more lines of case data not shown")
     data = "\n".join(kept + notices + (_body_lines(case) if mail else []))
 
+    return _wrap(facts, data, question)
+
+
+def _wrap(facts: str, data: str, question: str) -> str:
     rules = f"INSTRUCTIONS:\n{_INSTRUCTIONS}\n\nVERDICT FACTS:\n{facts}\n\n"
     return (
         f"{rules}"

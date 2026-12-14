@@ -261,6 +261,12 @@ pending question at a time (429 for a second one). Errors are
 holds the error type only). Each question sent writes a `CASE_QUESTION` audit line (user, case,
 outcome, client IP) to `cert_downloads.log`, never its text.
 
+**Comparing models or prompt changes.** `python manage.py case_assistant_eval` asks 22 fixed
+questions about synthetic mails (hidden instructions and non-English mail included) and scores the
+answers by keyword. It uses the connector's settings; `--model`, `--provider` and `--url` override
+them, `--out results.json` saves a run and `--baseline results.json` lists what changed since. Read
+the failing answers: a keyword can reject a correct answer or accept a wrong one.
+
 ## case_search
 
 Optional Elasticsearch-backed substring search for the investigations page.
