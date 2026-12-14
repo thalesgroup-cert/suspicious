@@ -152,6 +152,7 @@ INSTALLED_APPS = [
     "submission_queue.apps.SubmissionQueueConfig",
     "connectors.apps.ConnectorsConfig",
     "ai_model.apps.AiModelConfig",
+    "workflows.apps.WorkflowsConfig",
 ]
 
 MIDDLEWARE = [
@@ -549,7 +550,7 @@ APP_LOGGERS = [
     "api", "case_handler", "cortex_job", "score_process", "connectors",
     "mail_feeder", "email_process", "url_process", "ip_process",
     "hash_process", "file_process", "domain_process", "dashboard",
-    "settings", "profiles", "tasp", "suspicious", "common", "ai_model",
+    "settings", "profiles", "tasp", "suspicious", "common", "ai_model", "workflows",
 ]
 assert len(APP_LOGGERS) == len(set(APP_LOGGERS)), "duplicate name in APP_LOGGERS"  # noqa: S101  # developer guard at import time
 

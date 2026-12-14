@@ -1,0 +1,125 @@
+"""Facts a mail gives, as points, from what the check blocks read. Pure: no network, no database.
+
+Each fact belongs to a group and a group has a cap, so facts that tend to come together count once. The caps of the url
+and mail-consistency checks are kept; the points here are a starting proposal, to be measured on real mail before they count.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+MAX_TEXT = 120
+DEFAULT_CAP = 6
+GROUP_CAPS = {
+    # url_evidence
+    "obfuscation": 15, "host": 12, "brand": 10, "target": 6, "nested": 12,
+    # mail_consistency
+    "thread": 15, "reply_to": 12, "history": 10, "self_reply": 12, "identity": 10, "attachment": 12,
+    # this app
+    "auth": 6, "header": 8, "text": 8, "lookalike": 12, "attachment_file": 15,
+}
+_FAILED = ("pass", "none", "neutral", "bestguesspass", "")
+_ATTACHMENT_POINTS = {
+    "double_extension": 15,
+    "rtl_override": 12, "executable_attachment": 12, "macro_in_macro_free_name": 12,
+    "type_mismatch": 10, "archive_with_executable": 10, "pdf_launch": 10, "padded_name": 10,
+    "invisible_name": 6, "encrypted_archive": 4, "office_macros": 3, "pdf_active": 2, "carrier_attachment": 2,
+}
+_LOOKALIKE_POINTS = {"lookalike_characters": 12, "close_spelling": 10, "contains_company_name": 6, "other_tld": 3}
+_LOOKALIKE_HOW = {
+    "other_tld": "the same name on another extension",
+    "lookalike_characters": "the same name written with look-alike characters",
+    "close_spelling": "a name one or two letters away",
+    "contains_company_name": "a name that contains the other",
+}
+
+
+@dataclass(frozen=True)
+class Fact:
+    key: str
+    group: str
+    points: int
+    note: str
+
+
+def total(facts: list[Fact]) -> int:
+    """The points of a set of facts: each group counts up to its cap, so correlated facts count once."""
+    sums: dict[str, int] = {}
+    for f in facts:
+        sums[f.group] = sums.get(f.group, 0) + f.points
+    return sum(min(v, GROUP_CAPS.get(g, DEFAULT_CAP)) for g, v in sums.items())
+
+
+def _clip(value) -> str:
+    """Text taken from a mail, shortened and without the invisible or direction-changing characters it may carry."""
+    return "".join(c for c in str(value) if c.isprintable())[:MAX_TEXT]
+
+
+def _dict(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _auth_facts(results) -> list[Fact]:
+    facts: dict[str, Fact] = {}
+    for result in results if isinstance(results, list) else []:
+        result = _dict(result)
+        if result.get("trusted") is False:
+            continue  # stamped by a server that is not ours: the sender may have written it
+        result = {**result, **{k: str(result.get(k) or "").lower() for k in ("dmarc", "spf", "dkim")}}
+        failed = [k for k in ("dmarc", "spf", "dkim") if result[k] not in _FAILED]
+        if result.get("trusted") is True:
+            for k in failed:
+                facts[f"auth_{k}_fail"] = Fact(f"auth_{k}_fail", "auth", 6 if k == "dmarc" else 3,
+                                               f"{k.upper()} failed ({_clip(result[k])}), according to {_clip(result.get('authserv_id') or 'a server of yours')}.")
+        elif failed:
+            says = ", ".join(f"{k.upper()} {_clip(result[k])}" for k in failed)
+            facts["auth_fail_unverified"] = Fact("auth_fail_unverified", "auth", 2,
+                                                 f"{says} according to {_clip(result.get('authserv_id') or 'a server that does not name itself')}; no server of yours is named, so it is not verified.")
+    return list(facts.values())
+
+
+def from_signals(signals: dict) -> list[Fact]:
+    """Facts from ``mail_signals.signals.collect_signals``. A signal that is missing or of the wrong type gives none."""
+    s = _dict(signals)
+    facts = _auth_facts(s.get("authentication_results"))
+    text, mid, thread = _dict(s.get("text")), _dict(s.get("message_id")), _dict(s.get("thread"))
+    env, rec = _dict(s.get("envelope")), _dict(s.get("received"))
+    if isinstance(text.get("from_count"), int) and text["from_count"] > 1:
+        facts.append(Fact("many_from", "header", 6, "The mail has more than one From header."))
+    if mid and mid.get("present") is False:
+        facts.append(Fact("no_message_id", "header", 3, "The mail has no Message-ID."))
+    if thread.get("fake_thread"):
+        facts.append(Fact("fake_thread", "header", 3, "The subject says it is a reply, but there is no In-Reply-To or References header."))
+    if env.get("reply_to_differs"):
+        facts.append(Fact("reply_to_differs", "header", 2, f"Replies go to {_clip(env.get('reply_to_domain', ''))}, not to the sender's domain."))
+    skew = rec.get("date_to_first_hop_seconds")
+    if isinstance(skew, int) and not isinstance(skew, bool) and abs(skew) > 86400:
+        facts.append(Fact("date_skew", "header", 2, f"The Date header is {abs(skew) // 86400} days away from the first server that saw the mail."))
+    if rec.get("times_out_of_order"):
+        facts.append(Fact("received_out_of_order", "header", 1, "A Received header is stamped more than two minutes before the one under it."))
+    words = [w for k in ("subject_mixed_script_words", "display_mixed_script_words") if isinstance(text.get(k), list) for w in text[k]]
+    if words:
+        facts.append(Fact("mixed_alphabets", "text", 6,
+                          f"A word of the subject or the sender's name mixes alphabets: {_clip(', '.join(map(str, words[:5])))}."))
+    hidden = sum(v for k in ("subject_invisible_characters", "display_invisible_characters")
+                 if isinstance(v := text.get(k), int) and not isinstance(v, bool))
+    if hidden:
+        facts.append(Fact("invisible_text", "text", 5, "The subject or the sender's name holds invisible characters."))
+    return facts
+
+
+def from_findings(findings: list) -> dict[str, list[Fact]]:
+    """Facts from ``attachment_checks`` findings, by file name. A type mismatch of level info is worth nothing."""
+    out: dict[str, list[Fact]] = {}
+    for f in findings:
+        points = 0 if f.kind == "type_mismatch" and f.level == "info" else _ATTACHMENT_POINTS.get(f.kind, 0)
+        out.setdefault(f.filename, []).append(Fact(f.kind, "attachment_file", points, _clip(f.detail)))
+    return out
+
+
+def from_lookalike(found, host: str) -> list[Fact]:
+    """The fact for a ``domain_intel.names.Lookalike`` of ``host``, or none when ``found`` is None."""
+    if found is None:
+        return []
+    how = _LOOKALIKE_HOW.get(found.kind, "a name like")
+    return [Fact(found.kind, "lookalike", _LOOKALIKE_POINTS.get(found.kind, 0),
+                 f"{_clip(host)} is {how} {_clip(found.company)}.")]
