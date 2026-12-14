@@ -294,7 +294,7 @@ Inconclusive is reported, with no mark: the base alone is expected to say it mor
 
 | Set | Mails | Use | Limit |
 |---|---|---|---|
-| phishing_pot | 300, mostly 2023 to 2026, all with authentication results | phishing | some may be plain spam; licence CC BY-NC 4.0, so commercial use must be cleared |
+| phishing_pot | 300, mostly 2023 to 2026, all with authentication results | phishing | some may be plain spam; CC BY-NC 4.0: local lab tests only, credited, never shipped, never used to train or tune a paid product or service without the maintainer's permission |
 | untroubled.org, 2025 | 10,830; 2,788 with an unsubscribe header | unwanted | unlabelled, some is phishing: label a sample by hand; only 538 have authentication results |
 | lore.kernel.org lists | 400 sampled, all with authentication results, more available | normal, recent | technical discussions in plain text: no HTML, few attachments, 42 sender domains |
 | SpamAssassin ham | 1,400 from 2002 | normal | too old, no authentication results |
