@@ -535,3 +535,11 @@ export async function bulkRedoAnalysis(caseIds: number[]): Promise<BulkResult[]>
   const res = await api.post("/investigations/bulk/redo-analysis/", { case_ids: caseIds });
   return res.data.results;
 }
+
+export async function askCaseQuestion(
+  caseId: number,
+  question: string,
+): Promise<{ answer: string; provider: string; model: string }> {
+  const res = await api.post(`/investigations/${caseId}/ask/`, { question });
+  return res.data;
+}

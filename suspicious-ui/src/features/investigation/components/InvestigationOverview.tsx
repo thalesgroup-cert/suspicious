@@ -29,6 +29,7 @@ import MailPreview from "@/shared/components/MailPreview";
 import { ScreenshotPanel } from "@/shared/components/ScreenshotPanel";
 import { Section, Stat } from "@/shared/components/SheetSection";
 import VerdictHistory from "./VerdictHistory";
+import { CaseQuestionSection } from "./CaseQuestionSection";
 import { humanStatus, normalizeScore } from "@/shared/lib/scoreUtils";
 import { monoStack } from "@/styles/themes";
 
@@ -290,6 +291,8 @@ export function InvestigationOverview({
           )}
         </Section>
       ) : null}
+
+      <CaseQuestionSection key={caseId} caseId={caseId} />
 
       {d?.challenge_proposed_result ? (
         <Section title="Reporter's challenge">
