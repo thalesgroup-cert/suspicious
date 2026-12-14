@@ -30,6 +30,16 @@ class StarterTests(TestCase):
         self.assertEqual((second.number, second.definition["blocks"]["end"]["label"]), (2, "Finish"))
         self.assertEqual(Workflow.objects.get().current_id, second.pk)
 
+    def test_two_releases_side_by_side_do_not_flip_current_back(self):
+        old = current_version("mail")
+        changed = load("mail")
+        changed["blocks"]["end"]["label"] = "Finish"
+        with tempfile.TemporaryDirectory() as folder, mock.patch("workflows.starter.HERE", Path(folder)):
+            Path(folder, "mail.json").write_text(json.dumps(changed))
+            new = current_version("mail")
+        self.assertEqual(current_version("mail").pk, old.pk)  # the old release still runs its own file
+        self.assertEqual((WorkflowVersion.objects.count(), Workflow.objects.get().current_id), (2, new.pk))
+
     def test_a_version_another_process_just_published_is_reused(self):
         first = current_version("mail")
         with mock.patch("django.db.models.query.QuerySet.first", return_value=None):

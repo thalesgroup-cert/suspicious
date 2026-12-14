@@ -15,19 +15,24 @@ def load(subject: str) -> dict:
 
 
 def current_version(subject: str) -> WorkflowVersion:
-    """The version of the starter file of ``subject``, published first when the file has changed."""
+    """The version of the starter file of ``subject``, published first when this content never was.
+
+    ``current`` is the newest published version: two releases running side by side each run their own file
+    and do not flip it back and forth."""
     digest = hashlib.sha256((HERE / f"{subject}.json").read_bytes()).hexdigest()
     workflow, _ = Workflow.objects.get_or_create(name=f"Starter {subject}", defaults={"subject": subject})
-    latest = workflow.versions.order_by("-number").first()
-    if latest is None or latest.digest != digest:
+    newest = workflow.versions.order_by("-number").first()
+    version = workflow.versions.filter(digest=digest).order_by("-number").first()
+    if version is None:
         definition = load(subject)
         problems = validate(definition, declared_outputs())
         if problems:
             raise ValueError(f"starter/{subject}.json: {problems[0].block} {problems[0].message}")
         # get_or_create: another process may publish the same number first, and its row is then the answer
-        latest, _ = WorkflowVersion.objects.get_or_create(
-            workflow=workflow, number=latest.number + 1 if latest else 1,
+        version, _ = WorkflowVersion.objects.get_or_create(
+            workflow=workflow, number=newest.number + 1 if newest else 1,
             defaults={"definition": definition, "digest": digest, "note": "Shipped with Suspicious"})
-    if workflow.current_id != latest.pk:
-        Workflow.objects.filter(pk=workflow.pk).update(current=latest)
-    return latest
+        newest = version
+    if workflow.current_id != newest.pk:
+        Workflow.objects.filter(pk=workflow.pk).update(current=newest)
+    return version

@@ -1,0 +1,285 @@
+import io
+from datetime import timedelta
+from email.message import EmailMessage
+from unittest import mock
+
+from django.apps import apps
+from django.conf import settings
+from django.core import mail as django_mail
+from django.core.cache import cache
+from django.test import TestCase
+from django.utils import timezone
+
+from case_handler.lifecycle import LifecycleState, transition
+from case_handler.models import Case, CaseHasFileOrMail
+from common.storage import FakeObjectStore
+from connectors.contrib.ai_model.tests.test_connector import make_mail_case
+from cortex_job.cortex_utils.reconciliation import reconcile_case_core
+from cortex_job.models import Analyzer, AnalyzerReport, CaseAnalyzerJob
+from file_process.models import File
+from hash_process.models import Hash
+from mail_feeder.models import ArtifactIsUrl, MailArtifact
+from settings.models import RuntimeConfig
+from url_process.models import URL
+from workflows import compare, tasks
+from workflows.checks import CHECKS, DONE, Check, CheckResult
+from workflows.facts import Fact
+from workflows.material import Item
+from workflows.models import WorkflowRun, WorkflowStep
+
+BODY = "Please settle the March invoice before Friday, the account changed."
+LINKS = ("https://northwind-supplies.example/pay", "https://northwind-supplies.example/invoices")
+
+
+def set_mode(value):
+    RuntimeConfig.objects.update_or_create(scope="backend", key="workflows.mode.mail", defaults={"value": value})
+
+
+def stored_mail():
+    msg = EmailMessage()
+    msg["From"] = "Jean Dupont <jean.dupont@northwind-supplies.example>"
+    msg["To"] = "sam.whitfield@meridiangroup.example"
+    msg["Subject"] = "Invoice 8841"
+    msg.set_content(f"{BODY}\n{LINKS[0]}\n{LINKS[1]}\n")
+    return msg.as_bytes()
+
+
+def everything_else():
+    """Every row of every table but the workflows' own."""
+    return {m._meta.label: list(m._base_manager.order_by("pk").values())
+            for m in apps.get_models(include_auto_created=True)
+            if m._meta.app_label != "workflows" and m._meta.managed}
+
+
+class Base(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+        store = FakeObjectStore()
+        store.ensure_bucket("b")
+        store.put("b", "m1/mail.eml", io.BytesIO(stored_mail()))
+        for target, value in (("get_store", store), ("find_mail_prefix", ("b", "m1/"))):
+            patcher = mock.patch(f"connectors.contrib.attachment_checks.source.{target}", return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def mail_case(self):
+        case, archive = make_mail_case()
+        analyzer = Analyzer.objects.create(name="Urlhaus", analyzer_cortex_id="u1")
+        for n, address in enumerate(LINKS):
+            url = URL.objects.create(address=address)
+            artifact = MailArtifact.objects.create(mail=archive.mail, artifact_type="URL")
+            artifact.artifactIsUrl = ArtifactIsUrl.objects.create(url=url, artifact=artifact)
+            artifact.save()
+            report = AnalyzerReport.objects.create(
+                cortex_job_id=f"j{n}", type="url", status="Success", analyzer=analyzer, url=url, level="safe",
+                confidence=1, score=0, report_summary={}, report_taxonomy={}, report_full={})
+            CaseAnalyzerJob.objects.create(case=case, cortex_job_id=f"j{n}", analyzer=analyzer,
+                                           analyzer_report=report, status="Success")
+        transition(case, LifecycleState.ANALYZING)
+        return case
+
+    def start(self, case):
+        with self.captureOnCommitCallbacks(execute=True):
+            compare.start_safely(case)
+
+    def waiting_run(self, case=None, **fields):
+        """A run whose task never arrived."""
+        set_mode("compare")
+        with self.captureOnCommitCallbacks(execute=False):
+            compare.start_safely(case or self.mail_case())
+        run = WorkflowRun.objects.get()
+        if fields:
+            WorkflowRun.objects.filter(pk=run.pk).update(**fields)
+        return run
+
+
+def long_ago():
+    return timezone.now() - timedelta(minutes=11)
+
+
+class ModeTests(Base):
+    def test_off_by_default_and_decide_is_refused(self):
+        case = self.mail_case()
+        self.assertEqual(compare.mode("mail"), "off")
+        self.start(case)
+        set_mode("decide")
+        with self.assertLogs("workflows", "WARNING"):
+            self.start(case)
+        self.assertEqual(WorkflowRun.objects.count(), 0)
+        set_mode("compare")
+        self.assertEqual(compare.mode("mail"), "compare")
+
+    def test_file_and_ioc_cases_get_no_run(self):
+        set_mode("compare")
+        from case_handler.tests.test_recheck import make_case
+        ioc = make_case(1)
+        file_case = Case.objects.create(description="", reporter=ioc.reporter)
+        file = File.objects.create(linked_hash=Hash.objects.create(value="f1"), tmp_path="a.bin")
+        file_case.fileOrMail = CaseHasFileOrMail.objects.create(case=file_case, file=file)
+        file_case.save()
+        for case in (ioc, file_case):
+            self.start(case)
+        self.assertEqual(WorkflowRun.objects.count(), 0)
+
+
+class FinalisationTests(Base):
+    def test_finalising_a_mail_case_leaves_one_finished_run(self):
+        set_mode("compare")
+        case = self.mail_case()
+        with self.captureOnCommitCallbacks(execute=True):
+            reconcile_case_core(case)
+        case.refresh_from_db()
+        run = WorkflowRun.objects.get()
+        self.assertEqual((run.state, run.attempts, run.mode, run.current_result), ("done", 1, "compare", case.results))
+        self.assertTrue(run.level and run.rule and run.reason and run.finished_at)
+        links = run.steps.filter(block="links")
+        self.assertEqual(sorted(s.item for s in links), sorted(LINKS))
+        self.assertEqual({(s.item_type, s.status) for s in links}, {("link", "done")})
+        self.assertEqual(len({s.position for s in links}), 1)
+        self.assertEqual(list(run.steps.filter(block="reputation", item_type="link").values_list("status", flat=True)),
+                         ["done", "done"])
+        stored = str(list(run.steps.values())) + run.reason
+        self.assertNotIn("settle the March invoice", stored)
+
+    def test_a_second_analysis_makes_a_second_run(self):
+        set_mode("compare")
+        case = self.mail_case()
+        for _ in range(2):
+            with self.captureOnCommitCallbacks(execute=True):
+                reconcile_case_core(case)
+            transition(case, LifecycleState.ANALYZING)
+        self.assertEqual(list(WorkflowRun.objects.values_list("state", flat=True)), ["done", "done"])
+
+    def test_compare_changes_nothing_else(self):
+        set_mode("compare")
+        case = self.mail_case()
+        with self.captureOnCommitCallbacks(execute=False):  # finalised for real, its run not started yet
+            reconcile_case_core(case)
+        WorkflowRun.objects.all().delete()
+        case.refresh_from_db()
+        before, sent = everything_else(), len(django_mail.outbox)
+        with mock.patch("connectors.dispatch.emit") as emit, mock.patch("connectors.engines.dispatch") as dispatch, \
+                mock.patch("socket.socket.connect") as connect:
+            self.start(case)
+        self.assertEqual(WorkflowRun.objects.get().state, "done")
+        self.assertEqual(everything_else(), before)
+        self.assertEqual(len(django_mail.outbox), sent)
+        for called in (emit, dispatch, connect):
+            called.assert_not_called()
+
+    def test_a_failure_to_start_does_not_break_finalisation(self):
+        set_mode("compare")
+        case = self.mail_case()
+        with mock.patch("workflows.starter.current_version", side_effect=RuntimeError("boom")), \
+                mock.patch("cortex_job.cortex_utils.reconciliation.emit_connector_event") as emit, \
+                self.assertLogs("workflows", "ERROR"):
+            reconcile_case_core(case)
+        case.refresh_from_db()
+        self.assertEqual(case.lifecycle_state, LifecycleState.FINALIZED)
+        emit.assert_called_once_with("case_finalised", case)
+        self.assertEqual(WorkflowRun.objects.count(), 0)
+
+    def test_a_broker_that_is_down_leaves_the_run_waiting(self):
+        set_mode("compare")
+        with mock.patch.object(tasks.run_workflow, "apply_async", side_effect=OSError), \
+                self.assertLogs("workflows", "WARNING"):
+            self.start(self.mail_case())
+        self.assertEqual(WorkflowRun.objects.get().state, "pending")
+
+
+class TaskTests(Base):
+    def test_a_redelivered_task_changes_nothing(self):
+        run = self.waiting_run()
+        tasks.run_workflow(run.pk)
+        first = (WorkflowRun.objects.values().get(), list(WorkflowStep.objects.order_by("pk").values()))
+        tasks.run_workflow(run.pk)
+        self.assertEqual((WorkflowRun.objects.values().get(), list(WorkflowStep.objects.order_by("pk").values())), first)
+
+    def test_a_dead_worker_is_picked_up_and_gives_up_after_three(self):
+        run = self.waiting_run(state="running", started_at=timezone.now(), attempts=1)
+        WorkflowStep.objects.create(run=run, position=99, block="leftover", label="leftover")
+        tasks.sweep_runs()
+        tasks.run_workflow(run.pk)
+        run.refresh_from_db()
+        self.assertEqual((run.state, run.attempts), ("running", 1))  # it may still be alive
+        WorkflowRun.objects.update(started_at=long_ago())
+        with self.captureOnCommitCallbacks(execute=True):
+            tasks.sweep_runs()
+        run.refresh_from_db()
+        self.assertEqual((run.state, run.attempts), ("done", 2))
+        self.assertFalse(run.steps.filter(block="leftover").exists())
+
+        WorkflowRun.objects.update(state="pending", attempts=0, created_at=long_ago())
+        with mock.patch("workflows.runner.execute", side_effect=RuntimeError("dies")):
+            for _ in range(3):
+                with self.assertLogs("workflows", "WARNING"):
+                    tasks.sweep_runs()
+                WorkflowRun.objects.update(started_at=long_ago())
+            tasks.sweep_runs()
+        run.refresh_from_db()
+        self.assertEqual((run.state, run.attempts, run.reason), ("failed", 3, "gave up after 3 attempts"))
+
+    def test_a_run_still_pending_is_queued_only_after_ten_minutes(self):
+        run = self.waiting_run()
+        with mock.patch.object(tasks.run_workflow, "apply_async") as queued:
+            tasks.sweep_runs()
+            queued.assert_not_called()
+            WorkflowRun.objects.update(created_at=long_ago())
+            tasks.sweep_runs()
+        queued.assert_called_once_with(args=[run.pk], retry=False)
+
+    def test_switched_off_while_runs_wait(self):
+        run = self.waiting_run()
+        set_mode("off")
+        for task, args in ((tasks.sweep_runs, ()), (tasks.run_workflow, (run.pk,))):
+            WorkflowRun.objects.update(state="pending", reason="")
+            task(*args)
+            run.refresh_from_db()
+            self.assertEqual((run.state, run.reason), ("failed", "compare mode was switched off"))
+            self.assertIsNotNone(run.finished_at)
+
+    def test_a_case_deleted_before_the_task_runs(self):
+        run = self.waiting_run()
+        Case.objects.all().delete()
+        tasks.run_workflow(run.pk)
+        self.assertEqual(WorkflowRun.objects.count(), 0)
+
+    def test_a_case_deleted_while_the_run_is_walking(self):
+        from workflows.runner import execute
+
+        def delete_then_run(*args, **kwargs):
+            Case.objects.all().delete()
+            return execute(*args, **kwargs)
+
+        run = self.waiting_run()
+        with mock.patch("workflows.runner.execute", side_effect=delete_then_run):
+            tasks.run_workflow(run.pk)
+        self.assertEqual((WorkflowRun.objects.count(), WorkflowStep.objects.count()), (0, 0))
+
+    def test_stored_text_is_cut_to_its_column_and_has_no_lone_surrogate(self):
+        bad = "\ud800"
+
+        def long(m):
+            return [CheckResult(DONE, item=Item("t" * 50, bad + "i" * 900), outputs={"worst": bad + "w"},
+                                facts=[Fact("k", "g", 1, bad + "n")], detail=bad + "d" * 900)]
+
+        run = self.waiting_run()
+        # the runner runs only the base and connector layers, so the long layer name needs to be let through
+        from workflows import runner
+        walk = runner.execute
+        with mock.patch.dict(CHECKS, {"base.links": Check("base.links", "Links", "y" * 50, {}, long)}), \
+                mock.patch("workflows.runner.execute",
+                           side_effect=lambda d, m: walk(d, m, layers=("base", "connector", "y" * 50))):
+            tasks.run_workflow(run.pk)
+        row = run.steps.get(block="links")
+        self.assertEqual((len(row.layer), len(row.item_type), row.item, row.detail),
+                         (20, 20, "i" * 300, "d" * 300))
+        self.assertEqual((row.outputs, row.facts[0]["note"]), ({"worst": "w"}, "n"))
+
+    def test_the_tasks_are_bounded_and_the_sweep_is_scheduled(self):
+        task = tasks.run_workflow
+        self.assertEqual((task.acks_late, task.reject_on_worker_lost, task.soft_time_limit, task.time_limit,
+                          task.ignore_result), (True, True, 300, 330, True))
+        entry = settings.CELERY_BEAT_SCHEDULE["sweep-workflow-runs"]
+        self.assertEqual((entry["task"], entry["schedule"]), (tasks.sweep_runs.name, 300.0))

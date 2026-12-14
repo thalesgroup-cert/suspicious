@@ -46,6 +46,7 @@ from case_handler.models import record_verdict
 from case_handler.recheck import plan_safely as plan_rechecks
 from cortex_job.cortex_utils.derived_observables import ingest_derived_observables
 from cortex_job.models import CaseAnalyzerJob
+from workflows.compare import start_safely as compare_safely
 
 _TERMINAL = {LifecycleState.FINALIZED, LifecycleState.CONTESTED}
 
@@ -97,3 +98,4 @@ def reconcile_case_core(case) -> None:
     transition(case, LifecycleState.FINALIZED)
     plan_rechecks(case)
     emit_connector_event("case_finalised", case)
+    compare_safely(case)

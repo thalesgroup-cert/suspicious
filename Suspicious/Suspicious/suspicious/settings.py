@@ -500,6 +500,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "tasp.tasks.run_rechecks",
         "schedule": 300.0,
     },
+    "sweep-workflow-runs": {
+        "task": "workflows.tasks.sweep_runs",
+        "schedule": 300.0,
+    },
     "recover-missing-ai": {
         "task": "tasp.tasks.recover_missing_ai",
         "schedule": 600.0,

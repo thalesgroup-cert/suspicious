@@ -80,8 +80,8 @@ def _verdict(material: Material, checks: list[tuple[dict, StepRecord]]) -> RunVe
             _add(facts.setdefault(keys[full], []), result.facts)
             if result.sources:
                 _add(sources.setdefault(keys[full], []), result.sources)
-    unsatisfied = [step.label for block, step in checks
-                   if block.get("required") and any(r.status in (FAILED, SKIPPED, NO_DATA) for r in step.results)]
+    unsatisfied = [step.label for block, step in checks if block.get("required")
+                   and (not step.results or any(r.status in (FAILED, SKIPPED, NO_DATA) for r in step.results))]
     verdict = score_run(RunInput(
         deny_reason=material.deny_reason,
         # a mail or a list that cannot be read is never Safe, whatever the graph checks

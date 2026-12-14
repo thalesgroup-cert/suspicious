@@ -126,6 +126,12 @@ class ScoringInputTests(TestCase):
         # on one item the two flags would agree and make it Dangerous
         self.assertEqual((record.verdict.level, record.verdict.rule), ("Suspicious", "item-suspicious"))
 
+    def test_a_required_check_that_answers_nothing_is_not_safe(self):
+        silent = Check("base.links", "Links", "base", {}, lambda m: [])
+        with mock.patch.dict(CHECKS, {"base.links": silent}):
+            record = run(replace(material(), sender_proven=True), one_check("base.links", required=True))
+        self.assertEqual((record.verdict.level, record.verdict.rule), ("Inconclusive", "not-checked"))
+
     def test_stored_text_fits_its_column_and_has_no_lone_surrogate(self):
         def long(m):
             return [CheckResult(FAILED, detail="\ud800" + "d" * 900)]
