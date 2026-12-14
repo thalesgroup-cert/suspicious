@@ -24,7 +24,7 @@ def generate(prompt: str, config: dict) -> str:
         headers=headers,
         json={"model": model, "messages": [{"role": "user", "content": prompt}]},
         # Must stay under Celery's task_soft_time_limit=540s (see ollama.py).
-        timeout=120,
+        timeout=config.get("timeout", 120),
     )
     response.raise_for_status()
     content = response.json()["choices"][0]["message"]["content"]

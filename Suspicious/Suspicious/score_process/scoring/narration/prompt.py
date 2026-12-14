@@ -37,7 +37,8 @@ _INSTRUCTIONS = (
 def _clean(value, limit: int) -> str:
     """One line of untrusted text, safe to place inside the fence."""
     text = neutralise(str(value if value is not None else ""))
-    text = " ".join(text.split()).replace(_FENCE_OPEN, "").replace(_FENCE_CLOSE, "")
+    # A space, not "": removing a marker must not join what surrounds it into a new one.
+    text = " ".join(text.split()).replace(_FENCE_OPEN, " ").replace(_FENCE_CLOSE, " ")
     return text[:limit]
 
 
