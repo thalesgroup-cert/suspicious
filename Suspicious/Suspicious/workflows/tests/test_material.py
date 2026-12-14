@@ -4,6 +4,8 @@ from unittest import mock
 
 from django.test import TestCase
 
+from connectors.contrib.domain_intel.names import find_lookalike
+
 from workflows import checks
 from workflows.checks import CHECKS, DONE, FAILED
 from workflows.material import MAX_EML_BYTES, from_bytes, from_case
@@ -57,6 +59,16 @@ class ReadingTests(TestCase):
         self.assertEqual(len(links), 20)
         self.assertTrue(all(len(i.label) <= 300 for i in material.items))
 
+    def test_a_mail_with_thousands_of_hosts_is_bounded(self):
+        started = time.monotonic()
+        with mails.ours(), mock.patch("workflows.material.find_lookalike", wraps=find_lookalike) as judged:
+            material = from_bytes(mails.newsletter(links=5000))
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertLessEqual(judged.call_count, 200)  # only the first domains are scored to pick the worst
+        self.assertEqual(material.left_out["link"], 4980)  # extraction stops early, what it skipped is counted
+        self.assertGreater(material.left_out["domain"], 0)
+        self.assertEqual(len([i for i in material.items if i.type == "domain"]), 20)
+
     def test_the_worst_links_are_kept(self):
         raw = mails.newsletter(links=40).replace(b"https://news39.", b"https://login.example.org@news39.")
         with mails.ours():
@@ -84,13 +96,23 @@ class SenderTests(TestCase):
         with mails.ours(trusted=["gw.meridiangroup.example"]):
             self.assertFalse(from_bytes(mails.company_sender()).sender_proven)
         with mails.ours(trusted=["mx.meridiangroup.example"]):  # the control: our own gateway stamped it
-            self.assertTrue(from_bytes(mails.company_sender()).sender_proven)
+            self.assertTrue(from_bytes(mails.company_sender(), headers_trusted=True).sender_proven)
+
+    def test_a_mail_file_does_not_prove_its_own_sender(self):
+        # an uploader writes the headers of a file, the gateway stamp included
+        with mails.ours(trusted=["mx.meridiangroup.example"]):
+            self.assertFalse(from_bytes(mails.company_sender()).sender_proven)
+
+    def test_a_case_whose_mail_cannot_be_read_is_not_proven(self):
+        with mails.ours(trusted=["mx.meridiangroup.example"]):
+            self.assertFalse(from_stored(None, proven=True).sender_proven)
+            self.assertTrue(from_stored(mails.company_sender(), proven=True).sender_proven)
 
     def test_an_error_while_proving_is_not_proven(self):
         with mails.ours(trusted=["mx.meridiangroup.example"]), \
                 mock.patch("workflows.material.authenticated_company_sender", side_effect=RuntimeError), \
                 self.assertLogs("workflows", "WARNING"):
-            self.assertFalse(from_bytes(mails.company_sender()).sender_proven)
+            self.assertFalse(from_bytes(mails.company_sender(), headers_trusted=True).sender_proven)
 
     def test_a_deny_list_error_fails_the_lists_check(self):
         with mails.ours(), mock.patch("workflows.material.get_deny_listed_domains_set", side_effect=RuntimeError):

@@ -2,6 +2,13 @@
 
 Everything that reads a store or a table happens here, once; the checks only read the result. Errors are caught and
 written down: a message that cannot be read is ``msg=None`` with the reason, never an exception.
+
+The two sources do not give the same items, so measurements report them apart:
+
+- a case gives the observables stored with it: ip, hash and file items, and each URL's ``analyzed_url``, are found only
+  there; its sender proof (``ai_may_be_overruled``) fails on any hash, that is on any attachment;
+- a mail file gives links, addresses (the recipients included, which a case does not store as items) and their domains,
+  and never proves its sender unless the caller says the header block came from our own gateway.
 """
 from __future__ import annotations
 
@@ -32,7 +39,8 @@ logger = logging.getLogger("workflows")
 
 MAX_LINKS = 20
 MAX_DOMAINS = 20
-SORTED_LINKS = 200  # links whose points are worked out to pick the worst
+SORTED = 200  # links or domains whose points are worked out to pick the worst
+MAX_FOUND_LINKS = 1000  # distinct links read from a mail file; the others are only counted
 MAX_LABEL = 300
 TYPES = {"url": "link", "domain": "domain", "mail": "address", "ip": "ip", "hash": "hash", "file": "file"}
 _DENY_SOURCE = {"link": "URL", "domain": "Domain", "address": "Mail Address"}
@@ -90,12 +98,12 @@ def _cap(items: list[Item]) -> tuple[list[Item], dict[str, int]]:
     company = company_domains()
     keywords, watched = watcher_brand()
     links = [i for i in items if i.type == "link"]
-    head = sorted(links[:SORTED_LINKS], key=lambda i: -url_facts.total(url_facts.evaluate(value(i), company | watched, keywords)))
-    kept_links = (head + links[SORTED_LINKS:])[:MAX_LINKS]
+    head = sorted(links[:SORTED], key=lambda i: -url_facts.total(url_facts.evaluate(value(i), company | watched, keywords)))
+    kept_links = (head + links[SORTED:])[:MAX_LINKS]
     checked = {host_of(i) for i in kept_links}
     domains = [i for i in items if i.type == "domain" and host_of(i) not in checked]
-    domains.sort(key=lambda i: -total(from_lookalike(find_lookalike(host_of(i), company), host_of(i))))
-    kept_domains = domains[:MAX_DOMAINS]
+    head = sorted(domains[:SORTED], key=lambda i: -total(from_lookalike(find_lookalike(host_of(i), company), host_of(i))))
+    kept_domains = (head + domains[SORTED:])[:MAX_DOMAINS]
     left_out = {k: n for k, n in (("link", len(links) - len(kept_links)), ("domain", len(domains) - len(kept_domains))) if n}
     others = [i for i in items if i.type not in ("link", "domain")]
     return kept_links + kept_domains + others, left_out
@@ -111,7 +119,7 @@ def _deny(items: list[Item]) -> str:
     return ""
 
 
-def _build(msg, error, items, case, items_error, proof) -> Material:
+def _build(msg, error, items, case, items_error, proof, skipped_links=0) -> Material:
     deny_reason, lists_error = "", items_error
     if not items_error:
         try:
@@ -126,6 +134,8 @@ def _build(msg, error, items, case, items_error, proof) -> Material:
             logger.warning("workflows: sender proof failed", exc_info=True)
     try:
         kept, left_out = _cap(items)
+        if skipped_links:
+            left_out["link"] = left_out.get("link", 0) + skipped_links
     except Exception as exc:  # noqa: BLE001 -- items that cannot be ordered cannot be checked
         kept, left_out, items_error = [], {}, items_error or f"the items could not be read ({type(exc).__name__})"
     return Material(msg, error, kept, left_out, deny_reason, proven, case, items_error, lists_error or items_error)
@@ -146,13 +156,20 @@ def from_case(case) -> Material:
         msg, error = None, error or "store unavailable"
     items, items_error = [], ""
     try:
-        for obj, data_type in collect_case_targets(case):
-            if data_type in TYPES:
-                text = getattr(obj, "address", None) or getattr(obj, "value", None) or str(obj)
-                items.append(Item(TYPES[data_type], label(text), obj))
+        items = case_items(case)
     except Exception as exc:  # noqa: BLE001
         items_error = f"the items could not be read ({type(exc).__name__})"
-    return _build(msg, error, items, case, items_error, lambda: ai_may_be_overruled(case))
+    return _build(msg, error, items, case, items_error, lambda: msg is not None and ai_may_be_overruled(case))
+
+
+def case_items(case) -> list[Item]:
+    """Every observable stored with the case, before any cap."""
+    items = []
+    for obj, data_type in collect_case_targets(case):
+        if data_type in TYPES:
+            text = getattr(obj, "address", None) or getattr(obj, "value", None) or str(obj)
+            items.append(Item(TYPES[data_type], label(text), obj))
+    return items
 
 
 def _texts(msg):
@@ -165,15 +182,31 @@ def _texts(msg):
             yield (part.get_payload(decode=True) or b"").decode("utf-8", "replace")
 
 
-def _items_of(msg) -> list[Item]:
+def _urls(msg):
+    yield from _hrefs(msg)
+    for text in _texts(msg):
+        for match in _URL.finditer(text):
+            yield match.group(0)
+
+
+def _items_of(msg) -> tuple[list[Item], int]:
+    """The items of a mail file, and how many distinct links past MAX_FOUND_LINKS were only counted."""
     found: dict[tuple[str, str], Item] = {}
+    links, skipped = 0, set()
 
     def add(kind, text):
         text = str(text).strip()
         if text:
             found.setdefault((kind, text), Item(kind, label(text), text if len(label(text)) < len(text) else None))
 
-    for url in [*_hrefs(msg), *(u for text in _texts(msg) for u in _URL.findall(text))]:
+    for url in _urls(msg):
+        url = url.strip()
+        if ("link", url) in found:
+            continue
+        if links >= MAX_FOUND_LINKS:
+            skipped.add(url)
+            continue
+        links += 1
         add("link", url)
     for header in ("From", "Sender", "Reply-To", "To", "Cc"):
         for address in _addresses(msg, header):
@@ -182,7 +215,7 @@ def _items_of(msg) -> list[Item]:
         host = host_of(item)
         if registrable(host) is not None:
             add("domain", host)
-    return list(found.values())
+    return list(found.values()), len(skipped)
 
 
 def _proven(raw: bytes, msg, items: list[Item]) -> bool:
@@ -198,7 +231,9 @@ def _unread(error: str) -> Material:
     return Material(None, error, [], {}, "", False, None, items_error=error, lists_error=error)
 
 
-def from_bytes(raw: bytes) -> Material:
+def from_bytes(raw: bytes, headers_trusted: bool = False) -> Material:
+    """``headers_trusted``: the header block came from our own gateway. A file someone uploads carries the headers its
+    uploader wrote, so by default it proves no sender (as ``trusted_sender.read_mail_headers`` for a web upload)."""
     if len(raw) > MAX_EML_BYTES:
         return _unread("not stored or too large")
     try:
@@ -206,7 +241,9 @@ def from_bytes(raw: bytes) -> Material:
     except Exception:  # noqa: BLE001
         return _unread("the mail could not be parsed")
     try:
-        items, items_error = _items_of(msg), ""
+        (items, skipped), items_error = _items_of(msg), ""
     except Exception as exc:  # noqa: BLE001 -- a broken part: the item checks fail, the message checks still run
-        items, items_error = [], f"the items could not be read ({type(exc).__name__})"
-    return _build(msg, "", items, None, items_error, lambda: _proven(raw, msg, items))
+        items, skipped, items_error = [], 0, f"the items could not be read ({type(exc).__name__})"
+    # a link only counted cannot be shown to be listed
+    proof = lambda: headers_trusted and not skipped and _proven(raw, msg, items)  # noqa: E731
+    return _build(msg, "", items, None, items_error, proof, skipped)

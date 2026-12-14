@@ -5,7 +5,8 @@ from django.test import TestCase
 from cortex_job.models import Analyzer, AnalyzerReport
 from url_process.models import URL
 from workflows.checks import CHECKS, DONE, FAILED, NO_DATA, NOTHING, SKIPPED, CheckResult, declared_outputs, way_out
-from workflows.material import Item, Material, from_bytes
+from connectors.models import ConnectorState
+from workflows.material import Item, Material, from_bytes, parse
 
 from . import mails
 
@@ -45,7 +46,22 @@ class StatusTests(TestCase):
         self.assertEqual([(r.status, r.detail) for r in results], [(FAILED, "ValueError")])
 
 
+class ConversationTests(TestCase):
+    def test_no_company_directory_is_asked(self):
+        ConnectorState.objects.create(name="mail_consistency", enabled=True)
+        material = Material(msg=parse(mails.plain()), error="", items=[], left_out={}, deny_reason="", sender_proven=False,
+                            case=object())
+        with mails.ours(), mock.patch("connectors.contrib.mail_consistency.connector.build_directory",
+                                      side_effect=AssertionError("directory asked")):
+            results = CHECKS["base.conversation"].run(material)
+        self.assertEqual([r.status for r in results], [DONE])
+
+
 class FindingTests(TestCase):
+    def test_a_mail_with_no_from_has_no_sender_domain(self):
+        sender = [r for r in run(mails.no_from(), "base.domains") if r.item is None]
+        self.assertEqual([(r.status, r.detail) for r in sender], [(NO_DATA, "no From")])
+
     def test_an_executable_attachment(self):
         results = run(mails.executable_attachment(), "base.attachments")
         self.assertEqual(results[0].status, DONE)
@@ -91,21 +107,32 @@ class ReputationTests(TestCase):
     def material(self, items):
         return Material(msg=None, error="", items=items, left_out={}, deny_reason="", sender_proven=False, case=object())
 
+    def reputation(self, items, targets):
+        with mock.patch("workflows.material.collect_case_targets", return_value=targets):
+            return CHECKS["connector.reputation"].run(self.material(items))
+
     def test_reputation_reads_reports_and_starts_nothing(self):
         with mock.patch("connectors.engines.dispatch", side_effect=AssertionError("started")), \
                 mock.patch("requests.Session.send", side_effect=AssertionError("called out")):
-            results = CHECKS["connector.reputation"].run(self.material([Item("link", self.url.address, self.url)]))
+            results = self.reputation([Item("link", self.url.address, self.url)], [(self.url, "url")])
         self.assertEqual([r.status for r in results], [DONE])
         self.assertEqual(results[0].outputs, {"worst": "Dangerous", "sources": 1})  # the base check's own report is left out
         self.assertEqual([s.name for s in results[0].sources], ["VirusTotal_GetReport"])
 
     def test_no_report_is_no_data_and_no_item_is_nothing(self):
         other = URL.objects.create(address="https://quiet.example/")
-        self.assertEqual([r.status for r in CHECKS["connector.reputation"].run(self.material([Item("link", other.address, other)]))],
-                         [NO_DATA])
-        self.assertEqual([r.status for r in CHECKS["connector.reputation"].run(self.material([]))], [NOTHING])
+        self.assertEqual([r.status for r in self.reputation([], [(other, "url")])], [NO_DATA])
+        self.assertEqual([r.status for r in self.reputation([], [])], [NOTHING])
+
+    def test_a_flagged_link_past_the_cap_is_read(self):
+        quiet = [URL.objects.create(address=f"https://quiet{n}.example/") for n in range(25)]
+        kept = [Item("link", u.address, u) for u in quiet[:20]]
+        results = self.reputation(kept, [(u, "url") for u in quiet] + [(self.url, "url")])
+        done = [r for r in results if r.status == DONE]
+        self.assertEqual([(r.item.label, r.outputs["worst"]) for r in done], [(self.url.address, "Dangerous")])
+        self.assertEqual(len(results), 26)
 
     def test_every_source_failed_is_failed(self):
         AnalyzerReport.objects.update(status="Failure")
-        results = CHECKS["connector.reputation"].run(self.material([Item("link", self.url.address, self.url)]))
+        results = self.reputation([], [(self.url, "url")])
         self.assertEqual([r.status for r in results], [FAILED])

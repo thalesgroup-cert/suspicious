@@ -77,20 +77,8 @@ def _headers(m: Material) -> list[CheckResult]:
     return results
 
 
-def _directory(m: Material):
-    """The company directory, only for a case whose mail_consistency connector is enabled."""
-    from connectors.contrib.mail_consistency.connector import build_directory
-    from connectors.models import ConnectorState
-    from settings.config import get_section
-
-    if m.case is None or not ConnectorState.objects.filter(name="mail_consistency", enabled=True).exists():
-        return None
-    config = get_section("integrations.mail_consistency")
-    return build_directory(config) if config.get("directory_check", True) is not False else None
-
-
 def _conversation(m: Material) -> list[CheckResult]:
-    facts = _convert(consistency.evaluate(m.msg, directory=_directory(m), own_domains=mat.company_domains()))
+    facts = _convert(consistency.evaluate(m.msg, own_domains=mat.company_domains()))
     return [CheckResult(DONE, outputs={"points": total(facts)}, facts=facts)]
 
 
@@ -138,7 +126,8 @@ def _domains(m: Material) -> list[CheckResult]:
         try:
             address = next(iter(consistency._addresses(m.msg, "From")), "")
             host = address.rpartition("@")[2].strip().lower().rstrip(".")
-            sender, sender_domain = _domain_result(host, None), registrable(host)
+            sender = _domain_result(host, None) if address else CheckResult(NO_DATA, detail="no From")
+            sender_domain = registrable(host)
         except Exception as exc:  # noqa: BLE001
             sender, sender_domain = CheckResult(FAILED, detail=type(exc).__name__), None
     # the sender's domain is a fact about the message, so it does not come back as an item
@@ -168,9 +157,8 @@ def _reputation(m: Material) -> list[CheckResult]:
 
     if m.case is None:
         return [CheckResult(SKIPPED, detail="no stored reports for a mail file")]
-    if m.items_error:
-        return [CheckResult(FAILED, detail=m.items_error)]
-    items = [i for i in m.items if i.type in _REPORT_FIELD and getattr(i.obj, "pk", None) is not None]
+    # every stored observable, not only those kept after the cap: a link past it that a source flagged must count
+    items = [i for i in mat.case_items(m.case) if i.type in _REPORT_FIELD and getattr(i.obj, "pk", None) is not None]
     if not items:
         return [CheckResult(NOTHING)]
     left_alone = {URL_EVIDENCE, LOOKALIKE, MAIL_SIGNALS_ANALYZER, ATTACHMENT_CHECKS_ANALYZER, MAIL_CONSISTENCY_ANALYZER,
