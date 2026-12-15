@@ -453,6 +453,15 @@ class SubmissionTicketView(APIView):
             )
             return Response({"detail": "TheHive push failed."},
                             status=status.HTTP_502_BAD_GATEWAY)
+        except Exception as exc:
+            # Any other failure still leaves its audit line; only the class name is recorded, never the text.
+            logger.exception("TheHive push failed unexpectedly for case %s", case.id)
+            log_thehive_push(
+                user=request.user, case_id=case.id, alert_id=case.thehive_alert_id,
+                outcome="failed", ip=ip, error=type(exc).__name__,
+            )
+            return Response({"detail": "TheHive push failed."},
+                            status=status.HTTP_502_BAD_GATEWAY)
         log_thehive_push(
             user=request.user, case_id=case.id, alert_id=result["alert_id"],
             outcome=result["status"], ip=ip,
