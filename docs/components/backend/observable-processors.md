@@ -57,7 +57,7 @@ Pure, independently testable helpers:
 4. Return `URLAnalysisPlan(to_analyze, to_reuse, skipped)`.
 
 A `reused` row never carries its own report; it resolves results by following
-`analyzed_url`. Reuse across cases is not done here: `connectors.engines` reuses a
+`analyzed_url`. Reuse across cases is not done here: `connectors.engines` reuses, for an engine that opts in (`reusable_results`, Cortex), a
 recent `Success` report of the same analyzer on the same value when
 `analysis.reuse_hours` is set (see CONFIG.md). The planner is **best-effort, fail-open** — any per-URL error
 (malformed URL, `tldextract` miss, DB error) logs and treats the URL as

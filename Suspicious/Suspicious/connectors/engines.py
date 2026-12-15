@@ -223,31 +223,43 @@ def _reuse_hours(data_type: str) -> int:
     return hours if type(hours) is int and hours > 0 else 0  # bool is not a number here
 
 
-def _reuse(value, name, entry, data_type, case) -> str | None:
+REUSE_SETTLE_SECONDS = 60  # a report saved more recently may not be scored yet
+PLACEHOLDER = {"ongoing": "analysis"}
+
+
+def _reuse(connector, value, name, entry, data_type, case) -> str | None:
     """The ledger job id of a Success report of this analyzer on this IOC row, younger than its window,
     after giving ``case`` its own finished row on it; None when there is none. The ledger already lets
-    cases share a job, and a case finds its reports through the IOC row, which cases share by value."""
-    hours = _reuse_hours(data_type)
+    cases share a job, and a case finds its reports through the IOC row, which cases share by value.
+    Fail open: any error means the analyzer runs."""
+    hours = _reuse_hours(data_type) if getattr(connector, "reusable_results", False) else 0
     if not hours:
         return None
     from cortex_job.models import AnalyzerReport, CaseAnalyzerJob
 
-    now = timezone.now()
-    report = (
-        AnalyzerReport.objects
-        .filter(type=data_type, status="Success", analyzer__name=entry.name, analyzer__source=name,
-                creation_date__gte=now - timedelta(hours=hours), **{data_type: value})
-        .select_related("analyzer").order_by("-creation_date").first()
-    )
-    if report is None:
+    try:
+        now = timezone.now()
+        report = (
+            AnalyzerReport.objects
+            .filter(type=data_type, status="Success", analyzer__name=entry.name, analyzer__source=name,
+                    creation_date__gte=now - timedelta(hours=hours),
+                    last_update__lte=now - timedelta(seconds=REUSE_SETTLE_SECONDS),
+                    **{data_type: value})
+            .exclude(report_full=PLACEHOLDER)
+            .select_related("analyzer").order_by("-creation_date").first()
+        )
+        if report is None:
+            return None
+        # get_or_create: a second dispatch, or a race, meets the unique (case, job) row instead of adding one
+        CaseAnalyzerJob.objects.get_or_create(
+            case=case, cortex_job_id=report.cortex_job_id,
+            defaults={"analyzer": report.analyzer, "analyzer_report": report,
+                      "status": CaseAnalyzerJob.STATUS_SUCCESS, "completed_at": now},
+        )
+        return report.cortex_job_id
+    except Exception as exc:  # noqa: BLE001  # the class name only
+        logger.warning("Reuse lookup for %s failed (%s): analyzer runs", entry.name, type(exc).__name__)
         return None
-    # get_or_create: a second dispatch, or a race, meets the unique (case, job) row instead of adding one
-    CaseAnalyzerJob.objects.get_or_create(
-        case=case, cortex_job_id=report.cortex_job_id,
-        defaults={"analyzer": report.analyzer, "analyzer_report": report,
-                  "status": CaseAnalyzerJob.STATUS_SUCCESS, "completed_at": now},
-    )
-    return report.cortex_job_id
 
 
 def _start(connector, name, entry, value, data_type, data_value, case, force=False) -> str | None:
@@ -261,7 +273,7 @@ def _start(connector, name, entry, value, data_type, data_value, case, force=Fal
         _failed_start(name, case, entry.name, "id too long")
         return None
 
-    if not force and (reused := _reuse(value, name, entry, data_type, case)):
+    if not force and (reused := _reuse(connector, value, name, entry, data_type, case)):
         return reused
 
     try:

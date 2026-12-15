@@ -9,6 +9,7 @@ from django.utils import timezone
 from case_handler.models import Case, CaseHasNonFileIocs
 from common.http_client import BREAKERS
 from connectors import engines
+from connectors.contrib.fixture.connector import FixtureEngineConnector
 from connectors.models import ConnectorState
 from connectors.registry import ConnectorRegistry
 from connectors.tests.test_engines_dispatch import CONFIGS, e, make_engine
@@ -32,6 +33,7 @@ class EngineReuseTest(TestCase):
         self.addCleanup(patcher.stop)
         self.fake = make_engine("fake_a")
         self.fake.offered, self.fake.started = [e("VT")], []
+        self.fake.reusable_results = True
         registry = ConnectorRegistry()
         registry.register(self.fake)
         for target in ("connectors.engines.registry", "connectors.delivery.registry",
@@ -54,7 +56,8 @@ class EngineReuseTest(TestCase):
         CaseAnalyzerJob.objects.all().delete()
         engines.dispatch(value or self.url, data_type, self.case)
         reports = AnalyzerReport.objects.filter(**{data_type: value or self.url})
-        reports.update(status=status, creation_date=timezone.now() - age)
+        reports.update(status=status, creation_date=timezone.now() - age,
+                       last_update=timezone.now() - age, report_full={"done": 1})
         CaseAnalyzerJob.objects.update(status=status)
         self.fake.started.clear()
         return reports.first()
@@ -103,10 +106,48 @@ class EngineReuseTest(TestCase):
 
     def test_age_counts_from_the_report_creation_not_its_last_update(self):
         self.first_run(age=timedelta(hours=25))
-        AnalyzerReport.objects.update(last_update=timezone.now())
+        AnalyzerReport.objects.update(last_update=timezone.now() - timedelta(hours=2))
         with reuse(ON):
             engines.dispatch(self.url, "url", self.case2)
         self.assertEqual(len(self.fake.started), 1)
+
+    def test_a_report_saved_a_moment_ago_is_not_reused(self):
+        self.first_run()
+        AnalyzerReport.objects.update(last_update=timezone.now() - timedelta(seconds=10))
+        with reuse(ON):
+            engines.dispatch(self.url, "url", self.case2)
+        self.assertEqual(len(self.fake.started), 1)
+
+    def test_a_placeholder_body_is_not_reused(self):
+        self.first_run()
+        AnalyzerReport.objects.update(report_full={"ongoing": "analysis"})
+        with reuse(ON):
+            engines.dispatch(self.url, "url", self.case2)
+        self.assertEqual(len(self.fake.started), 1)
+
+    def test_an_engine_that_did_not_opt_in_never_reuses(self):
+        self.first_run()
+        self.fake.reusable_results = False
+        with reuse(ON):
+            engines.dispatch(self.url, "url", self.case2)
+        self.assertEqual(len(self.fake.started), 1)
+
+    def test_only_the_cortex_connector_opts_in(self):
+        from connectors.base import Connector
+        from connectors.contrib.cortex.connector import CortexConnector
+        self.assertTrue(CortexConnector.reusable_results)
+        self.assertFalse(Connector.reusable_results)
+
+    def test_a_failing_lookup_runs_the_analyzer(self):
+        from django.db import DatabaseError
+        self.first_run()
+        with reuse(ON), mock.patch("cortex_job.models.AnalyzerReport.objects") as objs, \
+                self.assertLogs("connectors.engines", "WARNING") as logs:
+            objs.filter.side_effect = DatabaseError("secret detail")
+            engines.dispatch(self.url, "url", self.case2)
+        self.assertEqual(len(self.fake.started), 1)
+        self.assertIn("DatabaseError", logs.output[0])
+        self.assertNotIn("secret", logs.output[0])
 
     def test_force_always_runs(self):
         self.first_run()
@@ -141,7 +182,7 @@ class EngineReuseTest(TestCase):
         with reuse({"file": 24, "mail_body": 24, "mail_header": 24, "mail_archive": 24}), \
                 mock.patch("cortex_job.models.AnalyzerReport.objects") as lookup:
             for data_type in ("file", "mail_body", "mail_header", "mail_archive", "mail"):
-                self.assertIsNone(engines._reuse(header_like, "fake_a", e("VT"), data_type, self.case))
+                self.assertIsNone(engines._reuse(self.fake, header_like, "fake_a", e("VT"), data_type, self.case))
             lookup.assert_not_called()
 
     def test_the_same_case_dispatching_twice_keeps_one_row(self):
@@ -177,6 +218,9 @@ class ReuseVerdictTest(FixturePipelineTest):
     def test_a_reused_job_gives_the_same_verdict(self):
         url = URL.objects.create(address="http://evil.example/login")  # one row, as get_or_create shares it
         verdicts = []
+        patcher = mock.patch.object(FixtureEngineConnector, "reusable_results", True, create=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         for reused in (False, True):
             case = self._case()
             case.nonFileIocs = CaseHasNonFileIocs.objects.create(case=case, url=url)
@@ -184,6 +228,7 @@ class ReuseVerdictTest(FixturePipelineTest):
             with reuse(ON if reused else None):
                 self.dispatch(case)
             verdicts.append(self.reconcile(case))
+            AnalyzerReport.objects.update(last_update=timezone.now() - timedelta(minutes=5))
         fresh, shared = verdicts
         self.assertEqual(AnalyzerReport.objects.count(), 1)
         self.assertEqual(CaseAnalyzerJob.objects.values("cortex_job_id").distinct().count(), 1)

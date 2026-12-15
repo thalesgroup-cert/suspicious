@@ -278,7 +278,7 @@ URLs extracted from a reported email are not all dispatched blindly. At
 dispatch time (step 2, mail path only), `plan_url_analysis` collapses
 equivalent URLs by canonical key and caps analysis per registered domain to
 the most interesting URLs. Reusing a recent result of an earlier case is a
-separate rule of the engines, `analysis.reuse_hours` (off by default; see
+separate rule of the outside-lookup engines (Cortex), `analysis.reuse_hours` (off by default; see
 [CONFIG.md](https://github.com/thalesgroup-cert/suspicious/blob/main/CONFIG.md)). Every extracted URL is still recorded; capped ones are
 marked `skipped` and stay analyzable on demand via
 `POST /api/submissions/<id>/urls/<url_id>/analyze/`. The planner is fail-open

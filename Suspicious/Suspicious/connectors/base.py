@@ -214,6 +214,9 @@ class Connector(ABC):
     # True for a dev-only engine whose analyzers must not stay active while it offers nothing or is off:
     # an empty catalogue then deactivates its Analyzer rows (Cortex's empty answer changes nothing).
     deactivate_when_empty: ClassVar[bool] = False
+    # True for an engine whose answer is a lookup in an outside service, so that a recent report may
+    # stand for a new run (analysis.reuse_hours). Local engines reading mutable config keep False.
+    reusable_results: ClassVar[bool] = False
 
     def __init__(self, config: dict):
         self.config = config
