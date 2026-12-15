@@ -106,9 +106,13 @@ The mail parser's cost grows with the square of a header's length, so the checks
   stays under 64,000 bytes; the rest is taken as filler. Received headers are not kept, so such a block shows no hop.
   Such a block is also a fact of the headers check (3 points, see below).
 
-When a header was cut, every check that reads the message adds a failed result ("a header was too long and was cut")
-and the sender is not proven, so the run is at most Inconclusive. `workflow_compare` counts the mails with a cut
-header.
+Each HTML or plain body part is cut to 2,000,000 characters before any check reads it: the sender and conversation
+check shares its code with the live analysis and reads a body whole (17 MB of links took it 165 s; cut, the whole run
+takes a few seconds).
+
+When a header or a body part was cut, every check that reads the message adds a failed result ("a header or a body
+part was too long and was cut") and the sender is not proven, so the run is at most Inconclusive. `workflow_compare`
+counts these mails with the cut headers.
 
 ## Points
 

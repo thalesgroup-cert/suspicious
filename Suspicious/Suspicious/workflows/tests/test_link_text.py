@@ -7,7 +7,7 @@ from unittest import mock
 from django.test import TestCase
 
 from workflows.checks import CHECKS, DONE, FAILED
-from workflows.material import MAX_BODY, bodies, from_bytes, from_case, parse
+from workflows.material import HEADERS_CUT, MAX_BODY, bodies, from_bytes, from_case, parse
 
 from . import mails
 
@@ -147,7 +147,8 @@ class LinkTextTests(TestCase):
         self.assertEqual((sum(map(len, html)), truncated), (MAX_BODY, True))
         self.assertLess(sum(map(len, plain)), 20)
         results = of_file(BANK + "x" * MAX_BODY)
-        self.assertEqual([(r.status, r.detail) for r in results][1:], [(FAILED, "the body was not read in full")])
+        self.assertEqual([(r.status, r.detail) for r in results][1:],
+                         [(FAILED, "the body was not read in full"), (FAILED, HEADERS_CUT)])
         self.assertEqual(results[0].outputs["mismatches"], 1)
 
     def test_links_past_the_limit_are_never_clean(self):

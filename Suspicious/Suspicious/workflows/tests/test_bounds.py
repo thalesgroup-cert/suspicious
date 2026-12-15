@@ -1,4 +1,6 @@
 """Header shapes whose parsing costs the square of their length: the workflow cuts them first and says so."""
+import email
+import email.policy
 import signal
 import time
 import tracemalloc
@@ -6,8 +8,8 @@ from unittest import mock
 
 from django.test import TestCase
 
-from workflows.checks import FAILED
-from workflows.material import from_bytes
+from workflows.checks import CHECKS, FAILED
+from workflows.material import HEADERS_CUT, MAX_BODY, from_bytes
 from workflows.runner import execute
 from workflows.starter import load
 
@@ -96,7 +98,7 @@ class HeaderBoundsTests(TestCase):
                 self.assertLess(seconds, LIMIT_S, name)
                 self.assertLess(peak, LIMIT_MB, name)
                 details = [r.detail for s in record.steps for r in s.results if r.status == FAILED]
-                self.assertIn("a header was too long and was cut", details, name)
+                self.assertIn(HEADERS_CUT, details, name)
                 self.assertNotEqual(record.verdict.level, "Safe", name)
                 if name in QUICK:
                     self.assertLess(seconds, 2, name)
@@ -217,3 +219,42 @@ class HeaderBoundsTests(TestCase):
             material = from_bytes(msg.as_bytes())
         self.assertFalse(material.headers_cut)
         self.assertEqual(list(material.msg.iter_attachments())[0].get_filename(), "\u6587" * 200 + ".pdf")
+
+
+ANCHORS = H + b"Subject: x\r\nContent-Type: text/html\r\n\r\n" + b'<a href="h">y</a>' * 1_000_000  # 17 MB
+
+
+class BodyBoundsTests(TestCase):
+    """The checks read at most MAX_BODY characters of each body part; a part that was longer is cut, and says so."""
+
+    def test_17_mb_of_anchors_is_cut_and_the_conversation_check_finishes_quickly(self):
+        """The conversation check reads the body with code shared with the live analysis, which has no cap of its own:
+        it took 165 s on this mail. Each body check now reads at most MAX_BODY characters (about 2.5 s each here)."""
+        start = time.monotonic()
+        with mails.ours(), mock.patch("workflows.material.get_deny_listed_domains_set", return_value=set()):
+            material = from_bytes(ANCHORS)
+            results = CHECKS["base.conversation"].run(material)
+        self.assertLess(time.monotonic() - start, 5)
+        self.assertTrue(material.headers_cut)
+        self.assertIn((FAILED, HEADERS_CUT), [(r.status, r.detail) for r in results])
+
+    def test_a_cut_body_part_is_marked_and_never_proves_the_sender(self):
+        for subtype in ("plain", "html"):
+            with self.subTest(subtype):
+                msg = email.message_from_bytes(mails.company_sender(), policy=email.policy.default)
+                msg.set_content("a" * (MAX_BODY + 10), subtype=subtype)
+                with mails.ours(trusted=["mx.meridiangroup.example"]), \
+                        mock.patch("workflows.material.get_deny_listed_domains_set", return_value=set()):
+                    material = from_bytes(msg.as_bytes(), headers_trusted=True)
+                self.assertTrue(material.headers_cut)
+                self.assertFalse(material.sender_proven)
+                self.assertEqual(len(material.msg.get_content()), MAX_BODY + 1)  # bodies() then reads MAX_BODY
+
+    def test_a_body_part_at_the_cap_is_not_cut(self):
+        msg = email.message_from_bytes(mails.company_sender(), policy=email.policy.default)
+        msg.set_content("a" * (MAX_BODY - 1) + "\n")
+        with mails.ours(trusted=["mx.meridiangroup.example"]), \
+                mock.patch("workflows.material.get_deny_listed_domains_set", return_value=set()):
+            material = from_bytes(msg.as_bytes(), headers_trusted=True)
+        self.assertFalse(material.headers_cut)
+        self.assertTrue(material.sender_proven)
