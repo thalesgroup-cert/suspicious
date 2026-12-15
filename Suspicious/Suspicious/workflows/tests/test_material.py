@@ -8,7 +8,7 @@ from connectors.contrib.domain_intel.names import find_lookalike
 
 from workflows import checks
 from workflows.checks import CHECKS, DONE, FAILED
-from workflows.material import MAX_EML_BYTES, from_bytes, from_case
+from workflows.material import MAX_EML_BYTES, from_bytes, from_case, value
 
 from . import mails
 
@@ -73,7 +73,9 @@ class ReadingTests(TestCase):
         raw = mails.newsletter(links=40).replace(b"https://news39.", b"https://login.example.org@news39.")
         with mails.ours():
             material = from_bytes(raw)
-        self.assertIn("@news39.", [i for i in material.items if i.type == "link"][0].label)
+        worst = [i for i in material.items if i.type == "link"][0]
+        self.assertIn("@news39.", value(worst))
+        self.assertEqual(worst.label, "https://news39.northwind-supplies.example/item/...")  # no user name kept
 
     def test_the_same_mail_gives_the_same_facts_from_a_case_and_a_file(self):
         raw = mails.lookalike_sender()
@@ -97,6 +99,15 @@ class SenderTests(TestCase):
             self.assertFalse(from_bytes(mails.company_sender()).sender_proven)
         with mails.ours(trusted=["mx.meridiangroup.example"]):  # the control: our own gateway stamped it
             self.assertTrue(from_bytes(mails.company_sender(), headers_trusted=True).sender_proven)
+
+    def test_trusted_ids_typed_as_one_string_trust_no_server(self):
+        stamped_x = mails.company_sender(stamp="x")
+        with mails.ours(trusted="mx.meridiangroup.example"):
+            material = from_bytes(stamped_x, headers_trusted=True)
+            origin = CHECKS["base.origin"].run(material)[0].outputs["origin"]
+            self.assertFalse(from_bytes(mails.company_sender(), headers_trusted=True).sender_proven)
+        self.assertFalse(material.sender_proven)
+        self.assertEqual(origin, "unknown")
 
     def test_a_mail_file_does_not_prove_its_own_sender(self):
         # an uploader writes the headers of a file, the gateway stamp included

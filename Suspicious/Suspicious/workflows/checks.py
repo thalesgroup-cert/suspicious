@@ -30,8 +30,8 @@ from score_process.scoring.trusted_sender import authenticated_company_sender
 from settings.config import get_config
 
 from . import material as mat
-from .facts import (Fact, _clip, from_content, from_findings, from_link_text, from_lookalike, from_origin, from_shortener,
-                    from_signals, from_wording, total)
+from .facts import (Fact, _clip, from_content, from_findings, from_link_text, from_lookalike, from_origin, from_padding,
+                    from_shortener, from_signals, from_wording, total)
 from .material import Item, Material
 from .wording import categories
 
@@ -89,7 +89,7 @@ def _lists(m: Material) -> list[CheckResult]:
 
 def _headers(m: Material) -> list[CheckResult]:
     signals = collect_signals(m.msg, get_config("scoring.trusted_authserv_ids"))
-    facts = from_signals(signals)
+    facts = from_signals(signals) + (from_padding() if m.headers_padded else [])
     results = [CheckResult(DONE, outputs={"points": total(facts),
                                           "auth_failed": any(f.key.startswith("auth_") and f.key.endswith("_fail") for f in facts)},
                            facts=facts)]
@@ -359,10 +359,11 @@ def _attachments(m: Material) -> list[CheckResult]:
     found = analyse_message(m.msg)
     by_file = from_findings(found["findings"])
     results = []
-    for row in found["attachments"]:
+    for n, row in enumerate(found["attachments"], 1):
         facts = by_file.get(row["name"], [])
         executable = row["real"] in EXECUTABLE_REAL or any(f.key in _EXECUTABLE for f in facts)
-        results.append(CheckResult(DONE, item=Item("attachment", mat.label(row["name"])),
+        # by position: a file name is the sender's text
+        results.append(CheckResult(DONE, item=Item("attachment", f"attachment {n}"),
                                    outputs={"points": total(facts), "executable": executable}, facts=facts))
     if found["unreadable"]:
         results.append(CheckResult(FAILED, detail=f"{found['unreadable']} attachments could not be read"))
@@ -397,28 +398,31 @@ def _reputation(m: Material) -> list[CheckResult]:
     return results
 
 
-def _guarded(run, needs_msg: bool):
+def _guarded(run, needs_msg: bool, reads_mail: bool):
     def guarded(m: Material) -> list[CheckResult]:
         if needs_msg and m.msg is None:
             return [CheckResult(FAILED, detail=m.error)]
         try:
-            return run(m)
+            results = run(m)
         except SoftTimeLimitExceeded:
             raise
         except Exception as exc:  # noqa: BLE001 -- the class name only: an exception's text may quote the mail
             return [CheckResult(FAILED, detail=type(exc).__name__)]
+        # what it read of the message was cut: not a clean answer
+        return results + [CheckResult(FAILED, detail=mat.HEADERS_CUT)] if reads_mail and m.headers_cut else results
     return guarded
 
 
-def _check(key, label, layer, outputs, run, needs_msg=False) -> Check:
-    return Check(key, label, layer, outputs, _guarded(run, needs_msg))
+def _check(key, label, layer, outputs, run, needs_msg=False, reads_mail=True) -> Check:
+    return Check(key, label, layer, outputs, _guarded(run, needs_msg, reads_mail))
 
 
 CHECKS: dict[str, Check] = {c.key: c for c in (
     _check("base.lists", "Allow and deny lists", "base", {"deny_listed": "bool", "sender_proven": "bool"}, _lists),
     _check("base.headers", "Headers", "base", {"points": "int", "auth_failed": "bool"}, _headers, needs_msg=True),
     _check("base.origin", "Where the mail comes from", "base", {"origin": "str", "points": "int"}, _origin, needs_msg=True),
-    _check("base.seen_before", "Sender in earlier reported mails", "base", {"earlier_cases": "int"}, _seen_before),
+    _check("base.seen_before", "Sender in earlier reported mails", "base", {"earlier_cases": "int"}, _seen_before,
+           reads_mail=False),
     _check("base.conversation", "Sender and conversation", "base", {"points": "int"}, _conversation, needs_msg=True),
     _check("base.link_text", "Shown address and QR codes", "base", {"mismatches": "int", "qr_code": "bool", "points": "int"},
            _link_text, needs_msg=True),
@@ -430,7 +434,8 @@ CHECKS: dict[str, Check] = {c.key: c for c in (
     _check("base.links", "Links", "base", {"points": "int"}, _links),
     _check("base.domains", "Sender and other domains", "base", {"points": "int", "lookalike": "bool"}, _domains),
     _check("base.attachments", "Attachments", "base", {"points": "int", "executable": "bool"}, _attachments, needs_msg=True),
-    _check("connector.reputation", "Reputation sources", "connector", {"worst": "str", "sources": "int"}, _reputation),
+    _check("connector.reputation", "Reputation sources", "connector", {"worst": "str", "sources": "int"}, _reputation,
+           reads_mail=False),
 )}
 
 

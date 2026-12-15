@@ -26,6 +26,23 @@ _ATTACHMENT_POINTS = {
     "type_mismatch": 10, "archive_with_executable": 10, "pdf_launch": 10, "padded_name": 10,
     "invisible_name": 6, "encrypted_archive": 4, "office_macros": 3, "pdf_active": 2, "carrier_attachment": 2,
 }
+_ATTACHMENT_NOTES = {
+    "double_extension": "A program named like a document: a double extension.",
+    "rtl_override": "The name holds a right-to-left control that hides the real extension.",
+    "executable_attachment": "A program or a script sent as an attachment.",
+    "macro_in_macro_free_name": "The name says a format without macros, but the file holds a macro project.",
+    "type_mismatch": "The content of the file is not what its name says.",
+    "archive_with_executable": "The archive holds a program or a script.",
+    "pdf_launch": "The PDF can launch a program or a file.",
+    "padded_name": "A long run of spaces pushes the real extension out of sight.",
+    "invisible_name": "The name holds invisible characters.",
+    "encrypted_archive": "The archive is password protected: its content cannot be scanned.",
+    "office_macros": "The Office file holds a macro project.",
+    "pdf_active": "The PDF carries JavaScript or an action at opening.",
+    "carrier_attachment": "A file type that can carry pages or payloads past filters.",
+    "declared_type": "The declared type and the content differ.",
+    "archive_unlisted": "The archive lists too many entries to be opened.",
+}
 SHORTENERS = frozenset({"bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "buff.ly", "rebrand.ly", "cutt.ly",
                         "rb.gy", "shorturl.at", "t.ly"})
 _LOOKALIKE_POINTS = {"lookalike_characters": 12, "close_spelling": 10, "contains_company_name": 6, "other_tld": 3}
@@ -95,8 +112,9 @@ def _auth_facts(results) -> list[Fact]:
                                                f"{k.upper()} failed ({_clip(result[k])}), according to {_clip(result.get('authserv_id') or 'a server of yours')}.")
         elif failed:
             says = ", ".join(f"{k.upper()} {_clip(result[k])}" for k in failed)
+            # the server's name is not kept: the sender may have written it
             facts["auth_fail_unverified"] = Fact("auth_fail_unverified", "auth", 2,
-                                                 f"{says} according to {_clip(result.get('authserv_id') or 'a server that does not name itself')}; no server of yours is named, so it is not verified.")
+                                                 f"{says} according to a server that is not named as one of yours, so it is not verified.")
     return list(facts.values())
 
 
@@ -119,15 +137,19 @@ def from_signals(signals: dict) -> list[Fact]:
         facts.append(Fact("date_skew", "header", 2, f"The Date header is {abs(skew) // 86400} days away from the first server that saw the mail."))
     if rec.get("times_out_of_order"):
         facts.append(Fact("received_out_of_order", "header", 1, "A Received header is stamped more than two minutes before the one under it."))
-    words = [w for k in ("subject_mixed_script_words", "display_mixed_script_words") if isinstance(text.get(k), list) for w in text[k]]
-    if words:
-        facts.append(Fact("mixed_alphabets", "text", 6,
-                          f"A word of the subject or the sender's name mixes alphabets: {_clip(', '.join(map(str, words[:5])))}."))
+    if any(isinstance(text.get(k), list) and text[k] for k in ("subject_mixed_script_words", "display_mixed_script_words")):
+        # the words are not quoted: they are the mail's text
+        facts.append(Fact("mixed_alphabets", "text", 6, "A word of the subject or the sender's name mixes alphabets."))
     hidden = sum(v for k in ("subject_invisible_characters", "display_invisible_characters")
                  if isinstance(v := text.get(k), int) and not isinstance(v, bool))
     if hidden:
         facts.append(Fact("invisible_text", "text", 5, "The subject or the sender's name holds invisible characters."))
     return facts
+
+
+def from_padding() -> list[Fact]:
+    """A header block over the size the checks read: filler that pushes the real headers out of sight."""
+    return [Fact("padded_header_block", "header", 3, "The header block is padded past 64,000 bytes.")]
 
 
 def from_origin(spoofed: bool, reply_elsewhere: str) -> list[Fact]:
@@ -167,7 +189,8 @@ def from_findings(findings: list) -> dict[str, list[Fact]]:
         points = 0 if f.kind == "type_mismatch" and f.level == "info" else _ATTACHMENT_POINTS.get(f.kind, 0)
         kinds = out.setdefault(f.filename, {})
         if f.kind not in kinds or points > kinds[f.kind].points:
-            kinds[f.kind] = Fact(f.kind, "attachment_file", points, _clip(f.detail))
+            # a fixed note: the finding's own text quotes the extension and the type the sender chose
+            kinds[f.kind] = Fact(f.kind, "attachment_file", points, _ATTACHMENT_NOTES.get(f.kind, "The attachment was flagged."))
     return {name: list(kinds.values()) for name, kinds in out.items()}
 
 

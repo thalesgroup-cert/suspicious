@@ -31,13 +31,15 @@ class Row:
     today: str | None = None  # None for a mail file; "" for a case with no verdict of today
     error: str | None = None
     check_failed: bool = False  # at least one step failed
+    headers_cut: bool = False  # a header was cut to its cap
 
 
 def _run(set_name, label, definition, material, layers, today=None) -> Row:
     record = execute(definition, material, layers=layers)
     fired = sorted({f.key for step in record.steps for result in step.results for f in result.facts})
     failed = any(result.status == FAILED for step in record.steps for result in step.results)
-    return Row(set_name, label, record.verdict.level, record.verdict.rule, tuple(fired), today, check_failed=failed)
+    return Row(set_name, label, record.verdict.level, record.verdict.rule, tuple(fired), today, check_failed=failed,
+               headers_cut=material.headers_cut)
 
 
 def _failed(set_name, label, reason) -> Row:
@@ -129,6 +131,7 @@ def summarise(rows: list[Row], set_names=()) -> dict:
             "failed": len(of_set) - len(read),
             "errors": dict(Counter(r.error for r in of_set if r.error)),
             "with_failed_checks": sum(r.check_failed for r in read),
+            "with_cut_headers": sum(r.headers_cut for r in read),
             "workflow": _verdicts([(r.label, r.level) for r in read]),
             "rules": dict(Counter(r.rule for r in read)),
             "facts": {key: dict(labels) for key, labels in sorted(facts.items())},

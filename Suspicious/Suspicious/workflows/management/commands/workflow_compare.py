@@ -97,6 +97,7 @@ class Command(BaseCommand):
         for reason, n in sorted(summary["errors"].items()):
             w(f"  failed, {reason}: {n}")
         w(f"  {summary['with_failed_checks']} mails with a failed check")
+        w(f"  {summary['with_cut_headers']} mails with a header cut to its cap")
         if name != "cases":
             w(NEVER_SAFE)
             w(NO_REPUTATION)

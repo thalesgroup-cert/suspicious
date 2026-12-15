@@ -132,6 +132,43 @@ class ScoringInputTests(TestCase):
             record = run(replace(material(), sender_proven=True), one_check("base.links", required=True))
         self.assertEqual((record.verdict.level, record.verdict.rule), ("Inconclusive", "not-checked"))
 
+    def test_a_workflow_that_checks_nothing_is_never_safe(self):
+        empty = {"subject": "mail", "links": [{"from": "start", "way": "next", "to": "end"}],
+                 "blocks": {"start": {"type": "start"}, "end": {"type": "end"}}}
+        record = run(replace(material(), sender_proven=True), empty)
+        self.assertEqual((record.verdict.level, record.verdict.rule, record.verdict.confidence),
+                         ("Inconclusive", "not-checked", 0))
+
+    def test_without_required_flags_or_with_base_checks_left_out_it_is_never_safe(self):
+        unflagged = load("mail")
+        for block in unflagged["blocks"].values():
+            block.pop("required", None)
+        proven = replace(material(), sender_proven=True)
+        self.assertEqual(run(proven, unflagged).verdict.level, "Safe")  # every base check still ran and answered
+        for definition in (one_check("base.lists"), one_check("base.lists", required=True)):
+            record = run(proven, definition)
+            self.assertEqual((record.verdict.level, record.verdict.rule), ("Inconclusive", "not-checked"))
+            self.assertIn("Headers", record.verdict.reason)
+
+    def test_a_base_check_that_failed_blocks_safe_when_not_flagged_required(self):
+        unflagged = load("mail")
+        unflagged["blocks"]["headers"].pop("required")
+        failing = Check("base.headers", "Headers", "base", {}, lambda m: [CheckResult(FAILED, detail="x")])
+        with mock.patch.dict(CHECKS, {"base.headers": failing}):
+            record = run(replace(material(), sender_proven=True), unflagged)
+        self.assertEqual((record.verdict.level, record.verdict.rule), ("Inconclusive", "not-checked"))
+
+    def test_a_check_not_answered_twice_is_named_once(self):
+        twice = {"subject": "mail", "links": [{"from": "start", "way": "next", "to": "a"},
+                                              {"from": "a", "way": "done", "to": "b"},
+                                              {"from": "a", "way": "failed", "to": "b"}],
+                 "blocks": {"start": {"type": "start"}, "a": {"type": "check", "check": "base.headers"},
+                            "b": {"type": "check", "check": "base.headers"}, "end": {"type": "end"}}}
+        failing = Check("base.headers", "Headers", "base", {}, lambda m: [CheckResult(FAILED, detail="x")])
+        with mock.patch.dict(CHECKS, {"base.headers": failing}):
+            record = run(replace(material(), sender_proven=True), twice)
+        self.assertEqual(record.verdict.reason.count("Headers"), 1)
+
     def test_stored_text_fits_its_column_and_has_no_lone_surrogate(self):
         def long(m):
             return [CheckResult(FAILED, detail="\ud800" + "d" * 900)]

@@ -49,7 +49,7 @@ class StatusTests(TestCase):
 class ConversationTests(TestCase):
     def test_no_company_directory_is_asked(self):
         ConnectorState.objects.create(name="mail_consistency", enabled=True)
-        material = Material(msg=parse(mails.plain()), error="", items=[], left_out={}, deny_reason="", sender_proven=False,
+        material = Material(msg=parse(mails.plain())[0], error="", items=[], left_out={}, deny_reason="", sender_proven=False,
                             case=object())
         with mails.ours(), mock.patch("connectors.contrib.mail_consistency.connector.build_directory",
                                       side_effect=AssertionError("directory asked")):
@@ -65,7 +65,7 @@ class FindingTests(TestCase):
     def test_an_executable_attachment(self):
         results = run(mails.executable_attachment(), "base.attachments")
         self.assertEqual(results[0].status, DONE)
-        self.assertEqual((results[0].item.type, results[0].item.label), ("attachment", "invoice.pdf.exe"))
+        self.assertEqual((results[0].item.type, results[0].item.label), ("attachment", "attachment 1"))  # not its name
         self.assertTrue(results[0].outputs["executable"])
         self.assertEqual(results[0].facts[0].key, "double_extension")
 

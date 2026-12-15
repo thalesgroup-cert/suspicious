@@ -205,6 +205,13 @@ class FinalisationTests(Base):
             self.start(self.mail_case())
         self.assertEqual(WorkflowRun.objects.get().state, "pending")
 
+    def test_a_tasks_module_that_cannot_be_imported_leaves_the_run_waiting(self):
+        set_mode("compare")
+        case = self.mail_case()
+        with mock.patch.dict("sys.modules", {"workflows.tasks": None}), self.assertLogs("workflows", "WARNING"):
+            self.start(case)
+        self.assertEqual(WorkflowRun.objects.get().state, "pending")
+
 
 class TaskTests(Base):
     def test_a_redelivered_task_changes_nothing(self):

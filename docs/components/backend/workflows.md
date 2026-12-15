@@ -24,8 +24,12 @@ It does not decide anything yet.
 The connectors whose code the checks reuse (`url_evidence`, `mail_consistency`, `attachment_checks`, `mail_signals`,
 `domain_intel`) do not need to be enabled, and their connector settings are not read.
 
-The tables hold no mail body, header block or attachment content. They do hold the labels of links, domains and
-addresses, attachment names, and fact notes that quote short pieces of the mail. A case's runs are deleted with the case.
+The tables hold no mail body, header block or attachment content, no words of the subject or the sender's name, and no
+attachment name. They hold the labels of domains and addresses, of links as their host and the first segment of their
+path, up to 100 characters, with "/..." when there is more (no later segment, ";" parameter, query, fragment, user name or
+port), attachments as "attachment 1", "attachment 2", and fact notes that name domains and hosts. Attachment notes are
+fixed sentences per finding: they do not quote the extension or the declared type. A server name from an Authentication-Results header is kept only when it is one of the trusted
+servers. A case's runs are deleted with the case.
 
 ## Switching it on
 
@@ -69,9 +73,31 @@ parent of it, is denied when it is on the domain deny list, on the campaign doma
 A check leaves by `done`, `no_data` or `failed`. A required check is **not answered** when it failed, was skipped or had
 no data for any of its results. This can only turn a result that would be Safe or "nothing found" into "not checked".
 
+Whatever a workflow marks required, the base checks other than earlier mails of the sender (lists, origin, headers,
+conversation, links, shown address, content, wording, domains, attachments) count as required for Safe: a run that left
+one out, or in which one was not answered, is at most Inconclusive (`not-checked`). A workflow with no check gives
+Inconclusive with confidence 0. This is enforced when the run is scored, not by the starter file.
+
 At most 20 links and 20 domains are checked, those with the most points first; only the first 200 of each are ranked.
 The others are counted and shown. From a mail file, at most 1000 distinct links are read and the rest only counted. The
 reputation check is not limited: it reads every stored observable of the case. A mail over 40 MB is not read. A run has 240 seconds; checks not started by then fail.
+
+The mail parser's cost grows with the square of a header's length, so the checks read headers up to a cap:
+
+- 8,000 characters of a header value; 16,000 of an address header (From, Sender, Reply-To, To, Cc, Bcc, Resent-*), about
+  250 recipients written `"Lastname, Firstname" <address>`; 1,000 of an address header made mostly of quotes, commas or
+  backslashes, which cost the parser the most;
+- 1,000 characters of a `Content-*` header of a MIME part, and 256,000 characters for all the headers after the
+  message's own block (parts and attached mails); past that, part headers are read empty;
+- a header block over 64,000 bytes keeps only the headers the checks need, wherever they sit (From, Sender, Reply-To, To,
+  Cc, Subject, Date, Message-ID, In-Reply-To, References, MIME-Version, Content-Type, Content-Transfer-Encoding,
+  Content-Disposition, Content-ID, Content-Description, Authentication-Results, Received-SPF, ARC-Authentication-Results,
+  DKIM-Signature), each cut to 8,000 bytes; the rest is taken as filler. Such a block is also a fact of the headers check
+  (3 points, see below).
+
+When a header was cut, every check that reads the message adds a failed result ("a header was too long and was cut")
+and the sender is not proven, so the run is at most Inconclusive. `workflow_compare` counts the mails with a cut
+header.
 
 ## Points
 
@@ -144,11 +170,14 @@ follow their own rules and are not changed by these.
 | Reply-To on another domain | 2 | header (8) |
 | Date more than a day away from the first server | 2 | header (8) |
 | Received headers out of order | 1 | header (8) |
+| Header block over 64,000 bytes (padded) | 3 | header (8) |
 | A word of the subject or sender name mixes alphabets | 6 | text (8) |
 | Invisible characters in the subject or sender name | 5 | text (8) |
 
 SPF and DKIM failures are not counted when DMARC passed. A trusted server is one named in
-`scoring.trusted_authserv_ids`. When that list is set, results stamped by other servers are ignored.
+`scoring.trusted_authserv_ids`. When that list is set, results stamped by other servers are ignored. The setting must
+be a JSON list of server names; any other value, a single string included, names no server (the Django admin refuses
+to save one).
 
 ### Sender and conversation
 
