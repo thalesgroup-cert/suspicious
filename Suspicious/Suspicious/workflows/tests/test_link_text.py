@@ -1,5 +1,6 @@
 import json
 import time
+import tracemalloc
 from types import SimpleNamespace
 from unittest import mock
 
@@ -10,7 +11,8 @@ from workflows.material import MAX_BODY, bodies, from_bytes, from_case, parse
 
 from . import mails
 
-BANK = '<a href="https://login.evil.example/secret-path?u=sam">https://www.bank.example/account</a>'
+# example.com/.net/.org: a shown name counts only on a real public suffix, which .example is not
+BANK = '<a href="https://login.example.net/secret-path?u=sam">https://www.example.com/account</a>'
 QR = "https://qr-target.example/token-9f8e"
 
 
@@ -41,11 +43,11 @@ def of_file(html):
 
 class LinkTextTests(TestCase):
     def test_a_shown_address_that_goes_to_another_site(self):
-        [result] = of_file(BANK + BANK.replace("login.evil", "other.evil"))
+        [result] = of_file(BANK + BANK.replace("login.", "other."))
         self.assertEqual((result.status, result.item, result.outputs),
                          (DONE, None, {"mismatches": 2, "qr_code": False, "points": 6}))
         self.assertEqual([(f.key, f.points, f.note) for f in result.facts],
-                         [("shown_address_differs", 6, "A link shows bank.example and goes to evil.example.")])
+                         [("shown_address_differs", 6, "A link shows example.com and goes to example.net.")])
 
     def test_a_link_that_shows_words_is_not_judged(self):
         [result] = of_file('<a href="https://evil.example/x">Click here</a>')
@@ -53,15 +55,52 @@ class LinkTextTests(TestCase):
 
     def test_a_rewritten_link_is_judged_on_the_original(self):
         wrapped = "https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2F{}%2Fx&data=1"
-        link = '<a href="{}">https://bank.example</a>'
-        [same] = of_file(link.format(wrapped.format("bank.example")))
-        [other] = of_file(link.format(wrapped.format("evil.example")))
+        link = '<a href="{}">https://example.com</a>'
+        [same] = of_file(link.format(wrapped.format("example.com")))
+        [other] = of_file(link.format(wrapped.format("example.net")))
         self.assertEqual((same.outputs["mismatches"], other.outputs["mismatches"]), (0, 1))
-        self.assertIn("goes to evil.example", other.facts[0].note)
+        self.assertIn("goes to example.net", other.facts[0].note)
 
     def test_an_ip_address_target_is_not_named_as_a_domain(self):
-        [result] = of_file('<a href="http://192.0.2.7/x">bank.example</a>')
-        self.assertEqual(result.facts[0].note, "A link shows bank.example and goes to an IP address.")
+        [result] = of_file('<a href="http://192.0.2.7/x">example.com</a>')
+        self.assertEqual(result.facts[0].note, "A link shows example.com and goes to an IP address.")
+
+    def test_a_long_shown_host_is_named_as_it_is(self):
+        host = ("a" * 60 + ".") * 3 + "example.com"  # past the 200 characters the finder keeps of a text
+        [result] = of_file(f'<a href="https://example.net">https://{host}</a>')
+        self.assertEqual((result.status, result.facts[0].note), (DONE, "A link shows example.com and goes to example.net."))
+
+    def test_a_long_userinfo_does_not_reach_the_note(self):
+        [result] = of_file(f'<a href="https://{"u" * 600}@example.net/">example.com</a>')
+        self.assertEqual(result.facts[0].note, "A link shows example.com and goes to example.net.")
+
+    def test_text_without_a_public_suffix_is_no_address(self):
+        for shown in ("12.99", "v2.0", "report.pdf", "Mr.Smith", "github.io", "www.github.io", "192.0.2.1"):
+            [result] = of_file(f'<a href="https://example.net/x">{shown}</a>')
+            self.assertEqual((result.status, result.outputs["mismatches"], result.facts), (DONE, 0, []), shown)
+
+    def test_a_long_shown_url_still_counts(self):
+        [result] = of_file(f'<a href="https://example.net">https://example.com/{"p" * 5000}</a>')
+        self.assertEqual(result.outputs["mismatches"], 1)
+
+    def test_a_shown_host_longer_than_a_host_can_be_is_no_address(self):
+        [result] = of_file(f'<a href="https://example.net">{"a." * 2000}example.com</a>')
+        self.assertEqual((result.status, result.outputs["mismatches"]), (DONE, 0))
+
+    def test_nested_links_sharing_a_huge_text_stay_cheap(self):
+        html = "".join(f'<a href="https://example.net/{n}">' for n in range(1000)) + "https://example.com/" + "p" * 500_000
+        with mails.ours():
+            material = from_bytes(html_mail(html))
+        tracemalloc.start()
+        try:
+            started = time.monotonic()
+            [result] = link_text(material)
+            elapsed, peak = time.monotonic() - started, tracemalloc.get_traced_memory()[1]
+        finally:
+            tracemalloc.stop()
+        self.assertEqual(result.outputs["mismatches"], 1000)
+        self.assertLess(peak, 100_000_000)
+        self.assertLess(elapsed, 30)
 
     def test_a_case_with_a_qr_code(self):
         material = from_stored(html_mail(BANK), [{"flag": "qr_code", "detail": QR}])
@@ -97,7 +136,7 @@ class LinkTextTests(TestCase):
         self.assertEqual(results[0].outputs["mismatches"], 1)
 
     def test_links_past_the_limit_are_never_clean(self):
-        results = of_file('<a href="https://bank.example">ok</a>' * 1000 + BANK)
+        results = of_file('<a href="https://example.com">ok</a>' * 1000 + BANK)
         self.assertEqual([r.status for r in results], [DONE, FAILED])
 
     def test_hostile_html_is_read_in_bounded_time(self):

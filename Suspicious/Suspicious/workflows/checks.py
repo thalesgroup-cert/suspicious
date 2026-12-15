@@ -151,12 +151,14 @@ def _link_text(m: Material) -> list[CheckResult]:
         anchors = len(_ANCHOR.findall(part))
         if anchors and budget > 0:
             # _find, not find_link_mismatches: that one answers "none" when it cannot parse, here that must fail
-            found.update({(f["shown"].lower(), f["target"]): f for f in link_mismatch._find(part, budget)})
+            for shown, target, stored in link_mismatch._find(part, budget):
+                # a name on no public suffix ("report.pdf", "v2.0") is not a shown address
+                if link_mismatch._tld(shown).top_domain_under_public_suffix:
+                    found[(stored["shown"].lower(), stored["target"])] = (shown, target)
         budget -= anchors
     first = next(iter(found.values()), None)
     if first:
-        first = (_domain_of(link_mismatch._ADDRESS.match(first["shown"]).group(1).lower()),
-                 _domain_of(link_mismatch._host(first["target"])))
+        first = (_domain_of(first[0].lower()), _domain_of(first[1]))
     facts = from_link_text(first, bool(m.qr_code))
     results = [CheckResult(DONE, outputs={"mismatches": len(found), "qr_code": bool(m.qr_code), "points": total(facts)},
                            facts=facts, detail="QR codes are not read from a mail file" if m.qr_code is None else "")]
