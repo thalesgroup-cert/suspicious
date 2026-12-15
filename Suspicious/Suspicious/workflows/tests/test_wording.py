@@ -57,6 +57,28 @@ class CategoriesTests(SimpleTestCase):
                    "C'est urgent.", "Répondez immédiatement.", "Sous 48 heures.", "Dans les 24h.",
                    "Votre compte sera suspendu.", "À faire d’urgence.")
 
+    def test_more_asking_phrases(self):
+        self.check(CRED, "Verify your email.", "Please verify your email address to keep your account.",
+                   "Vérifiez votre adresse e-mail.", "Votre mot de passe expirera demain.",
+                   "Votre mot de passe va bientôt expirer.")
+        self.check(URGENT, "Your account will be permanently closed", "Your account will soon be suspended",
+                   "Your account has been suspended", "Your account has been locked",
+                   "Votre compte sera définitivement supprimé", "Votre compte sera bientôt fermé",
+                   "Votre compte a été bloqué", "Dans un délai de 24 heures", "À faire dʼurgence.")
+        self.check(PAY, "Could you pick up a few gift cards", "Please purchase some Google Play gift cards",
+                   "J'ai besoin de cartes cadeaux Amazon", "We have changed our bank account",
+                   "Our bank details have changed", "Please update the bank details for my salary",
+                   "Nos coordonnées bancaires ont changé", "J'ai besoin que vous effectuiez un virement",
+                   "Il faut que tu achètes des cartes cadeaux")
+
+    def test_a_denial_or_a_neighbouring_word_is_not_a_request(self):
+        self.check(set(), "Please confirm your attendance, account managers included.",
+                   "Merci de confirmer votre présence\nCompte rendu joint", "No payment is required.",
+                   "Please find attached the invoice for your records, no payment is due.",
+                   "there is no outstanding balance", "Aucune facture impayée.", "Please confirm your attendance by email.",
+                   "Update your email preferences at any time.", "Your account will not be closed.",
+                   "Votre compte ne sera pas supprimé.")
+
     def test_simple_tricks_do_not_hide_the_words(self):
         self.check(CRED, "verify   your\n\n account", "ｖｅｒｉｆｙ your account", "ver​ify your acc­ount",
                    "verify your ac͏cou︀nt", "VERIFY YOUR ACCOUNT")
@@ -76,7 +98,7 @@ class CategoriesTests(SimpleTestCase):
 
     def test_near_matches_are_read_in_bounded_time(self):
         for unit in ("pay the ", "verify your ", "your account ", "your password ", "invoice ", "mot de passe ",
-                     "ab12 cdef ", "gb82 ", "buy gift ", "within 2 ", "a ", "á̖"):
+                     "ab12 cdef ", "gb82 ", "buy gift ", "within 2 ", "account will ", "bank ", "your a ", "1,", "a ", "á̖"):
             text = (unit * (MAX_TEXT_READ // len(unit) + 1))[:MAX_TEXT_READ]
             with self.subTest(unit):
                 started = time.monotonic()
