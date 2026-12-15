@@ -5,8 +5,9 @@ from django.test import TestCase
 
 from score_process.scoring.sources import SourceVerdict
 from workflows.checks import CHECKS, DONE, FAILED, SKIPPED, Check, CheckResult
+from workflows.facts import DEFAULT_CAP, GROUP_CAPS, Fact
 from workflows.material import Item, from_bytes
-from workflows.runner import execute
+from workflows.runner import BAD_SHAPE, execute
 from workflows.starter import load
 
 from . import mails
@@ -179,3 +180,49 @@ class ScoringInputTests(TestCase):
         self.assertEqual((s.label, s.results[0].detail), ("l" * 200, "d" * 300))
         self.assertLessEqual(len(record.verdict.reason), 500)
         record.verdict.reason.encode()
+
+
+class CheckShapeTests(TestCase):
+    """A check that answers with the wrong shape fails, with a fixed note; it never makes the run raise."""
+
+    def run_links(self, answer):
+        check = Check("base.links", "Links", "base", {"points": "int"}, lambda m: answer)
+        with mock.patch.dict(CHECKS, {"base.links": check}):
+            return run(replace(material(), sender_proven=True), one_check("base.links", required=True))
+
+    def test_each_wrong_shape_fails_the_check(self):
+        shapes = {
+            "None": None, "a dict": {"a": 1}, "a list of text": ["x"], "text": "done",
+            "a text item": [CheckResult(DONE, item="https://a.example")],
+            "None facts": [CheckResult(DONE, facts=None)], "a text fact": [CheckResult(DONE, facts=["x"])],
+            "a text source": [CheckResult(DONE, sources=["s"])], "None outputs": [CheckResult(DONE, outputs=None)],
+            "an unknown status": [CheckResult("weird")], "None detail": [CheckResult(DONE, detail=None)],
+            "text points": [CheckResult(DONE, facts=[Fact("k", "content", "5", "n")])],
+            "float points": [CheckResult(DONE, facts=[Fact("k", "content", 2.5, "n")])],
+            "NaN points": [CheckResult(DONE, facts=[Fact("k", "content", float("nan"), "n")])],
+            "boolean points": [CheckResult(DONE, facts=[Fact("k", "content", True, "n")])],
+            "a None group": [CheckResult(DONE, facts=[Fact("k", None, 5, "n")])],
+        }
+        for name, answer in shapes.items():
+            with self.subTest(name):
+                record = self.run_links(answer)
+                self.assertEqual([(r.status, r.detail) for r in step(record, "a").results], [(FAILED, BAD_SHAPE)])
+                self.assertEqual(step(record, "a").way, "failed")
+                self.assertNotEqual(record.verdict.level, "Safe")
+
+    def test_a_check_that_raises_outside_its_guard_fails(self):
+        def boom(m):
+            raise KeyError("a value read from the mail")
+
+        with mock.patch.dict(CHECKS, {"base.links": Check("base.links", "Links", "base", {}, boom)}):
+            record = run(material(), one_check("base.links"))
+        self.assertEqual([(r.status, r.detail) for r in step(record, "a").results], [(FAILED, "KeyError")])
+
+    def test_points_are_clamped_to_zero_and_to_the_group_cap(self):
+        for points, kept in ((-100, 0), (10**30, GROUP_CAPS["content"]), (4, 4)):
+            with self.subTest(points):
+                record = self.run_links([CheckResult(DONE, facts=[Fact("k", "content", points, "n")])])
+                self.assertEqual([f.points for f in step(record, "a").results[0].facts], [kept])
+                self.assertEqual(record.verdict.points, kept)
+        record = self.run_links([CheckResult(DONE, facts=[Fact("k", "some_group", 10**30, "n")])])
+        self.assertEqual(record.verdict.points, DEFAULT_CAP)  # a group with no cap of its own

@@ -284,6 +284,9 @@ attachments, the **worst single item** of each kind. Three hundred links weigh a
 
 Reputation sources give no points. They give each item a band, with the same rules as today's observable scoring.
 
+A fact counts between 0 points and its group's cap. A check whose answer is not a list of results of the
+expected types fails, with the fixed note "the check answered in a shape the runner cannot read".
+
 The first matching row decides.
 
 | # | Condition | Verdict | Score | Rule name |
