@@ -65,7 +65,7 @@ case can also get a short summary written by a language model from the
 case's verdict facts and analyzer findings. A summary is kept only when a
 word-level check finds that it does not state another verdict band or a
 different confidence and, for a Suspicious, Dangerous or Inconclusive case,
-that it does not reassure ("harmless", "legitimate", "safe to open" and
+that it does not reassure ("harmless", "looks legitimate", "safe to open" and
 similar). The check reads English words only: other languages and synonyms
 pass it, so read the summary as a summary, not as an analyst's finding.
 

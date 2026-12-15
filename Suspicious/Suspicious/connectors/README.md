@@ -199,9 +199,9 @@ is a deliberate decision to send case content to that vendor. See
 (`score_process/scoring/narration/verdict_lock.py`): it fails when it states
 another band or a confidence far from the case's, or, for a Suspicious,
 Dangerous or Inconclusive case, when it uses a reassuring phrase such as
-"harmless", "benign", "legitimate", "safe to open" or "no further action"
+"harmless", "benign", "is legitimate", "safe to open" or "no further action"
 (a negation elsewhere in the sentence does not excuse it; "not" or "never"
-right before the phrase does). The check is English and word-based: other
+right before the phrase does, and so does a "-looking" suffix). The check is English and word-based: other
 languages and synonyms still pass. An empty answer counts as a failure. A
 rejected text is generated once more, with a timeout cut so the hook ends
 before Celery's soft time limit (540 s); with under 60 s left the retry is

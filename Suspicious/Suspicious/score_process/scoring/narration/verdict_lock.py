@@ -29,9 +29,13 @@ _CONFIDENCE_CONTEXT_WORDS = ("confidence", "confident", "certainty", "certain")
 _CONFIDENCE_CONTEXT_WINDOW_CHARS = 40
 # Reassurance that contradicts a Suspicious, Dangerous or Inconclusive verdict. Unlike the band words, a
 # negation elsewhere in the sentence does not excuse it; only "not " or "never " right before the phrase
-# does ("not safe to open" is a warning). English only; synonyms and other languages pass.
+# does ("not safe to open" is a warning). "legitimate" only in forms that call the mail itself legitimate, and
+# "<phrase>-looking" is a description, not reassurance ("imitates a legitimate sign-in page", "benign-looking
+# invoice" pass). English only; synonyms and other languages pass.
 _REASSURANCE_PHRASES = (
-    "harmless", "benign", "legitimate", "nothing to worry", "no action needed", "no action is needed",
+    "harmless", "benign", "is legitimate", "are legitimate", "appears legitimate", "appears to be legitimate",
+    "looks legitimate", "seems legitimate", "seems to be legitimate", "is a legitimate", "is genuine",
+    "is authentic", "nothing to worry", "no action needed", "no action is needed",
     "no further action", "safe to open", "safe to click", "nothing alarming", "not a threat", "no threat",
     "no cause for concern", "can be ignored",
 )
@@ -96,7 +100,7 @@ def validate_narration(text: str, verdict: dict) -> ValidationResult:
 
     if band in _REASSURANCE_BANDS:
         for phrase in _REASSURANCE_PHRASES:
-            if re.search(rf"(?<!\bnot )(?<!\bnever )\b{re.escape(phrase)}\b", text, re.IGNORECASE):
+            if re.search(rf"(?<!\bnot )(?<!\bnever )\b{re.escape(phrase)}\b(?!-looking)", text, re.IGNORECASE):
                 reasons.append(f"narration reassures with '{phrase}' (verdict is '{band}')")
 
     confidence = verdict.get("confidence")

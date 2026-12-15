@@ -98,7 +98,9 @@ class ReassurancePhraseTest(SimpleTestCase):
     """For a Suspicious, Dangerous or Inconclusive case a reassuring phrase fails the lock, negated or not."""
 
     _PHRASES = (
-        "harmless", "benign", "legitimate", "nothing to worry", "no action needed", "no action is needed",
+        "harmless", "benign", "is legitimate", "are legitimate", "appears legitimate", "appears to be legitimate",
+        "looks legitimate", "seems legitimate", "seems to be legitimate", "is a legitimate", "is genuine",
+        "is authentic", "nothing to worry", "no action needed", "no action is needed",
         "no further action", "safe to open", "safe to click", "nothing alarming", "not a threat", "no threat",
         "no cause for concern", "can be ignored",
     )
@@ -147,3 +149,15 @@ class ReassurancePhraseTest(SimpleTestCase):
     def test_band_word_negation_is_unchanged(self):
         self.assertTrue(validate_narration("This is not safe at all.", self._verdict("Dangerous")).passed)
         self.assertFalse(validate_narration("This is safe.", self._verdict("Dangerous")).passed)
+
+    def test_describing_what_phishing_imitates_passes(self):
+        for text in ("The page imitates a legitimate sign-in page.", "It shows a legitimate-looking login form.",
+                     "The mail borrows the logo of the legitimate brand.",
+                     "The attachment is a benign-looking invoice that runs a macro."):
+            with self.subTest(text=text):
+                self.assertTrue(validate_narration(text, self._verdict("Dangerous")).passed)
+
+    def test_calling_the_mail_legitimate_fails(self):
+        for text in ("The sender is legitimate.", "This looks legitimate."):
+            with self.subTest(text=text):
+                self.assertFalse(validate_narration(text, self._verdict("Dangerous")).passed)
