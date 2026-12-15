@@ -79,6 +79,16 @@ class CategoriesTests(SimpleTestCase):
                    "Update your email preferences at any time.", "Your account will not be closed.",
                    "Votre compte ne sera pas supprimé.")
 
+    def test_email_and_account_only_where_they_are_asked_for(self):
+        self.check(set(), "Please update your email client", "Update your email app to the latest version",
+                   "Verify your email filters", "We will update your email system on Saturday",
+                   "Please confirm your email receipt", "Restore your email from the archive",
+                   "Our account manager is locked in for Q3", "The account manager is blocked in traffic",
+                   "The service account is disabled by default", "Le compte de service est désactivé par défaut.")
+        self.check(CRED, "Please confirm your name, account and password",
+                   "Veuillez confirmer votre nom, identifiant et mot de passe.", "Confirm your email now",
+                   "Verify your email: click here", "Confirm your email below")
+
     def test_simple_tricks_do_not_hide_the_words(self):
         self.check(CRED, "verify   your\n\n account", "ｖｅｒｉｆｙ your account", "ver​ify your acc­ount",
                    "verify your ac͏cou︀nt", "VERIFY YOUR ACCOUNT")

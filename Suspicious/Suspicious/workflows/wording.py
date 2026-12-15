@@ -42,7 +42,11 @@ _PATTERNS = {
         r"(?:account|mailbox|credentials|password|identity|log ?in)\b",
         # an e-mail address only right after "your": "confirm your attendance by email" asks for nothing
         r"\b(?:verify|confirm|validate|update|unlock|reactivate|restore|secure|recover) your (?:[^ .!?;:,]+ )?"
-        r"e-?mail\b(?! (?:preferences|settings|signature))",
+        # and only where the phrase ends or goes on about the address itself, not "your email client"
+        r"e-?mail\b(?=$| ?[.,;:!?)]| (?:address|account|to|now|below|here|before)\b)",
+        # the end of a list: "your name, account and password"
+        r"\b(?:verify|confirm|validate|update) your [^.!?;:]{0,40}?\b(?:and|or) (?:your )?(?:password|credentials)\b",
+        r"\b(?:verifiez|confirmez|confirmer|validez|valider) (?:votre|vos) [^.!?;:]{0,40}?\b(?:et|ou) (?:votre )?mot de passe\b",
         r"\b(?:reset|change|enter) your (?:password|credentials)\b",
         rf"\b(?:sign|log)[ -]?(?:in|on)(?:to)?{_NEAR}(?:your{_NEAR}(?:account|mailbox)|to (?:verify|confirm|secure|restore))\b",
         r"\bpassword (?:will expire|expires|has expired|is about to expire)\b",
@@ -58,9 +62,9 @@ _PATTERNS = {
         r"\bwithin (?:the next )?(?:24|48) ?(?:hours?|hrs?|h)\b",
         r"\b(?:dans les|sous|dans un delai de) (?:24|48) ?(?:heures?|h)\b",
         rf"\baccount{_NEAR}will{_ADVERB} be{_ADVERB} (?:closed|suspended|locked|blocked|disabled|terminated|deactivated|deleted)\b",
-        rf"\baccount{_NEAR}(?:has been|is){_ADVERB} (?:suspended|locked|blocked|disabled|deactivated)\b",
+        rf"\byour account (?:has been|is){_ADVERB} (?:suspended|locked|blocked|disabled|deactivated)\b",
         rf"\bcompte(?![ -]rendu){_NEAR}(?:sera|va{_ADVERB} etre){_ADVERB} (?:ferme|suspendu|bloque|desactive|cloture|supprime)\b",
-        rf"\bcompte(?![ -]rendu){_NEAR}(?:a ete|est){_ADVERB} (?:suspendu|bloque|desactive)\b",
+        rf"\bvotre compte (?:a ete|est){_ADVERB} (?:suspendu|bloque|desactive)\b",
     ),
 }
 _RX = {name: re.compile("|".join(patterns)) for name, patterns in _PATTERNS.items()}
