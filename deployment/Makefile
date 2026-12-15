@@ -225,12 +225,16 @@ restart:
 ## unseal it. So we bring Vault up and unseal it first, recreate everything
 ## else, then run unseal again as a backstop (covers s=vault and a Vault that
 ## was down). db_suspicious_replica is profile-gated and left to its own targets.
+## gen-vault-tls.sh runs first, so Vault has its certificate when it starts; a
+## Vault still on plain HTTP is recreated by unseal-vault.sh.
 ##
 ## Examples:
 ##   make redeploy             # all services (except Vault, kept up + unsealed)
 ##   make redeploy s=suspicious
 redeploy: check-secrets
+	$(call require_script,$(SCRIPTS)/gen-vault-tls.sh)
 	$(call require_script,$(SCRIPTS)/unseal-vault.sh)
+	@$(SCRIPTS)/gen-vault-tls.sh
 	@if [ -n "$(s)" ]; then \
 		echo "Force-recreating $(s)…"; \
 		$(COMPOSE) up -d --force-recreate --no-deps $(s); \
