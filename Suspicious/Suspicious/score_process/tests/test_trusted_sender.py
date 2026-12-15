@@ -35,6 +35,13 @@ class AuthenticatedSenderTest(SimpleTestCase):
     def test_a_repeated_dmarc_with_a_fail_is_not_a_pass(self):
         self.assertFalse(self.ok(headers("mx.corp.test; dmarc=pass header.from=corp.test; dmarc=fail header.from=corp.test")))
 
+    def test_a_header_from_inside_another_value_is_not_the_aligned_domain(self):
+        self.assertFalse(self.ok(headers('mx.corp.test; dmarc=pass reason="header.from=corp.test" header.from=evil.example')))
+        self.assertFalse(self.ok(headers("mx.corp.test; dmarc=pass note=header.from=corp.test header.from=evil.example")))
+
+    def test_a_stray_quote_before_a_real_fail_still_fails(self):
+        self.assertFalse(self.ok(headers('mx.corp.test; spf=pass smtp.mailfrom=a"b@x.example; dmarc=fail header.from=corp.test')))
+
     def test_a_comment_is_not_a_method(self):
         self.assertFalse(self.ok(headers("mx.corp.test; dmarc=fail (x; dmarc=pass header.from=corp.test)")))
         self.assertTrue(self.ok(headers("mx.corp.test (gateway; one); dmarc=pass (policy ok) header.from=corp.test")))

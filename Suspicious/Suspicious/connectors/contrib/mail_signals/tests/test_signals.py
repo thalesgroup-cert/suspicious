@@ -106,6 +106,26 @@ class SignalsTest(SimpleTestCase):
         found = self._read("mx.corp.test (a; dmarc=pass) ; spf=softfail (dkim=pass; ok) smtp.mailfrom=a.test")
         self.assertEqual((found["authserv_id"], found["spf"], found["dmarc"], found["dkim"]), ("mx.corp.test", "softfail", "", ""))
 
+    def test_a_stray_quote_or_bracket_in_a_plain_value_loses_no_later_result(self):
+        for stray in ('a"b@x.example', "a(b@x.example", 'a"b@x.example y"'):
+            found = self._read(f"mx.corp.test; spf=pass smtp.mailfrom={stray}; dmarc=fail header.from=a.test")
+            self.assertEqual((found["spf"], found["dmarc"]), ("pass", "fail"), stray)
+
+    def test_an_unterminated_quote_or_comment_never_gives_a_pass(self):
+        for tail in ('smtp.mailfrom="x; dmarc=pass', "(x; dmarc=pass"):
+            self.assertEqual(self._read(f"mx.corp.test; dmarc=fail header.from=a.test; spf=pass {tail}")["dmarc"], "fail")
+            self.assertEqual(self._read(f"mx.corp.test; spf=pass {tail}")["dmarc"], "")
+
+    def test_a_method_may_carry_a_version(self):
+        found = self._read("mx.corp.test; dmarc/1=fail header.from=a.test; spf/1=pass")
+        self.assertEqual((found["dmarc"], found["spf"]), ("fail", "pass"))
+
+    def test_properties_are_read_as_key_value_tokens_only(self):
+        _, methods = sig.parse_authentication_results(
+            'mx.corp.test; dmarc=pass reason="x header.from=evil.example" note=header.from=evil.example '
+            "header.from=a.test header.from=b.test")
+        self.assertEqual(methods[0]["properties"]["header.from"], "a.test")
+
     def test_a_gateway_header_with_several_methods_and_arc(self):
         found = self._read("mx.corp.test 1; spf=temperror smtp.mailfrom=a.test; dkim=neutral; dmarc=none header.from=a.test; arc=pass")
         self.assertEqual((found["authserv_id"], found["spf"], found["dkim"], found["dmarc"], found["arc"]),

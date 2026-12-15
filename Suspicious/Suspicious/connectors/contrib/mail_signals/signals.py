@@ -243,15 +243,17 @@ def collect_signals(msg, trusted_authserv_ids=None) -> dict:
     return signals
 
 
-_METHOD = re.compile(r"\s*([\w-]+)\s*=\s*(\w+)")
-_PROPERTY = re.compile(r'([\w-]+\.[\w-]+)\s*=\s*("(?:[^"\\]|\\.)*"|[^\s;]*)')
+_METHOD = re.compile(r"\s*([\w-]+)(?:/\d+)?\s*=\s*(\w+)")
+_PROPERTY = re.compile(r'\s*([\w.-]+)=("(?:[^"\\]|\\.)*"|\S*)')
 # how bad a result is, for a method stated more than once: the worst one counts
 _SEVERITY = {"pass": 0, "bestguesspass": 0, "none": 1, "neutral": 1, "policy": 2, "temperror": 3, "permerror": 3,
              "softfail": 4, "fail": 5}
 
 
 def _segments(text: str) -> list[str]:
-    """``text`` split on ";" outside quoted strings and outside (comments); comments are dropped."""
+    """``text`` split on ";" outside quoted strings and outside (comments); comments are dropped. A quote opens
+    only right after "=" and a comment only at the start of a part or after whitespace, so a stray one inside
+    a plain value changes nothing. An unterminated quote or comment swallows the rest, which can only lose results."""
     parts, cur, depth, quoted, i = [], [], 0, False, 0
     while i < len(text):
         c = text[i]
@@ -265,15 +267,15 @@ def _segments(text: str) -> list[str]:
         elif quoted:
             cur.append(c)
             quoted = c != '"'
-        elif c == "(":
+        elif c == "(" and (not cur or cur[-1].isspace()):
             depth = 1
             cur.append(" ")
         elif c == ";":
             parts.append("".join(cur).strip())
             cur = []
         else:
+            quoted = c == '"' and bool(cur) and cur[-1] == "="
             cur.append(c)
-            quoted = c == '"'
         i += 1
     parts.append("".join(cur).strip())
     return parts
@@ -289,7 +291,14 @@ def parse_authentication_results(value) -> tuple[str, list[dict]]:
     for part in (parts if first else parts[1:]):
         m = _METHOD.match(part)
         if m:
-            props = {k.lower(): v.strip('"') for k, v in _PROPERTY.findall(part, m.end())}
+            props, pos = {}, m.end()
+            while pos < len(part):  # key=value tokens only; the first of a repeated key counts
+                t = _PROPERTY.match(part, pos)
+                if t:
+                    props.setdefault(t.group(1).lower(), t.group(2).strip('"'))
+                    pos = t.end()
+                else:
+                    pos = (part.find(" ", pos + 1) + 1) or len(part)
             methods.append({"method": m.group(1).lower(), "result": m.group(2).lower(), "properties": props})
     return authserv, methods
 
