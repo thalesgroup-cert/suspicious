@@ -25,7 +25,26 @@ SHAPES = {
     "1 MB Subject": H + b"Subject: " + b"pay invoice urgent " * 55_000 + b"\r\n\r\nhi",
     "100,000 Cc addresses": H + b"Subject: x\r\nCc: "
     + b", ".join(b"a%d@e%d.example" % (i, i) for i in range(100_000)) + b"\r\n\r\nhi",
+    "eight address headers of quotes": b"".join(
+        b"%s: %s\r\n" % (name, b'"' * 7_000) for name in
+        (b"From", b"Sender", b"Reply-To", b"To", b"Cc", b"Bcc", b"Resent-From", b"Resent-To")) + b"\r\nhi",
+    "1,000 parts with long Content-Type parameters": H + b"Subject: x\r\nMIME-Version: 1.0\r\n"
+    b'Content-Type: multipart/mixed; boundary="b"\r\n\r\n' + b"".join(
+        b"--b\r\nContent-Type: text/plain; " + b"; ".join(b"p%d=%d" % (i, i) for i in range(800))[:7_900]
+        + b"\r\n\r\nx\r\n" for _ in range(1_000)) + b"--b--\r\n",
 }
+FILLER = b"".join(b"X-Filler-%d: %s\r\n" % (i, b"f" * 70) for i in range(1_000))  # 89 KB before the real headers
+
+
+def realistic() -> bytes:
+    """An ordinary large header block: a long thread, a 150-name To, a vendor header and a DKIM signature."""
+    msg = mails._message()
+    msg["References"] = " ".join(f"<{n}.thread@northwind-supplies.example>" for n in range(40))
+    msg.replace_header("To", ", ".join(f'"Lastname{n}, Firstname{n}" <first{n}.last{n}@meridiangroup.example>'
+                                       for n in range(150)))
+    msg["X-Vendor-Antispam-Report"] = " ".join(f"KEY{n}:VALUE{n};" for n in range(500))[:7_500]
+    msg["DKIM-Signature"] = "v=1; a=rsa-sha256; d=northwind-supplies.example; s=s1; h=from:to:subject; b=" + "A" * 1_500
+    return msg.as_bytes()
 LIMIT_S = 10  # generous: under 2 s on a quiet machine, with tracemalloc on
 LIMIT_MB = 100
 
@@ -81,3 +100,20 @@ class HeaderBoundsTests(TestCase):
     def test_an_ordinary_mail_is_not_cut(self):
         with mails.ours(), mock.patch("workflows.material.get_deny_listed_domains_set", return_value=set()):
             self.assertFalse(from_bytes(mails.newsletter()).headers_cut)
+            material = from_bytes(realistic())
+        self.assertFalse(material.headers_cut)
+        self.assertEqual(len(material.msg["To"].addresses), 150)
+
+    def test_filler_before_the_real_headers_keeps_them_and_counts(self):
+        msg = mails._message()
+        msg.add_attachment(b"MZ" + b"\0" * 50, maintype="application", subtype="octet-stream", filename="a.pdf.exe")
+        raw = FILLER + msg.as_bytes()
+        with mails.ours(), mock.patch("workflows.material.get_deny_listed_domains_set", return_value=set()):
+            material = from_bytes(raw)
+            record = execute(load("mail"), material)
+        self.assertTrue(material.headers_cut)
+        self.assertIn("jean.dupont@northwind-supplies.example", str(material.msg["From"]))
+        self.assertEqual(material.msg.get_content_type(), "multipart/mixed")
+        steps = {s.block: s for s in record.steps}
+        self.assertEqual([r.item.label for r in steps["attachments"].results if r.item], ["attachment 1"])
+        self.assertIn("padded_header_block", [f.key for r in steps["headers"].results for f in r.facts])

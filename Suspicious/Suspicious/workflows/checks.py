@@ -30,8 +30,8 @@ from score_process.scoring.trusted_sender import authenticated_company_sender
 from settings.config import get_config
 
 from . import material as mat
-from .facts import (Fact, _clip, from_content, from_findings, from_link_text, from_lookalike, from_origin, from_shortener,
-                    from_signals, from_wording, total)
+from .facts import (Fact, _clip, from_content, from_findings, from_link_text, from_lookalike, from_origin, from_padding,
+                    from_shortener, from_signals, from_wording, total)
 from .material import Item, Material
 from .wording import categories
 
@@ -89,7 +89,7 @@ def _lists(m: Material) -> list[CheckResult]:
 
 def _headers(m: Material) -> list[CheckResult]:
     signals = collect_signals(m.msg, get_config("scoring.trusted_authserv_ids"))
-    facts = from_signals(signals)
+    facts = from_signals(signals) + (from_padding() if m.headers_padded else [])
     results = [CheckResult(DONE, outputs={"points": total(facts),
                                           "auth_failed": any(f.key.startswith("auth_") and f.key.endswith("_fail") for f in facts)},
                            facts=facts)]

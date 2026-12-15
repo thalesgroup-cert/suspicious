@@ -26,6 +26,23 @@ _ATTACHMENT_POINTS = {
     "type_mismatch": 10, "archive_with_executable": 10, "pdf_launch": 10, "padded_name": 10,
     "invisible_name": 6, "encrypted_archive": 4, "office_macros": 3, "pdf_active": 2, "carrier_attachment": 2,
 }
+_ATTACHMENT_NOTES = {
+    "double_extension": "A program named like a document: a double extension.",
+    "rtl_override": "The name holds a right-to-left control that hides the real extension.",
+    "executable_attachment": "A program or a script sent as an attachment.",
+    "macro_in_macro_free_name": "The name says a format without macros, but the file holds a macro project.",
+    "type_mismatch": "The content of the file is not what its name says.",
+    "archive_with_executable": "The archive holds a program or a script.",
+    "pdf_launch": "The PDF can launch a program or a file.",
+    "padded_name": "A long run of spaces pushes the real extension out of sight.",
+    "invisible_name": "The name holds invisible characters.",
+    "encrypted_archive": "The archive is password protected: its content cannot be scanned.",
+    "office_macros": "The Office file holds a macro project.",
+    "pdf_active": "The PDF carries JavaScript or an action at opening.",
+    "carrier_attachment": "A file type that can carry pages or payloads past filters.",
+    "declared_type": "The declared type and the content differ.",
+    "archive_unlisted": "The archive lists too many entries to be opened.",
+}
 SHORTENERS = frozenset({"bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "buff.ly", "rebrand.ly", "cutt.ly",
                         "rb.gy", "shorturl.at", "t.ly"})
 _LOOKALIKE_POINTS = {"lookalike_characters": 12, "close_spelling": 10, "contains_company_name": 6, "other_tld": 3}
@@ -130,6 +147,11 @@ def from_signals(signals: dict) -> list[Fact]:
     return facts
 
 
+def from_padding() -> list[Fact]:
+    """A header block over the size the checks read: filler that pushes the real headers out of sight."""
+    return [Fact("padded_header_block", "header", 3, "The header block is padded past 64,000 bytes.")]
+
+
 def from_origin(spoofed: bool, reply_elsewhere: str) -> list[Fact]:
     """Facts about a sender that says it is the company. ``reply_elsewhere`` is a Reply-To domain that is not ours."""
     facts = []
@@ -167,7 +189,8 @@ def from_findings(findings: list) -> dict[str, list[Fact]]:
         points = 0 if f.kind == "type_mismatch" and f.level == "info" else _ATTACHMENT_POINTS.get(f.kind, 0)
         kinds = out.setdefault(f.filename, {})
         if f.kind not in kinds or points > kinds[f.kind].points:
-            kinds[f.kind] = Fact(f.kind, "attachment_file", points, _clip(f.detail))
+            # a fixed note: the finding's own text quotes the extension and the type the sender chose
+            kinds[f.kind] = Fact(f.kind, "attachment_file", points, _ATTACHMENT_NOTES.get(f.kind, "The attachment was flagged."))
     return {name: list(kinds.values()) for name, kinds in out.items()}
 
 

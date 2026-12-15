@@ -46,6 +46,14 @@ class AuthenticatedSenderTest(SimpleTestCase):
         self.assertFalse(self.ok(headers(PASS), trusted={"mx.corp.test": True}))
         self.assertTrue(self.ok(headers(PASS), trusted=("mx.corp.test",)))
 
+    def test_a_setting_that_is_not_a_list_is_logged_once(self):
+        with patch.object(trusted_sender, "_warned", False), self.assertLogs(trusted_sender.logger, "WARNING") as logs:
+            self.ok(headers(PASS), trusted="mx.corp.test")
+            self.ok(headers(PASS), trusted="mx.corp.test")
+            self.ok(headers(PASS))
+        self.assertEqual(len(logs.records), 1)
+        self.assertNotIn("mx.corp.test", logs.output[0])
+
     def test_dmarc_must_pass_and_be_aligned_with_the_from_domain(self):
         self.assertFalse(self.ok(headers("mx.corp.test; dmarc=fail header.from=corp.test")))
         self.assertFalse(self.ok(headers("mx.corp.test; spf=pass; dkim=pass")))

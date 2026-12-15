@@ -25,9 +25,10 @@ The connectors whose code the checks reuse (`url_evidence`, `mail_consistency`, 
 `domain_intel`) do not need to be enabled, and their connector settings are not read.
 
 The tables hold no mail body, header block or attachment content, no words of the subject or the sender's name, and no
-attachment name. They hold the labels of domains and addresses, of links as their host and the first 100 characters of
-their path (no query, fragment or user name), attachments as "attachment 1", "attachment 2", and fact notes that name
-domains and hosts. A server name from an Authentication-Results header is kept only when it is one of the trusted
+attachment name. They hold the labels of domains and addresses, of links as their host and the first segment of their
+path, up to 100 characters, with "/..." when there is more (no later segment, ";" parameter, query, fragment, user name or
+port), attachments as "attachment 1", "attachment 2", and fact notes that name domains and hosts. Attachment notes are
+fixed sentences per finding: they do not quote the extension or the declared type. A server name from an Authentication-Results header is kept only when it is one of the trusted
 servers. A case's runs are deleted with the case.
 
 ## Switching it on
@@ -81,10 +82,22 @@ At most 20 links and 20 domains are checked, those with the most points first; o
 The others are counted and shown. From a mail file, at most 1000 distinct links are read and the rest only counted. The
 reputation check is not limited: it reads every stored observable of the case. A mail over 40 MB is not read. A run has 240 seconds; checks not started by then fail.
 
-The checks read at most 64,000 bytes of the header block and 8,000 characters of each header value (of the message
-and of each part): the mail parser's cost grows with the square of a header's length. When a header was cut, every check
-that reads the message adds a failed result ("a header was too long and was cut") and the sender is not proven, so the
-run is at most Inconclusive.
+The mail parser's cost grows with the square of a header's length, so the checks read headers up to a cap:
+
+- 8,000 characters of a header value; 16,000 of an address header (From, Sender, Reply-To, To, Cc, Bcc, Resent-*), about
+  250 recipients written `"Lastname, Firstname" <address>`; 1,000 of an address header made mostly of quotes, commas or
+  backslashes, which cost the parser the most;
+- 1,000 characters of a `Content-*` header of a MIME part, and 256,000 characters for all the headers after the
+  message's own block (parts and attached mails); past that, part headers are read empty;
+- a header block over 64,000 bytes keeps only the headers the checks need, wherever they sit (From, Sender, Reply-To, To,
+  Cc, Subject, Date, Message-ID, In-Reply-To, References, MIME-Version, Content-Type, Content-Transfer-Encoding,
+  Content-Disposition, Content-ID, Content-Description, Authentication-Results, Received-SPF, ARC-Authentication-Results,
+  DKIM-Signature), each cut to 8,000 bytes; the rest is taken as filler. Such a block is also a fact of the headers check
+  (3 points, see below).
+
+When a header was cut, every check that reads the message adds a failed result ("a header was too long and was cut")
+and the sender is not proven, so the run is at most Inconclusive. `workflow_compare` counts the mails with a cut
+header.
 
 ## Points
 
@@ -157,6 +170,7 @@ follow their own rules and are not changed by these.
 | Reply-To on another domain | 2 | header (8) |
 | Date more than a day away from the first server | 2 | header (8) |
 | Received headers out of order | 1 | header (8) |
+| Header block over 64,000 bytes (padded) | 3 | header (8) |
 | A word of the subject or sender name mixes alphabets | 6 | text (8) |
 | Invisible characters in the subject or sender name | 5 | text (8) |
 

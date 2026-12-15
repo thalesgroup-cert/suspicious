@@ -3,7 +3,7 @@ from unittest import mock
 
 from django.test import TestCase
 
-from workflows.material import from_bytes
+from workflows.material import from_bytes, label
 from workflows.runner import execute
 from workflows.starter import load
 
@@ -48,7 +48,7 @@ class StoredTextTests(TestCase):
     def test_a_link_keeps_its_host_and_path_not_its_query(self):
         raw = mails._message(body=f"see https://user:pw@northwind-supplies.example/r/x?email={MARK}@victim.example#{MARK}\n").as_bytes()
         texts = kept(raw)
-        self.assertIn("https://northwind-supplies.example/r/x", texts)
+        self.assertIn("https://northwind-supplies.example/r/...", texts)
         self.assertEqual(leaks(texts), [])
         self.assertEqual(leaks(texts, "pw@"), [])
 
@@ -58,3 +58,25 @@ class StoredTextTests(TestCase):
         texts = kept(msg.as_bytes())
         self.assertIn("attachment 1", texts)
         self.assertEqual(leaks(texts), [])
+
+    def test_an_attachment_note_does_not_quote_its_extension(self):
+        msg = mails._message()
+        msg.add_attachment(b"MZ" + b"\0" * 100, maintype="application", subtype=MARK, filename=f"report.{MARK}")
+        texts = kept(msg.as_bytes())
+        self.assertIn("The content of the file is not what its name says.", texts, texts)
+        self.assertEqual(leaks(texts), [])
+
+
+class LinkLabelTests(TestCase):
+    def test_a_label_keeps_the_first_segment_of_the_path(self):
+        cases = {
+            "https://h.example/a/b/c?x=1": "https://h.example/a/...",
+            "https://h.example/a": "https://h.example/a",
+            "https://h.example/a;jsessionid=" + MARK: "https://h.example/a",
+            "https://h.example/": "https://h.example/",
+            "http://[2001:db8::1]:8080/x/y": "http://[2001:db8::1]/x/...",
+            "www.h.example/a/b": "www.h.example/a/...",
+        }
+        for url, shown in cases.items():
+            with self.subTest(url):
+                self.assertEqual(label(url, "link"), shown)

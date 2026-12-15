@@ -61,7 +61,7 @@ class SummariseTests(TestCase):
     def test_both_verdicts_are_also_counted_on_the_same_cases(self):
         rows = [
             Row("cases", "Dangerous", "Safe", "r", (), today=""),
-            Row("cases", "Dangerous", "Dangerous", "r", (), today="Safe", check_failed=True),
+            Row("cases", "Dangerous", "Dangerous", "r", (), today="Safe", check_failed=True, headers_cut=True),
             Row("cases", "Safe", "Inconclusive", "r", (), today="Safe"),
         ]
         s = summarise(rows)["cases"]
@@ -69,7 +69,7 @@ class SummariseTests(TestCase):
         for block, expected in (("workflow", [(1, 2), (0, 1), (1, 3)]), ("workflow_same_cases", [(0, 1), (0, 1), (1, 2)]),
                                 ("today", [(1, 1), (0, 1), (0, 2)])):
             self.assertEqual([(s[block][k]["k"], s[block][k]["n"]) for k in rates], expected, block)
-        self.assertEqual(s["with_failed_checks"], 1)
+        self.assertEqual((s["with_failed_checks"], s["with_cut_headers"]), (1, 1))
 
     def test_sets_stay_apart_and_files_have_no_today(self):
         s = summarise([Row("a", "Safe", "Safe", "r", ()), Row("b", "Safe", "Dangerous", "r", ())])

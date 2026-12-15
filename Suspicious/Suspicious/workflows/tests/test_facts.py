@@ -123,8 +123,10 @@ class FindingFactTests(TestCase):
         self.assertEqual([(f.key, f.points) for f in out["a.pdf"]], [("type_mismatch", 10), ("pdf_active", 2)])
         self.assertEqual(total(out["a.pdf"]), 12)
 
-    def test_the_note_is_clipped(self):
-        self.assertEqual(len(from_findings([F("pdf_active", detail="z" * 500)])["a.pdf"][0].note), 120)
+    def test_the_note_is_fixed_and_quotes_nothing_of_the_finding(self):
+        for kind in ("pdf_active", "type_mismatch", "something_new"):
+            note = from_findings([F(kind, detail="z" * 500)])["a.pdf"][0].note
+            self.assertNotIn("z", note, kind)
 
 
 class LookalikeTests(TestCase):

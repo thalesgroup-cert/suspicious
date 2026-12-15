@@ -75,7 +75,7 @@ class ReadingTests(TestCase):
             material = from_bytes(raw)
         worst = [i for i in material.items if i.type == "link"][0]
         self.assertIn("@news39.", value(worst))
-        self.assertEqual(worst.label, "https://news39.northwind-supplies.example/item/39")  # no user name kept
+        self.assertEqual(worst.label, "https://news39.northwind-supplies.example/item/...")  # no user name kept
 
     def test_the_same_mail_gives_the_same_facts_from_a_case_and_a_file(self):
         raw = mails.lookalike_sender()

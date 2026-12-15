@@ -46,10 +46,21 @@ MAX_DOMAINS = 20
 SORTED = 200  # links or domains whose points are worked out to pick the worst
 MAX_FOUND_LINKS = 1000  # distinct links read from a mail file; the others are only counted
 MAX_LABEL = 300
-MAX_PATH = 100  # characters of a link's path kept in its label
+MAX_PATH = 100  # characters of the first segment of a link's path kept in its label
 MAX_BODY = 2_000_000  # characters of HTML, and of plain text, that the body checks read
 MAX_HEADER = 8_000  # characters of one header value that the checks read
+MAX_ADDRESS_HEADER = 16_000  # of an address header: about 250 recipients written "Name, First" <address>
+MAX_DENSE = 1_000  # of an address header made mostly of quotes, commas or backslashes
+MAX_PART_HEADER = 1_000  # of a Content-* header of a MIME part
+MAX_PART_HEADERS = 256_000  # characters of all the headers after the message's own block
 MAX_HEADER_BLOCK = 64_000  # bytes of the message's header block that the checks read
+_ADDRESS_HEADERS = frozenset({"from", "sender", "reply-to", "to", "cc", "bcc", "resent-from", "resent-sender",
+                              "resent-to", "resent-cc", "resent-bcc"})
+# kept from a header block over MAX_HEADER_BLOCK; the rest is taken as filler
+_KEPT = frozenset({b"from", b"sender", b"reply-to", b"to", b"cc", b"subject", b"date", b"message-id", b"in-reply-to",
+                   b"references", b"mime-version", b"content-type", b"content-transfer-encoding", b"content-disposition",
+                   b"content-id", b"content-description", b"authentication-results", b"received-spf",
+                   b"arc-authentication-results", b"dkim-signature"})
 HEADERS_CUT = "a header was too long and was cut"
 TYPES = {"url": "link", "domain": "domain", "mail": "address", "ip": "ip", "hash": "hash", "file": "file"}
 _DENY_SOURCE = {"link": "URL", "domain": "Domain", "address": "Mail Address"}
@@ -81,16 +92,21 @@ class Material:
     earlier_cases: int | None = None  # earlier cases of the same sender; None: not counted, as for a mail file
     earlier_error: str = ""
     headers_cut: bool = False  # a header was cut to its cap: what reads the message cannot give a clean answer
+    headers_padded: bool = False  # the header block was over MAX_HEADER_BLOCK, which is itself a fact
 
 
 def label(text, kind: str = "") -> str:
-    """What is kept of an item: printable, cut, and for a link its host and the start of its path only. A query, a
-    fragment or a user name can carry the reader's address or a token."""
+    """What is kept of an item: printable, cut, and for a link its host and the first segment of its path only. A
+    query, a fragment, a later segment or a user name can carry the reader's address or a token."""
     text = "".join(c for c in str(text) if c.isprintable())
     if kind == "link":
         try:
             parts = urlsplit(text if "//" in text else "//" + text)
-            text = f"{parts.scheme + '://' if parts.scheme else ''}{parts.hostname or ''}{parts.path[:MAX_PATH]}"
+            host = parts.hostname or ""
+            # the first segment of the path, nothing after a ";": later segments and parameters can carry a token
+            first, *more = parts.path.split(";")[0].lstrip("/").split("/", 1)
+            path = ("/" + first[:MAX_PATH] if parts.path else "") + ("/..." if more and more[0] else "")
+            text = f"{parts.scheme + '://' if parts.scheme else ''}{f'[{host}]' if ':' in host else host}{path}"
         except ValueError:
             text = "a link that cannot be read"
     return text[:MAX_LABEL]
@@ -114,20 +130,34 @@ def host_of(item: Item) -> str:
 
 
 class _Capped(email.policy.EmailPolicy):
-    """``email.policy.default`` with every header value cut to MAX_HEADER characters, and parsed once per message.
+    """``email.policy.default`` with every header value cut to its cap, and parsed once per message.
 
     The stdlib header parser costs about the square of a value's length (each encoded word keeps a copy of the rest of
     the value, each token copies the rest of the string), and it parses a header again at every read: a 140 KB Subject
-    cost 700 MB, an 8 KB From of quotes 12 s. ``cut`` collects the names of the headers that were cut."""
+    cost 700 MB, an 8 KB From of quotes 12 s. ``top`` is the number of headers of the message's own block: those
+    after it belong to MIME parts or attached mails. ``cut`` collects the names of the headers that were cut."""
 
     parsed = None  # dict: (name, value) -> header object, one per message
     cut = None  # list of header names
+    top = 0
+    counts = None  # [headers seen, characters of the headers after the top block]
 
     def header_source_parse(self, sourcelines):
         name, value = super().header_source_parse(sourcelines)
-        if len(value) > MAX_HEADER:
+        key = name.strip().lower()
+        limit = MAX_ADDRESS_HEADER if key in _ADDRESS_HEADERS else MAX_HEADER
+        self.counts[0] += 1
+        if self.counts[0] > self.top:
+            self.counts[1] += len(value)
+            if self.counts[1] > MAX_PART_HEADERS:
+                limit = 0
+            elif key.startswith("content-"):
+                limit = MAX_PART_HEADER
+        if key in _ADDRESS_HEADERS and len(value) > MAX_DENSE and _dense(value):
+            limit = min(limit, MAX_DENSE)
+        if len(value) > limit:
             self.cut.append(name)
-            value = value[:MAX_HEADER]
+            value = value[:limit]
         return name, value
 
     def header_fetch_parse(self, name, value):
@@ -137,17 +167,53 @@ class _Capped(email.policy.EmailPolicy):
         return self.parsed[key]
 
 
-def parse(raw: bytes) -> tuple[EmailMessage, bool]:
-    """(the message, whether a header was cut). The header block is cut to MAX_HEADER_BLOCK bytes and each header value
-    to MAX_HEADER characters; a check that reads a cut header cannot give a clean answer."""
+def _dense(value: str) -> bool:
+    """Mostly quotes, commas or backslashes: the address parser's cost on these grows with the square of the length
+    (8,000 quotes 0.7 s, commas 0.26 s, backslashes 0.34 s), while an ordinary list has a few per address."""
+    # ponytail: the characters measured as quadratic; another one found later joins the list
+    return sum(value.count(c) for c in '",\\') > len(value) // 5 + 50
+
+
+def _entries(block: bytes) -> list[list[bytes]]:
+    """The header block as headers, each the list of its lines (folded lines join the header above)."""
+    entries: list[list[bytes]] = []
+    for line in block.splitlines(keepends=True):
+        if entries and line[:1] in (b" ", b"\t"):
+            entries[-1].append(line)
+        else:
+            entries.append([line])
+    return entries
+
+
+def _structural(entries: list[list[bytes]]) -> bytes:
+    """The headers the checks need from an oversized block, wherever they sit, each cut to MAX_HEADER bytes: the first
+    of each name, then the others while the block stays under MAX_HEADER_BLOCK. The rest, filler, is left out."""
+    kept, seen, size = [], set(), 0
+    for lines in entries:
+        name = lines[0].split(b":", 1)[0].strip().lower()
+        if name not in _KEPT:
+            continue
+        text = b"".join(lines)[:MAX_HEADER].rstrip(b"\r\n") + b"\n"
+        if name not in seen or size + len(text) <= MAX_HEADER_BLOCK:
+            kept.append(text)
+            seen.add(name)
+            size += len(text)
+    return b"".join(kept)
+
+
+def parse(raw: bytes) -> tuple[EmailMessage, bool, bool]:
+    """(the message, whether a header was cut, whether the header block was over MAX_HEADER_BLOCK). An oversized block
+    keeps its structural headers only; each header value is cut to its cap; a check that reads a cut header cannot give
+    a clean answer."""
     end = _HEADER_END.search(raw)
     block = end.start() if end else len(raw)
-    cut_block = block > MAX_HEADER_BLOCK
-    if cut_block:
-        raw = raw[:MAX_HEADER_BLOCK] + b"\n" + raw[block:]
-    policy = _Capped(parsed={}, cut=[])
+    padded = block > MAX_HEADER_BLOCK
+    head = _structural(_entries(raw[:block])) if padded else raw[:block]
+    if padded:
+        raw = head + raw[block:]
+    policy = _Capped(parsed={}, cut=[], top=len(_entries(head)), counts=[0, 0])
     msg = email.message_from_bytes(raw, policy=policy)
-    return msg, cut_block or bool(policy.cut)
+    return msg, padded or bool(policy.cut), padded
 
 
 def _cap(items: list[Item]) -> tuple[list[Item], dict[str, int]]:
@@ -206,7 +272,7 @@ def _build(msg, error, items, case, items_error, proof, skipped_links=0, own_hea
 
 
 def from_case(case) -> Material:
-    msg, error, own_headers, cut = None, "", False, False
+    msg, error, own_headers, cut, padded = None, "", False, False, False
     try:
         archive = mail_archive_for(case)
         raw = read_eml(archive) if archive else None
@@ -215,7 +281,7 @@ def from_case(case) -> Material:
         elif raw is None:
             error = "not stored or too large"
         else:
-            msg, cut = parse(raw)
+            msg, cut, padded = parse(raw)
             # as trusted_sender.read_mail_headers: a web upload has no bucket, and its uploader wrote its headers
             own_headers = bool(getattr(archive, "bucket_name", ""))
     except SoftTimeLimitExceeded:
@@ -231,7 +297,7 @@ def from_case(case) -> Material:
         items_error = f"the items could not be read ({type(exc).__name__})"
     material = _build(msg, error, items, case, items_error,
                       lambda: msg is not None and not cut and ai_may_be_overruled(case), own_headers=own_headers)
-    material.headers_cut = cut
+    material.headers_cut, material.headers_padded = cut, padded
     try:
         mail = getattr(case.fileOrMail, "mail", None)
         material.qr_code = any(f["flag"] == "qr_code" for f in getattr(mail, "content_flags", None) or [])
@@ -363,7 +429,7 @@ def from_bytes(raw: bytes, headers_trusted: bool = False) -> Material:
     if len(raw) > MAX_EML_BYTES:
         return _unread("not stored or too large")
     try:
-        msg, cut = parse(raw)
+        msg, cut, padded = parse(raw)
     except SoftTimeLimitExceeded:
         raise
     except Exception:  # noqa: BLE001
@@ -377,5 +443,5 @@ def from_bytes(raw: bytes, headers_trusted: bool = False) -> Material:
     # a link only counted cannot be shown to be listed
     proof = lambda: headers_trusted and not skipped and not cut and _proven(raw, msg, items)  # noqa: E731
     material = _build(msg, "", items, None, items_error, proof, skipped, own_headers=headers_trusted)
-    material.headers_cut = cut
+    material.headers_cut, material.headers_padded = cut, padded
     return material

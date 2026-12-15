@@ -88,6 +88,7 @@ def _verdict(material: Material, checks: list[tuple[dict, StepRecord]]) -> RunVe
                    and (not step.results or any(r.status in (FAILED, SKIPPED, NO_DATA) for r in step.results))]
     ran = {block.get("check") for block, _ in checks}
     unsatisfied += [CHECKS[key].label for key in SAFE_NEEDS if key not in ran]
+    unsatisfied = list(dict.fromkeys(unsatisfied))  # a check in two blocks is named once
     verdict = score_run(RunInput(
         deny_reason=material.deny_reason,
         # a mail or a list that cannot be read is never Safe, whatever the graph checks

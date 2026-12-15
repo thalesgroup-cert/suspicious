@@ -41,6 +41,17 @@ def _from_domain(msg) -> str:
     return (addresses[0].domain or "").strip().lower().rstrip(".")
 
 
+_warned = False
+
+
+def _check_type(value) -> None:
+    """Log once per process that the setting is not a list: it then names no server, and nothing says why."""
+    global _warned
+    if value is not None and not isinstance(value, (list, tuple, set, frozenset)) and not _warned:
+        _warned = True
+        logger.warning("scoring.trusted_authserv_ids is a %s, not a list: no server is trusted", type(value).__name__)
+
+
 def authenticated_company_sender(raw_headers: str, trusted_ids, company_domains) -> bool:
     """True when the mail's only From is a company domain and a trusted gateway reports dmarc=pass for it.
 
@@ -50,6 +61,7 @@ def authenticated_company_sender(raw_headers: str, trusted_ids, company_domains)
     from connectors.contrib.mail_signals.signals import trusted_ids as read_ids
     from connectors.contrib.misp.internal import is_company_domain
 
+    _check_type(trusted_ids)
     trusted = read_ids(trusted_ids)  # a list, tuple or set; anything else, a bare string included, trusts no server
     if not trusted or not raw_headers:
         return False
@@ -130,6 +142,7 @@ def read_mail_headers(store, mail) -> str:
 def ai_may_be_overruled(case) -> bool:
     """Fails closed: any doubt, error or missing input means the AI is not overruled."""
     trusted = get_config("scoring.trusted_authserv_ids")
+    _check_type(trusted)
     if not trusted or not isinstance(trusted, (list, tuple)):
         return False
     mail = getattr(case.fileOrMail, "mail", None) if case.fileOrMail else None

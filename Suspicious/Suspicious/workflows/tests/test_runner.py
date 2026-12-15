@@ -158,6 +158,17 @@ class ScoringInputTests(TestCase):
             record = run(replace(material(), sender_proven=True), unflagged)
         self.assertEqual((record.verdict.level, record.verdict.rule), ("Inconclusive", "not-checked"))
 
+    def test_a_check_not_answered_twice_is_named_once(self):
+        twice = {"subject": "mail", "links": [{"from": "start", "way": "next", "to": "a"},
+                                              {"from": "a", "way": "done", "to": "b"},
+                                              {"from": "a", "way": "failed", "to": "b"}],
+                 "blocks": {"start": {"type": "start"}, "a": {"type": "check", "check": "base.headers"},
+                            "b": {"type": "check", "check": "base.headers"}, "end": {"type": "end"}}}
+        failing = Check("base.headers", "Headers", "base", {}, lambda m: [CheckResult(FAILED, detail="x")])
+        with mock.patch.dict(CHECKS, {"base.headers": failing}):
+            record = run(replace(material(), sender_proven=True), twice)
+        self.assertEqual(record.verdict.reason.count("Headers"), 1)
+
     def test_stored_text_fits_its_column_and_has_no_lone_surrogate(self):
         def long(m):
             return [CheckResult(FAILED, detail="\ud800" + "d" * 900)]
