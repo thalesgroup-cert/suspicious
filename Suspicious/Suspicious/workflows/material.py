@@ -18,6 +18,7 @@ import logging
 import re
 from dataclasses import dataclass
 from email.message import EmailMessage
+from urllib.parse import urlsplit
 
 from celery.exceptions import SoftTimeLimitExceeded
 
@@ -45,6 +46,7 @@ MAX_DOMAINS = 20
 SORTED = 200  # links or domains whose points are worked out to pick the worst
 MAX_FOUND_LINKS = 1000  # distinct links read from a mail file; the others are only counted
 MAX_LABEL = 300
+MAX_PATH = 100  # characters of a link's path kept in its label
 MAX_BODY = 2_000_000  # characters of HTML, and of plain text, that the body checks read
 MAX_HEADER = 8_000  # characters of one header value that the checks read
 MAX_HEADER_BLOCK = 64_000  # bytes of the message's header block that the checks read
@@ -59,7 +61,7 @@ _HEADER_END = re.compile(rb"\r?\n\r?\n")
 class Item:
     type: str  # link | domain | address | ip | hash | file
     label: str
-    obj: object | None = None  # the stored observable; for a mail file, the full text when the label had to be cut
+    obj: object | None = None  # the stored observable; for a mail file, the full text when the label is not all of it
 
 
 @dataclass
@@ -81,8 +83,17 @@ class Material:
     headers_cut: bool = False  # a header was cut to its cap: what reads the message cannot give a clean answer
 
 
-def label(text) -> str:
-    return "".join(c for c in str(text) if c.isprintable())[:MAX_LABEL]
+def label(text, kind: str = "") -> str:
+    """What is kept of an item: printable, cut, and for a link its host and the start of its path only. A query, a
+    fragment or a user name can carry the reader's address or a token."""
+    text = "".join(c for c in str(text) if c.isprintable())
+    if kind == "link":
+        try:
+            parts = urlsplit(text if "//" in text else "//" + text)
+            text = f"{parts.scheme + '://' if parts.scheme else ''}{parts.hostname or ''}{parts.path[:MAX_PATH]}"
+        except ValueError:
+            text = "a link that cannot be read"
+    return text[:MAX_LABEL]
 
 
 def value(item: Item) -> str:
@@ -250,7 +261,7 @@ def case_items(case) -> list[Item]:
     for obj, data_type in collect_case_targets(case):
         if data_type in TYPES:
             text = getattr(obj, "address", None) or getattr(obj, "value", None) or str(obj)
-            items.append(Item(TYPES[data_type], label(text), obj))
+            items.append(Item(TYPES[data_type], label(text, TYPES[data_type]), obj))
     return items
 
 
@@ -311,7 +322,8 @@ def _items_of(msg) -> tuple[list[Item], int]:
     def add(kind, text):
         text = str(text).strip()
         if text:
-            found.setdefault((kind, text), Item(kind, label(text), text if len(label(text)) < len(text) else None))
+            shown = label(text, kind)
+            found.setdefault((kind, text), Item(kind, shown, text if shown != text else None))
 
     for url in _urls(msg):
         url = url.strip()

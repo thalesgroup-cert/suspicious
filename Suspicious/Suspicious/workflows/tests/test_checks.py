@@ -65,7 +65,7 @@ class FindingTests(TestCase):
     def test_an_executable_attachment(self):
         results = run(mails.executable_attachment(), "base.attachments")
         self.assertEqual(results[0].status, DONE)
-        self.assertEqual((results[0].item.type, results[0].item.label), ("attachment", "invoice.pdf.exe"))
+        self.assertEqual((results[0].item.type, results[0].item.label), ("attachment", "attachment 1"))  # not its name
         self.assertTrue(results[0].outputs["executable"])
         self.assertEqual(results[0].facts[0].key, "double_extension")
 

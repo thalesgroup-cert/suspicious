@@ -8,7 +8,7 @@ from connectors.contrib.domain_intel.names import find_lookalike
 
 from workflows import checks
 from workflows.checks import CHECKS, DONE, FAILED
-from workflows.material import MAX_EML_BYTES, from_bytes, from_case
+from workflows.material import MAX_EML_BYTES, from_bytes, from_case, value
 
 from . import mails
 
@@ -73,7 +73,9 @@ class ReadingTests(TestCase):
         raw = mails.newsletter(links=40).replace(b"https://news39.", b"https://login.example.org@news39.")
         with mails.ours():
             material = from_bytes(raw)
-        self.assertIn("@news39.", [i for i in material.items if i.type == "link"][0].label)
+        worst = [i for i in material.items if i.type == "link"][0]
+        self.assertIn("@news39.", value(worst))
+        self.assertEqual(worst.label, "https://news39.northwind-supplies.example/item/39")  # no user name kept
 
     def test_the_same_mail_gives_the_same_facts_from_a_case_and_a_file(self):
         raw = mails.lookalike_sender()

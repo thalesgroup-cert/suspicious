@@ -95,8 +95,9 @@ def _auth_facts(results) -> list[Fact]:
                                                f"{k.upper()} failed ({_clip(result[k])}), according to {_clip(result.get('authserv_id') or 'a server of yours')}.")
         elif failed:
             says = ", ".join(f"{k.upper()} {_clip(result[k])}" for k in failed)
+            # the server's name is not kept: the sender may have written it
             facts["auth_fail_unverified"] = Fact("auth_fail_unverified", "auth", 2,
-                                                 f"{says} according to {_clip(result.get('authserv_id') or 'a server that does not name itself')}; no server of yours is named, so it is not verified.")
+                                                 f"{says} according to a server that is not named as one of yours, so it is not verified.")
     return list(facts.values())
 
 
@@ -119,10 +120,9 @@ def from_signals(signals: dict) -> list[Fact]:
         facts.append(Fact("date_skew", "header", 2, f"The Date header is {abs(skew) // 86400} days away from the first server that saw the mail."))
     if rec.get("times_out_of_order"):
         facts.append(Fact("received_out_of_order", "header", 1, "A Received header is stamped more than two minutes before the one under it."))
-    words = [w for k in ("subject_mixed_script_words", "display_mixed_script_words") if isinstance(text.get(k), list) for w in text[k]]
-    if words:
-        facts.append(Fact("mixed_alphabets", "text", 6,
-                          f"A word of the subject or the sender's name mixes alphabets: {_clip(', '.join(map(str, words[:5])))}."))
+    if any(isinstance(text.get(k), list) and text[k] for k in ("subject_mixed_script_words", "display_mixed_script_words")):
+        # the words are not quoted: they are the mail's text
+        facts.append(Fact("mixed_alphabets", "text", 6, "A word of the subject or the sender's name mixes alphabets."))
     hidden = sum(v for k in ("subject_invisible_characters", "display_invisible_characters")
                  if isinstance(v := text.get(k), int) and not isinstance(v, bool))
     if hidden:

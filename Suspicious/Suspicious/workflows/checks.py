@@ -363,10 +363,11 @@ def _attachments(m: Material) -> list[CheckResult]:
     found = analyse_message(m.msg)
     by_file = from_findings(found["findings"])
     results = []
-    for row in found["attachments"]:
+    for n, row in enumerate(found["attachments"], 1):
         facts = by_file.get(row["name"], [])
         executable = row["real"] in EXECUTABLE_REAL or any(f.key in _EXECUTABLE for f in facts)
-        results.append(CheckResult(DONE, item=Item("attachment", mat.label(row["name"])),
+        # by position: a file name is the sender's text
+        results.append(CheckResult(DONE, item=Item("attachment", f"attachment {n}"),
                                    outputs={"points": total(facts), "executable": executable}, facts=facts))
     if found["unreadable"]:
         results.append(CheckResult(FAILED, detail=f"{found['unreadable']} attachments could not be read"))
