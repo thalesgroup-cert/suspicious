@@ -1,8 +1,11 @@
+import hashlib
 import json
 import tempfile
 from pathlib import Path
 from unittest import mock
 
+from django.db import IntegrityError
+from django.db.models.query import QuerySet
 from django.test import TestCase
 
 from workflows.checks import CHECKS, declared_outputs
@@ -42,8 +45,56 @@ class StarterTests(TestCase):
 
     def test_a_version_another_process_just_published_is_reused(self):
         first = current_version("mail")
-        with mock.patch("django.db.models.query.QuerySet.first", return_value=None):
+        real, misses = QuerySet.first, [None]  # the first read misses it: published since by another process
+
+        def first_row(qs):
+            return misses.pop() if misses else real(qs)
+
+        with mock.patch.object(QuerySet, "first", first_row):
             self.assertEqual(current_version("mail").pk, first.pk)
+        self.assertEqual(WorkflowVersion.objects.count(), 1)
+
+    def test_the_version_returned_always_has_this_files_digest(self):
+        """Another release wrote the number this file would get after it was read: the write clashes
+        (IntegrityError), the number is read again and this file gets the next one, with its own definition."""
+        first = current_version("mail")
+        changed = load("mail")
+        changed["blocks"]["end"]["label"] = "Finish"
+        real = QuerySet.first
+        stale = [first]  # the newest version as read before the other release wrote number 2
+
+        def first_row(qs):
+            return stale.pop() if stale and "digest" not in str(qs.query.where) else real(qs)
+
+        WorkflowVersion.objects.create(workflow=first.workflow, number=2, definition={}, digest="f" * 64)
+        create, clashed = WorkflowVersion.objects.create, []
+
+        def counted(**fields):
+            try:
+                return create(**fields)
+            except IntegrityError:
+                clashed.append(fields["number"])
+                raise
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch("workflows.starter.HERE", Path(folder)), \
+                mock.patch.object(QuerySet, "first", first_row), \
+                mock.patch.object(WorkflowVersion.objects, "create", side_effect=counted):
+            Path(folder, "mail.json").write_text(json.dumps(changed))
+            digest = hashlib.sha256(Path(folder, "mail.json").read_bytes()).hexdigest()
+            mine = current_version("mail")
+        self.assertEqual(clashed, [2])
+        self.assertEqual((mine.number, mine.digest, mine.definition), (3, digest, changed))
+        self.assertEqual(Workflow.objects.get().current_id, mine.pk)
+
+    def test_it_gives_up_rather_than_return_another_release(self):
+        current_version("mail")
+        changed = load("mail")
+        changed["blocks"]["end"]["label"] = "Finish"
+        with tempfile.TemporaryDirectory() as folder, mock.patch("workflows.starter.HERE", Path(folder)), \
+                mock.patch.object(WorkflowVersion.objects, "create", side_effect=IntegrityError("taken")):
+            Path(folder, "mail.json").write_text(json.dumps(changed))
+            with self.assertRaises(RuntimeError):
+                current_version("mail")
         self.assertEqual(WorkflowVersion.objects.count(), 1)
 
     def test_an_invalid_starter_file_is_not_published(self):
