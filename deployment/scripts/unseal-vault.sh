@@ -6,9 +6,9 @@
 # `make unseal`, from a terminal, once per Vault restart.
 #
 # Idempotent and safe to run at every boot: it no-ops when Vault is already
-# unsealed or unreachable, and when there is no terminal to ask on (make up,
-# make deploy from CI or cron) it leaves Vault sealed with a clear message
-# instead of blocking.
+# unsealed, unreachable or not initialised yet, and when there is no terminal
+# to ask on (make up, make deploy from CI or cron) it leaves Vault sealed with a
+# clear message instead of blocking.
 #
 # Legacy: if a keys file exists (vault/unseal.keys, or VAULT_UNSEAL_KEYS_FILE) it
 # is still used, one key per line. That keeps the keys on the same host as
@@ -34,28 +34,37 @@ vault() {
     -e VAULT_ADDR=https://127.0.0.1:8200 -e VAULT_CACERT=/vault/ca/ca.pem "$VAULT_SVC" vault "$@" </dev/null
 }
 
-# Echo the seal state: unsealed | sealed | down.
-# `vault status` exits 0 when unsealed, 2 when sealed, other when unreachable.
+# Echo the state: unsealed | sealed | uninitialized | down.
+# `vault status` exits 0 when unsealed, 2 when sealed (a Vault not initialised
+# yet is sealed too, its JSON says "initialized": false), other when
+# unreachable.
 seal_state() {
-  if vault status >/dev/null 2>&1; then
-    echo unsealed
-  else
-    case $? in
-      2) echo sealed ;;
-      *) echo down ;;
-    esac
-  fi
+  local out rc=0
+  out="$(vault status -format=json 2>/dev/null)" || rc=$?
+  case $rc in
+    0) echo unsealed ;;
+    2) if grep -q '"initialized": *false' <<<"$out"; then echo uninitialized; else echo sealed; fi ;;
+    *) echo down ;;
+  esac
 }
 
 # Wait up to ~30s for the container to answer at all (it may still be booting).
-for _ in $(seq 1 30); do
-  [ "$(seal_state)" != down ] && break
-  sleep 1
-done
+wait_up() {
+  for _ in $(seq 1 30); do
+    [ "$(seal_state)" != down ] && break
+    sleep 1
+  done
+}
 
-case "$(seal_state)" in
+wait_up
+state="$(seal_state)"
+
+case "$state" in
   unsealed)
     echo "Vault already unsealed."
+    exit 0 ;;
+  uninitialized)
+    echo "Vault is not initialised: run 'docker compose --env-file .env exec vault vault operator init' (VAULT.md, step 3); skipping unseal."
     exit 0 ;;
   down)
     echo "WARN: Vault not reachable; skipping unseal." >&2
