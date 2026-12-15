@@ -98,6 +98,15 @@ class SenderTests(TestCase):
         with mails.ours(trusted=["mx.meridiangroup.example"]):  # the control: our own gateway stamped it
             self.assertTrue(from_bytes(mails.company_sender(), headers_trusted=True).sender_proven)
 
+    def test_trusted_ids_typed_as_one_string_trust_no_server(self):
+        stamped_x = mails.company_sender(stamp="x")
+        with mails.ours(trusted="mx.meridiangroup.example"):
+            material = from_bytes(stamped_x, headers_trusted=True)
+            origin = CHECKS["base.origin"].run(material)[0].outputs["origin"]
+            self.assertFalse(from_bytes(mails.company_sender(), headers_trusted=True).sender_proven)
+        self.assertFalse(material.sender_proven)
+        self.assertEqual(origin, "unknown")
+
     def test_a_mail_file_does_not_prove_its_own_sender(self):
         # an uploader writes the headers of a file, the gateway stamp included
         with mails.ours(trusted=["mx.meridiangroup.example"]):

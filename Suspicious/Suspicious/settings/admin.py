@@ -349,6 +349,11 @@ class RuntimeConfigForm(forms.ModelForm):
 
         cleaned = super().clean()
         key = cleaned.get("key") or ""
+        value = cleaned.get("value")
+        if key == "scoring.trusted_authserv_ids" and not (
+                isinstance(value, list) and all(isinstance(v, str) and v.strip() for v in value)):
+            # a bare string would be read as no server at all
+            raise ValidationError({"value": 'a JSON list of server names, such as ["mx.example.com"]'})
         name = key[len("integrations."):] if key.startswith("integrations.") else ""
         if name in registry.names():
             bad = url_errors(registry.get(name).manifest.config_schema, cleaned.get("value"))

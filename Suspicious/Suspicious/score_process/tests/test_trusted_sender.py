@@ -39,6 +39,13 @@ class AuthenticatedSenderTest(SimpleTestCase):
         self.assertFalse(self.ok(headers(PASS), trusted=[]))
         self.assertFalse(self.ok(headers(PASS), trusted=None))
 
+    def test_a_setting_that_is_not_a_list_trusts_no_gateway(self):
+        # a bare string is not read as its characters: the one-letter server "x" is not believed
+        self.assertFalse(self.ok(headers("x; dmarc=pass header.from=corp.test"), trusted="mx.corp.test"))
+        self.assertFalse(self.ok(headers(PASS), trusted="mx.corp.test"))
+        self.assertFalse(self.ok(headers(PASS), trusted={"mx.corp.test": True}))
+        self.assertTrue(self.ok(headers(PASS), trusted=("mx.corp.test",)))
+
     def test_dmarc_must_pass_and_be_aligned_with_the_from_domain(self):
         self.assertFalse(self.ok(headers("mx.corp.test; dmarc=fail header.from=corp.test")))
         self.assertFalse(self.ok(headers("mx.corp.test; spf=pass; dkim=pass")))

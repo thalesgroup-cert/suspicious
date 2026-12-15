@@ -47,9 +47,10 @@ def authenticated_company_sender(raw_headers: str, trusted_ids, company_domains)
     Only Authentication-Results headers whose authserv-id is in ``trusted_ids`` count: anything
     else in a forwarded mail can be written by the sender.
     """
+    from connectors.contrib.mail_signals.signals import trusted_ids as read_ids
     from connectors.contrib.misp.internal import is_company_domain
 
-    trusted = {str(t).strip().lower() for t in (trusted_ids or []) if str(t).strip()}
+    trusted = read_ids(trusted_ids)  # a list, tuple or set; anything else, a bare string included, trusts no server
     if not trusted or not raw_headers:
         return False
     msg = email.message_from_string(raw_headers, policy=email.policy.default)
