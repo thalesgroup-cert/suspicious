@@ -41,6 +41,11 @@ _CONTENT = {
     "plain_html_differ": (3, "The plain text and the HTML say different things."),
     "image_only": (4, "The HTML is pictures with almost no words."),
 }
+_WORDING = {
+    "payment": ("asks_payment", 3, "The mail asks for a payment."),
+    "credentials": ("asks_credentials", 3, "The mail asks to sign in, or for a password or an account check."),
+    "urgency": ("urgent", 2, "The mail presses the reader to act quickly."),
+}
 _LOOKALIKE_HOW = {
     "other_tld": "the same name on another extension",
     "lookalike_characters": "the same name written with look-alike characters",
@@ -179,3 +184,8 @@ def from_content(found: set[str]) -> list[Fact]:
     if "password_form" in found:
         found = found - {"form"}
     return [Fact(key, "content", points, note) for key, (points, note) in _CONTENT.items() if key in found]
+
+
+def from_wording(found: set[str]) -> list[Fact]:
+    """Facts for ``wording.categories``. The notes are fixed: nothing of the mail is in them."""
+    return [Fact(key, "wording", points, note) for name, (key, points, note) in _WORDING.items() if name in found]

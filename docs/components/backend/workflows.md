@@ -137,6 +137,18 @@ A link also gets the look-alike points below for its host. A host of the company
 The company's domains are the Watcher legitimate domains, plus those of `branding.contact_email`,
 `email.smtp.username` and `email.content.global_domain`. With none, this check finds nothing.
 
+### Wording
+
+Read in the subject and the visible text, in English and French. Group `wording`, cap 6.
+
+| Fact | Points |
+|---|---|
+| Asks for a payment, a transfer or gift cards, or holds an IBAN | 3 |
+| Asks to sign in, or for a password or an account check | 3 |
+| Urgent wording | 2 |
+
+Ordinary mail can match: invoices with bank details, sign-in and password-reset notices, "we reply within 24 hours".
+
 ### Attachments
 
 Group `attachment_file`, cap 15 for each attachment.

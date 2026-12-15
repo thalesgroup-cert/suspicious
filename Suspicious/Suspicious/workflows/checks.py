@@ -13,7 +13,7 @@ from typing import Callable
 
 from celery.exceptions import SoftTimeLimitExceeded
 
-from common.visible_text import content_flags, html_to_visible
+from common.visible_text import content_flags, html_to_visible, strip_invisible
 from connectors.contrib.attachment_checks.checks import EXECUTABLE_REAL, analyse_message
 from connectors.contrib.domain_intel.connector import LOOKALIKE, _skipped
 from connectors.contrib.domain_intel.names import find_lookalike, registrable
@@ -31,8 +31,9 @@ from settings.config import get_config
 
 from . import material as mat
 from .facts import (Fact, _clip, from_content, from_findings, from_link_text, from_lookalike, from_origin, from_shortener,
-                    from_signals, total)
+                    from_signals, from_wording, total)
 from .material import Item, Material
+from .wording import categories
 
 DONE, NOTHING, NO_DATA, FAILED, SKIPPED = "done", "nothing", "no_data", "failed", "skipped"  # NOTHING: nothing of that type to check
 
@@ -40,7 +41,7 @@ _EXECUTABLE = frozenset({"executable_attachment", "double_extension", "archive_w
 _REPORT_FIELD = {"link": "url", "domain": "domain", "address": "mail", "ip": "ip", "hash": "hash", "file": "file"}
 MAX_ANCHORS = 1000  # links of the HTML body compared with the address they show
 _ANCHOR = re.compile(r"<a[\s/]", re.IGNORECASE)
-MAX_TEXT_READ = 100_000  # characters of a text given to the AI patterns
+MAX_TEXT_READ = 100_000  # characters of a text given to the AI and wording patterns
 _ACTIVE = frozenset({"script", "iframe", "object", "embed"})
 _C0_SPACE = "".join(map(chr, range(33)))  # what a browser strips around an address
 # the rest of a javascript: address that does nothing
@@ -202,19 +203,26 @@ class _Tags(html.parser.HTMLParser):
                 self.found.add("data_link")
 
 
+def _tags(part: str) -> tuple[set[str], bool]:
+    """(what the tags of an HTML part do, whether it could not be parsed to its end)."""
+    tags = _Tags()
+    try:
+        tags.feed(part)
+        tags.close()
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:  # noqa: BLE001 -- what was seen still counts, and the check says it did not read it all
+        return tags.found, True
+    return tags.found, False
+
+
 def _content(m: Material) -> list[CheckResult]:
     parts, plain, truncated = mat.bodies(m.msg)
     found, visible, hidden, unread = set(), [], [], False
     for part in parts:
-        tags = _Tags()
-        try:
-            tags.feed(part)
-            tags.close()
-        except SoftTimeLimitExceeded:
-            raise
-        except Exception:  # noqa: BLE001 -- what was seen still counts, and the check says it did not read it all
-            unread = True
-        found |= tags.found
+        seen, broken = _tags(part)
+        found |= seen
+        unread |= broken
         text = html_to_visible(part)
         visible.append(text.visible)
         hidden.append(text.hidden)
@@ -231,6 +239,27 @@ def _content(m: Material) -> list[CheckResult]:
     if unread:
         results.append(CheckResult(FAILED, detail="the HTML could not be read"))
     if truncated or any(len(t) > MAX_TEXT_READ for t in (words, " ".join(hidden), " ".join(plain))):
+        results.append(CheckResult(FAILED, detail="the body was not read in full"))
+    return results
+
+
+def _wording(m: Material) -> list[CheckResult]:
+    parts, plain, truncated = mat.bodies(m.msg)
+    unread = any([_tags(part)[1] for part in parts])  # html_to_visible answers "" for what it cannot parse
+    texts = (" ".join(map(str, m.msg.get_all("Subject", []))), " ".join(html_to_visible(p).visible for p in parts),
+             " ".join(plain))
+    found = set()
+    for text in texts:
+        # padding taken out before the cut, and the cut before the patterns normalise the text
+        text = " ".join(strip_invisible(text)[0].split())
+        truncated |= len(text) > MAX_TEXT_READ
+        found |= categories(text[:MAX_TEXT_READ])
+    facts = from_wording(found)
+    results = [CheckResult(DONE, facts=facts, outputs={
+        **{name: name in found for name in ("payment", "credentials", "urgency")}, "points": total(facts)})]
+    if unread:
+        results.append(CheckResult(FAILED, detail="the HTML could not be read"))
+    if truncated:
         results.append(CheckResult(FAILED, detail="the body was not read in full"))
     return results
 
@@ -363,6 +392,8 @@ CHECKS: dict[str, Check] = {c.key: c for c in (
     _check("base.content", "Content", "base",
            {"form": "bool", "script": "bool", "hidden_text": "bool", "image_only": "bool", "points": "int"},
            _content, needs_msg=True),
+    _check("base.wording", "Wording", "base",
+           {"payment": "bool", "credentials": "bool", "urgency": "bool", "points": "int"}, _wording, needs_msg=True),
     _check("base.links", "Links", "base", {"points": "int"}, _links),
     _check("base.domains", "Sender and other domains", "base", {"points": "int", "lookalike": "bool"}, _domains),
     _check("base.attachments", "Attachments", "base", {"points": "int", "executable": "bool"}, _attachments, needs_msg=True),
