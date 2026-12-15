@@ -200,8 +200,10 @@
     "url_analysis": {
         "enabled": true,
         "max_per_domain": 5,
-        "reuse_ttl_days": 7,
         "shortener_domains": ["bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly"],
         "suspicious_tlds": ["zip", "mov", "xyz", "top", "click"]
+    },
+    "analysis": {
+        "reuse_hours": {"url": 0, "domain": 0, "ip": 0, "hash": 0}
     }
 }

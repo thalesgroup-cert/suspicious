@@ -270,7 +270,6 @@ While `scoring.trusted_authserv_ids` is empty, the workflow calls no mail Safe. 
 "url_analysis": {
     "enabled": true,
     "max_per_domain": 5,
-    "reuse_ttl_days": 7,
     "shortener_domains": ["bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly"],
     "suspicious_tlds": ["zip", "mov", "xyz", "top", "click"]
 }
@@ -280,9 +279,24 @@ While `scoring.trusted_authserv_ids` is empty, the workflow calls no mail Safe. 
 |-----|------|---------|-------------|
 | `enabled` | bool | `true` | Kill-switch for the URL analysis planner. Set `false` to disable URL planning globally without removing configuration. |
 | `max_per_domain` | int | `5` | Maximum number of URLs analyzed per registered domain per case. Lowest-interestingness URLs beyond this cap are marked `SKIPPED`. |
-| `reuse_ttl_days` | int | `7` | Cross-case result reuse window in days. A URL whose canonical key matches a prior URL with a fresh `AnalyzerReport` within this window is marked `REUSED` instead of re-analyzed. |
 | `shortener_domains` | list | `["bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly"]` | Known URL-shortener hostnames. Matching URLs receive a +30 interestingness boost because their final destination is unknown. Overrides the built-in list when non-empty. |
 | `suspicious_tlds` | list | `["zip", "mov", "xyz", "top", "click"]` | TLDs associated with phishing and abuse. URLs on these TLDs receive a +20 interestingness boost. Overrides the built-in list when non-empty. |
+
+#### Reusing IOC results
+
+```json
+"analysis": {
+    "reuse_hours": {"url": 24, "domain": 24, "ip": 24, "hash": 168}
+}
+```
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `analysis.reuse_hours` | object | off | Hours, per type (`url`, `domain`, `ip`, `hash`), during which a finished analysis of the same value is reused instead of started again. A type that is missing, zero, negative, not a whole number or a boolean is off; so is a value that is not an object. The values above are suggested, not the default. |
+
+When a new case holds a URL, domain, IP or hash that another case already analysed, and the analyzer's report is a `Success` made less than that many hours ago (counted from the report's creation, so reuse never extends it), the new case gets its own finished entry on that report and no job starts. This holds for every analysis engine. A failed, unfinished, deleted or older report is never reused, a re-analysis always runs, and files and mail contents are always analysed again. The case's verdict is worked out as for a new run, with the current allow and deny lists.
+
+Trade-off: a site that turns bad inside the window is missed until the window ends or someone re-runs the analysis. The analyst sees the report's date, not a "reused" label. Two cases submitted at the same moment both run. It can also be set as a runtime config entry (Django admin) with key `analysis.reuse_hours`.
 
 ### 2.5 Database
 
