@@ -196,7 +196,7 @@ sequenceDiagram
     par Fan-out, each with its own retry and ledger row
         K->>K: smtp_notify mails the reporter
         K->>K: misp / xsoar / elastic_siem push
-        K->>K: ai_narration writes the explanation
+        K->>K: ai_narration stores a checked summary
         K->>K: ai_model run_campaign_detection (ChromaDB)
     end
 ```

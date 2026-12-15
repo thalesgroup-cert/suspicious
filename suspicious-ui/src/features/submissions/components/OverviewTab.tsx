@@ -1,9 +1,10 @@
 import * as React from "react";
 import { Box, Button, Chip, Stack, Typography } from "@mui/material";
-import type { AiAssessment, SubmissionAnalyzerReport, SubmissionCaseInfos, SubmissionResult, SubmissionRow } from "@/features/submissions/api";
+import type { AiAssessment, CaseNarration, SubmissionAnalyzerReport, SubmissionCaseInfos, SubmissionResult, SubmissionRow } from "@/features/submissions/api";
 import { prettyResult, reportSucceeded, riskPalette } from "@/features/submissions/utils";
 import { RiskChip } from "@/features/submissions/components/AnalyzerReportCard";
 import { AiAssessmentSection } from "@/features/submissions/components/AiAssessmentSection";
+import { CaseNarrationSection } from "@/features/submissions/components/CaseNarrationSection";
 import { AllowListSection } from "@/features/submissions/components/AllowListSection";
 import { WatcherPreview } from "@/features/submissions/components/WatcherPreview";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
@@ -21,12 +22,13 @@ type OverviewTabProps = {
   noAnalyzersRan: boolean;
   verdictHex?: string;
   aiAssessment?: AiAssessment | null;
+  narration?: CaseNarration | null;
   onSeeAll: () => void;
   /** Opens the Watcher tab; the preview is left out without it. */
   onOpenWatcher?: () => void;
 };
 
-export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyzersRan, verdictHex, aiAssessment, onSeeAll, onOpenWatcher }: OverviewTabProps) {
+export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyzersRan, verdictHex, aiAssessment, narration, onSeeAll, onOpenWatcher }: OverviewTabProps) {
   // Highest-risk successful analyzers above "Low risk": a failed run carries no verdict signal.
   const topRisks = React.useMemo(
     () =>
@@ -119,6 +121,8 @@ export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyz
           </Stack>
         </Section>
       ) : null}
+
+      <CaseNarrationSection narration={narration} />
 
       {aiAssessment ? <AiAssessmentSection assessment={aiAssessment} /> : null}
 

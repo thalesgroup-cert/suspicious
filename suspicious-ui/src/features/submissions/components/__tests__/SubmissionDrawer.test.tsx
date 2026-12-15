@@ -208,6 +208,19 @@ describe("SubmissionDrawer - overview", () => {
     expect(screen.queryByRole("heading", { name: "AI model assessment" })).toBeNull();
   });
 
+  it("shows the AI summary when the submission has one, nothing otherwise", async () => {
+    const p = multi();
+    const data = (p.details as never as { data: Record<string, unknown> }).data;
+    const { unmount } = renderWithProviders(<SubmissionDrawer {...p} />);
+    await screen.findByTestId("sheet-header");
+    expect(screen.queryByRole("heading", { name: "AI-written summary" })).toBeNull();
+    unmount();
+    data.narration = { text: "A short summary.", model: "example-model", generated_at: "2026-12-01T10:00:00Z" };
+    renderWithProviders(<SubmissionDrawer {...p} />);
+    expect(await screen.findByRole("heading", { name: "AI-written summary" })).toBeInTheDocument();
+    expect(screen.getByText("A short summary.")).toBeInTheDocument();
+  });
+
   it("an ai_assessment renders without case_infos", async () => {
     const p = multi();
     const data = (p.details as never as { data: Record<string, unknown> }).data;

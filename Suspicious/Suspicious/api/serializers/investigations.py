@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from api.serializers.submissions import observable_group_label
@@ -300,6 +301,7 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
     analysis_health = serializers.SerializerMethodField()
     ai_assessment = serializers.SerializerMethodField()
     verdict_history = serializers.SerializerMethodField()
+    narration = serializers.SerializerMethodField()
 
     class Meta(InvestigationRowSerializer.Meta):
         fields = InvestigationRowSerializer.Meta.fields + [
@@ -308,8 +310,14 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
             "reporter_context", "reporter_note", "thehive_alert_id",
             "is_allowlisted", "is_denylisted", "list_reason",
             "observable_group", "screenshot_url",
-            "threat_classification", "analysis_health", "ai_assessment", "verdict_history",
+            "threat_classification", "analysis_health", "ai_assessment", "verdict_history", "narration",
         ]
+
+    @extend_schema_field({"type": "object", "nullable": True, "additionalProperties": True})
+    def get_narration(self, obj: Case) -> dict | None:
+        from connectors.contrib.ai_narration.adapters import public_narration
+
+        return public_narration(obj)
 
     def get_verdict_history(self, obj: Case) -> list[dict[str, Any]]:
         """Every verdict the case has had, oldest first. One row (the first analysis) is not a history: the

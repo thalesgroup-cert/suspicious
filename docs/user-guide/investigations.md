@@ -61,8 +61,19 @@ carry no creation date.
 ## Verdict narration (optional, admin-configured)
 
 If an administrator has enabled the `ai_narration` connector, a finalised
-case also gets an LLM-generated narrative summary, generated from the same
-locked-in verdict facts so it can never contradict the actual score. This is
-currently an operational/audit feature (visible in logs, not yet rendered in
-the UI or the downloadable report) — ask your administrator if you're not
-sure whether it's active for your deployment.
+case can also get a short summary written by a language model from the
+case's verdict facts and analyzer findings. A summary is kept only when a
+word-level check finds that it does not state another verdict band or a
+different confidence and, for a Suspicious, Dangerous or Inconclusive case,
+that it does not reassure ("harmless", "looks legitimate", "safe to open" and
+similar). The check reads English words only: other languages and synonyms
+pass it, so read the summary as a summary, not as an analyst's finding.
+
+When there is one, it appears as **AI-written summary** on the investigation
+overview (after "Why this verdict") and in the submission drawer, and as
+**AI summary** in the HTML and Markdown case reports (after the
+description), each time labelled "AI-written summary, checked against the
+verdict, not reviewed by an analyst" with the model name and time. It is
+shown as plain text. When the verdict changes (an analyst decision, a
+re-analysis), the summary is hidden until a new one is written for the new
+verdict.
