@@ -229,11 +229,11 @@ describe("InvestigationDrawer - overview", () => {
   });
 
   it("shows the AI summary right after the verdict explanation, as plain text", () => {
-    const narration = { text: "<b>Plain</b> words.", provider: "ollama", model: "example-model", generated_at: "2026-12-01T10:00:00Z" };
+    const narration = { text: "<b>Plain</b> words.", model: "example-model", generated_at: "2026-12-01T10:00:00Z" };
     renderWithProviders(<InvestigationDrawer {...props({ detailsQuery: loaded(details({ narration })) })} />);
     const hs = headings();
-    expect(hs.indexOf("AI summary")).toBe(hs.indexOf("Why this verdict") + 1);
-    expect(screen.getByText(/AI-written summary, checked against the verdict · model example-model/)).toBeInTheDocument();
+    expect(hs.indexOf("AI-written summary")).toBe(hs.indexOf("Why this verdict") + 1);
+    expect(screen.getByText(/AI-written summary, checked against the verdict, not reviewed by an analyst · model example-model/)).toBeInTheDocument();
     expect(screen.getByText("<b>Plain</b> words.")).toBeInTheDocument();
   });
 

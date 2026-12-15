@@ -5,15 +5,14 @@ import type { CaseNarration } from "../api";
 
 const narration: CaseNarration = {
   text: "First paragraph.\n\nSecond paragraph.",
-  provider: "ollama",
   model: "example-model",
   generated_at: "2026-12-01T10:00:00+00:00",
 };
 
 test("renders a labelled block with model and time", () => {
   render(<CaseNarrationSection narration={narration} />);
-  expect(screen.getByRole("heading", { name: "AI summary" })).toBeInTheDocument();
-  expect(screen.getByText(/AI-written summary, checked against the verdict/)).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "AI-written summary" })).toBeInTheDocument();
+  expect(screen.getByText(/AI-written summary, checked against the verdict, not reviewed by an analyst/)).toBeInTheDocument();
   expect(screen.getByText(/example-model/)).toBeInTheDocument();
   expect(screen.getByText(/First paragraph\./)).toBeInTheDocument();
 });

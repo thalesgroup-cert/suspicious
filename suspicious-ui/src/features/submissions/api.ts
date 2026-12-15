@@ -139,7 +139,6 @@ export type AiAssessment = {
 /** AI-written summary of the case, checked against its verdict; null when none matches the current verdict. */
 export type CaseNarration = {
   text: string;
-  provider: string;
   model: string;
   generated_at: string;
 };

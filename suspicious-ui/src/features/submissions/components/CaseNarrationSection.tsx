@@ -7,12 +7,12 @@ export function CaseNarrationSection({ narration }: { narration?: CaseNarration 
   if (!narration?.text) return null;
   const when = Date.parse(narration.generated_at);
   return (
-    <Section title="AI summary">
+    <Section title="AI-written summary">
       <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.75 }}>
-        AI-written summary, checked against the verdict · model {narration.model || "unknown"}
+        AI-written summary, checked against the verdict, not reviewed by an analyst · model {narration.model || "unknown"}
         {Number.isNaN(when) ? "" : ` · generated ${new Date(when).toLocaleString()}`}
       </Typography>
-      <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>
+      <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 320, overflow: "auto" }}>
         {narration.text}
       </Typography>
     </Section>
