@@ -67,7 +67,8 @@ class _Collector(html.parser.HTMLParser):
         return bool(self._stack and self._stack[-1][1])
 
     def handle_starttag(self, tag, attrs):
-        if self._open["head"] and tag not in _HEAD_TAGS:
+        # what a template or a title holds is not the body
+        if self._open["head"] and tag not in _HEAD_TAGS and not (self._open["template"] or self._open["title"]):
             self.handle_endtag("head")  # a browser ends an unclosed head here; the text after it is read
         if tag in _VOID:
             if tag in _BLOCK and not self._off():
@@ -93,6 +94,8 @@ class _Collector(html.parser.HTMLParser):
             self.visible.append("\n")
 
     def handle_data(self, data):
+        if self._stack and self._stack[-1][0] == "head" and data.strip(" \t\r\n\f"):
+            self.handle_endtag("head")  # text cannot be in a head: a browser shows it
         if not self._stack or not self._stack[-1][1]:
             self.visible.append(data)
         elif not any(self._open[t] for t in _SKIP_TAGS):

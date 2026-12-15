@@ -67,6 +67,16 @@ class HtmlToVisibleTest(SimpleTestCase):
         for html in ("<head><body><p>read me</p>", "<html><head><meta charset=utf-8><p>read me</p>"):
             self.assertEqual(html_to_visible(html).visible, "read me")
 
+    def test_what_a_template_or_a_title_in_the_head_holds_stays_out(self):
+        for html in ("<head><template><p>hidden words</p></template></head><p>read me</p>",
+                     "<head><title><b>hidden words</b></title></head><p>read me</p>"):
+            r = html_to_visible(html)
+            self.assertEqual((r.visible, r.hidden), ("read me", ""), html)
+
+    def test_text_directly_in_an_unclosed_head_is_shown(self):
+        for html in ("<head>Pay today", "<head><meta charset=utf-8>Pay today<br>", "<head><title>T</title>\n Pay today"):
+            self.assertEqual(html_to_visible(html).visible, "Pay today", html)
+
 
 class AiDirectedTest(SimpleTestCase):
     PAYLOADS = [

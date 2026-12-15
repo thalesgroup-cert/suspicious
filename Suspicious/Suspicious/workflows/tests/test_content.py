@@ -54,6 +54,28 @@ class ContentTests(TestCase):
             with self.subTest(html):
                 self.assertEqual(self.facts(html), facts)
 
+    def test_a_javascript_link_that_does_nothing_is_no_data_link(self):
+        for address in ("javascript:void(0)", "javascript:;", "javascript:", " JavaScript: void ( 0 ) ; ", "javascript:void 0;",
+                        "  javascript:  "):
+            with self.subTest(address):
+                self.assertEqual(self.facts(f'<a href="{address}">x</a>'), {})
+        for address in ("javascript:void(0);go()", "javascript:void(go())", "javascript:0", "data:"):
+            with self.subTest(address):
+                self.assertEqual(self.facts(f'<a href="{address}">x</a>'), {"data_link": 10})
+
+        self.assertEqual(self.facts('<a href="data">x</a><a href="javascript">y</a>'), {})  # relative links
+
+    def test_json_in_a_script_is_data(self):
+        self.assertEqual(self.facts('<script type=" Application/LD+JSON ">{}</script>'), {})
+        for attrs in ('type="application/json+x"', 'type="text/javascript"', 'type="module"', ""):
+            with self.subTest(attrs):
+                self.assertEqual(self.facts(f"<script {attrs}></script>"), {"active_content": 6})
+
+    def test_an_svg_link_counts_like_any_other(self):
+        for address in ("javascript:go()", "data:text/html,x"):
+            with self.subTest(address):
+                self.assertEqual(self.facts(f'<svg><a xlink:href="{address}">x</a></svg>'), {"data_link": 10})
+
     def test_plain_and_html_that_differ(self):
         plain = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo\n"
         html = "<p>lima mike november oscar papa quebec romeo sierra tango uniform victor</p>"
@@ -112,7 +134,8 @@ class ContentTests(TestCase):
     def test_hostile_html_is_read_in_bounded_time(self):
         for html in ("<div>" * 200_000 + "</span>" * 200_000, "<div hidden>" * 100_000 + "x<br>" * 100_000,
                      f'<p style="{"height:0;" * 200_000}">x</p>', "x<" * 1_000_000, "<a " * 600_000,
-                     "ignore " * 200_000, '<a href="javascript:' + "\t" * MAX_BODY):
+                     "ignore " * 200_000, '<a href="javascript:' + "\t" * MAX_BODY,
+                     '<a href="javascript:' + " ;" * 500_000 + 'x">', '<a href="javascript:void' + " " * 1_000_000 + 'x">'):
             with self.subTest(html[:20]):
                 started = time.monotonic()
                 self.assertTrue(content(html))

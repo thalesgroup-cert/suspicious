@@ -42,7 +42,9 @@ MAX_ANCHORS = 1000  # links of the HTML body compared with the address they show
 _ANCHOR = re.compile(r"<a[\s/]", re.IGNORECASE)
 MAX_TEXT_READ = 100_000  # characters of a text given to the AI patterns
 _ACTIVE = frozenset({"script", "iframe", "object", "embed"})
-_C0_SPACE = "".join(map(chr, range(33)))  # what a browser strips before an address
+_C0_SPACE = "".join(map(chr, range(33)))  # what a browser strips around an address
+# the rest of a javascript: address that does nothing
+_NO_SCRIPT = re.compile(r"(?:void(?:\s*\(\s*0\s*\)|\s+0))?")
 
 
 @dataclass
@@ -191,12 +193,12 @@ class _Tags(html.parser.HTMLParser):
             self.found.add("password_form")
         elif tag == "img":
             self.found.add("img")
-        elif tag in _ACTIVE:
+        elif tag in _ACTIVE and not (tag == "script" and (attrs.get("type") or "").strip().lower() == "application/ld+json"):
             self.found.add("active_content")
-        for address in (attrs.get("href"), attrs.get("action") if tag == "form" else None):
+        for address in (attrs.get("href"), attrs.get("xlink:href"), attrs.get("action") if tag == "form" else None):
             # a browser ignores tabs and line ends anywhere in an address
-            start = (address or "").translate({9: None, 10: None, 13: None}).lstrip(_C0_SPACE)[:11].lower()
-            if start.startswith(("data:", "javascript:")):
+            scheme, colon, rest = (address or "").translate({9: None, 10: None, 13: None}).lstrip(_C0_SPACE).lower().partition(":")
+            if colon and (scheme == "data" or scheme == "javascript" and not _NO_SCRIPT.fullmatch(rest.strip(_C0_SPACE + ";"))):
                 self.found.add("data_link")
 
 
