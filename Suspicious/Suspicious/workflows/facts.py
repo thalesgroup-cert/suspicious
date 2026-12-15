@@ -15,7 +15,7 @@ GROUP_CAPS = {
     # mail_consistency
     "thread": 15, "reply_to": 12, "history": 10, "self_reply": 12, "identity": 10, "attachment": 12,
     # this app
-    "auth": 6, "header": 8, "text": 8, "lookalike": 12, "attachment_file": 15,
+    "origin": 15, "auth": 6, "header": 8, "text": 8, "lookalike": 12, "attachment_file": 15,
 }
 # the results that say a mechanism failed; errors and policy results say nothing about the sender
 _FAILS = {"dmarc": ("fail",), "spf": ("fail", "softfail"), "dkim": ("fail", "softfail")}
@@ -106,6 +106,17 @@ def from_signals(signals: dict) -> list[Fact]:
                  if isinstance(v := text.get(k), int) and not isinstance(v, bool))
     if hidden:
         facts.append(Fact("invisible_text", "text", 5, "The subject or the sender's name holds invisible characters."))
+    return facts
+
+
+def from_origin(spoofed: bool, reply_elsewhere: str) -> list[Fact]:
+    """Facts about a sender that says it is the company. ``reply_elsewhere`` is a Reply-To domain that is not ours."""
+    facts = []
+    if spoofed:
+        facts.append(Fact("company_spoofed", "origin", 9, "The mail says it comes from the company, and DMARC failed."))
+    if reply_elsewhere:
+        facts.append(Fact("company_reply_elsewhere", "origin", 4,
+                          f"The sender says it is the company, but replies go to {_clip(reply_elsewhere)}."))
     return facts
 
 

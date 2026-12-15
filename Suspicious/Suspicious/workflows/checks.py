@@ -23,7 +23,7 @@ from score_process.scoring.sources import SourceVerdict, source_verdict_from_rep
 from settings.config import get_config
 
 from . import material as mat
-from .facts import Fact, _clip, from_findings, from_lookalike, from_signals, total
+from .facts import Fact, _clip, from_findings, from_lookalike, from_origin, from_signals, total
 from .material import Item, Material
 
 DONE, NOTHING, NO_DATA, FAILED, SKIPPED = "done", "nothing", "no_data", "failed", "skipped"  # NOTHING: nothing of that type to check
@@ -77,6 +77,32 @@ def _headers(m: Material) -> list[CheckResult]:
     if signals.get("errors"):  # a signal that could not be read may have hidden a fact: not a clean answer
         results.append(CheckResult(FAILED, detail="not read: " + ", ".join(e.split(":")[0] for e in signals["errors"])))
     return results
+
+
+def _origin(m: Material) -> list[CheckResult]:
+    hosts = [a.rpartition("@")[2].strip().lower().rstrip(".") for a in consistency._addresses(m.msg, "From")]
+    if not hosts:
+        return [CheckResult(NO_DATA, detail="no From")]
+    own = {r.domain for r in map(registrable, mat.company_domains()) if r}
+
+    def ours(host: str) -> bool:
+        reg = registrable(host)
+        return reg is not None and reg.domain in own
+
+    claimed = [ours(h) for h in hosts]
+    origin, reply_elsewhere = "external", ""
+    if any(claimed):
+        # indexed, not .get: a signal that could not be read fails the check
+        signals = collect_signals(m.msg, get_config("scoring.trusted_authserv_ids"))
+        verdicts = {r["dmarc"] for r in signals["authentication_results"] if r["trusted"] is True}
+        if "fail" in verdicts:
+            origin = "company_spoofed"
+        else:  # a pass vouches for one address: with another domain beside ours it may not be ours
+            origin = "company" if "pass" in verdicts and all(claimed) else "unknown"
+        reply = signals["envelope"]["reply_to_domain"]
+        reply_elsewhere = reply if reply and not ours(reply) else ""
+    facts = from_origin(origin == "company_spoofed", reply_elsewhere)
+    return [CheckResult(DONE, outputs={"origin": origin, "points": total(facts)}, facts=facts)]
 
 
 def _conversation(m: Material) -> list[CheckResult]:
@@ -204,6 +230,7 @@ def _check(key, label, layer, outputs, run, needs_msg=False) -> Check:
 CHECKS: dict[str, Check] = {c.key: c for c in (
     _check("base.lists", "Allow and deny lists", "base", {"deny_listed": "bool", "sender_proven": "bool"}, _lists),
     _check("base.headers", "Headers", "base", {"points": "int", "auth_failed": "bool"}, _headers, needs_msg=True),
+    _check("base.origin", "Where the mail comes from", "base", {"origin": "str", "points": "int"}, _origin, needs_msg=True),
     _check("base.conversation", "Sender and conversation", "base", {"points": "int"}, _conversation, needs_msg=True),
     _check("base.links", "Links", "base", {"points": "int"}, _links),
     _check("base.domains", "Sender and other domains", "base", {"points": "int", "lookalike": "bool"}, _domains),
