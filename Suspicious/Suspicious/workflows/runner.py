@@ -11,6 +11,10 @@ from .scoring import RunInput, RunVerdict, score_run
 
 # the column sizes of WorkflowStep and WorkflowRun
 MAX_BLOCK, MAX_LABEL, MAX_WAY, MAX_DETAIL, MAX_REASON = 100, 200, 50, 300, 500
+# The checks a run needs, done or with nothing to check, before it can say Safe, whatever the workflow marks required:
+# every base check that can find something wrong with a mail. Earlier cases of the sender give no fact.
+SAFE_NEEDS = ("base.lists", "base.origin", "base.headers", "base.conversation", "base.links", "base.link_text",
+              "base.content", "base.wording", "base.domains", "base.attachments")
 
 
 @dataclass
@@ -80,8 +84,10 @@ def _verdict(material: Material, checks: list[tuple[dict, StepRecord]]) -> RunVe
             _add(facts.setdefault(keys[full], []), result.facts)
             if result.sources:
                 _add(sources.setdefault(keys[full], []), result.sources)
-    unsatisfied = [step.label for block, step in checks if block.get("required")
+    unsatisfied = [step.label for block, step in checks if (block.get("required") or block.get("check") in SAFE_NEEDS)
                    and (not step.results or any(r.status in (FAILED, SKIPPED, NO_DATA) for r in step.results))]
+    ran = {block.get("check") for block, _ in checks}
+    unsatisfied += [CHECKS[key].label for key in SAFE_NEEDS if key not in ran]
     verdict = score_run(RunInput(
         deny_reason=material.deny_reason,
         # a mail or a list that cannot be read is never Safe, whatever the graph checks
