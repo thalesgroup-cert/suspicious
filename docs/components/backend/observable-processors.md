@@ -51,17 +51,15 @@ Pure, independently testable helpers:
 2. **Within-case collapse** — group by `canonical_key`. Representative = highest
    interestingness (tie → shortest address); non-reps → `reused`, `analyzed_url`
    points at the representative.
-3. **Cross-case TTL reuse** — for each representative, find the newest URL with
-   the same key, status `analyzed`/`reused`, updated within `reuse_ttl_days`,
-   carrying a usable `AnalyzerReport`. Hit → `reused` pointing at that prior row;
-   miss → candidate.
-4. **Per-domain cap** — group candidates by registered domain, sort by
+3. **Per-domain cap** — group candidates by registered domain, sort by
    interestingness desc, take top `max_per_domain` → `pending` (`to_analyze`);
    overflow → `skipped`.
-5. Return `URLAnalysisPlan(to_analyze, to_reuse, skipped)`.
+4. Return `URLAnalysisPlan(to_analyze, to_reuse, skipped)`.
 
 A `reused` row never carries its own report; it resolves results by following
-`analyzed_url`. The planner is **best-effort, fail-open** — any per-URL error
+`analyzed_url`. Reuse across cases is not done here: `connectors.engines` reuses, for an engine that opts in (`reusable_results`, Cortex), a
+recent `Success` report of the same analyzer on the same value when
+`analysis.reuse_hours` is set (see CONFIG.md). The planner is **best-effort, fail-open** — any per-URL error
 (malformed URL, `tldextract` miss, DB error) logs and treats the URL as
 `to_analyze`, so coverage is never lost. It never raises into the dispatch path.
 
@@ -69,7 +67,7 @@ A `reused` row never carries its own report; it resolves results by following
 
 | Field | Purpose |
 |---|---|
-| `canonical_key` | grouping + TTL lookup (indexed) |
+| `canonical_key` | grouping (indexed) |
 | `analysis_status` | `pending` / `analyzed` / `reused` / `skipped` |
 | `interestingness` | selection sort/display + audit (`0..255`) |
 | `analyzed_url` | self-FK; `reused`/`skipped` rows point at the representative carrying the real report |
@@ -85,5 +83,5 @@ Idempotent — a no-op if already `pending`/`analyzed`. Frontend client:
 ### Configuration
 
 See `url_analysis.*` in [Configuration](../../getting-started/configuration.md)
-(`enabled`, `max_per_domain`, `reuse_ttl_days`, `shortener_domains`,
+(`enabled`, `max_per_domain`, `shortener_domains`,
 `suspicious_tlds`). `enabled = false` restores analyze-all behaviour.

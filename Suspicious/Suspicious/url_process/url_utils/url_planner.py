@@ -1,6 +1,6 @@
 """Dispatch-time planning for URL analysis.
 
-Collapses equivalent URLs, reuses recent cross-case results, and caps
+Collapses equivalent URLs within a mail and caps
 per-domain analysis volume to the most interesting URLs. See
 docs/superpowers/specs/2026-06-23-url-analysis-planner-design.md.
 
@@ -12,10 +12,7 @@ from __future__ import annotations
 import ipaddress
 import logging
 from dataclasses import dataclass, field
-from datetime import timedelta
 from urllib.parse import urlsplit, parse_qs
-
-from django.utils import timezone
 
 from settings.config import get_config
 
@@ -182,33 +179,6 @@ def _registered_domain_for_url(url) -> str:
         return ""
 
 
-def _find_reusable_prior(canonical: str, ttl_days: int, exclude_ids: list):
-    """Return the most-recent other URL with the same canonical_key that has
-    a fresh (within TTL) AnalyzerReport, or ``None`` if no such row exists.
-    """
-    if not canonical:
-        return None
-    from url_process.models import URL
-    from cortex_job.models import AnalyzerReport
-
-    cutoff = timezone.now() - timedelta(days=ttl_days)
-    candidate = (
-        URL.objects.filter(
-            canonical_key=canonical,
-            analysis_status__in=[URL.AnalysisStatus.ANALYZED, URL.AnalysisStatus.REUSED],
-        )
-        .exclude(id__in=exclude_ids)
-        .order_by("-last_update")
-        .first()
-    )
-    if candidate is None:
-        return None
-    has_fresh_report = AnalyzerReport.objects.filter(
-        url=candidate, creation_date__gte=cutoff
-    ).exists()
-    return candidate if has_fresh_report else None
-
-
 def plan_url_analysis(url_instances, *, sender_domain=None) -> URLAnalysisPlan:
     """Decide which URLs in *url_instances* to analyze, reuse, or skip.
 
@@ -220,10 +190,7 @@ def plan_url_analysis(url_instances, *, sender_domain=None) -> URLAnalysisPlan:
       1. Annotate each URL with canonical_key + interestingness.
       2. Within-case collapse: URLs with the same canonical_key collapse to
          one representative; duplicates are marked REUSED → representative.
-      3. Cross-case TTL reuse: if a representative's canonical_key has a
-         recent AnalyzerReport in another row, reuse that row instead of
-         dispatching a new analysis.
-      4. Per-domain cap: keep only the top-N most-interesting URLs per
+      3. Per-domain cap: keep only the top-N most-interesting URLs per
          registered domain; remainder are marked SKIPPED.
     """
     from url_process.models import URL
@@ -233,8 +200,6 @@ def plan_url_analysis(url_instances, *, sender_domain=None) -> URLAnalysisPlan:
         return plan
 
     max_per_domain = int(get_config("url_analysis.max_per_domain", 5) or 5)
-    ttl_days = int(get_config("url_analysis.reuse_ttl_days", 7) or 7)
-    all_ids = [u.pk for u in url_instances]
 
     by_key: dict[str, list] = {}
     for u in url_instances:
@@ -258,20 +223,7 @@ def plan_url_analysis(url_instances, *, sender_domain=None) -> URLAnalysisPlan:
             d.save(update_fields=["analysis_status", "analyzed_url"])
             plan.to_reuse.append((d, rep))
 
-    candidates = []
-    for rep in representatives:
-        prior = None
-        try:
-            prior = _find_reusable_prior(rep.canonical_key, ttl_days, all_ids)
-        except Exception:  # noqa: BLE001  # (fail-open, still analyze)
-            logger.warning("TTL lookup failed for URL id=%s; fail-open", rep.pk, exc_info=True)
-        if prior is not None:
-            rep.analysis_status = URL.AnalysisStatus.REUSED
-            rep.analyzed_url = prior
-            rep.save(update_fields=["analysis_status", "analyzed_url"])
-            plan.to_reuse.append((rep, prior))
-        else:
-            candidates.append(rep)
+    candidates = representatives
 
     by_domain: dict[str, list] = {}
     for c in candidates:

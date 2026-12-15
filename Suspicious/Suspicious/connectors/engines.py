@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import dataclasses
 import logging
+from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
@@ -23,6 +24,7 @@ from connectors.base import (
     WebhookNotConfigured,
 )
 from connectors.registry import registry
+from settings.config import get_config
 
 logger = logging.getLogger(__name__)
 
@@ -211,6 +213,55 @@ def _failed_start(name, case, analyzer_name, reason) -> None:
     )
 
 
+REUSE_TYPES = ("url", "domain", "ip", "hash")  # files and mail contents are always analysed again
+
+
+def _reuse_hours(data_type: str) -> int:
+    """analysis.reuse_hours[data_type] when it is a positive whole number, else 0 (off)."""
+    cfg = get_config("analysis.reuse_hours")
+    hours = cfg.get(data_type) if isinstance(cfg, dict) and data_type in REUSE_TYPES else None
+    return hours if type(hours) is int and hours > 0 else 0  # bool is not a number here
+
+
+REUSE_SETTLE_SECONDS = 60  # a report saved more recently may not be scored yet
+PLACEHOLDER = {"ongoing": "analysis"}
+
+
+def _reuse(connector, value, name, entry, data_type, case) -> str | None:
+    """The ledger job id of a Success report of this analyzer on this IOC row, younger than its window,
+    after giving ``case`` its own finished row on it; None when there is none. The ledger already lets
+    cases share a job, and a case finds its reports through the IOC row, which cases share by value.
+    Fail open: any error means the analyzer runs."""
+    hours = _reuse_hours(data_type) if getattr(connector, "reusable_results", False) else 0
+    if not hours:
+        return None
+    from cortex_job.models import AnalyzerReport, CaseAnalyzerJob
+
+    try:
+        now = timezone.now()
+        report = (
+            AnalyzerReport.objects
+            .filter(type=data_type, status="Success", analyzer__name=entry.name, analyzer__source=name,
+                    creation_date__gte=now - timedelta(hours=hours),
+                    last_update__lte=now - timedelta(seconds=REUSE_SETTLE_SECONDS),
+                    **{data_type: value})
+            .exclude(report_full=PLACEHOLDER)
+            .select_related("analyzer").order_by("-creation_date").first()
+        )
+        if report is None:
+            return None
+        # get_or_create: a second dispatch, or a race, meets the unique (case, job) row instead of adding one
+        CaseAnalyzerJob.objects.get_or_create(
+            case=case, cortex_job_id=report.cortex_job_id,
+            defaults={"analyzer": report.analyzer, "analyzer_report": report,
+                      "status": CaseAnalyzerJob.STATUS_SUCCESS, "completed_at": now},
+        )
+        return report.cortex_job_id
+    except Exception as exc:  # noqa: BLE001  # the class name only
+        logger.warning("Reuse lookup for %s failed (%s): analyzer runs", entry.name, type(exc).__name__)
+        return None
+
+
 def _start(connector, name, entry, value, data_type, data_value, case, force=False) -> str | None:
     from cortex_job.cortex_utils.cortex_and_job_management import CortexJob
     from cortex_job.models import AnalyzerReport, CaseAnalyzerJob
@@ -221,6 +272,9 @@ def _start(connector, name, entry, value, data_type, data_value, case, force=Fal
         logger.error("Engine %s analyzer %r: id too long, not started", name, entry.name)
         _failed_start(name, case, entry.name, "id too long")
         return None
+
+    if not force and (reused := _reuse(connector, value, name, entry, data_type, case)):
+        return reused
 
     try:
         # A re-analysis must not get the engine's cached answer: an engine that caches offers start_forced.

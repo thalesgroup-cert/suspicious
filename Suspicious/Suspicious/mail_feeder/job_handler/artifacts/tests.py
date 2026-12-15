@@ -161,7 +161,6 @@ class ArtifactPlannerIntegrationTest(django.test.TestCase):
         mock_get_config.side_effect = lambda k, d=None: {
             "url_analysis.enabled": True,
             "url_analysis.max_per_domain": 1,
-            "url_analysis.reuse_ttl_days": 7,
         }.get(k, d)
         MockCortex.return_value = [1]
 
