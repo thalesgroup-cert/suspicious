@@ -18,7 +18,7 @@ from connectors.contrib.attachment_checks.checks import EXECUTABLE_REAL, analyse
 from connectors.contrib.domain_intel.connector import LOOKALIKE, _skipped
 from connectors.contrib.domain_intel.names import find_lookalike, registrable
 from connectors.contrib.mail_consistency import checks as consistency
-from connectors.contrib.mail_signals.signals import collect_signals, trusted_ids
+from connectors.contrib.mail_signals.signals import collect_signals, parse_authentication_results, trusted_ids, worst_result
 from connectors.contrib.misp.internal import is_company_domain
 from connectors.contrib.url_evidence import facts as url_facts
 from connectors.contrib.url_evidence.connector import URL_EVIDENCE
@@ -98,17 +98,13 @@ def _headers(m: Material) -> list[CheckResult]:
     return results
 
 
-_DMARC = re.compile(r"^dmarc\s*=\s*(\w+)", re.IGNORECASE)
-
-
 def _dmarc_results(msg, trusted: frozenset) -> set[str]:
-    """Every DMARC result a trusted server states. Read at the start of a ";" part only: a result written inside another
-    value, such as the address the sender chose for smtp.mailfrom, is not one."""
+    """Every DMARC result a trusted server states (the worst one of each header)."""
     found = set()
     for value in msg.get_all("Authentication-Results", []):
-        parts = [p.strip() for p in str(value).split(";")]
-        if (parts[0].lower().split() or [""])[0] in trusted:
-            found |= {m.group(1).lower() for p in parts[1:] if (m := _DMARC.match(p))}
+        authserv, methods = parse_authentication_results(value)
+        if authserv in trusted and (worst := worst_result(methods, "dmarc")):
+            found.add(worst["result"])
     return found
 
 

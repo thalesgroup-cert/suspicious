@@ -28,6 +28,17 @@ class AuthenticatedSenderTest(SimpleTestCase):
     def ok(self, raw, trusted=TRUSTED):
         return trusted_sender.authenticated_company_sender(raw, trusted, COMPANY)
 
+    def test_a_quoted_semicolon_is_not_a_method_boundary(self):
+        raw = headers('mx.corp.test; dmarc=fail header.from=corp.test; spf=pass smtp.mailfrom="x; dmarc=pass header.from=corp.test y"@b.test')
+        self.assertFalse(self.ok(raw))
+
+    def test_a_repeated_dmarc_with_a_fail_is_not_a_pass(self):
+        self.assertFalse(self.ok(headers("mx.corp.test; dmarc=pass header.from=corp.test; dmarc=fail header.from=corp.test")))
+
+    def test_a_comment_is_not_a_method(self):
+        self.assertFalse(self.ok(headers("mx.corp.test; dmarc=fail (x; dmarc=pass header.from=corp.test)")))
+        self.assertTrue(self.ok(headers("mx.corp.test (gateway; one); dmarc=pass (policy ok) header.from=corp.test")))
+
     def test_a_trusted_gateway_reporting_dmarc_pass_for_a_company_sender(self):
         self.assertTrue(self.ok(headers(PASS)))
         self.assertTrue(self.ok(headers("mx.corp.test; dmarc=pass header.from=mail.corp.test", sender="a@mail.corp.test")))

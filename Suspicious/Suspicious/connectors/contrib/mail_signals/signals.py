@@ -243,7 +243,61 @@ def collect_signals(msg, trusted_authserv_ids=None) -> dict:
     return signals
 
 
-_AUTH_RESULT = re.compile(r"\b(spf|dkim|dmarc|arc)\s*=\s*(\w+)", re.IGNORECASE)
+_METHOD = re.compile(r"\s*([\w-]+)\s*=\s*(\w+)")
+_PROPERTY = re.compile(r'([\w-]+\.[\w-]+)\s*=\s*("(?:[^"\\]|\\.)*"|[^\s;]*)')
+# how bad a result is, for a method stated more than once: the worst one counts
+_SEVERITY = {"pass": 0, "bestguesspass": 0, "none": 1, "neutral": 1, "policy": 2, "temperror": 3, "permerror": 3,
+             "softfail": 4, "fail": 5}
+
+
+def _segments(text: str) -> list[str]:
+    """``text`` split on ";" outside quoted strings and outside (comments); comments are dropped."""
+    parts, cur, depth, quoted, i = [], [], 0, False, 0
+    while i < len(text):
+        c = text[i]
+        if c == "\\" and i + 1 < len(text) and (quoted or depth):
+            if quoted:
+                cur.append(text[i:i + 2])
+            i += 2
+            continue
+        if depth:
+            depth += (c == "(") - (c == ")")
+        elif quoted:
+            cur.append(c)
+            quoted = c != '"'
+        elif c == "(":
+            depth = 1
+            cur.append(" ")
+        elif c == ";":
+            parts.append("".join(cur).strip())
+            cur = []
+        else:
+            cur.append(c)
+            quoted = c == '"'
+        i += 1
+    parts.append("".join(cur).strip())
+    return parts
+
+
+def parse_authentication_results(value) -> tuple[str, list[dict]]:
+    """An Authentication-Results value (RFC 8601) as (authserv_id, methods). Each method is {method, result,
+    properties}, read from the start of its own ";" part: nothing inside a property value is a result."""
+    parts = _segments(str(value))
+    first = _METHOD.match(parts[0])
+    authserv = "" if first else (parts[0].split() or [""])[0].lower()
+    methods = []
+    for part in (parts if first else parts[1:]):
+        m = _METHOD.match(part)
+        if m:
+            props = {k.lower(): v.strip('"') for k, v in _PROPERTY.findall(part, m.end())}
+            methods.append({"method": m.group(1).lower(), "result": m.group(2).lower(), "properties": props})
+    return authserv, methods
+
+
+def worst_result(methods: list[dict], name: str) -> dict | None:
+    """The entry of ``name`` with the worst result (any fail beats pass); None when the method is absent."""
+    named = [m for m in methods if m["method"] == name]
+    return max(named, key=lambda m: _SEVERITY.get(m["result"], 2), default=None)
 
 
 def trusted_ids(raw) -> frozenset:
@@ -261,13 +315,9 @@ def authentication_results(msg, trusted=None) -> list[dict]:
     ids = trusted_ids(trusted)
     found = []
     for value in msg.get_all("Authentication-Results", [])[:10]:
-        text = _text(value)
-        authserv = text.split(";", 1)[0].strip().split(" ", 1)[0].lower()
-        if "=" in authserv:  # no server named: the value starts with a result
-            authserv = ""
-        verdicts = {m.lower(): r.lower() for m, r in _AUTH_RESULT.findall(text)}
-        found.append({"authserv_id": authserv[:120], "spf": verdicts.get("spf", ""), "dkim": verdicts.get("dkim", ""),
-                      "dmarc": verdicts.get("dmarc", ""), "arc": verdicts.get("arc", ""),
+        authserv, methods = parse_authentication_results(_text(value))
+        verdicts = {n: (worst_result(methods, n) or {}).get("result", "") for n in ("spf", "dkim", "dmarc", "arc")}
+        found.append({"authserv_id": authserv[:120], **verdicts,
                       "trusted": (authserv in ids) if ids else None})
     return found
 

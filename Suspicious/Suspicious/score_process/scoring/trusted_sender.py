@@ -17,14 +17,11 @@ from __future__ import annotations
 import email
 import email.policy
 import logging
-import re
 
+from connectors.contrib.mail_signals.signals import parse_authentication_results, worst_result
 from settings.config import get_config
 
 logger = logging.getLogger("tasp.cron.update_ongoing_case_jobs")
-
-_DMARC_PASS = re.compile(r"^dmarc\s*=\s*pass\b", re.IGNORECASE)
-_HEADER_FROM = re.compile(r"\bheader\.from\s*=\s*([^\s;()]+)", re.IGNORECASE)
 
 
 def _from_domain(msg) -> str:
@@ -57,16 +54,15 @@ def authenticated_company_sender(raw_headers: str, trusted_ids, company_domains)
     if not domain or not is_company_domain(domain, company_domains):
         return False
     for value in msg.get_all("Authentication-Results", []):
-        parts = [p.strip() for p in str(value).split(";")]
-        authserv = parts[0].split()[0].lower() if parts and parts[0].split() else ""
-        if authserv not in trusted:
+        authserv, methods = parse_authentication_results(value)
+        worst = worst_result(methods, "dmarc")
+        if authserv not in trusted or worst is None or worst["result"] != "pass":
             continue
-        for method in parts[1:]:
-            if not _DMARC_PASS.match(method):
-                continue
-            aligned = _HEADER_FROM.search(method)
-            if aligned is None or aligned.group(1).strip().lower().rstrip(".") == domain:
-                return True
+        for method in methods:
+            if method["method"] == "dmarc":
+                aligned = method["properties"].get("header.from")
+                if aligned is None or aligned.strip().lower().rstrip(".") == domain:
+                    return True
     return False
 
 

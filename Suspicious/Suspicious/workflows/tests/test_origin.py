@@ -90,6 +90,10 @@ class OriginTests(TestCase):
         raw = stamped("dmarc=pass header.from=meridiangroup.example; spf=pass smtp.mailfrom=dmarc=fail@evil.example")
         self.assertEqual(found(raw)[1], "company")
 
+    def test_a_repeated_dmarc_in_one_header_counts_by_its_worst(self):
+        raw = stamped("dmarc=pass header.from=meridiangroup.example; dmarc=fail header.from=meridiangroup.example")
+        self.assertEqual(found(raw)[1], "company_spoofed")
+
     def test_a_pass_for_another_domain_is_no_pass(self):
         self.assertEqual(found(stamped("dmarc=pass header.from=evil.example"))[1], "unknown")
 

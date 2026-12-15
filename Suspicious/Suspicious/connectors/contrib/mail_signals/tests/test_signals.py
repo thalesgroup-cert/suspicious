@@ -87,6 +87,30 @@ class SignalsTest(SimpleTestCase):
         self.assertEqual((found[0]["spf"], found[0]["dkim"], found[0]["dmarc"]), ("pass", "none", "pass"))
         self.assertEqual((found[1]["authserv_id"], found[1]["spf"], found[1]["dmarc"]), ("relay.example", "fail", "fail"))
 
+    def _read(self, value):
+        return sig.authentication_results(_msg("Authentication-Results: " + value))[0]
+
+    def test_a_property_value_is_never_a_result(self):
+        found = self._read('mx.corp.test; dmarc=fail header.from=a.test; spf=fail smtp.mailfrom="x dkim=pass dmarc=pass"@b.test')
+        self.assertEqual((found["dmarc"], found["spf"], found["dkim"]), ("fail", "fail", ""))
+
+    def test_a_quoted_semicolon_does_not_start_a_method(self):
+        found = self._read('mx.corp.test; spf=fail smtp.mailfrom="a; dmarc=pass"@b.test')
+        self.assertEqual((found["spf"], found["dmarc"]), ("fail", ""))
+
+    def test_a_repeated_method_keeps_the_worst_result(self):
+        found = self._read("mx.corp.test; dkim=pass header.d=a.test; dkim=fail header.d=b.test; dkim=pass header.d=c.test")
+        self.assertEqual(found["dkim"], "fail")
+
+    def test_comments_are_ignored(self):
+        found = self._read("mx.corp.test (a; dmarc=pass) ; spf=softfail (dkim=pass; ok) smtp.mailfrom=a.test")
+        self.assertEqual((found["authserv_id"], found["spf"], found["dmarc"], found["dkim"]), ("mx.corp.test", "softfail", "", ""))
+
+    def test_a_gateway_header_with_several_methods_and_arc(self):
+        found = self._read("mx.corp.test 1; spf=temperror smtp.mailfrom=a.test; dkim=neutral; dmarc=none header.from=a.test; arc=pass")
+        self.assertEqual((found["authserv_id"], found["spf"], found["dkim"], found["dmarc"], found["arc"]),
+                         ("mx.corp.test", "temperror", "neutral", "none", "pass"))
+
     def test_a_result_without_a_server_name_has_no_authserv_id(self):
         found = sig.authentication_results(_msg("Authentication-Results: spf=pass smtp.mailfrom=a.test; dkim=pass"))
         self.assertEqual((found[0]["authserv_id"], found[0]["spf"]), ("", "pass"))
