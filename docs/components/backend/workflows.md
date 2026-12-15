@@ -47,6 +47,9 @@ take up to a minute). Any other value counts as `off` and logs a warning. The Ce
 
 - The beat task `workflows.tasks.sweep_runs` runs every 5 minutes. It queues again a run nobody is working on, after
   10 minutes, up to 3 attempts. A run no worker picks up, the first time or again, fails after one hour.
+- A run that reaches the task's soft time limit (300 seconds) is queued again at once by the worker that ran it, not
+  after 10 minutes; on its third attempt it fails with "ran out of time". A worker killed outright (hard limit, lost
+  process) leaves the run to the sweep and its 10 minutes.
 - Switching the mode off fails the waiting runs. Stored results stay.
 - Runs are kept `workflows.retention_days` days (default 180), then deleted with their steps by the beat task
   `workflows.tasks.delete_old_runs` (first of each month, 00:30, 1,000 runs per query). A waiting or running run is

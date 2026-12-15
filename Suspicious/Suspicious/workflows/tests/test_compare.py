@@ -10,6 +10,7 @@ from django.conf import settings
 from django.core import mail as django_mail
 from django.core.cache import cache
 from django.db import connection
+from django.db.models import F
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -279,18 +280,34 @@ class TaskTests(Base):
         run.refresh_from_db()
         self.assertEqual(run.state, "running")
 
-    def test_the_soft_time_limit_ends_the_attempt(self):
-        run = self.waiting_run()
+    def test_the_soft_time_limit_ends_the_attempt_and_queues_the_next_at_once(self):
+        case = self.mail_case()
         # inside one item, inside a check and while the case's mail is read: none of them may swallow it
         for target in ("workflows.checks._link", "workflows.checks.collect_signals", "workflows.material.read_eml",
                        "connectors.contrib.attachment_checks.source.get_store",
                        "workflows.material.case_items", "workflows.material.get_deny_listed_domains_set"):
-            WorkflowRun.objects.update(state="pending", attempts=0)
+            WorkflowRun.objects.all().delete()
+            run = self.waiting_run(case)
             with self.subTest(target), mock.patch(target, side_effect=SoftTimeLimitExceeded()), \
-                    self.assertRaises(SoftTimeLimitExceeded):
-                tasks.run_workflow(run.pk)
+                    self.assertLogs("workflows", "WARNING"):
+                tasks.run_workflow(run.pk)  # queued again at once (eager here), three attempts in all
             run.refresh_from_db()
-            self.assertEqual((run.state, run.steps.count()), ("running", 0))
+            self.assertEqual((run.state, run.attempts, run.reason, run.steps.count()),
+                             ("failed", 3, "ran out of time", 0))
+
+    def test_a_soft_time_limit_leaves_a_run_another_worker_claimed_alone(self):
+        run = self.waiting_run()
+
+        def claimed_elsewhere(*args):
+            WorkflowRun.objects.filter(pk=run.pk).update(attempts=F("attempts") + 1)
+            raise SoftTimeLimitExceeded()
+
+        with mock.patch("workflows.runner.execute", side_effect=claimed_elsewhere), \
+                mock.patch.object(tasks.run_workflow, "apply_async") as queued:
+            tasks.run_workflow(run.pk)
+        queued.assert_not_called()
+        run.refresh_from_db()
+        self.assertEqual((run.state, run.attempts), ("running", 2))
 
     def test_switched_off_while_runs_wait(self):
         run = self.waiting_run()

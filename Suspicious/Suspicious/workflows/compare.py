@@ -5,6 +5,7 @@ import logging
 from dataclasses import asdict
 from datetime import timedelta
 
+from celery.exceptions import SoftTimeLimitExceeded
 from django.db import transaction
 from django.db.models import F, Q
 from django.utils import timezone
@@ -80,8 +81,17 @@ def run(run_id: int) -> None:
             state=WorkflowRun.State.RUNNING, started_at=timezone.now(), attempts=F("attempts") + 1):
         return
     claimed = WorkflowRun.objects.select_related("case", "version").filter(pk=run_id).first()
-    if claimed is not None:
+    if claimed is None:
+        return
+    try:
         _save(claimed, execute(claimed.version.definition, from_case(claimed.case)))
+    except SoftTimeLimitExceeded:
+        # this worker stops here: the run goes back at once, not after STALE, unless another worker claimed it since
+        mine = WorkflowRun.objects.filter(pk=run_id, state=WorkflowRun.State.RUNNING, attempts=claimed.attempts)
+        _fail(mine.filter(attempts__gte=MAX_ATTEMPTS), "ran out of time")
+        if mine.update(state=WorkflowRun.State.PENDING):
+            logger.warning("workflow run %s ran out of time on attempt %s", run_id, claimed.attempts)
+            _queue(run_id)
 
 
 def _save(claimed: WorkflowRun, record) -> None:
