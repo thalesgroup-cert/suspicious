@@ -12,8 +12,9 @@
 #
 # A Vault container started before its listener moved to TLS still serves plain
 # HTTP; when the TLS certificate and config are in place it is recreated (it
-# comes back sealed) and then unsealed. A Vault that already serves TLS is
-# never restarted here.
+# comes back sealed) and then unsealed, but only if something can unseal it: a
+# keys file, a terminal or a `seal` stanza (auto-unseal). A Vault that already
+# serves TLS is never restarted here.
 #
 # Legacy: if a keys file exists (vault/unseal.keys, or VAULT_UNSEAL_KEYS_FILE) it
 # is still used, one key per line. That keeps the keys on the same host as
@@ -68,10 +69,19 @@ wait_up() {
 
 wait_up
 state="$(seal_state)"
+recreated=0
 if [ "$state" = plain-http ] && [ -f "$VAULT_DIR/tls/vault.pem" ] && [ -f "$VAULT_DIR/tls/vault.key" ] \
    && [ -f "$VAULT_DIR/ca/ca.pem" ] && grep -q '^[[:space:]]*tls_cert_file' "$VAULT_DIR/config.hcl" 2>/dev/null; then
+  if [ ! -f "$KEYS_FILE" ] && { [ ! -t 0 ] || [ ! -t 1 ]; } \
+     && ! grep -q '^[[:space:]]*seal[[:space:]]' "$VAULT_DIR/config.hcl"; then
+    echo "WARN: Vault still serves plain HTTP from before its TLS config, and with no terminal and no keys file" >&2
+    echo "      nothing could unseal it after a restart, so it is left as is. Run 'make unseal' from a" >&2
+    echo "      terminal: it recreates Vault on TLS and asks for the unseal keys." >&2
+    exit 0
+  fi
   echo "Vault still serves plain HTTP from before its TLS config; recreating it (it restarts sealed)."
   docker compose --env-file .env up -d --force-recreate --no-deps "$VAULT_SVC"
+  recreated=1
   wait_up
   state="$(seal_state)"
 fi
@@ -87,7 +97,11 @@ case "$state" in
     echo "WARN: Vault serves plain HTTP but this deployment expects TLS (vault/config.hcl, vault/tls); skipping unseal." >&2
     exit 0 ;;
   down)
-    echo "WARN: Vault not reachable; skipping unseal." >&2
+    if [ "$recreated" = 1 ]; then
+      echo "WARN: Vault was just recreated and is sealed but does not answer yet; run 'make unseal' once it is up." >&2
+    else
+      echo "WARN: Vault not reachable; skipping unseal." >&2
+    fi
     exit 0 ;;
 esac
 

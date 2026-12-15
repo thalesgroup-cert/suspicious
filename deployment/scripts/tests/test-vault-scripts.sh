@@ -44,8 +44,11 @@ echo "docker $*" >> "$S/calls.log"
 st() { cat "$S/$1" 2>/dev/null; }
 args=" $* "
 case "$args" in
-  *" compose "*" config --images vault "*) echo hashicorp/vault:compose-tag; exit 0 ;;
+  *" compose "*" config --images vault "*)
+    [ -n "${STUB_CONFIG_FAIL:-}" ] && { echo "required variable X is missing a value" >&2; exit 1; }
+    echo hashicorp/vault:compose-tag; exit 0 ;;
   *" compose "*" up "*--force-recreate*)
+    echo "$(st after_recreate || true)" | grep -q down && { echo down > "$S/listener"; exit 0; }
     echo tls > "$S/listener"
     [ "$(st seal)" = uninit ] || echo sealed > "$S/seal"
     exit 0 ;;
@@ -89,7 +92,7 @@ exit 0
 EOF
   chmod +x "$t/bin/docker" "$t/bin/sleep"
   export PATH="$t/bin:$BASE_PATH" STUB_STATE="$S"
-  unset VAULT_PATH VAULT_TLS_FORCE STUB_RUN_FAIL
+  unset VAULT_PATH VAULT_TLS_FORCE STUB_RUN_FAIL STUB_CONFIG_FAIL
 }
 BASE_PATH="$PATH"
 
@@ -122,6 +125,21 @@ echo plain > "$S/listener"; rm -f "$D/vault/config.hcl"; echo 'listener "tcp" { 
 gen; unseal; rc=$?
 check "plain-HTTP config kept by the operator: no recreate, exit 0" [ "$(recreates) $rc" = "0 0" ]
 
+setup
+echo plain > "$S/listener"; echo sealed > "$S/seal"
+gen; unseal; rc=$?
+check "no keys file, no terminal: plain-HTTP Vault not recreated, exit 0" [ "$(recreates) $rc" = "0 0" ]
+check "and the warning names make unseal" grep -q 'make unseal' "$S/out"
+echo 'seal "transit" {}' >> "$D/vault/config.hcl"; : > "$S/calls.log"; unseal
+check "auto-unseal configured: recreated without keys or terminal" [ "$(recreates)" = 1 ]
+
+setup
+echo plain > "$S/listener"; echo sealed > "$S/seal"; echo good-key > "$D/vault/unseal.keys"
+echo down > "$S/after_recreate"
+gen; unseal; rc=$?
+check "still down after a recreate: says it was recreated and to run make unseal" \
+  grep -q 'recreated.*make unseal' "$S/out"
+
 echo "G2 forced rotation by a non-root host user"
 setup
 gen
@@ -146,6 +164,21 @@ STUB_RUN_FAIL=1 VAULT_TLS_FORCE=1 gen; rc=$?
 check "a failed rotation exits non-zero" [ "$rc" != 0 ]
 check "and leaves the old pair in place" [ "$(sum "$D/vault/ca/ca.pem" "$D/vault/tls/vault.pem" "$D/vault/tls/vault.key")" = "$before" ]
 check "and no staged file behind" [ -z "$(find "$D/vault" -name '.*.new*')" ]
+
+setup
+STUB_CONFIG_FAIL=1 gen; rc=$?
+check "compose config fails: falls back to the default image, exit 0" [ "$rc" = 0 ]
+check "and the fallback image is used" grep -q ' run .*hashicorp/vault:1.18 ' "$S/calls.log"
+setup
+chmod 555 "$D/vault/ca"   # stand-in for a root-owned dir that Docker created
+gen; rc=$?
+check "non-writable vault/ca: taken back with the container, exit 0" [ "$rc" = 0 ]
+check "the container got vault/ca" grep -q -- "-v $D/vault/ca:/t" "$S/calls.log"
+setup
+rm -rf "$D/vault/ca"; chmod 555 "$D/vault"
+gen; rc=$?; chmod 755 "$D/vault"
+check "vault/ca cannot be created: exit 1 with a message naming it" \
+  test "$rc" != 0 -a -n "$(grep "$D/vault/ca" "$S/out")"
 
 echo "G3 make redeploy generates the Vault certificate before starting Vault"
 for target in "redeploy" "redeploy s=vault"; do
@@ -175,6 +208,26 @@ mkdir -p "$(dirname "$D")/kv"; echo good-key > "$(dirname "$D")/kv/unseal.keys"
 echo "VAULT_PATH=$(dirname "$D")/kv" >> "$D/.env"
 echo sealed > "$S/seal"; unseal
 check "unseal-vault.sh finds the keys file under VAULT_PATH" [ "$(cat "$S/seal")" = unsealed ]
+
+# Every .env form Compose reads (export prefix, inline comment, text after a
+# closing quote, trailing blanks, CR, ~ and ${HOME}); checked against
+# `docker compose config` (v5.3) by hand.
+setup
+check_form() {
+  printf '%s\n' "$1" > "$D/.env"
+  local got; got="$(. "$D/scripts/vault-path.sh"; vault_dir "$D" 2>/dev/null)"
+  check ".env form: $1" [ "$got" = "$2" ]
+}
+check_form 'export VAULT_PATH=/srv/v' /srv/v
+check_form 'VAULT_PATH=/srv/v # custom' /srv/v
+check_form 'VAULT_PATH=/srv/v#x' '/srv/v#x'
+check_form 'VAULT_PATH="/srv/my v" # quoted' '/srv/my v'
+check_form "VAULT_PATH='/srv/v'x" /srv/v
+check_form 'VAULT_PATH=/srv/v   ' /srv/v
+check_form $'VAULT_PATH=/srv/v\r' /srv/v
+check_form 'VAULT_PATH=~/v' "$HOME/v"
+check_form 'VAULT_PATH=${HOME}/v' "$HOME/v"
+check_form 'VAULT_PATH=$OTHER/v' ''   # refused: vault_dir fails, prints nothing
 
 echo "G5 uninitialised Vault at make up from a terminal"
 setup

@@ -66,20 +66,31 @@ boot, so the unseal step is mandatory.
    from the sample if absent).
 2. **`make up`** — start the stack (including the Vault container). The Vault
    listener uses TLS: `scripts/gen-vault-tls.sh` (run by `make up`,
-   `make redeploy` and `make deploy`, idempotent) creates a Vault-only CA and a server certificate
-   with SANs `vault`, `localhost`, `127.0.0.1` in `vault/tls/` (server key,
-   mounted into Vault only) and `vault/ca/ca.pem` (public, mounted into the app
-   containers as `VAULT_CACERT`). `VAULT_ADDR` must be `https://vault:8200`; an
-   existing `.env` with `http://` is switched for you (backup
-   `.env.bak-vault-tls`). A custom `VAULT_PATH` is read from the shell or from
-   `.env`, as Compose reads it. On an upgrade, a Vault container still serving
-   plain HTTP is recreated by the unseal step of `make up`, `make redeploy` or
-   `make deploy` (it restarts sealed, so have the unseal keys ready); a Vault
-   that already serves TLS is not restarted. To rotate:
-   `VAULT_TLS_FORCE=1 bash scripts/gen-vault-tls.sh` (the new files replace the
-   old ones only once all are written), then restart and unseal Vault. A Vault behind your own CA: put that CA in
-   `vault/ca/ca.pem` and your certificate and key in `vault/tls/` as
-   `vault.pem` / `vault.key` (readable by uid 100).
+   `make redeploy` and `make deploy`, idempotent) creates a Vault-only CA and a
+   server certificate with SANs `vault`, `localhost`, `127.0.0.1` in
+   `vault/tls/` (server key, mounted into Vault only) and `vault/ca/ca.pem`
+   (public, mounted into the app containers as `VAULT_CACERT`). `VAULT_ADDR`
+   must be `https://vault:8200`; an existing `.env` with `http://` is switched
+   for you (backup `.env.bak-vault-tls`).
+
+   A custom `VAULT_PATH` is read from the shell or from `.env`, as Compose reads
+   it: `export `, quotes, an inline ` # comment`, a leading `~` and `${HOME}`
+   are handled; a path using any other variable is refused, so write it out.
+
+   On an upgrade, a Vault container still serving plain HTTP is recreated
+   wherever `scripts/unseal-vault.sh` runs (`make up`, `make deploy`,
+   `make redeploy`, `make unseal`), and then unsealed; it restarts sealed, so
+   have the unseal keys ready. Without a terminal and a keys file (CI, cron)
+   it is left as is with a warning, unless `vault/config.hcl` has a `seal`
+   stanza: run `make unseal` from a terminal to recreate and unseal it. A Vault
+   that already serves TLS is not restarted.
+
+   To rotate: `VAULT_TLS_FORCE=1 bash scripts/gen-vault-tls.sh`, then restart
+   and unseal Vault. The new files are written beside the old ones and renamed
+   into place once all are ready, so a run that fails before that keeps the old
+   pair. A Vault behind your own CA: put that CA in `vault/ca/ca.pem` and your
+   certificate and key in `vault/tls/` as `vault.pem` / `vault.key` (readable
+   by uid 100).
 3. **Initialise + unseal Vault** (first boot only initialises). Vault runs as a
    Compose service, so run its CLI inside the container:
    ```bash

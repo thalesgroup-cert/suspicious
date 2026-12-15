@@ -16,8 +16,9 @@
 #
 # Set VAULT_TLS_FORCE=1 to regenerate (rotation); restart Vault afterwards and
 # unseal it. VAULT_TLS_DAYS (default 825) sets the server certificate lifetime.
-# The files are staged next to the old ones and renamed into place only once
-# all of them are ready, so a failed run keeps the old pair.
+# The files are staged next to the old ones and renamed into place once all of
+# them are ready, so a run that fails before the renames keeps the old pair (the
+# three renames themselves are separate steps).
 set -euo pipefail
 
 DEPLOY_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -33,15 +34,22 @@ if [ -f "$TLS_DIR/vault.pem" ] && [ -f "$TLS_DIR/vault.key" ] && [ -f "$CA_DIR/c
    && [ "${VAULT_TLS_FORCE:-0}" != 1 ]; then
   echo "Vault TLS material already present."
 else
-  mkdir -p "$TLS_DIR" "$CA_DIR"
-  # Root shell in a throwaway container of the compose file's Vault image, so no
-  # sudo is needed on the host.
-  image="$(cd "$DEPLOY_DIR" && docker compose --env-file .env config --images vault)"
-  as_root() { docker run --rm -v "$TLS_DIR:/t" --entrypoint sh "$image" -c "$1"; }
-  # Earlier versions gave the directory itself to uid 100 (mode 750), which left
-  # the host user unable to write a new certificate there: take it back.
-  [ -w "$TLS_DIR" ] || as_root "chown $(id -u):$(id -g) /t"
-  chmod 755 "$TLS_DIR" "$CA_DIR"
+  # Root shell (as_root <dir> <command>, <dir> mounted at /t) in a throwaway
+  # container of the compose file's Vault image, so no sudo is needed on the
+  # host. The default tag is used when Compose cannot read its config.
+  image="$(cd "$DEPLOY_DIR" && docker compose --env-file .env config --images vault 2>/dev/null | head -n 1)" || true
+  image="${image:-hashicorp/vault:1.18}"
+  as_root() { docker run --rm -v "$1:/t" --entrypoint sh "$image" -c "$2"; }
+  for d in "$TLS_DIR" "$CA_DIR"; do
+    mkdir -p "$d" 2>/dev/null || { echo "ERROR: cannot create $d; create it as $(id -un) and re-run." >&2; exit 1; }
+    # Docker creates a missing mount source as root, and earlier versions gave
+    # vault/tls to uid 100 (mode 750): take the directory back.
+    if [ ! -w "$d" ] || [ ! -O "$d" ]; then
+      as_root "$d" "chown $(id -u):$(id -g) /t" \
+        || { echo "ERROR: $d is not writable by $(id -un); chown it to $(id -u):$(id -g) and re-run." >&2; exit 1; }
+    fi
+    chmod 755 "$d"
+  done
   work="$(mktemp -d)"
   trap 'rm -rf "$work" "$TLS_DIR/.vault.key.new" "$TLS_DIR/.vault.pem.new" "$CA_DIR/.ca.pem.new"' EXIT
 
@@ -60,7 +68,7 @@ else
   install -m 644 "$work/vault.pem" "$TLS_DIR/.vault.pem.new"
   install -m 640 "$work/vault.key" "$TLS_DIR/.vault.key.new"
   # Hand the server key to the container user; the host user keeps group read.
-  as_root "chown $VAULT_UID:$(id -g) /t/.vault.key.new"
+  as_root "$TLS_DIR" "chown $VAULT_UID:$(id -g) /t/.vault.key.new"
   # Everything is staged: renames in the same directories, which do not fail
   # half-way the way a copy can.
   mv -f "$TLS_DIR/.vault.key.new" "$TLS_DIR/vault.key"
