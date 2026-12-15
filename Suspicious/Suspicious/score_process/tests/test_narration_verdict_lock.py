@@ -92,3 +92,58 @@ class ValidateNarrationTest(SimpleTestCase):
 class BandWordsPinnedTest(SimpleTestCase):
     def test_band_words_match_canonical_bands(self):
         self.assertEqual(set(_BAND_WORDS), _BANDS)
+
+
+class ReassurancePhraseTest(SimpleTestCase):
+    """For a Suspicious, Dangerous or Inconclusive case a reassuring phrase fails the lock, negated or not."""
+
+    _PHRASES = (
+        "harmless", "benign", "legitimate", "nothing to worry", "no action needed", "no action is needed",
+        "no further action", "safe to open", "safe to click", "nothing alarming", "not a threat", "no threat",
+        "no cause for concern", "can be ignored",
+    )
+
+    def _verdict(self, band):
+        return {"band": band, "score": 5, "confidence": 70, "rule": "r"}
+
+    def test_each_phrase_fails_a_dangerous_case(self):
+        for phrase in self._PHRASES:
+            with self.subTest(phrase=phrase):
+                result = validate_narration(f"The analyzers flagged it. It is {phrase.upper()} in their view.",
+                                            self._verdict("Dangerous"))
+                self.assertFalse(result.passed)
+                self.assertTrue(any(phrase in r for r in result.reasons), result.reasons)
+
+    def test_suspicious_and_inconclusive_fail_too(self):
+        for band in ("Suspicious", "Inconclusive"):
+            with self.subTest(band=band):
+                self.assertFalse(validate_narration("The attachment looks harmless.", self._verdict(band)).passed)
+
+    def test_negation_elsewhere_in_the_sentence_does_not_excuse_a_phrase(self):
+        result = validate_narration("There is no doubt the sender is legitimate.", self._verdict("Dangerous"))
+        self.assertFalse(result.passed)
+
+    def test_not_or_never_right_before_the_phrase_is_a_warning(self):
+        # Keeps the existing "not safe to open" case passing: the word right before turns it around.
+        for text in ("It is not harmless.", "It is never safe to click such links.", "This is not safe to open."):
+            with self.subTest(text=text):
+                self.assertTrue(validate_narration(text, self._verdict("Dangerous")).passed)
+
+    def test_word_boundaries(self):
+        for text in ("The sender is illegitimate.", "The page acted legitimately at first.", "Harmlessness unknown."):
+            with self.subTest(text=text):
+                self.assertTrue(validate_narration(text, self._verdict("Dangerous")).passed)
+
+    def test_a_clean_dangerous_narration_passes(self):
+        text = ("This case is Dangerous. The link leads to a page that imitates a sign-in form and "
+                "two reputation sources list the domain as malicious.")
+        self.assertTrue(validate_narration(text, self._verdict("Dangerous")).passed)
+
+    def test_phrases_are_allowed_for_a_safe_case(self):
+        for phrase in self._PHRASES:
+            with self.subTest(phrase=phrase):
+                self.assertTrue(validate_narration(f"The mail is {phrase}.", self._verdict("Safe")).passed)
+
+    def test_band_word_negation_is_unchanged(self):
+        self.assertTrue(validate_narration("This is not safe at all.", self._verdict("Dangerous")).passed)
+        self.assertFalse(validate_narration("This is safe.", self._verdict("Dangerous")).passed)
