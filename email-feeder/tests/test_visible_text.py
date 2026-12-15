@@ -51,6 +51,11 @@ def test_what_a_template_or_a_title_in_the_head_holds_stays_out():
         assert (r.visible, r.hidden) == ("read me", ""), html
 
 
+def test_a_head_end_inside_a_template_is_ignored():
+    r = html_to_visible("<head><template></head><p>HID</p></template><p>shown</p>")
+    assert r.visible == "shown"
+
+
 def test_text_directly_in_an_unclosed_head_is_shown():
     for html in ("<head>Pay today", "<head><meta charset=utf-8>Pay today<br>", "<head><title>T</title>\n Pay today"):
         assert html_to_visible(html).visible == "Pay today", html

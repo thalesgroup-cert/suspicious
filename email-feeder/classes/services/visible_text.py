@@ -84,6 +84,8 @@ class _Collector(html.parser.HTMLParser):
             self.visible.append("\n")
 
     def handle_endtag(self, tag):
+        if tag == "head" and self._open["template"]:
+            return  # it ends nothing there: what the template holds stays out
         if self._open[tag]:
             while True:
                 closed = self._stack.pop()[0]
