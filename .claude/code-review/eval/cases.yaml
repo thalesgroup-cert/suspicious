@@ -1,0 +1,79 @@
+cases:
+  - name: pr-597
+    base: fa5a46fb2e606d152a3d94f3c60b228c4a4e4566
+    head: b0991c337f29dae181c883947b1561b47c4f47bd
+    expected_findings:
+      - file: Suspicious/Suspicious/connectors/contrib/pattern_watch/matcher.py
+        line: 50
+        severity: important
+        summary: "A watch rule with a backtracking regular expression can hang the worker. The search uses the standard re library, which cannot be interrupted, and the nested-repeat check on save misses patterns such as (a|a)*$."
+        failure_scenario: "An admin saves the rule (a|a)*$ on the body field. A 26-character mail body keeps the Celery worker busy for about 9 seconds on that one rule, and again for every case it is matched on."
+    source: fixed in PR 649
+  - name: pr-446
+    base: d3ffc8545630ed09ad30e5a6ab53b173d424bf91
+    head: 75b380c6b893f3c579a46721bf74ae3830624faa
+    expected_findings:
+      - file: Analyzers/AIMailAnalyzer/inference_server/server.py
+        line: 231
+        severity: important
+        summary: "/health reports the model state without checking the disk. The weights check runs only inside the classify route, so weights that appear or change after start never reach /health or the container healthcheck until a classify request arrives."
+        failure_scenario: "The server starts before the weights are copied in, and they land five minutes later. /health keeps answering not ready, so the container stays unhealthy and no traffic arrives to trigger the check."
+    source: fixed in PR 534
+  - name: sha-d3be226
+    base: 30a5e771eca24af24a33fd24a9466858ba9d50bf
+    head: d3be226dedcdff86c1977edcc744f232b5060ea7
+    expected_findings: []
+    labels:
+      - answer: real
+        file: Suspicious/Suspicious/api/views/submissions.py
+        line: 339
+        summary: "Only `TheHivePushError` is audited. Any other exception from `push_ticket` is not logged: a DB error on `case.save`, a `KeyError` from `ticket[...]`, or a non-`RequestException` raised inside `_thehive_request`. That push attempt leaves no audit line even though the feature promises one line per man… [+247 chars]"
+  - name: pr-442
+    base: 02531615df00d6fbe922ef234fe2ca9bd4095602
+    head: fdb008cfedcb091a157d8a6e404abb01feb552b1
+    expected_findings: []
+    labels:
+      - answer: real
+        file: deployment/scripts/deploy.sh
+        line: 48
+        summary: "Upgrading a running plain-HTTP Vault with `make deploy` breaks the deploy. `gen-vault-tls.sh` rewrites `.env` to `https://` and `unseal-vault.sh` is then pointed at https. The running Vault container is never recreated, because later steps use `up -d --no-deps` on app services only. It keeps serving… [+227 chars]"
+      - answer: real
+        file: deployment/scripts/gen-vault-tls.sh
+        line: 44
+        summary: "Certificate rotation with `VAULT_TLS_FORCE=1`, which VAULT.md documents, fails on every run after the first. After the first run the throwaway container chowns `vault/tls` to uid 100 and sets it to mode 750. The host user then has no write access to the directory. The later `install -m 644 ... vault… [+404 chars]"
+      - answer: not_worth_raising
+        file: deployment/scripts/gen-vault-tls.sh
+        line: 46
+        summary: "The script hardcodes `hashicorp/vault:1.18` for the chown helper container, but the Vault image is defined separately in `compose_apps.yaml`. If the compose tag is bumped, the two drift. The helper also pulls an image from the registry on every first run, so it fails on air-gapped hosts, and it runs… [+274 chars]"
+      - answer: not_worth_raising
+        file: deployment/compose_apps.yaml
+        line: 38
+        summary: "`VAULT_CACERT` is hard-coded to `/etc/suspicious/vault-ca/ca.pem` for suspicious, celery and beat. The comment in `secrets.py` and the docs promise that leaving it unset falls back to the system trust store, for a Vault behind a public CA. That path can never be reached from this compose file. Fix: … [+125 chars]"
+      - answer: real
+        file: deployment/Makefile
+        line: 231
+        summary: "`make redeploy` and the `up -d vault` path in the `redeploy` target never run `gen-vault-tls.sh`. Only `up` and `deploy.sh` do. The Vault config now requires `/vault/tls/vault.pem` and `vault.key`, so a redeploy before `make up` has nothing to start Vault with. Fix: call `$(SCRIPTS)/gen-vault-tls.sh… [+41 chars]"
+      - answer: real
+        file: deployment/scripts/gen-vault-tls.sh
+        line: 19
+        summary: "The script reads `VAULT_PATH` only from the shell environment, but compose reads it from `.env`. The README and `.env.example` tell operators to set `VAULT_PATH` in `.env`. Fix: source the `VAULT_PATH` value from `.env` (as compose does) before computing `VAULT_DIR`."
+      - answer: real
+        file: deployment/scripts/unseal-vault.sh
+        line: 62
+        summary: "`make up` run from a terminal now fails on any host where Vault is uninitialised. That covers first boot, and every Vault-less deployment, since `up` always starts the vault container. Before, a missing keys file meant a warning and `exit 0`. Now `seal_state` reports an uninitialised Vault as `seale… [+432 chars]"
+
+  - name: pr-607
+    base: ac5a60c6bdb1d96fc818be773e9dbabd3375c17e
+    head: f7999d9fbf1fc08b2815c6b10bf2316cc5920539
+    expected_findings:
+      - file: Suspicious/Suspicious/connectors/contrib/domain_intel/names.py
+        line: 10
+        severity: important
+        summary: "The public suffix list is read without its private section, so a host on a free hosting platform is treated as the platform itself. Every tenant of such a platform gets the platform's label, and any allow-list, deny-list or look-alike check keyed on the registrable domain applies to all tenants at once."
+        failure_scenario: "For the host meridian-sso.pages.dev the registrable domain comes out as pages.dev and the label as \"pages\", so a look-alike of the company name on that platform is not seen, and an allow-listed github.io would skip every tenant."
+    source: fixed in PR 653
+  - name: pr-608
+    base: 8195d9b4962675dbfc3cae776237c01cb88399e3
+    head: 0334e028432bf133781cd83a198689bb9c384887
+    expected_findings: []
+    source: "healthy PR, same week as pr-607"
