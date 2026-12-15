@@ -21,6 +21,7 @@ from email.message import EmailMessage
 
 from celery.exceptions import SoftTimeLimitExceeded
 
+from case_handler.models import Case
 from connectors.contrib.ai_model.mailtext import mail_archive_for
 from connectors.contrib.attachment_checks.checks import attachments
 from connectors.contrib.attachment_checks.source import MAX_EML_BYTES, read_eml
@@ -72,6 +73,8 @@ class Material:
     own_headers: bool = False  # the header block may be believed: not that of an uploaded file or a web upload
     qr_code: bool | None = None  # None: no QR reading, as for a mail file
     qr_error: str = ""
+    earlier_cases: int | None = None  # earlier cases of the same sender; None: not counted, as for a mail file
+    earlier_error: str = ""
 
 
 def label(text) -> str:
@@ -187,7 +190,20 @@ def from_case(case) -> Material:
         raise
     except Exception:  # noqa: BLE001 -- unread flags are a failed check, never "no QR code"
         material.qr_code, material.qr_error = False, "the QR code flags could not be read"
+    try:
+        material.earlier_cases = _earlier_cases(case)
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception as exc:  # noqa: BLE001 -- the class name only: a database error may quote the address
+        material.earlier_error = type(exc).__name__
     return material
+
+
+def _earlier_cases(case) -> int | None:
+    """Cases reported before this one whose mail has the same sender address; None when no sender is stored."""
+    # Mail.mail_from is the bare address, stored lower case (mail_feeder.email_contract.extract_address)
+    sender = (getattr(getattr(case.fileOrMail, "mail", None), "mail_from", "") or "").lower()
+    return Case.objects.filter(pk__lt=case.pk, fileOrMail__mail__mail_from=sender).count() if sender else None
 
 
 def case_items(case) -> list[Item]:

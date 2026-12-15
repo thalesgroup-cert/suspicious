@@ -17,7 +17,7 @@ class StarterTests(TestCase):
 
     def test_the_base_checks_are_required_and_reputation_is_not(self):
         checks = {b["check"]: bool(b.get("required")) for b in load("mail")["blocks"].values() if b["type"] == "check"}
-        self.assertEqual(checks, {key: check.layer == "base" for key, check in CHECKS.items()})
+        self.assertEqual(checks, {key: check.layer == "base" and key != "base.seen_before" for key, check in CHECKS.items()})
 
     def test_same_starter_file_same_version_changed_file_next_number(self):
         first = current_version("mail")

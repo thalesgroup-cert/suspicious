@@ -144,6 +144,16 @@ def _conversation(m: Material) -> list[CheckResult]:
     return [CheckResult(DONE, outputs={"points": total(facts)}, facts=facts)]
 
 
+def _seen_before(m: Material) -> list[CheckResult]:
+    if m.case is None:
+        return [CheckResult(SKIPPED, detail="no earlier cases for a mail file")]
+    if m.earlier_error:
+        return [CheckResult(FAILED, detail=m.earlier_error)]
+    if m.earlier_cases is None:
+        return [CheckResult(NO_DATA, detail="no sender")]
+    return [CheckResult(DONE, outputs={"earlier_cases": m.earlier_cases})]
+
+
 def _domain_of(host: str) -> str:
     try:
         ipaddress.ip_address(host)
@@ -386,6 +396,7 @@ CHECKS: dict[str, Check] = {c.key: c for c in (
     _check("base.lists", "Allow and deny lists", "base", {"deny_listed": "bool", "sender_proven": "bool"}, _lists),
     _check("base.headers", "Headers", "base", {"points": "int", "auth_failed": "bool"}, _headers, needs_msg=True),
     _check("base.origin", "Where the mail comes from", "base", {"origin": "str", "points": "int"}, _origin, needs_msg=True),
+    _check("base.seen_before", "Sender in earlier reported mails", "base", {"earlier_cases": "int"}, _seen_before),
     _check("base.conversation", "Sender and conversation", "base", {"points": "int"}, _conversation, needs_msg=True),
     _check("base.link_text", "Shown address and QR codes", "base", {"mismatches": "int", "qr_code": "bool", "points": "int"},
            _link_text, needs_msg=True),
