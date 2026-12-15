@@ -5,6 +5,7 @@ name only, so no mail text reaches a result; a message that could not be read fa
 """
 from __future__ import annotations
 
+import html.parser
 import ipaddress
 import re
 from dataclasses import dataclass, field
@@ -12,6 +13,7 @@ from typing import Callable
 
 from celery.exceptions import SoftTimeLimitExceeded
 
+from common.visible_text import content_flags, html_to_visible
 from connectors.contrib.attachment_checks.checks import EXECUTABLE_REAL, analyse_message
 from connectors.contrib.domain_intel.connector import LOOKALIKE, _skipped
 from connectors.contrib.domain_intel.names import find_lookalike, registrable
@@ -28,8 +30,8 @@ from score_process.scoring.trusted_sender import authenticated_company_sender
 from settings.config import get_config
 
 from . import material as mat
-from .facts import (Fact, _clip, from_findings, from_link_text, from_lookalike, from_origin, from_shortener, from_signals,
-                    total)
+from .facts import (Fact, _clip, from_content, from_findings, from_link_text, from_lookalike, from_origin, from_shortener,
+                    from_signals, total)
 from .material import Item, Material
 
 DONE, NOTHING, NO_DATA, FAILED, SKIPPED = "done", "nothing", "no_data", "failed", "skipped"  # NOTHING: nothing of that type to check
@@ -38,6 +40,9 @@ _EXECUTABLE = frozenset({"executable_attachment", "double_extension", "archive_w
 _REPORT_FIELD = {"link": "url", "domain": "domain", "address": "mail", "ip": "ip", "hash": "hash", "file": "file"}
 MAX_ANCHORS = 1000  # links of the HTML body compared with the address they show
 _ANCHOR = re.compile(r"<a[\s/]", re.IGNORECASE)
+MAX_TEXT_READ = 100_000  # characters of a text given to the AI patterns
+_ACTIVE = frozenset({"script", "iframe", "object", "embed"})
+_C0_SPACE = "".join(map(chr, range(33)))  # what a browser strips before an address
 
 
 @dataclass
@@ -171,6 +176,63 @@ def _link_text(m: Material) -> list[CheckResult]:
     return results
 
 
+class _Tags(html.parser.HTMLParser):
+    """What the tags of a body do. ``found`` keeps what was seen before a parse that raises."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.found: set[str] = set()
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(reversed(attrs))  # of a repeated attribute a browser keeps the first
+        if tag == "form":
+            self.found.add("form")
+        elif tag == "input" and (attrs.get("type") or "").lower() == "password":
+            self.found.add("password_form")
+        elif tag == "img":
+            self.found.add("img")
+        elif tag in _ACTIVE:
+            self.found.add("active_content")
+        for address in (attrs.get("href"), attrs.get("action") if tag == "form" else None):
+            # a browser ignores tabs and line ends anywhere in an address
+            start = (address or "").translate({9: None, 10: None, 13: None}).lstrip(_C0_SPACE)[:11].lower()
+            if start.startswith(("data:", "javascript:")):
+                self.found.add("data_link")
+
+
+def _content(m: Material) -> list[CheckResult]:
+    parts, plain, truncated = mat.bodies(m.msg)
+    found, visible, hidden, unread = set(), [], [], False
+    for part in parts:
+        tags = _Tags()
+        try:
+            tags.feed(part)
+            tags.close()
+        except SoftTimeLimitExceeded:
+            raise
+        except Exception:  # noqa: BLE001 -- what was seen still counts, and the check says it did not read it all
+            unread = True
+        found |= tags.found
+        text = html_to_visible(part)
+        visible.append(text.visible)
+        hidden.append(text.hidden)
+    words = " ".join(visible)
+    # the flag names only: their details quote the mail
+    found |= {f["flag"] for f in content_flags(parts, plain, limit=MAX_TEXT_READ)}
+    if "img" in found and not unread and len(words.split()) <= 5:
+        found.add("image_only")
+    facts = from_content(found)
+    keys = {f.key for f in facts}
+    results = [CheckResult(DONE, facts=facts, outputs={
+        "form": bool(keys & {"form", "password_form"}), "script": "active_content" in keys,
+        "hidden_text": "hidden_text" in keys, "image_only": "image_only" in keys, "points": total(facts)})]
+    if unread:
+        results.append(CheckResult(FAILED, detail="the HTML could not be read"))
+    if truncated or any(len(t) > MAX_TEXT_READ for t in (words, " ".join(hidden), " ".join(plain))):
+        results.append(CheckResult(FAILED, detail="the body was not read in full"))
+    return results
+
+
 def _per_item(m: Material, kind: str, judge) -> list[CheckResult]:
     """One result per item of ``kind``; an item that cannot be judged fails alone."""
     if m.items_error:
@@ -296,6 +358,9 @@ CHECKS: dict[str, Check] = {c.key: c for c in (
     _check("base.conversation", "Sender and conversation", "base", {"points": "int"}, _conversation, needs_msg=True),
     _check("base.link_text", "Shown address and QR codes", "base", {"mismatches": "int", "qr_code": "bool", "points": "int"},
            _link_text, needs_msg=True),
+    _check("base.content", "Content", "base",
+           {"form": "bool", "script": "bool", "hidden_text": "bool", "image_only": "bool", "points": "int"},
+           _content, needs_msg=True),
     _check("base.links", "Links", "base", {"points": "int"}, _links),
     _check("base.domains", "Sender and other domains", "base", {"points": "int", "lookalike": "bool"}, _domains),
     _check("base.attachments", "Attachments", "base", {"points": "int", "executable": "bool"}, _attachments, needs_msg=True),

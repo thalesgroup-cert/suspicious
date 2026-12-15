@@ -16,6 +16,7 @@ GROUP_CAPS = {
     "thread": 15, "reply_to": 12, "history": 10, "self_reply": 12, "identity": 10, "attachment": 12,
     # this app
     "origin": 15, "auth": 6, "header": 8, "text": 8, "lookalike": 12, "attachment_file": 15,
+    "content": 12,
 }
 # the results that say a mechanism failed; errors and policy results say nothing about the sender
 _FAILS = {"dmarc": ("fail",), "spf": ("fail", "softfail"), "dkim": ("fail", "softfail")}
@@ -28,6 +29,18 @@ _ATTACHMENT_POINTS = {
 SHORTENERS = frozenset({"bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "buff.ly", "rebrand.ly", "cutt.ly",
                         "rb.gy", "shorturl.at", "t.ly"})
 _LOOKALIKE_POINTS = {"lookalike_characters": 12, "close_spelling": 10, "contains_company_name": 6, "other_tld": 3}
+_CONTENT = {
+    "password_form": (12, "The mail has a password field."),
+    "form": (6, "The mail has a form."),
+    "active_content": (6, "The HTML holds a script, a frame or an embedded object."),
+    "data_link": (10, "A link or a form leads to a data: or javascript: address."),
+    "ai_directed_text": (10, "The mail holds text addressed to an AI."),
+    "unicode_tags": (6, "The text holds Unicode tag characters."),
+    "invisible_characters": (3, "The text holds many invisible characters."),
+    "hidden_text": (2, "The HTML holds text that the reader does not see."),
+    "plain_html_differ": (3, "The plain text and the HTML say different things."),
+    "image_only": (4, "The HTML is pictures with almost no words."),
+}
 _LOOKALIKE_HOW = {
     "other_tld": "the same name on another extension",
     "lookalike_characters": "the same name written with look-alike characters",
@@ -159,3 +172,10 @@ def from_lookalike(found, host: str) -> list[Fact]:
     how = _LOOKALIKE_HOW.get(found.kind, "a name like")
     return [Fact(found.kind, "lookalike", _LOOKALIKE_POINTS.get(found.kind, 0),
                  f"{_clip(host)} is {how} {_clip(found.company)}.")]
+
+
+def from_content(found: set[str]) -> list[Fact]:
+    """Facts for what a body does, by name. The notes are fixed: nothing of the mail is in them."""
+    if "password_form" in found:
+        found = found - {"form"}
+    return [Fact(key, "content", points, note) for key, (points, note) in _CONTENT.items() if key in found]

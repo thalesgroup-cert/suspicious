@@ -39,6 +39,11 @@ def test_hostile_markup_never_raises():
     assert html_to_visible("</b>just text").visible == "just text"
 
 
+def test_an_unclosed_head_ends_where_the_body_starts():
+    for html in ("<head><body><p>read me</p>", "<html><head><meta charset=utf-8><p>read me</p>"):
+        assert html_to_visible(html).visible == "read me"
+
+
 def _mb():
     mb = _Mailbox.__new__(_Mailbox)
     mb._Mailbox__logger = logging.getLogger("test")

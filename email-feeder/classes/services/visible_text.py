@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import html.parser
 import re
+from collections import Counter
 from dataclasses import dataclass
 
 # Zero-width and bidi controls, soft hyphen, Unicode tag characters (E0000-E007F) and variation selectors.
@@ -22,13 +23,15 @@ _INVISIBLE = re.compile(
     "|[\U000e0000-\U000e007f])"  # Unicode tag characters
 )
 _SKIP_TAGS = frozenset({"script", "style", "head", "title", "template"})
+_HEAD_TAGS = frozenset({"base", "link", "meta", "noframes", "noscript", "script", "style", "template", "title"})
 _VOID = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"})
 _BLOCK = frozenset({"address", "article", "blockquote", "br", "dd", "div", "dt", "footer", "h1", "h2", "h3", "h4", "h5",
                     "h6", "header", "hr", "li", "ol", "p", "pre", "section", "table", "td", "th", "tr", "ul"})
 _HIDDEN_STYLE = re.compile(
     r"display:none|visibility:hidden|mso-hide:all|font-size:0(?![.\d])|opacity:0(?![.\d])|text-indent:-\d{3,}"
-    r"|(?:left|top):-\d{4,}|(?:max-)?(?:height|width):0(?![.\d%]).*overflow:hidden|overflow:hidden.*(?:max-)?(?:height|width):0(?![.\d%])"
+    r"|(?:left|top):-\d{4,}"
 )
+_NO_SIZE = re.compile(r"(?:height|width):0(?![.\d%])")  # hides only with overflow:hidden; one pattern for both is quadratic
 
 
 @dataclass(frozen=True)
@@ -49,7 +52,7 @@ def _is_hidden(attrs) -> bool:
     if "hidden" in d:
         return True
     style = re.sub(r"\s+", "", (d.get("style") or "").lower())
-    return bool(style and _HIDDEN_STYLE.search(style))
+    return bool(_HIDDEN_STYLE.search(style) or ("overflow:hidden" in style and _NO_SIZE.search(style)))
 
 
 class _Collector(html.parser.HTMLParser):
@@ -58,16 +61,20 @@ class _Collector(html.parser.HTMLParser):
         self.visible: list[str] = []
         self.hidden: list[str] = []
         self._stack: list[tuple[str, bool]] = []  # (tag, hidden or skipped)
+        self._open: Counter[str] = Counter()  # open tags by name: no handler walks a deep stack
 
     def _off(self) -> bool:
         return bool(self._stack and self._stack[-1][1])
 
     def handle_starttag(self, tag, attrs):
+        if self._open["head"] and tag not in _HEAD_TAGS:
+            self.handle_endtag("head")  # a browser ends an unclosed head here; the text after it is read
         if tag in _VOID:
             if tag in _BLOCK and not self._off():
                 self.visible.append("\n")
             return
         self._stack.append((tag, self._off() or tag in _SKIP_TAGS or _is_hidden(attrs)))
+        self._open[tag] += 1
         if tag in _BLOCK and not self._off():
             self.visible.append("\n")
 
@@ -76,17 +83,19 @@ class _Collector(html.parser.HTMLParser):
             self.visible.append("\n")
 
     def handle_endtag(self, tag):
-        for i in range(len(self._stack) - 1, -1, -1):
-            if self._stack[i][0] == tag:
-                del self._stack[i:]
-                break
+        if self._open[tag]:
+            while True:
+                closed = self._stack.pop()[0]
+                self._open[closed] -= 1
+                if closed == tag:
+                    break
         if tag in _BLOCK and not self._off():
             self.visible.append("\n")
 
     def handle_data(self, data):
         if not self._stack or not self._stack[-1][1]:
             self.visible.append(data)
-        elif not any(t in _SKIP_TAGS for t, _ in self._stack):
+        elif not any(self._open[t] for t in _SKIP_TAGS):
             self.hidden.append(data)
 
     def handle_comment(self, data):

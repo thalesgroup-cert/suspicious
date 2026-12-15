@@ -11,7 +11,7 @@ from workflows.starter import load
 
 from . import mails
 
-BASE = ["lists", "origin", "headers", "conversation", "links", "link_text", "domains", "attachments"]
+BASE = ["lists", "origin", "headers", "conversation", "links", "link_text", "content", "domains", "attachments"]
 DENIED = frozenset({"northwind-supplies.example"})
 # no link: under .example, url_evidence reads "example" as the company's name, so every .example link gets points
 BODY = "Hello Sam,\nsee you on Monday.\nJean\n"
@@ -47,7 +47,7 @@ class RouteTests(TestCase):
         self.assertEqual([s.block for s in record.steps], ["lists", "deny_listed", *BASE[1:], "reputation", "end"])
         self.assertEqual((record.verdict.level, record.verdict.rule), ("Inconclusive", "nothing-found"))
         self.assertEqual(statuses(record, "reputation"), [SKIPPED])
-        self.assertEqual(record.verdict.confidence, 89)  # 8 of 9: no stored reports for a mail file
+        self.assertEqual(record.verdict.confidence, 90)  # 9 of 10: no stored reports for a mail file
 
     def test_a_proven_sender_with_every_required_check_answered_is_safe(self):
         record = run(replace(material(), sender_proven=True))

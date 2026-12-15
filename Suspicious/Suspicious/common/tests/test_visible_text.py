@@ -63,6 +63,10 @@ class HtmlToVisibleTest(SimpleTestCase):
             html_to_visible(html)
         self.assertEqual(html_to_visible("</b>just text").visible, "just text")
 
+    def test_an_unclosed_head_ends_where_the_body_starts(self):
+        for html in ("<head><body><p>read me</p>", "<html><head><meta charset=utf-8><p>read me</p>"):
+            self.assertEqual(html_to_visible(html).visible, "read me")
+
 
 class AiDirectedTest(SimpleTestCase):
     PAYLOADS = [
