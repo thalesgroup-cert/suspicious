@@ -50,9 +50,9 @@ def start_safely(case) -> None:
 
 
 def _queue(run_id: int) -> None:
-    from .tasks import run_workflow
+    try:  # the import too: this runs in the finalising transaction's commit hook
+        from .tasks import run_workflow
 
-    try:
         run_workflow.apply_async(args=[run_id], retry=False)  # no retry: a broker that is down must not hold the caller
     except Exception as exc:  # noqa: BLE001 -- the sweep queues it again
         logger.warning("workflow run %s was not queued (%s)", run_id, type(exc).__name__)
