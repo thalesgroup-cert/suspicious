@@ -18,7 +18,9 @@
 set -euo pipefail
 
 DEPLOY_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-VAULT_DIR="${VAULT_PATH:-$DEPLOY_DIR/vault}"
+# shellcheck source=vault-path.sh
+. "$DEPLOY_DIR/scripts/vault-path.sh"
+VAULT_DIR="$(vault_dir "$DEPLOY_DIR")"   # where Compose mounts it from
 TLS_DIR="$VAULT_DIR/tls"
 CA_DIR="$VAULT_DIR/ca"
 DAYS="${VAULT_TLS_DAYS:-825}"

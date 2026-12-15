@@ -19,7 +19,10 @@ set -euo pipefail
 
 DEPLOY_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$DEPLOY_DIR"           # so `docker compose` resolves .env + COMPOSE_FILE
-KEYS_FILE="${VAULT_UNSEAL_KEYS_FILE:-$DEPLOY_DIR/vault/unseal.keys}"
+# shellcheck source=vault-path.sh
+. "$DEPLOY_DIR/scripts/vault-path.sh"
+VAULT_DIR="$(vault_dir "$DEPLOY_DIR")"
+KEYS_FILE="${VAULT_UNSEAL_KEYS_FILE:-$VAULT_DIR/unseal.keys}"
 VAULT_SVC="${VAULT_SVC:-vault}"
 
 # Run the vault CLI inside the running Vault container (no host CLI required).
