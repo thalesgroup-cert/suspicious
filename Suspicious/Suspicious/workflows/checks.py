@@ -5,6 +5,7 @@ name only, so no mail text reaches a result; a message that could not be read fa
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -14,12 +15,14 @@ from connectors.contrib.attachment_checks.checks import EXECUTABLE_REAL, analyse
 from connectors.contrib.domain_intel.connector import LOOKALIKE, _skipped
 from connectors.contrib.domain_intel.names import find_lookalike, registrable
 from connectors.contrib.mail_consistency import checks as consistency
-from connectors.contrib.mail_signals.signals import collect_signals
+from connectors.contrib.mail_signals.signals import collect_signals, trusted_ids
+from connectors.contrib.misp.internal import is_company_domain
 from connectors.contrib.url_evidence import facts as url_facts
 from connectors.contrib.url_evidence.connector import URL_EVIDENCE
 from connectors.engines import ATTACHMENT_CHECKS_ANALYZER, MAIL_CONSISTENCY_ANALYZER, MAIL_SIGNALS_ANALYZER
 from score_process.scoring.observable_engine import score_observable
 from score_process.scoring.sources import SourceVerdict, source_verdict_from_report
+from score_process.scoring.trusted_sender import authenticated_company_sender
 from settings.config import get_config
 
 from . import material as mat
@@ -79,28 +82,46 @@ def _headers(m: Material) -> list[CheckResult]:
     return results
 
 
+_DMARC = re.compile(r"^dmarc\s*=\s*(\w+)", re.IGNORECASE)
+
+
+def _dmarc_results(msg, trusted: frozenset) -> set[str]:
+    """Every DMARC result a trusted server states. Read at the start of a ";" part only: a result written inside another
+    value, such as the address the sender chose for smtp.mailfrom, is not one."""
+    found = set()
+    for value in msg.get_all("Authentication-Results", []):
+        parts = [p.strip() for p in str(value).split(";")]
+        if (parts[0].lower().split() or [""])[0] in trusted:
+            found |= {m.group(1).lower() for p in parts[1:] if (m := _DMARC.match(p))}
+    return found
+
+
+def _hosts(msg, header: str) -> list[str]:
+    parts = (a.rpartition("@") for a in consistency._addresses(msg, header))
+    return [host.strip().lower().rstrip(".") for _, at, host in parts if at and host]
+
+
 def _origin(m: Material) -> list[CheckResult]:
-    hosts = [a.rpartition("@")[2].strip().lower().rstrip(".") for a in consistency._addresses(m.msg, "From")]
+    hosts = _hosts(m.msg, "From")
     if not hosts:
+        if m.msg.get_all("From"):
+            return [CheckResult(FAILED, detail="From could not be read")]
         return [CheckResult(NO_DATA, detail="no From")]
-    own = {r.domain for r in map(registrable, mat.company_domains()) if r}
-
-    def ours(host: str) -> bool:
-        reg = registrable(host)
-        return reg is not None and reg.domain in own
-
-    claimed = [ours(h) for h in hosts]
+    company = mat.company_domains()
     origin, reply_elsewhere = "external", ""
-    if any(claimed):
-        # indexed, not .get: a signal that could not be read fails the check
-        signals = collect_signals(m.msg, get_config("scoring.trusted_authserv_ids"))
-        verdicts = {r["dmarc"] for r in signals["authentication_results"] if r["trusted"] is True}
-        if "fail" in verdicts:
+    # the domain itself or a subdomain, never the registered domain: a sibling tenant of a hosted entry is a stranger
+    if any(is_company_domain(h, company) for h in hosts):
+        trusted = trusted_ids(get_config("scoring.trusted_authserv_ids"))
+        results = _dmarc_results(m.msg, trusted)
+        # "company" vouches for the sender: only where our gateway wrote the headers, for one From that the pass names
+        headers = "".join(f"{k}: {v}\n" for k, v in m.msg.raw_items() if k.lower() in ("from", "authentication-results"))
+        if "fail" in results:
             origin = "company_spoofed"
-        else:  # a pass vouches for one address: with another domain beside ours it may not be ours
-            origin = "company" if "pass" in verdicts and all(claimed) else "unknown"
-        reply = signals["envelope"]["reply_to_domain"]
-        reply_elsewhere = reply if reply and not ours(reply) else ""
+        elif m.own_headers and results == {"pass"} and authenticated_company_sender(headers, trusted, company):
+            origin = "company"
+        else:
+            origin = "unknown"
+        reply_elsewhere = next((h for h in _hosts(m.msg, "Reply-To") if not is_company_domain(h, company)), "")
     facts = from_origin(origin == "company_spoofed", reply_elsewhere)
     return [CheckResult(DONE, outputs={"origin": origin, "points": total(facts)}, facts=facts)]
 

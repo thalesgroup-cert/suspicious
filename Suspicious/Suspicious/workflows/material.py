@@ -68,6 +68,7 @@ class Material:
     case: object | None
     items_error: str = ""  # the items could not be read: no item check may say "nothing found"
     lists_error: str = ""  # the deny list could not be read: not "not listed"
+    own_headers: bool = False  # the header block may be believed: not that of an uploaded file or a web upload
 
 
 def label(text) -> str:
@@ -121,7 +122,7 @@ def _deny(items: list[Item]) -> str:
     return ""
 
 
-def _build(msg, error, items, case, items_error, proof, skipped_links=0) -> Material:
+def _build(msg, error, items, case, items_error, proof, skipped_links=0, own_headers=False) -> Material:
     deny_reason, lists_error = "", items_error
     if not items_error:
         try:
@@ -146,11 +147,12 @@ def _build(msg, error, items, case, items_error, proof, skipped_links=0) -> Mate
         raise
     except Exception as exc:  # noqa: BLE001 -- items that cannot be ordered cannot be checked
         kept, left_out, items_error = [], {}, items_error or f"the items could not be read ({type(exc).__name__})"
-    return Material(msg, error, kept, left_out, deny_reason, proven, case, items_error, lists_error or items_error)
+    return Material(msg, error, kept, left_out, deny_reason, proven, case, items_error, lists_error or items_error,
+                    own_headers)
 
 
 def from_case(case) -> Material:
-    msg, error = None, ""
+    msg, error, own_headers = None, "", False
     try:
         archive = mail_archive_for(case)
         raw = read_eml(archive) if archive else None
@@ -160,6 +162,8 @@ def from_case(case) -> Material:
             error = "not stored or too large"
         else:
             msg = parse(raw)
+            # as trusted_sender.read_mail_headers: a web upload has no bucket, and its uploader wrote its headers
+            own_headers = bool(getattr(archive, "bucket_name", ""))
     except SoftTimeLimitExceeded:
         raise
     except Exception:  # noqa: BLE001 -- the store or the parser: the message checks fail with the reason
@@ -171,7 +175,8 @@ def from_case(case) -> Material:
         raise
     except Exception as exc:  # noqa: BLE001
         items_error = f"the items could not be read ({type(exc).__name__})"
-    return _build(msg, error, items, case, items_error, lambda: msg is not None and ai_may_be_overruled(case))
+    return _build(msg, error, items, case, items_error, lambda: msg is not None and ai_may_be_overruled(case),
+                  own_headers=own_headers)
 
 
 def case_items(case) -> list[Item]:
@@ -264,4 +269,4 @@ def from_bytes(raw: bytes, headers_trusted: bool = False) -> Material:
         items, skipped, items_error = [], 0, f"the items could not be read ({type(exc).__name__})"
     # a link only counted cannot be shown to be listed
     proof = lambda: headers_trusted and not skipped and _proven(raw, msg, items)  # noqa: E731
-    return _build(msg, "", items, None, items_error, proof, skipped)
+    return _build(msg, "", items, None, items_error, proof, skipped, own_headers=headers_trusted)
