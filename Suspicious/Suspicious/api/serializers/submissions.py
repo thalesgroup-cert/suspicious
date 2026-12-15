@@ -333,10 +333,12 @@ class SubmissionDetailsSerializer(SubmissionRowSerializer):
     case_infos = serializers.SerializerMethodField()
     url_artifacts = serializers.SerializerMethodField()
     ai_assessment = serializers.SerializerMethodField()
+    narration = serializers.SerializerMethodField()
 
     class Meta(SubmissionRowSerializer.Meta):
         fields = SubmissionRowSerializer.Meta.fields + [
             "ai_assessment",
+            "narration",
             "analyzer_reports",
             "case_infos",
             "url_artifacts",
@@ -347,6 +349,13 @@ class SubmissionDetailsSerializer(SubmissionRowSerializer):
     @extend_schema_field({"type": "object", "nullable": True, "additionalProperties": True})
     def get_ai_assessment(self, obj):
         return ai_assessment_for(obj, self.context.get("request"))
+
+    @extend_schema_field({"type": "object", "nullable": True, "additionalProperties": True})
+    def get_narration(self, obj):
+        # Same audience as the verdict explanation: whoever opens the submission also gets its report.
+        from connectors.contrib.ai_narration.adapters import current_narration
+
+        return current_narration(obj)
 
     @extend_schema_field({"type": "array", "items": {"type": "object", "additionalProperties": True}})
     def get_analyzer_reports(self, obj):
