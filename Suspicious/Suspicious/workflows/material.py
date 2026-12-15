@@ -18,7 +18,7 @@ import logging
 import re
 from dataclasses import dataclass
 from email.message import EmailMessage
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 from celery.exceptions import SoftTimeLimitExceeded
 
@@ -49,10 +49,14 @@ MAX_LABEL = 300
 MAX_PATH = 100  # characters of the first segment of a link's path kept in its label
 MAX_BODY = 2_000_000  # characters of HTML, and of plain text, that the body checks read
 MAX_HEADER = 8_000  # characters of one header value that the checks read
-MAX_ADDRESS_HEADER = 16_000  # of an address header: about 250 recipients written "Name, First" <address>
-MAX_DENSE = 1_000  # of an address header made mostly of quotes, commas or backslashes
+MAX_ADDRESS_HEADER = 40_000  # of a plain address list: 500 recipients written "Lastname, Firstname" <address>
+MAX_DENSE = 1_000  # of an address header that is not a plain list
 MAX_PART_HEADER = 1_000  # of a Content-* header of a MIME part
-MAX_PART_HEADERS = 256_000  # characters of all the headers after the message's own block
+MAX_PART_NAME_HEADER = 4_000  # of a part's Content-Type or Content-Disposition: a long RFC 2231 file name
+# the Content-* headers of the parts, a header over MAX_PART_HEADER counted as len * len / MAX_PART_HEADER: its cost
+# grows faster than its length
+MAX_PART_CONTENT = 128_000
+MAX_PART_HEADERS = 1_000_000  # characters of all the headers after the message's own block
 MAX_HEADER_BLOCK = 64_000  # bytes of the message's header block that the checks read
 _ADDRESS_HEADERS = frozenset({"from", "sender", "reply-to", "to", "cc", "bcc", "resent-from", "resent-sender",
                               "resent-to", "resent-cc", "resent-bcc"})
@@ -60,7 +64,13 @@ _ADDRESS_HEADERS = frozenset({"from", "sender", "reply-to", "to", "cc", "bcc", "
 _KEPT = frozenset({b"from", b"sender", b"reply-to", b"to", b"cc", b"subject", b"date", b"message-id", b"in-reply-to",
                    b"references", b"mime-version", b"content-type", b"content-transfer-encoding", b"content-disposition",
                    b"content-id", b"content-description", b"authentication-results", b"received-spf",
-                   b"arc-authentication-results", b"dkim-signature"})
+                   b"arc-authentication-results", b"dkim-signature", b"return-path", b"x-originating-ip", b"list-id",
+                   b"auto-submitted", b"list-unsubscribe", b"precedence"})
+_TWICE = frozenset({b"from", b"sender", b"reply-to"})  # kept twice whatever the budget: a second one is a fact
+# a plain address list: entries of at most 256 characters, `name <address>` or a bare address, joined by commas
+_ENTRY = r'(?:(?:"[^"\\]{0,256}+"|[^"\\<>,()]{0,256}+)\s*+<[^<>"\\(),\s]{1,256}+>|[^<>"\\(),\s]{1,256}+)'
+_PLAIN = re.compile(rf"\s*+{_ENTRY}(?:\s*+,\s*+{_ENTRY})*+\s*+")
+_TOKEN = re.compile(r"[A-Za-z0-9_=-]{33,}")
 HEADERS_CUT = "a header was too long and was cut"
 TYPES = {"url": "link", "domain": "domain", "mail": "address", "ip": "ip", "hash": "hash", "file": "file"}
 _DENY_SOURCE = {"link": "URL", "domain": "Domain", "address": "Mail Address"}
@@ -96,8 +106,9 @@ class Material:
 
 
 def label(text, kind: str = "") -> str:
-    """What is kept of an item: printable, cut, and for a link its host and the first segment of its path only. A
-    query, a fragment, a later segment or a user name can carry the reader's address or a token."""
+    """What is kept of an item: printable, cut, and for a link its host and the first segment of its path only, as
+    "..." when it holds an "@" or a run of over 32 letters, digits, "_", "=" or "-". A query, a fragment, a later
+    segment, a user name or such a segment can carry the reader's address or a token."""
     text = "".join(c for c in str(text) if c.isprintable())
     if kind == "link":
         try:
@@ -105,6 +116,8 @@ def label(text, kind: str = "") -> str:
             host = parts.hostname or ""
             # the first segment of the path, nothing after a ";": later segments and parameters can carry a token
             first, *more = parts.path.split(";")[0].lstrip("/").split("/", 1)
+            if "@" in unquote(first) or _TOKEN.search(first):
+                first, more = "...", []
             path = ("/" + first[:MAX_PATH] if parts.path else "") + ("/..." if more and more[0] else "")
             text = f"{parts.scheme + '://' if parts.scheme else ''}{f'[{host}]' if ':' in host else host}{path}"
         except ValueError:
@@ -135,26 +148,29 @@ class _Capped(email.policy.EmailPolicy):
     The stdlib header parser costs about the square of a value's length (each encoded word keeps a copy of the rest of
     the value, each token copies the rest of the string), and it parses a header again at every read: a 140 KB Subject
     cost 700 MB, an 8 KB From of quotes 12 s. ``top`` is the number of headers of the message's own block: those
-    after it belong to MIME parts or attached mails. ``cut`` collects the names of the headers that were cut."""
+    after it belong to MIME parts or attached mails, and only their Content-* headers are read. ``cut`` collects the
+    names of the headers that were cut."""
 
     parsed = None  # dict: (name, value) -> header object, one per message
     cut = None  # list of header names
     top = 0
-    counts = None  # [headers seen, characters of the headers after the top block]
+    counts = None  # [headers seen, characters of the headers after the top block, MAX_PART_CONTENT used]
 
     def header_source_parse(self, sourcelines):
         name, value = super().header_source_parse(sourcelines)
         key = name.strip().lower()
-        limit = MAX_ADDRESS_HEADER if key in _ADDRESS_HEADERS else MAX_HEADER
+        limit = MAX_HEADER
+        if key in _ADDRESS_HEADERS:
+            limit = MAX_ADDRESS_HEADER if len(value) <= MAX_DENSE or _PLAIN.fullmatch(value) else MAX_DENSE
         self.counts[0] += 1
         if self.counts[0] > self.top:
             self.counts[1] += len(value)
-            if self.counts[1] > MAX_PART_HEADERS:
+            if key.startswith("content-"):
+                limit = MAX_PART_NAME_HEADER if key in ("content-type", "content-disposition") else MAX_PART_HEADER
+                kept = min(len(value), limit)
+                self.counts[2] += max(kept, kept * kept // MAX_PART_HEADER)
+            if self.counts[1] > MAX_PART_HEADERS or self.counts[2] > MAX_PART_CONTENT:
                 limit = 0
-            elif key.startswith("content-"):
-                limit = MAX_PART_HEADER
-        if key in _ADDRESS_HEADERS and len(value) > MAX_DENSE and _dense(value):
-            limit = min(limit, MAX_DENSE)
         if len(value) > limit:
             self.cut.append(name)
             value = value[:limit]
@@ -165,13 +181,6 @@ class _Capped(email.policy.EmailPolicy):
         if key not in self.parsed:
             self.parsed[key] = super().header_fetch_parse(name, value)
         return self.parsed[key]
-
-
-def _dense(value: str) -> bool:
-    """Mostly quotes, commas or backslashes: the address parser's cost on these grows with the square of the length
-    (8,000 quotes 0.7 s, commas 0.26 s, backslashes 0.34 s), while an ordinary list has a few per address."""
-    # ponytail: the characters measured as quadratic; another one found later joins the list
-    return sum(value.count(c) for c in '",\\') > len(value) // 5 + 50
 
 
 def _entries(block: bytes) -> list[list[bytes]]:
@@ -187,16 +196,17 @@ def _entries(block: bytes) -> list[list[bytes]]:
 
 def _structural(entries: list[list[bytes]]) -> bytes:
     """The headers the checks need from an oversized block, wherever they sit, each cut to MAX_HEADER bytes: the first
-    of each name, then the others while the block stays under MAX_HEADER_BLOCK. The rest, filler, is left out."""
-    kept, seen, size = [], set(), 0
+    of each name (the first two of From, Sender and Reply-To), then the others while the block stays under
+    MAX_HEADER_BLOCK. The rest, filler, is left out."""
+    kept, seen, size = [], {}, 0
     for lines in entries:
         name = lines[0].split(b":", 1)[0].strip().lower()
         if name not in _KEPT:
             continue
         text = b"".join(lines)[:MAX_HEADER].rstrip(b"\r\n") + b"\n"
-        if name not in seen or size + len(text) <= MAX_HEADER_BLOCK:
+        if seen.get(name, 0) < (2 if name in _TWICE else 1) or size + len(text) <= MAX_HEADER_BLOCK:
             kept.append(text)
-            seen.add(name)
+            seen[name] = seen.get(name, 0) + 1
             size += len(text)
     return b"".join(kept)
 
@@ -211,7 +221,7 @@ def parse(raw: bytes) -> tuple[EmailMessage, bool, bool]:
     head = _structural(_entries(raw[:block])) if padded else raw[:block]
     if padded:
         raw = head + raw[block:]
-    policy = _Capped(parsed={}, cut=[], top=len(_entries(head)), counts=[0, 0])
+    policy = _Capped(parsed={}, cut=[], top=len(_entries(head)), counts=[0, 0, 0])
     msg = email.message_from_bytes(raw, policy=policy)
     return msg, padded or bool(policy.cut), padded
 

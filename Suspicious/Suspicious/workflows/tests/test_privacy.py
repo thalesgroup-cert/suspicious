@@ -76,6 +76,9 @@ class LinkLabelTests(TestCase):
             "https://h.example/": "https://h.example/",
             "http://[2001:db8::1]:8080/x/y": "http://[2001:db8::1]/x/...",
             "www.h.example/a/b": "www.h.example/a/...",
+            "https://h.example/sam.whitfield@meridiangroup.example": "https://h.example/...",
+            "https://h.example/" + "dG9rZW4" * 6 + "/x": "https://h.example/...",
+            "https://h.example/invoices-2026": "https://h.example/invoices-2026",
         }
         for url, shown in cases.items():
             with self.subTest(url):

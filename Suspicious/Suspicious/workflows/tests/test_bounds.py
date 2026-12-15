@@ -32,7 +32,18 @@ SHAPES = {
     b'Content-Type: multipart/mixed; boundary="b"\r\n\r\n' + b"".join(
         b"--b\r\nContent-Type: text/plain; " + b"; ".join(b"p%d=%d" % (i, i) for i in range(800))[:7_900]
         + b"\r\n\r\nx\r\n" for _ in range(1_000)) + b"--b--\r\n",
+    "address headers of dots": b"".join(b"%s: %d%s\r\n" % (name, n, b"." * 15_900) for n, name in
+                                        enumerate((b"From", b"From", b"From", b"Reply-To"))) + b"\r\nhi",
+    "tiny addresses in a plain To": H.replace(b"To: sam@meridiangroup.example\r\n", b"") + b"Subject: x\r\nTo: "
+    + b",".join(b"%d@e" % i for i in range(20_000)) + b"\r\n\r\nhi",
+    "'<' then dots in From": b"From: <" + b"." * 16_000 + b"\r\n\r\nhi",
+    "quoted dots in From": b"From: " + b'". "' * 4_000 + b"\r\n\r\nhi",
+    "distinct parts with quoted Content-Type": H + b"Subject: x\r\nMIME-Version: 1.0\r\n"
+    b'Content-Type: multipart/mixed; boundary="b"\r\n\r\n' + b"".join(
+        b'--b\r\nContent-Type: text/plain; p%d; name="' % i + b'"' * 1_100 + b"\r\n\r\nx\r\n" for i in range(300))
+    + b"--b--\r\n",
 }
+QUICK = ("address headers of dots", "tiny addresses in a plain To", "'<' then dots in From", "quoted dots in From")  # under 2 s each
 FILLER = b"".join(b"X-Filler-%d: %s\r\n" % (i, b"f" * 70) for i in range(1_000))  # 89 KB before the real headers
 
 
@@ -87,6 +98,8 @@ class HeaderBoundsTests(TestCase):
                 details = [r.detail for s in record.steps for r in s.results if r.status == FAILED]
                 self.assertIn("a header was too long and was cut", details, name)
                 self.assertNotEqual(record.verdict.level, "Safe", name)
+                if name in QUICK:
+                    self.assertLess(seconds, 2, name)
 
     def test_a_cut_header_never_proves_the_sender(self):
         raw = mails.company_sender().replace(b"Subject: ", b"Subject: " + b"word " * 5_000, 1)
@@ -117,3 +130,90 @@ class HeaderBoundsTests(TestCase):
         steps = {s.block: s for s in record.steps}
         self.assertEqual([r.item.label for r in steps["attachments"].results if r.item], ["attachment 1"])
         self.assertIn("padded_header_block", [f.key for r in steps["headers"].results for f in r.facts])
+
+    def test_the_padding_fact_counts_three_points(self):
+        with mails.ours(), mock.patch("workflows.material.get_deny_listed_domains_set", return_value=set()):
+            record = execute(load("mail"), from_bytes(FILLER + mails.plain()))
+        facts = {f.key: f for s in record.steps if s.block == "headers" for r in s.results for f in r.facts}
+        self.assertEqual(facts["padded_header_block"].points, 3)
+
+    def test_a_second_from_after_kept_filler_still_counts(self):
+        dkim = b"DKIM-Signature: v=1; b=" + b"A" * 7_970 + b"\r\n"  # 7,994 bytes kept: eight fill the budget
+        raw = b"From: Other <other@elsewhere.example>\r\n" + dkim * 9 + mails.plain()
+        with mails.ours(), mock.patch("workflows.material.get_deny_listed_domains_set", return_value=set()):
+            material = from_bytes(raw)
+            record = execute(load("mail"), material)
+        self.assertTrue(material.headers_padded)
+        self.assertEqual(len(material.msg.get_all("From")), 2)
+        keys = [f.key for s in record.steps if s.block == "headers" for r in s.results for f in r.facts]
+        self.assertIn("many_from", keys)
+        self.assertIn("padded_header_block", keys)
+
+    def test_the_gateway_top_authentication_results_stays_first_in_a_padded_block(self):
+        top = b"Authentication-Results: mx.meridiangroup.example; dmarc=fail header.from=meridiangroup.example\r\n"
+        raw = top + FILLER + mails.company_sender(stamp="relay.elsewhere.example")
+        with mails.ours():
+            material = from_bytes(raw)
+        results = material.msg.get_all("Authentication-Results")
+        self.assertTrue(str(results[0]).startswith("mx.meridiangroup.example"), results)
+        self.assertEqual(len(results), 2)
+
+    def test_a_padded_list_mail_keeps_its_machine_mail_headers(self):
+        msg = mails._message()
+        for name, text in (("Return-Path", "<bounce@lists.northwind-supplies.example>"),
+                           ("X-Originating-IP", "[192.0.2.10]"), ("List-Id", "<news.northwind-supplies.example>"),
+                           ("Auto-Submitted", "auto-generated"), ("Precedence", "bulk"),
+                           ("List-Unsubscribe", "<https://northwind-supplies.example/unsubscribe>")):
+            msg[name] = text
+        with mails.ours():
+            material = from_bytes(FILLER + msg.as_bytes())
+        for name in ("Return-Path", "X-Originating-IP", "List-Id", "Auto-Submitted", "Precedence", "List-Unsubscribe"):
+            self.assertIsNotNone(material.msg[name], name)
+
+    def test_a_500_name_to_is_kept_whole(self):
+        msg = mails._message()
+        msg.replace_header("To", ", ".join(f'"Lastname{n}, Firstname{n}" <firstname{n}.lastname{n}@meridiangroup.example>'
+                                           for n in range(500)))
+        raw = msg.as_bytes()
+        self.assertGreater(len(raw), 35_000)
+        with mails.ours():
+            start = time.monotonic()
+            material = from_bytes(raw)
+            addresses = material.msg["To"].addresses
+            seconds = time.monotonic() - start
+        self.assertFalse(material.headers_cut)
+        self.assertEqual(len(addresses), 500)
+        self.assertLess(seconds, 2)
+
+    def test_a_forwarded_chain_is_not_cut(self):
+        msg = mails._message()
+        for level in range(10):
+            outer = mails._message(subject=f"Fwd: level {level}")
+            for n in range(120):  # about 30 KB of headers in each forwarded mail
+                outer["Received"] = f"from relay{n}.northwind-supplies.example (relay{n}.northwind-supplies.example " \
+                                    f"[192.0.2.{n % 250}]) by mx{n}.northwind-supplies.example with ESMTPS id {'A' * 120}"
+            outer.add_attachment(msg)
+            msg = outer
+        with mails.ours():
+            material = from_bytes(msg.as_bytes())
+        self.assertFalse(material.headers_cut)
+
+    def test_a_newsletter_with_200_inline_images_is_not_cut(self):
+        msg = mails._message(subject="Our news", body="See the news on the web.")
+        msg.add_alternative("<html><body>" + "".join(f'<img src="cid:image{n:03}.png@01DA1234">' for n in range(200))
+                            + "</body></html>", subtype="html")
+        html = msg.get_payload()[1]
+        for n in range(200):
+            html.add_related(b"\x89PNG\r\n" + bytes([n]), maintype="image", subtype="png",
+                             cid=f"<image{n:03}.png@01DA1234>", filename=f"image{n:03}.png")
+        with mails.ours():
+            material = from_bytes(msg.as_bytes())
+        self.assertFalse(material.headers_cut)
+
+    def test_a_long_rfc_2231_file_name_is_not_cut(self):
+        msg = mails._message()
+        msg.add_attachment(b"%PDF-1.4\n", maintype="application", subtype="pdf", filename="\u6587" * 200 + ".pdf")
+        with mails.ours():
+            material = from_bytes(msg.as_bytes())
+        self.assertFalse(material.headers_cut)
+        self.assertEqual(list(material.msg.iter_attachments())[0].get_filename(), "\u6587" * 200 + ".pdf")
