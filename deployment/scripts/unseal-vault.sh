@@ -10,6 +10,11 @@
 # to ask on (make up, make deploy from CI or cron) it leaves Vault sealed with a
 # clear message instead of blocking.
 #
+# A Vault container started before its listener moved to TLS still serves plain
+# HTTP; when the TLS certificate and config are in place it is recreated (it
+# comes back sealed) and then unsealed. A Vault that already serves TLS is
+# never restarted here.
+#
 # Legacy: if a keys file exists (vault/unseal.keys, or VAULT_UNSEAL_KEYS_FILE) it
 # is still used, one key per line. That keeps the keys on the same host as
 # Vault, so whoever can read the file can unseal it; delete it and unseal by
@@ -34,17 +39,22 @@ vault() {
     -e VAULT_ADDR=https://127.0.0.1:8200 -e VAULT_CACERT=/vault/ca/ca.pem "$VAULT_SVC" vault "$@" </dev/null
 }
 
-# Echo the state: unsealed | sealed | uninitialized | down.
+# Echo the state: unsealed | sealed | uninitialized | plain-http | down.
 # `vault status` exits 0 when unsealed, 2 when sealed (a Vault not initialised
 # yet is sealed too, its JSON says "initialized": false), other when
-# unreachable.
+# unreachable; then a plain-HTTP probe tells an old listener from a dead one.
 seal_state() {
   local out rc=0
   out="$(vault status -format=json 2>/dev/null)" || rc=$?
   case $rc in
     0) echo unsealed ;;
     2) if grep -q '"initialized": *false' <<<"$out"; then echo uninitialized; else echo sealed; fi ;;
-    *) echo down ;;
+    *) if docker compose --env-file .env exec -T -e VAULT_ADDR=http://127.0.0.1:8200 -e VAULT_CACERT= \
+          "$VAULT_SVC" vault status >/dev/null 2>&1 </dev/null || [ $? -eq 2 ]; then
+         echo plain-http
+       else
+         echo down
+       fi ;;
   esac
 }
 
@@ -58,6 +68,13 @@ wait_up() {
 
 wait_up
 state="$(seal_state)"
+if [ "$state" = plain-http ] && [ -f "$VAULT_DIR/tls/vault.pem" ] && [ -f "$VAULT_DIR/tls/vault.key" ] \
+   && [ -f "$VAULT_DIR/ca/ca.pem" ] && grep -q '^[[:space:]]*tls_cert_file' "$VAULT_DIR/config.hcl" 2>/dev/null; then
+  echo "Vault still serves plain HTTP from before its TLS config; recreating it (it restarts sealed)."
+  docker compose --env-file .env up -d --force-recreate --no-deps "$VAULT_SVC"
+  wait_up
+  state="$(seal_state)"
+fi
 
 case "$state" in
   unsealed)
@@ -65,6 +82,9 @@ case "$state" in
     exit 0 ;;
   uninitialized)
     echo "Vault is not initialised: run 'docker compose --env-file .env exec vault vault operator init' (VAULT.md, step 3); skipping unseal."
+    exit 0 ;;
+  plain-http)
+    echo "WARN: Vault serves plain HTTP but this deployment expects TLS (vault/config.hcl, vault/tls); skipping unseal." >&2
     exit 0 ;;
   down)
     echo "WARN: Vault not reachable; skipping unseal." >&2
