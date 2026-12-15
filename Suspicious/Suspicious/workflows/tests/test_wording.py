@@ -83,11 +83,14 @@ class CategoriesTests(SimpleTestCase):
         self.check(set(), "Please update your email client", "Update your email app to the latest version",
                    "Verify your email filters", "We will update your email system on Saturday",
                    "Please confirm your email receipt", "Restore your email from the archive",
+                   "Please update your email software using the installer", "Restore your email by hand",
                    "Our account manager is locked in for Q3", "The account manager is blocked in traffic",
                    "The service account is disabled by default", "Le compte de service est désactivé par défaut.")
         self.check(CRED, "Please confirm your name, account and password",
                    "Veuillez confirmer votre nom, identifiant et mot de passe.", "Confirm your email now",
-                   "Verify your email: click here", "Confirm your email below")
+                   "Verify your email: click here", "Confirm your email below", "Confirm your email by clicking the button.",
+                   "Verify your email using the link.", "Confirm your email via this page.",
+                   "Please validate your email by following these steps.")
 
     def test_simple_tricks_do_not_hide_the_words(self):
         self.check(CRED, "verify   your\n\n account", "ｖｅｒｉｆｙ your account", "ver​ify your acc­ount",

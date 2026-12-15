@@ -13,7 +13,7 @@ from typing import Callable
 
 from celery.exceptions import SoftTimeLimitExceeded
 
-from common.visible_text import content_flags, html_to_visible, strip_invisible
+from common.visible_text import MIN_HIDDEN_CHARS, ai_directed, content_flags, html_to_visible, strip_invisible
 from connectors.contrib.attachment_checks.checks import EXECUTABLE_REAL, analyse_message
 from connectors.contrib.domain_intel.connector import LOOKALIKE, _skipped
 from connectors.contrib.domain_intel.names import find_lookalike, registrable
@@ -43,6 +43,9 @@ MAX_ANCHORS = 1000  # links of the HTML body compared with the address they show
 _ANCHOR = re.compile(r"<a[\s/]", re.IGNORECASE)
 MAX_TEXT_READ = 100_000  # characters of a text given to the AI and wording patterns
 _ACTIVE = frozenset({"script", "iframe", "object", "embed"})
+# a script written without spaces between words: each of its characters counts as a word
+_UNSPACED = re.compile("[\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff"
+                       "\uf900-\ufaff\uff66-\uff9f\U00020000-\U0003ffff]")
 _C0_SPACE = "".join(map(chr, range(33)))  # what a browser strips around an address
 # the rest of a javascript: address that does nothing
 _NO_SCRIPT = re.compile(r"(?:void(?:\s*\(\s*0\s*\)|\s+0))?")
@@ -158,7 +161,7 @@ def _domain_of(host: str) -> str:
     try:
         ipaddress.ip_address(host)
     except ValueError:
-        return link_mismatch._registrable(host)
+        return link_mismatch._registrable(host) or host  # "" for a bare suffix
     return "an IP address"
 
 
@@ -170,8 +173,9 @@ def _link_text(m: Material) -> list[CheckResult]:
         if anchors and budget > 0:
             # _find, not find_link_mismatches: that one answers "none" when it cannot parse, here that must fail
             for shown, target, stored in link_mismatch._find(part, budget):
-                # a name on no public suffix ("report.pdf", "v2.0") is not a shown address
-                if link_mismatch._tld(shown).top_domain_under_public_suffix:
+                # a name on no public suffix ("report.pdf", "v2.0") is not a shown address; one that is a suffix
+                # itself ("web.app") is, but going to that same host is no mismatch
+                if link_mismatch._tld(shown).suffix and target.removeprefix("www.") != shown.lower():
                     found[(stored["shown"].lower(), stored["target"])] = (shown, target)
         budget -= anchors
     first = next(iter(found.values()), None)
@@ -226,9 +230,23 @@ def _tags(part: str) -> tuple[set[str], bool]:
     return tags.found, False
 
 
+def _without_conditional(part: str) -> str:
+    """``part`` without Outlook's conditional comments: markup for one mail program, not text kept from the reader."""
+    kept, pos = [], 0
+    while (start := part.find("<!--[if", pos)) >= 0 and (end := part.find("-->", start)) >= 0:
+        kept.append(part[pos:start])
+        pos = end + 3
+    return ("".join(kept) + part[pos:]).replace("<!--<![endif]-->", "")
+
+
+def _words(text: str) -> int:
+    spaced, unspaced = _UNSPACED.subn(" ", text)
+    return unspaced + len(spaced.split())
+
+
 def _content(m: Material) -> list[CheckResult]:
     parts, plain, truncated = mat.bodies(m.msg)
-    found, visible, hidden, unread = set(), [], [], False
+    found, visible, hidden, shown_hidden, unread = set(), [], [], [], False
     for part in parts:
         seen, broken = _tags(part)
         found |= seen
@@ -236,10 +254,19 @@ def _content(m: Material) -> list[CheckResult]:
         text = html_to_visible(part)
         visible.append(text.visible)
         hidden.append(text.hidden)
+        rest = _without_conditional(part)
+        shown_hidden.append(text.hidden if rest == part else html_to_visible(rest).hidden)
     words = " ".join(visible)
-    # the flag names only: their details quote the mail
-    found |= {f["flag"] for f in content_flags(parts, plain, limit=MAX_TEXT_READ)}
-    if "img" in found and not unread and len(words.split()) <= 5:
+    # the flag names only: their details quote the mail. The two judged here weigh differently than at ingest
+    found |= {f["flag"] for f in content_flags(parts, plain, limit=MAX_TEXT_READ)} - {"ai_directed_text", "hidden_text"}
+    # ordinary sentences match the AI patterns, so wording the reader sees weighs less than hidden wording
+    if ai_directed(" ".join(hidden)[:MAX_TEXT_READ]):
+        found.add("ai_directed_text")
+    elif any(ai_directed(t[:MAX_TEXT_READ]) for t in (words, " ".join(plain))):
+        found.add("ai_directed_visible")
+    if len(" ".join(t for t in shown_hidden if t).replace(" ", "")) >= MIN_HIDDEN_CHARS:
+        found.add("hidden_text")
+    if "img" in found and not unread and _words(words) <= 5:
         found.add("image_only")
     facts = from_content(found)
     keys = {f.key for f in facts}

@@ -92,7 +92,7 @@ a trusted server, a company From is `unknown`. A company domain is the configure
 
 `base.seen_before` counts the mail cases created before this one whose stored mail has the same sender address, and gives
 `earlier_cases`. It gives no fact and no points, so it does not change the verdict. A mail with no stored sender has no
-data; a mail file skips it. The count says the address was reported before, not that it is safe or harmful.
+data; a mail file skips it. Earlier cases whose stored mail has no sender are not counted. The count says the address was reported before, not that it is safe or harmful.
 
 ### Shown address and QR codes
 
@@ -100,6 +100,9 @@ data; a mail file skips it. The count says the address was reported before, not 
 |---|---|---|
 | `shown_address_differs`: a link shows one site and goes to another | 6 | shown_address (6) |
 | `qr_code`: the stored mail was flagged as holding a QR code | 3 | qr_code (6) |
+
+A shown name counts as an address when it ends in a public suffix, so `report.pdf` and `v2.0` do not. A shared host
+such as `web.app` or `googleapis.com` shown alone counts too, unless the link goes to that host or to `www.` of it.
 
 QR codes are not read from a mail file.
 
@@ -111,7 +114,7 @@ Group `content`, cap 12. When the mail has a password field, `form` is not count
 |---|---|
 | `password_form`: a password field | 12 |
 | `data_link`: a link or a form leads to a `data:` or `javascript:` address | 10 |
-| `ai_directed_text`: text addressed to an AI | 10 |
+| `ai_directed_text`: hidden text addressed to an AI | 10 |
 | `form`: a form | 6 |
 | `active_content`: a script, a frame or an embedded object | 6 |
 | `unicode_tags`: Unicode tag characters | 6 |
@@ -119,6 +122,13 @@ Group `content`, cap 12. When the mail has a password field, `form` is not count
 | `invisible_characters`: many invisible characters | 3 |
 | `plain_html_differ`: the plain text and the HTML say different things | 3 |
 | `hidden_text`: text the reader does not see | 2 |
+| `ai_directed_visible`: wording addressed to an AI, only in the text the reader sees or in the plain text | 2 |
+
+A mail gets `ai_directed_text` or `ai_directed_visible`, never both. Ordinary sentences ("do not hesitate to report")
+match the AI patterns, so visible wording weighs little. `hidden_text` does not count Outlook's conditional comments
+(`<!--[if ...]>` to `<![endif]-->`). `image_only` means a picture and at most 5 words; in a script written without spaces
+(Chinese, Japanese, Thai, Lao, Khmer, Burmese) each character counts as a word. The content flags stored at ingest
+follow their own rules and are not changed by these.
 
 ### Headers
 
@@ -193,7 +203,7 @@ Read in the subject and the visible text, in English and French. Group `wording`
 | Fact | Points |
 |---|---|
 | `asks_payment`: asks for a payment, a transfer or gift cards, or holds an IBAN | 3 |
-| `asks_credentials`: asks to sign in, or for a password or an account check | 3 |
+| `asks_credentials`: asks to sign in, or for a password, an account check or an email confirmation | 3 |
 | `urgent`: urgent wording | 2 |
 
 Ordinary mail can match: invoices with bank details, sign-in and password-reset notices, "we reply within 24 hours".
@@ -204,6 +214,9 @@ The content and shown-address checks reuse code that also runs when a mail is in
 the mail-text reader (`common/visible_text.py`, with its copy in the email feeder) and the link finder
 (`mail_feeder/mail_utils/link_mismatch.py`). A change there changes the flags stored on new mails, whatever the workflow
 mode is.
+
+For an HTML mail with a `<head>` that is never closed, the text that the AI classifier and the email feeder read is not
+the same as before: text after the `head` used to be left out and is now read. This is live even with workflows off.
 
 ### Attachments
 

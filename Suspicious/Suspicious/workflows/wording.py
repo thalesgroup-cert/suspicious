@@ -43,7 +43,7 @@ _PATTERNS = {
         # an e-mail address only right after "your": "confirm your attendance by email" asks for nothing
         r"\b(?:verify|confirm|validate|update|unlock|reactivate|restore|secure|recover) your (?:[^ .!?;:,]+ )?"
         # and only where the phrase ends or goes on about the address itself, not "your email client"
-        r"e-?mail\b(?=$| ?[.,;:!?)]| (?:address|account|to|now|below|here|before)\b)",
+        r"e-?mail\b(?=$| ?[.,;:!?)]| (?:address|account|to|now|below|here|before|using|via|by [a-z]+ing)\b)",
         # the end of a list: "your name, account and password"
         r"\b(?:verify|confirm|validate|update) your [^.!?;:]{0,40}?\b(?:and|or) (?:your )?(?:password|credentials)\b",
         r"\b(?:verifiez|confirmez|confirmer|validez|valider) (?:votre|vos) [^.!?;:]{0,40}?\b(?:et|ou) (?:votre )?mot de passe\b",

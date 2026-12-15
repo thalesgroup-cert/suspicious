@@ -75,9 +75,24 @@ class LinkTextTests(TestCase):
         self.assertEqual(result.facts[0].note, "A link shows example.com and goes to example.net.")
 
     def test_text_without_a_public_suffix_is_no_address(self):
-        for shown in ("12.99", "v2.0", "report.pdf", "Mr.Smith", "github.io", "www.github.io", "192.0.2.1"):
+        for shown in ("12.99", "v2.0", "report.pdf", "Mr.Smith", "192.0.2.1"):
             [result] = of_file(f'<a href="https://example.net/x">{shown}</a>')
             self.assertEqual((result.status, result.outputs["mismatches"], result.facts), (DONE, 0, []), shown)
+
+    def test_a_shown_private_suffix_is_judged(self):
+        for shown in ("googleapis.com", "web.app", "www.herokuapp.com", "github.io"):
+            with self.subTest(shown):
+                [result] = of_file(f'<a href="https://example.net/x">{shown}</a>')
+                self.assertEqual(result.outputs["mismatches"], 1)
+                self.assertEqual(result.facts[0].note,
+                                 f"A link shows {shown.removeprefix('www.')} and goes to example.net.")
+
+    def test_a_private_suffix_that_goes_to_itself_is_no_mismatch(self):
+        for shown, target in (("herokuapp.com", "www.herokuapp.com"), ("www.web.app", "web.app"),
+                              ("GoogleApis.com", "www.googleapis.com")):
+            with self.subTest(shown):
+                [result] = of_file(f'<a href="https://{target}/x">{shown}</a>')
+                self.assertEqual((result.outputs["mismatches"], result.facts), (0, []))
 
     def test_a_long_shown_url_still_counts(self):
         [result] = of_file(f'<a href="https://example.net">https://example.com/{"p" * 5000}</a>')
