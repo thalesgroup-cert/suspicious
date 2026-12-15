@@ -5,7 +5,7 @@ from unittest import mock
 from django.test import TestCase
 
 from workflows.checks import CHECKS, DONE, FAILED
-from workflows.material import MAX_BODY, from_bytes
+from workflows.material import HEADERS_CUT, MAX_BODY, from_bytes
 
 from . import mails
 
@@ -194,8 +194,9 @@ class ContentTests(TestCase):
     def test_a_cut_body_is_never_clean(self):
         for html in ("<b></b>" * (MAX_BODY // 7 + 10), "<p>" + "word " * 30_000, "<div hidden>" + "word " * 30_000):
             with self.subTest(html[:20]):
+                cut = [(FAILED, HEADERS_CUT)] if len(html) > MAX_BODY else []  # the part itself was cut
                 self.assertEqual([(r.status, r.detail) for r in content(html)][1:],
-                                 [(FAILED, "the body was not read in full")])
+                                 [(FAILED, "the body was not read in full"), *cut])
         # much markup around little text is read in full
         [result] = content('<div class="x"></div>' * 20_000 + "<p>Hello</p>")
         self.assertEqual(result.status, DONE)

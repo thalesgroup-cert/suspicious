@@ -69,20 +69,28 @@ def _known(blocks: dict, taken: dict) -> dict:
     return out
 
 
+def _incoming(links) -> dict[str, list[tuple[str, str]]]:
+    found: dict[str, list[tuple[str, str]]] = {}
+    for a, w, b in links:
+        found.setdefault(b, []).append((a, w))
+    return found
+
+
 def _skipped(blocks: dict, links, taken: dict) -> set[str]:
-    """The unreached blocks, grown until nothing changes: a block is unreached when it has incoming links and each comes
-    from a finished block that chose another way, or from an unreached block."""
+    """The unreached blocks: a block is unreached when it has incoming links and each comes from a finished block that
+    chose another way, or from an unreached block. A block is looked at again only when one before it became unreached."""
+    incoming, after = _incoming(links), {}
+    for a, _, b in links:
+        after.setdefault(a, []).append(b)
     unreached: set[str] = set()
-    changed = True
-    while changed:
-        changed = False
-        for block in blocks:
-            incoming = [(a, w) for a, w, b in links if b == block]
-            if block in unreached or block in taken or not incoming:
-                continue
-            if all(a in unreached or (a in taken and taken[a] != w) for a, w in incoming):
-                unreached.add(block)
-                changed = True
+    todo = list(blocks)
+    while todo:
+        block = todo.pop()
+        if block in unreached or block in taken or block not in incoming:
+            continue
+        if all(a in unreached or (a in taken and taken[a] != w) for a, w in incoming[block]):
+            unreached.add(block)
+            todo += after.get(block, [])
     return unreached
 
 
@@ -99,11 +107,12 @@ def ready(definition: dict, taken: dict[str, str]) -> list[str]:
     taken = _known(blocks, taken)
     skipped = _skipped(blocks, links, taken)
     settled = skipped | set(taken)
+    into = _incoming(links)
     out = []
     for block, body in blocks.items():
         if block in taken or block in skipped:
             continue
-        incoming = [(a, w) for a, w, b in links if b == block]
+        incoming = into.get(block, [])
         if body.get("type") == "end":
             if all(i == block or i in settled for i in blocks) and any(a in taken and taken[a] == w for a, w in incoming):
                 out.append(block)
@@ -204,14 +213,14 @@ def validate(definition: dict, outputs: dict[str, dict[str, str]]) -> list[Probl
     raw = definition.get("blocks")
     if not isinstance(raw, dict):
         return [Problem("", "The workflow has no blocks.")]
+    if len(raw) > MAX_BLOCKS:  # the rest is not read: its cost grows with the size
+        return [Problem("", f"A workflow can have at most {MAX_BLOCKS} blocks.")]
     blocks = {}
     for ident, body in raw.items():
         if not isinstance(ident, str) or not isinstance(body, dict):
             found.append(Problem(str(ident)[:60], "A block must be an object with a type."))
         else:
             blocks[ident] = body
-    if len(raw) > MAX_BLOCKS:
-        found.append(Problem("", f"A workflow can have at most {MAX_BLOCKS} blocks."))
     starts = [i for i, b in blocks.items() if b.get("type") == "start"]
     ends = [i for i, b in blocks.items() if b.get("type") == "end"]
     if len(starts) != 1:

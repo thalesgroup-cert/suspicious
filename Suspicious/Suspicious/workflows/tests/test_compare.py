@@ -9,7 +9,8 @@ from django.apps import apps
 from django.conf import settings
 from django.core import mail as django_mail
 from django.core.cache import cache
-from django.db import connection
+from django.db import OperationalError, connection
+from django.db.models import F
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
@@ -29,7 +30,8 @@ from workflows import compare, tasks
 from workflows.checks import CHECKS, DONE, Check, CheckResult
 from workflows.facts import Fact
 from workflows.material import Item
-from workflows.models import WorkflowRun, WorkflowStep
+from workflows.models import WorkflowRun, WorkflowStep, WorkflowVersion
+from workflows.starter import current_version
 
 BODY = "Please settle the March invoice before Friday, the account changed."
 LINKS = ("https://northwind-supplies.example/pay", "https://northwind-supplies.example/invoices")
@@ -278,18 +280,49 @@ class TaskTests(Base):
         run.refresh_from_db()
         self.assertEqual(run.state, "running")
 
-    def test_the_soft_time_limit_ends_the_attempt(self):
-        run = self.waiting_run()
+    def test_the_soft_time_limit_ends_the_attempt_and_queues_the_next_at_once(self):
+        case = self.mail_case()
         # inside one item, inside a check and while the case's mail is read: none of them may swallow it
         for target in ("workflows.checks._link", "workflows.checks.collect_signals", "workflows.material.read_eml",
                        "connectors.contrib.attachment_checks.source.get_store",
                        "workflows.material.case_items", "workflows.material.get_deny_listed_domains_set"):
-            WorkflowRun.objects.update(state="pending", attempts=0)
+            WorkflowRun.objects.all().delete()
+            run = self.waiting_run(case)
             with self.subTest(target), mock.patch(target, side_effect=SoftTimeLimitExceeded()), \
-                    self.assertRaises(SoftTimeLimitExceeded):
-                tasks.run_workflow(run.pk)
+                    self.assertLogs("workflows", "WARNING"):
+                tasks.run_workflow(run.pk)  # queued again at once (eager here), three attempts in all
             run.refresh_from_db()
-            self.assertEqual((run.state, run.steps.count()), ("running", 0))
+            self.assertEqual((run.state, run.attempts, run.reason, run.steps.count()),
+                             ("failed", 3, "ran out of time", 0))
+
+    def test_a_soft_time_limit_leaves_a_run_another_worker_claimed_alone(self):
+        run = self.waiting_run()
+
+        def claimed_elsewhere(*args):
+            WorkflowRun.objects.filter(pk=run.pk).update(attempts=F("attempts") + 1)
+            raise SoftTimeLimitExceeded()
+
+        with mock.patch("workflows.runner.execute", side_effect=claimed_elsewhere), \
+                mock.patch.object(tasks.run_workflow, "apply_async") as queued:
+            tasks.run_workflow(run.pk)
+        queued.assert_not_called()
+        run.refresh_from_db()
+        self.assertEqual((run.state, run.attempts), ("running", 2))
+
+    def test_a_run_queued_again_after_the_soft_limit_is_not_taken_as_never_picked_up(self):
+        run = self.waiting_run(created_at=timezone.now() - timedelta(minutes=50))
+        with mock.patch("workflows.runner.execute", side_effect=SoftTimeLimitExceeded()), \
+                mock.patch.object(tasks.run_workflow, "apply_async") as queued, self.assertLogs("workflows", "WARNING"):
+            tasks.run_workflow(run.pk)
+        queued.assert_called_once()
+        run.refresh_from_db()
+        self.assertEqual(run.state, "pending")
+        self.assertGreater(run.created_at, timezone.now() - timedelta(minutes=1))
+        with mock.patch.object(tasks.run_workflow, "apply_async"), \
+                mock.patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(minutes=20)):
+            tasks.sweep_runs()
+        run.refresh_from_db()
+        self.assertEqual(run.state, "pending")
 
     def test_switched_off_while_runs_wait(self):
         run = self.waiting_run()
@@ -300,6 +333,15 @@ class TaskTests(Base):
             run.refresh_from_db()
             self.assertEqual((run.state, run.reason), ("failed", "compare mode was switched off"))
             self.assertIsNotNone(run.finished_at)
+
+    def test_a_stored_definition_that_is_not_valid_ends_inconclusive_with_its_reason(self):
+        run = self.waiting_run()
+        WorkflowVersion.objects.filter(pk=run.version_id).update(definition={})
+        tasks.run_workflow(run.pk)
+        run.refresh_from_db()
+        self.assertEqual((run.state, run.level, run.rule, run.attempts), ("done", "Inconclusive", "invalid-workflow", 1))
+        self.assertIn("not valid", run.reason)
+        self.assertEqual(run.steps.count(), 0)
 
     def test_a_case_deleted_before_the_task_runs(self):
         run = self.waiting_run()
@@ -345,3 +387,65 @@ class TaskTests(Base):
                           task.ignore_result), (True, True, 300, 330, True))
         entry = settings.CELERY_BEAT_SCHEDULE["sweep-workflow-runs"]
         self.assertEqual((entry["task"], entry["schedule"]), (tasks.sweep_runs.name, 300.0))
+
+
+class RetentionTests(Base):
+    def runs(self, case, *states, days_old=200):
+        version = current_version("mail")
+        made = [WorkflowRun.objects.create(case=case, version=version, mode="compare", state=state) for state in states]
+        WorkflowRun.objects.filter(pk__in=[r.pk for r in made]).update(created_at=timezone.now() - timedelta(days=days_old))
+        return made
+
+    def test_finished_runs_past_the_retention_go_with_their_steps(self):
+        case = self.mail_case()
+        old_done, old_failed, old_pending, old_running = self.runs(case, "done", "failed", "pending", "running")
+        recent, = self.runs(case, "done", days_old=179)
+        WorkflowStep.objects.create(run=old_done, position=0, block="lists", label="Lists")
+        WorkflowStep.objects.create(run=recent, position=0, block="lists", label="Lists")
+        tasks.delete_old_runs()
+        self.assertEqual(set(WorkflowRun.objects.values_list("pk", flat=True)), {old_pending.pk, old_running.pk, recent.pk})
+        self.assertEqual(list(WorkflowStep.objects.values_list("run_id", flat=True)), [recent.pk])
+
+    def test_the_retention_is_read_from_the_setting(self):
+        case = self.mail_case()
+        old, = self.runs(case, "done", days_old=31)
+        RuntimeConfig.objects.create(scope="backend", key="workflows.retention_days", value=60)
+        tasks.delete_old_runs()
+        self.assertTrue(WorkflowRun.objects.filter(pk=old.pk).exists())
+        RuntimeConfig.objects.filter(key="workflows.retention_days").update(value=30)
+        cache.clear()
+        tasks.delete_old_runs()
+        self.assertFalse(WorkflowRun.objects.filter(pk=old.pk).exists())
+
+    def test_zero_or_a_value_that_is_not_a_whole_number_keeps_every_run(self):
+        case = self.mail_case()
+        old, = self.runs(case, "done", days_old=5_000)
+        for value in (0, -1, "180", 1.5, True, [180], {"days": 1}):
+            with self.subTest(value):
+                RuntimeConfig.objects.update_or_create(scope="backend", key="workflows.retention_days",
+                                                       defaults={"value": value})
+                cache.clear()
+                tasks.delete_old_runs()
+                self.assertTrue(WorkflowRun.objects.filter(pk=old.pk).exists())
+
+    def test_a_large_backlog_goes_in_batches(self):
+        case = self.mail_case()
+        self.runs(case, *["done"] * 5)
+        with mock.patch.object(compare, "DELETE_BATCH", 2), CaptureQueriesContext(connection) as queries:
+            tasks.delete_old_runs()
+        self.assertEqual(WorkflowRun.objects.count(), 0)
+        deletes = [q["sql"] for q in queries.captured_queries if WRITE.match(q["sql"])
+                   and WRITE.match(q["sql"]).group(1) == "workflows_workflowrun"]
+        self.assertEqual(len(deletes), 3)
+
+    def test_the_cleanup_is_scheduled(self):
+        entry = settings.CELERY_BEAT_SCHEDULE["delete-old-workflow-runs"]
+        self.assertEqual(entry["task"], tasks.delete_old_runs.name)
+        self.assertEqual((tasks.delete_old_runs.max_retries, tasks.delete_old_runs.acks_late), (3, True))
+
+    def test_a_failed_cleanup_is_tried_again(self):
+        with mock.patch.object(compare, "delete_old_runs", side_effect=OperationalError("gone")), \
+                mock.patch.object(tasks.delete_old_runs, "retry", side_effect=RuntimeError("retried")) as retry, \
+                self.assertRaisesMessage(RuntimeError, "retried"):
+            tasks.delete_old_runs()
+        retry.assert_called_once()

@@ -47,7 +47,13 @@ take up to a minute). Any other value counts as `off` and logs a warning. The Ce
 
 - The beat task `workflows.tasks.sweep_runs` runs every 5 minutes. It queues again a run nobody is working on, after
   10 minutes, up to 3 attempts. A run no worker picks up, the first time or again, fails after one hour.
+- A run that reaches the task's soft time limit (300 seconds) is queued again at once by the worker that ran it, not
+  after 10 minutes; its one-hour "never picked up" clock starts again, and on its third attempt it fails with "ran out
+  of time". A worker killed outright (hard limit, lost process) leaves the run to the sweep and its 10 minutes.
 - Switching the mode off fails the waiting runs. Stored results stay.
+- Runs are kept `workflows.retention_days` days (default 180), then deleted with their steps by the beat task
+  `workflows.tasks.delete_old_runs` (first of each month, 00:30, 1,000 runs per query). A waiting or running run is
+  never deleted. `0`, or a value that is not a whole number over 0, keeps every run. See [CONFIG.md](../../../CONFIG.md).
 
 ## The starter workflow
 
@@ -106,9 +112,14 @@ The mail parser's cost grows with the square of a header's length, so the checks
   stays under 64,000 bytes; the rest is taken as filler. Received headers are not kept, so such a block shows no hop.
   Such a block is also a fact of the headers check (3 points, see below).
 
-When a header was cut, every check that reads the message adds a failed result ("a header was too long and was cut")
-and the sender is not proven, so the run is at most Inconclusive. `workflow_compare` counts the mails with a cut
-header.
+Each HTML or plain body part is cut to 2,000,000 characters before any check reads it: the sender and conversation
+check shares its code with the live analysis and reads a body whole (17 MB of links took it 165 s; cut, the whole run
+takes a few seconds).
+
+When a header or a body part was cut, every check that reads the message adds a failed result ("a header or a body
+part was too long and was cut") and the sender is not proven, so the run is at most Inconclusive. A cut part keeps
+its headers, so a named text part is still read as an attachment. `workflow_compare` counts these mails, cut header or
+cut body part, under the key `with_cut_headers` (the name is kept for existing readers).
 
 ## Points
 
@@ -284,6 +295,9 @@ attachments, the **worst single item** of each kind. Three hundred links weigh a
 
 Reputation sources give no points. They give each item a band, with the same rules as today's observable scoring.
 
+A fact counts between 0 points and its group's cap. A check whose answer is not a list of results of the
+expected types fails, with the fixed note "the check answered in a shape the runner cannot read".
+
 The first matching row decides.
 
 | # | Condition | Verdict | Score | Rule name |
@@ -298,6 +312,12 @@ The first matching row decides.
 | 8 | Otherwise | Inconclusive | 5 | `nothing-found` |
 
 Confidence is the share of checks that answered, in percent. It is 100 for a deny-listed result.
+
+A stored workflow is validated again each time it runs: a version row can be changed in the database. One that is not
+valid runs no check; its run ends Inconclusive, score 5, confidence 0, rule `invalid-workflow`, with the first problem
+as its reason. A workflow has at most 60 blocks (the limit of the design). Each step of a run reads the whole graph, so
+a run costs about the square of its size: 60 blocks walk in a few milliseconds, 5,000 would take over a minute. A
+definition over 60 blocks is refused before anything else of it is read.
 
 ### No mail is Safe without a trusted server
 

@@ -205,5 +205,9 @@
     },
     "analysis": {
         "reuse_hours": {"url": 0, "domain": 0, "ip": 0, "hash": 0}
+    },
+    "workflows": {
+        "mode": {"mail": "off"},
+        "retention_days": 180
     }
 }

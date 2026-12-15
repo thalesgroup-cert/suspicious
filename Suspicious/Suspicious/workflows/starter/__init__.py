@@ -3,15 +3,37 @@ import hashlib
 import json
 from pathlib import Path
 
+from django.db import IntegrityError, OperationalError, transaction
+
 from workflows.checks import declared_outputs
 from workflows.graph import validate
 from workflows.models import Workflow, WorkflowVersion
 
 HERE = Path(__file__).parent
+PUBLISH_TRIES = 5
 
 
 def load(subject: str) -> dict:
     return json.loads((HERE / f"{subject}.json").read_text(encoding="utf-8"))
+
+
+def _publish(workflow: Workflow, digest: str, definition: dict) -> WorkflowVersion:
+    """The version of ``digest``, published under the next free number. Another release may take that number between
+    the read and the write: the number is read again, and only a row of this digest is ever returned."""
+    for _ in range(PUBLISH_TRIES):
+        try:
+            with transaction.atomic():
+                # locking reads: on MariaDB they see what another process committed after this transaction began
+                mine = workflow.versions.select_for_update().filter(digest=digest).order_by("-number").first()
+                if mine is not None:
+                    return mine
+                newest = workflow.versions.select_for_update().order_by("-number").first()
+                return WorkflowVersion.objects.create(
+                    workflow=workflow, number=newest.number + 1 if newest else 1, definition=definition, digest=digest,
+                    note="Shipped with Suspicious")
+        except (IntegrityError, OperationalError):  # the number was taken, or a deadlock (MariaDB 1213)
+            continue
+    raise RuntimeError(f"Starter {workflow.subject}: no free version number after {PUBLISH_TRIES} tries")
 
 
 def current_version(subject: str) -> WorkflowVersion:
@@ -21,17 +43,15 @@ def current_version(subject: str) -> WorkflowVersion:
     and do not flip it back and forth."""
     digest = hashlib.sha256((HERE / f"{subject}.json").read_bytes()).hexdigest()
     workflow, _ = Workflow.objects.get_or_create(name=f"Starter {subject}", defaults={"subject": subject})
-    newest = workflow.versions.order_by("-number").first()
     version = workflow.versions.filter(digest=digest).order_by("-number").first()
     if version is None:
         definition = load(subject)
         problems = validate(definition, declared_outputs())
         if problems:
             raise ValueError(f"starter/{subject}.json: {problems[0].block} {problems[0].message}")
-        # get_or_create: another process may publish the same number first, and its row is then the answer
-        version, _ = WorkflowVersion.objects.get_or_create(
-            workflow=workflow, number=newest.number + 1 if newest else 1,
-            defaults={"definition": definition, "digest": digest, "note": "Shipped with Suspicious"})
+        version = _publish(workflow, digest, definition)
+    newest = workflow.versions.order_by("-number").first()
+    if newest is None or newest.number < version.number:
         newest = version
     if workflow.current_id != newest.pk:
         Workflow.objects.filter(pk=workflow.pk).update(current=newest)

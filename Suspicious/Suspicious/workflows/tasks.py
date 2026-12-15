@@ -12,3 +12,11 @@ def run_workflow(run_id: int) -> None:
 @shared_task(ignore_result=True)
 def sweep_runs() -> None:
     compare.sweep()
+
+
+@shared_task(bind=True, ignore_result=True, max_retries=3, acks_late=True)  # as the tasp cleanup tasks
+def delete_old_runs(self) -> None:
+    try:
+        compare.delete_old_runs()
+    except Exception as exc:
+        raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries)

@@ -31,7 +31,7 @@ class Row:
     today: str | None = None  # None for a mail file; "" for a case with no verdict of today
     error: str | None = None
     check_failed: bool = False  # at least one step failed
-    headers_cut: bool = False  # a header was cut to its cap
+    headers_cut: bool = False  # a header or a body part was cut to its cap
 
 
 def _run(set_name, label, definition, material, layers, today=None) -> Row:

@@ -71,7 +71,7 @@ _TWICE = frozenset({b"from", b"sender", b"reply-to"})  # kept twice whatever the
 _ENTRY = r'(?:(?:"[^"\\]{0,256}+"|[^"\\<>,()]{0,256}+)\s*+<[^<>"\\(),\s]{1,256}+>|[^<>"\\(),\s]{1,256}+)'
 _PLAIN = re.compile(rf"\s*+{_ENTRY}(?:\s*+,\s*+{_ENTRY})*+\s*+")
 _TOKEN = re.compile(r"[A-Za-z0-9_=-]{33,}")
-HEADERS_CUT = "a header was too long and was cut"
+HEADERS_CUT = "a header or a body part was too long and was cut"
 TYPES = {"url": "link", "domain": "domain", "mail": "address", "ip": "ip", "hash": "hash", "file": "file"}
 _DENY_SOURCE = {"link": "URL", "domain": "Domain", "address": "Mail Address"}
 _LISTED_KIND = {"link": "url", "domain": "domain", "ip": "ip", "address": "address"}
@@ -101,7 +101,7 @@ class Material:
     qr_error: str = ""
     earlier_cases: int | None = None  # earlier cases of the same sender; None: not counted, as for a mail file
     earlier_error: str = ""
-    headers_cut: bool = False  # a header was cut to its cap: what reads the message cannot give a clean answer
+    headers_cut: bool = False  # a header or a body part was cut to its cap: what reads the message cannot give a clean answer
     headers_padded: bool = False  # the header block was over MAX_HEADER_BLOCK, which is itself a fact
 
 
@@ -212,9 +212,9 @@ def _structural(entries: list[list[bytes]]) -> bytes:
 
 
 def parse(raw: bytes) -> tuple[EmailMessage, bool, bool]:
-    """(the message, whether a header was cut, whether the header block was over MAX_HEADER_BLOCK). An oversized block
-    keeps its structural headers only; each header value is cut to its cap; a check that reads a cut header cannot give
-    a clean answer."""
+    """(the message, whether a header or a body part was cut, whether the header block was over MAX_HEADER_BLOCK). An
+    oversized block keeps its structural headers only; each header value and each HTML or plain body part is cut to its
+    cap; a check that reads a cut message cannot give a clean answer."""
     end = _HEADER_END.search(raw)
     block = end.start() if end else len(raw)
     padded = block > MAX_HEADER_BLOCK
@@ -223,7 +223,24 @@ def parse(raw: bytes) -> tuple[EmailMessage, bool, bool]:
         raw = head + raw[block:]
     policy = _Capped(parsed={}, cut=[], top=len(_entries(head)), counts=[0, 0, 0])
     msg = email.message_from_bytes(raw, policy=policy)
-    return msg, padded or bool(policy.cut), padded
+    bodies_cut = _cut_bodies(msg)
+    return msg, padded or bool(policy.cut) or bodies_cut, padded
+
+
+def _cut_bodies(msg) -> bool:
+    """Each HTML or plain body part cut to MAX_BODY characters, so that no check reads more (the shared mail
+    consistency code reads a body whole); whether one was cut."""
+    cut = False
+    for part in _body_parts(msg):
+        kind = part.get_content_subtype()
+        # the encoded payload is never shorter than its text: only a long one is decoded here
+        if kind in ("html", "plain") and len(part.get_payload()) > MAX_BODY and len(text := _text_of(part)) > MAX_BODY:
+            # its other headers stay (a named text part is still an attachment); one character past the cap, so that
+            # bodies() still tells the body checks it was not read in full
+            del part["Content-Transfer-Encoding"]
+            part.set_payload(text[:MAX_BODY + 1], "utf-8")
+            cut = True
+    return cut
 
 
 def _cap(items: list[Item]) -> tuple[list[Item], dict[str, int]]:
