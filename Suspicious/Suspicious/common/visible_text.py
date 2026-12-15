@@ -33,13 +33,15 @@ _HIDDEN_STYLE = re.compile(
 )
 _NO_SIZE = re.compile(r"(?:height|width):0(?![.\d%])")  # hides only with overflow:hidden; one pattern for both is quadratic
 
-# the two comments around content a conditional comment leaves visible: <!--[if !mso]><!--> and <!--<![endif]-->
-_MARKER = re.compile(r"\[if [^\]]*\]><!|<!\[endif\]")
+# the two comments around content a conditional comment leaves visible: <!--[if !mso]><!--> (also written <!-- --> or
+# <!----> at its end) and <!--<![endif]-->
+_MARKER = re.compile(r"\[if [^\]]*\]>\s*<!(?:--)?|<!\[endif\]")
 
 
 def _is_conditional(comment: str) -> bool:
     """An Outlook conditional comment: markup for one mail program."""
-    return bool(comment.startswith("[if") and comment.endswith("<![endif]") or _MARKER.fullmatch(comment))
+    body = comment.rstrip()
+    return bool(body.startswith("[if") and body.endswith("<![endif]") or _MARKER.fullmatch(body))
 
 
 @dataclass(frozen=True)

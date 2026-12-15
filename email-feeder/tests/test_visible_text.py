@@ -64,6 +64,8 @@ def test_text_directly_in_an_unclosed_head_is_shown():
 def test_conditional_comments_are_left_out_only_when_asked():
     html = "<p>a</p><!--[if mso]> only <![endif]--><!--[if !mso]><!--><!--<![endif]--><!-- kept --><!--[if x] open -->"
     assert html_to_visible(html, skip_conditional=True).hidden == "kept [if x] open"
+    markers = "<!--[if !mso]><!-- --><!--[if !mso]><!----><!--<![endif] --><!--[if a]>b<![endif] -->"
+    assert html_to_visible(markers, skip_conditional=True).hidden == ""
     assert "only" in html_to_visible(html).hidden
 
 

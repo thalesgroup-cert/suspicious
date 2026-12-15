@@ -109,8 +109,9 @@ shared host shown alone is a shown address, and "confirm your email by clicking"
 
 A later review, not the numbers, found two ways around the content checks: text in the raw HTML could pass for the start
 of a conditional comment and take hidden text out of the count, and wording for an AI in the unread plain part of an HTML
-mail counted as visible. Both were closed. The numbers below were run on that code (`fix(workflows): close two ways
-around the content checks`), and nothing was changed after reading them.
+mail counted as visible. Both were closed. A further review found two false positives of that fix, template markers
+counted as hidden text and line wrapping read as unseen wording. The numbers below were run with all of these fixed
+(`fix(workflows): ignore template markers and line wrapping`), and nothing was changed after reading them.
 
 The text above, "Next measurement" included, describes the first run. Past cases are still not measured: the
 development database runs older code, so that comparison waits for compare mode on the development stack.
@@ -124,17 +125,17 @@ No mail is Safe in either run. No mail failed to be read.
 | phishing_pot (Dangerous), 300 | before | 228 (76.0%) | 62 (20.7%) | 10 (3.3%) |
 | | after | 183 (61.0%) | 99 (33.0%) | 18 (6.0%) |
 | untroubled 2025 (Unwanted), 10,830 | before | 8,333 (76.9%) | 2,444 (22.6%) | 53 (0.5%) |
-| | after | 6,872 (63.5%) | 3,674 (33.9%) | 284 (2.6%) |
+| | after | 6,873 (63.5%) | 3,673 (33.9%) | 284 (2.6%) |
 | kernel list (Safe), 400 | before | 318 (79.5%) | 82 (20.5%) | 0 |
 | | after | 318 (79.5%) | 82 (20.5%) | 0 |
 
 95% intervals after: Dangerous called Safe 0/300 (0.0% to 1.3%), by construction; Safe called Dangerous 0/400 (0.0% to
-1.0%); Inconclusive 55.4% to 66.3%, 62.5% to 64.4% and 75.3% to 83.2% in the order of the table.
+1.0%); Inconclusive 55.4% to 66.3%, 62.6% to 64.4% and 75.3% to 83.2% in the order of the table.
 
 | Deciding rule | phishing_pot | untroubled | kernel list |
 |---|---|---|---|
-| `nothing-found` | 180 | 6,778 | 318 |
-| `points-suspicious` | 99 | 3,674 | 82 |
+| `nothing-found` | 180 | 6,779 | 318 |
+| `points-suspicious` | 99 | 3,673 | 82 |
 | `points-dangerous` | 18 | 284 | 0 |
 | `not-checked` | 3 | 94 | 0 |
 
@@ -147,7 +148,7 @@ had none, and has 3).
 
 | Fact | Points | phishing_pot (300) | untroubled (10,830) | kernel list (400) |
 |---|---|---|---|---|
-| `hidden_text` | 2 | 114 | 3,499 | 0 |
+| `hidden_text` | 2 | 113 | 3,497 | 0 |
 | `plain_html_differ` | 3 | 12 | 1,956 | 0 |
 | `shown_address_differs` | 6 | 13 | 706 | 0 |
 | `urgent` | 2 | 37 | 634 | 19 |

@@ -253,7 +253,8 @@ def _content(m: Material) -> list[CheckResult]:
     found |= {f["flag"] for f in content_flags(parts, plain, limit=MAX_TEXT_READ)} - {"ai_directed_text", "hidden_text"}
     # ordinary sentences match the AI patterns, so wording the reader sees weighs less than hidden wording. Beside an
     # HTML body the reader does not see the plain part: wording found only there is hidden too
-    seen, unseen = set(ai_directed(words[:MAX_TEXT_READ])), set(ai_directed(" ".join(plain)[:MAX_TEXT_READ]))
+    # line ends differ between the two, so both are compared with single spaces
+    seen, unseen = (set(ai_directed(" ".join(t.split())[:MAX_TEXT_READ])) for t in (words, " ".join(plain)))
     if any(part.strip() for part in parts):
         unseen -= seen
     else:

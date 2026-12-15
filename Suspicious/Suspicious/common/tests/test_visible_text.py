@@ -148,6 +148,8 @@ class ContentFlagsTest(SimpleTestCase):
     def test_conditional_comments_are_left_out_only_when_asked(self):
         html = "<p>a</p><!--[if mso]> only <![endif]--><!--[if !mso]><!--><!--<![endif]--><!-- kept --><!--[if x] open -->"
         self.assertEqual(html_to_visible(html, skip_conditional=True).hidden, "kept [if x] open")
+        markers = "<!--[if !mso]><!-- --><!--[if !mso]><!----><!--<![endif] --><!--[if a]>b<![endif] -->"
+        self.assertEqual(html_to_visible(markers, skip_conditional=True).hidden, "")
         self.assertIn("only", html_to_visible(html).hidden)
 
     def test_long_hidden_text_is_flagged_with_an_excerpt_and_a_short_preheader_is_not(self):

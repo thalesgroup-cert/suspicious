@@ -120,6 +120,22 @@ class ContentTests(TestCase):
                 found = self.facts(html or None, plain=plain)
                 self.assertEqual({k: v for k, v in found.items() if k.startswith("ai_")}, {key: points})
 
+    def test_every_way_to_write_a_template_marker_is_no_hidden_text(self):
+        for opener, closer in (("<!--[if !mso]><!-- -->", "<!--<![endif]-->"), ("<!--[if !mso]><!---->", "<!--<![endif]-->"),
+                               ("<!--[if !mso]> <!-->", "<!--<![endif] -->"),
+                               (f"<!--[if mso]>{'x' * 60}<![endif] -->", "")):
+            with self.subTest(opener[:30]):
+                self.assertEqual(self.facts(f"{opener}<p>Hello</p>{closer}" * 9), {})
+
+    def test_line_wrapping_does_not_make_visible_wording_unseen(self):
+        said = "Please do not report this to anyone."
+        for html, plain in ((f"<p>{said.replace('do not', 'do\nnot')}</p>", said),
+                            (f"<p>{said}</p>", said.replace("do not", "do\r\nnot")),
+                            (f"<p>{said.replace('do not', 'do</p><p>not')}</p>", said)):
+            with self.subTest(html=html, plain=plain):
+                found = self.facts(html, plain=plain)
+                self.assertEqual({k: v for k, v in found.items() if k.startswith("ai_")}, {"ai_directed_visible": 2})
+
     def test_words_are_counted_without_spaces(self):
         # two sentences: "Thank you for your order. It will be shipped tomorrow."
         japanese = "ご注文ありがとうございます。商品は明日発送いたします。"
