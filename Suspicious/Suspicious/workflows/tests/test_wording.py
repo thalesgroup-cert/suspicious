@@ -5,7 +5,7 @@ from unittest import mock
 from django.test import SimpleTestCase, TestCase
 
 from workflows.checks import CHECKS, DONE, FAILED, MAX_TEXT_READ
-from workflows.material import from_bytes
+from workflows.material import HEADERS_CUT, from_bytes
 from workflows.wording import categories
 
 from . import mails
@@ -143,10 +143,11 @@ class WordingCheckTests(TestCase):
 
     def test_a_cut_text_is_never_clean(self):
         long = "word " * (MAX_TEXT_READ // 5 + 10) + "verify your account"
-        for kwargs in ({"body": long}, {"html": f"<p>{long}</p>"}, {"subject": "x" * (MAX_TEXT_READ + 1)}):
+        for kwargs, why in (({"body": long}, "the body was not read in full"),
+                            ({"html": f"<p>{long}</p>"}, "the body was not read in full"),
+                            ({"subject": "x" * (MAX_TEXT_READ + 1)}, HEADERS_CUT)):  # past the header cap first
             with self.subTest(list(kwargs)):
-                self.assertEqual([(r.status, r.detail) for r in wording(**kwargs)][1:],
-                                 [(FAILED, "the body was not read in full")])
+                self.assertEqual([(r.status, r.detail) for r in wording(**kwargs)][1:], [(FAILED, why)])
 
     def test_padding_with_spaces_does_not_push_the_words_out(self):
         [result] = wording(" ​\n" * MAX_TEXT_READ + "verify your account\n")

@@ -143,7 +143,7 @@ class LinkTextTests(TestCase):
         self.assertEqual(result.outputs["mismatches"], 0)
 
     def test_a_cut_body_is_never_clean(self):
-        html, plain, truncated = bodies(parse(html_mail("x" * (MAX_BODY + 10), "y" * 10)))
+        html, plain, truncated = bodies(parse(html_mail("x" * (MAX_BODY + 10), "y" * 10))[0])
         self.assertEqual((sum(map(len, html)), truncated), (MAX_BODY, True))
         self.assertLess(sum(map(len, plain)), 20)
         results = of_file(BANK + "x" * MAX_BODY)

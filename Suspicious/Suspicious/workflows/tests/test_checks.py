@@ -49,7 +49,7 @@ class StatusTests(TestCase):
 class ConversationTests(TestCase):
     def test_no_company_directory_is_asked(self):
         ConnectorState.objects.create(name="mail_consistency", enabled=True)
-        material = Material(msg=parse(mails.plain()), error="", items=[], left_out={}, deny_reason="", sender_proven=False,
+        material = Material(msg=parse(mails.plain())[0], error="", items=[], left_out={}, deny_reason="", sender_proven=False,
                             case=object())
         with mails.ours(), mock.patch("connectors.contrib.mail_consistency.connector.build_directory",
                                       side_effect=AssertionError("directory asked")):

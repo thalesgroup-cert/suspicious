@@ -46,6 +46,9 @@ SORTED = 200  # links or domains whose points are worked out to pick the worst
 MAX_FOUND_LINKS = 1000  # distinct links read from a mail file; the others are only counted
 MAX_LABEL = 300
 MAX_BODY = 2_000_000  # characters of HTML, and of plain text, that the body checks read
+MAX_HEADER = 8_000  # characters of one header value that the checks read
+MAX_HEADER_BLOCK = 64_000  # bytes of the message's header block that the checks read
+HEADERS_CUT = "a header was too long and was cut"
 TYPES = {"url": "link", "domain": "domain", "mail": "address", "ip": "ip", "hash": "hash", "file": "file"}
 _DENY_SOURCE = {"link": "URL", "domain": "Domain", "address": "Mail Address"}
 _LISTED_KIND = {"link": "url", "domain": "domain", "ip": "ip", "address": "address"}
@@ -75,6 +78,7 @@ class Material:
     qr_error: str = ""
     earlier_cases: int | None = None  # earlier cases of the same sender; None: not counted, as for a mail file
     earlier_error: str = ""
+    headers_cut: bool = False  # a header was cut to its cap: what reads the message cannot give a clean answer
 
 
 def label(text) -> str:
@@ -98,8 +102,41 @@ def host_of(item: Item) -> str:
     return text if item.type == "domain" else ""
 
 
-def parse(raw: bytes) -> EmailMessage:
-    return email.message_from_bytes(raw, policy=email.policy.default)
+class _Capped(email.policy.EmailPolicy):
+    """``email.policy.default`` with every header value cut to MAX_HEADER characters, and parsed once per message.
+
+    The stdlib header parser costs about the square of a value's length (each encoded word keeps a copy of the rest of
+    the value, each token copies the rest of the string), and it parses a header again at every read: a 140 KB Subject
+    cost 700 MB, an 8 KB From of quotes 12 s. ``cut`` collects the names of the headers that were cut."""
+
+    parsed = None  # dict: (name, value) -> header object, one per message
+    cut = None  # list of header names
+
+    def header_source_parse(self, sourcelines):
+        name, value = super().header_source_parse(sourcelines)
+        if len(value) > MAX_HEADER:
+            self.cut.append(name)
+            value = value[:MAX_HEADER]
+        return name, value
+
+    def header_fetch_parse(self, name, value):
+        key = (name, value)
+        if key not in self.parsed:
+            self.parsed[key] = super().header_fetch_parse(name, value)
+        return self.parsed[key]
+
+
+def parse(raw: bytes) -> tuple[EmailMessage, bool]:
+    """(the message, whether a header was cut). The header block is cut to MAX_HEADER_BLOCK bytes and each header value
+    to MAX_HEADER characters; a check that reads a cut header cannot give a clean answer."""
+    end = _HEADER_END.search(raw)
+    block = end.start() if end else len(raw)
+    cut_block = block > MAX_HEADER_BLOCK
+    if cut_block:
+        raw = raw[:MAX_HEADER_BLOCK] + b"\n" + raw[block:]
+    policy = _Capped(parsed={}, cut=[])
+    msg = email.message_from_bytes(raw, policy=policy)
+    return msg, cut_block or bool(policy.cut)
 
 
 def _cap(items: list[Item]) -> tuple[list[Item], dict[str, int]]:
@@ -158,7 +195,7 @@ def _build(msg, error, items, case, items_error, proof, skipped_links=0, own_hea
 
 
 def from_case(case) -> Material:
-    msg, error, own_headers = None, "", False
+    msg, error, own_headers, cut = None, "", False, False
     try:
         archive = mail_archive_for(case)
         raw = read_eml(archive) if archive else None
@@ -167,7 +204,7 @@ def from_case(case) -> Material:
         elif raw is None:
             error = "not stored or too large"
         else:
-            msg = parse(raw)
+            msg, cut = parse(raw)
             # as trusted_sender.read_mail_headers: a web upload has no bucket, and its uploader wrote its headers
             own_headers = bool(getattr(archive, "bucket_name", ""))
     except SoftTimeLimitExceeded:
@@ -181,8 +218,9 @@ def from_case(case) -> Material:
         raise
     except Exception as exc:  # noqa: BLE001
         items_error = f"the items could not be read ({type(exc).__name__})"
-    material = _build(msg, error, items, case, items_error, lambda: msg is not None and ai_may_be_overruled(case),
-                      own_headers=own_headers)
+    material = _build(msg, error, items, case, items_error,
+                      lambda: msg is not None and not cut and ai_may_be_overruled(case), own_headers=own_headers)
+    material.headers_cut = cut
     try:
         mail = getattr(case.fileOrMail, "mail", None)
         material.qr_code = any(f["flag"] == "qr_code" for f in getattr(mail, "content_flags", None) or [])
@@ -313,7 +351,7 @@ def from_bytes(raw: bytes, headers_trusted: bool = False) -> Material:
     if len(raw) > MAX_EML_BYTES:
         return _unread("not stored or too large")
     try:
-        msg = parse(raw)
+        msg, cut = parse(raw)
     except SoftTimeLimitExceeded:
         raise
     except Exception:  # noqa: BLE001
@@ -325,5 +363,7 @@ def from_bytes(raw: bytes, headers_trusted: bool = False) -> Material:
     except Exception as exc:  # noqa: BLE001 -- a broken part: the item checks fail, the message checks still run
         items, skipped, items_error = [], 0, f"the items could not be read ({type(exc).__name__})"
     # a link only counted cannot be shown to be listed
-    proof = lambda: headers_trusted and not skipped and _proven(raw, msg, items)  # noqa: E731
-    return _build(msg, "", items, None, items_error, proof, skipped, own_headers=headers_trusted)
+    proof = lambda: headers_trusted and not skipped and not cut and _proven(raw, msg, items)  # noqa: E731
+    material = _build(msg, "", items, None, items_error, proof, skipped, own_headers=headers_trusted)
+    material.headers_cut = cut
+    return material

@@ -85,7 +85,8 @@ def _verdict(material: Material, checks: list[tuple[dict, StepRecord]]) -> RunVe
     verdict = score_run(RunInput(
         deny_reason=material.deny_reason,
         # a mail or a list that cannot be read is never Safe, whatever the graph checks
-        sender_proven=material.sender_proven and material.msg is not None and not material.lists_error,
+        sender_proven=(material.sender_proven and material.msg is not None and not material.lists_error
+                       and not material.headers_cut),
         message_facts=message, item_facts=facts, item_sources=sources, unsatisfied=unsatisfied,
         planned=len(checks),
         answered=sum(any(r.status in (DONE, NOTHING) for r in step.results) for _, step in checks),
