@@ -15,10 +15,12 @@ from __future__ import annotations
 import logging
 
 import requests
+from django.utils import timezone
 
 from connectors.base import CaseEvent, Connector, ConnectorManifest, ConfigField, EVENT_CASE_FINALISED, HealthStatus
 
-from .adapters import analyzer_reports_for_prompt, case_to_verdict_dict
+from .adapters import analyzer_reports_for_prompt, case_to_verdict_dict, current_narration, verdict_key
+from .providers import ollama
 from .select import select_auto_provider, select_provider
 
 logger = logging.getLogger("connectors.contrib.ai_narration")
@@ -134,14 +136,31 @@ class AiNarrationConnector(Connector):
         prompt = build_prompt(verdict, analyzer_reports)
         provider_name, generate = select_auto_provider(self.config)
         narration = generate(prompt, self.config)
-        result = validate_narration(narration, verdict)
+        result, attempt = validate_narration(narration, verdict), 1
+        if not result.passed:  # one retry when the lock rejects the text; a provider error is not retried
+            narration = generate(prompt, self.config)
+            result, attempt = validate_narration(narration, verdict), 2
 
         logger.info(
-            "ai_narration case_finalised: case=%s provider=%s status=%s "
-            "reasons=%s narration=%r",
+            "ai_narration case_finalised: case=%s provider=%s status=%s attempts=%d reasons=%s length=%d",
             event.case_id,
             provider_name,
             "PASS" if result.passed else "FAIL",
+            attempt,
             result.reasons,
-            narration,
+            len(narration or ""),
         )
+        if result.passed:
+            case.narration = {
+                "text": narration,
+                "provider": provider_name,
+                "model": self.config.get(f"{provider_name}_model")
+                or (ollama.DEFAULT_MODEL if provider_name == "ollama" else ""),
+                "generated_at": timezone.now().isoformat(),
+                "verdict": verdict_key(case),
+            }
+        elif case.narration and current_narration(case) is None:
+            case.narration = None  # written for an older verdict: no longer true
+        else:
+            return
+        case.save(update_fields=["narration"])

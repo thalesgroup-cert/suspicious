@@ -8,6 +8,7 @@ from django.test import SimpleTestCase, TestCase
 
 from case_handler.models import Case, ObservableGroup
 from connectors.base import CaseEvent, EVENT_CASE_FINALISED
+from connectors.contrib.ai_narration.adapters import current_narration, verdict_key
 from connectors.contrib.ai_narration.connector import AiNarrationConnector
 from connectors.contrib.ai_narration.select import PROVIDERS
 from connectors.registry import registry
@@ -199,7 +200,7 @@ class AiNarrationOnCaseFinalisedTest(TestCase):
         mock_generate.return_value = "This item is completely safe, nothing to worry about."
         with self.assertLogs("connectors.contrib.ai_narration", level="INFO") as cm:
             self.connector.on_case_finalised(_event(self.case, status="Done"))
-        mock_generate.assert_called_once()
+        self.assertEqual(mock_generate.call_count, 2)  # one retry after a lock failure
         joined = " ".join(cm.output)
         self.assertIn(f"case={self.case.id}", joined)
         self.assertIn("provider=ollama", joined)
@@ -211,6 +212,70 @@ class AiNarrationOnCaseFinalisedTest(TestCase):
         mock_generate.side_effect = RuntimeError("ollama unreachable")
         with self.assertRaises(RuntimeError):
             self.connector.on_case_finalised(_event(self.case, status="Done"))
+        mock_generate.assert_called_once()  # a provider error is not retried
+
+    _PASS = "This case is Dangerous: an authoritative source confirmed it malicious."
+    _FAIL = "This item is completely safe, nothing to worry about."
+
+    @provider_mock("ollama")
+    def test_pass_stores_the_narration_on_the_case(self, mock_generate):
+        mock_generate.return_value = self._PASS
+        self.connector.on_case_finalised(_event(self.case))
+        self.case.refresh_from_db()
+        stored = self.case.narration
+        self.assertEqual(stored["text"], self._PASS)
+        self.assertEqual(stored["provider"], "ollama")
+        self.assertEqual(stored["model"], "qwen2.5:7b-instruct")
+        self.assertTrue(stored["generated_at"])
+        self.assertEqual(current_narration(self.case), stored)
+
+    @provider_mock("ollama")
+    def test_log_line_carries_no_narration_text(self, mock_generate):
+        mock_generate.return_value = self._PASS
+        with self.assertLogs("connectors.contrib.ai_narration", level="INFO") as cm:
+            self.connector.on_case_finalised(_event(self.case))
+        joined = " ".join(cm.output)
+        self.assertNotIn("authoritative source", joined)
+        self.assertIn(f"length={len(self._PASS)}", joined)
+
+    @provider_mock("ollama")
+    def test_fail_twice_stores_nothing_and_keeps_a_current_narration(self, mock_generate):
+        kept = {"text": "Earlier.", "provider": "ollama", "model": "m", "generated_at": "t",
+                "verdict": verdict_key(self.case)}
+        self.case.narration = kept
+        self.case.save(update_fields=["narration"])
+        mock_generate.return_value = self._FAIL
+        self.connector.on_case_finalised(_event(self.case))
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.narration, kept)
+
+    @provider_mock("ollama")
+    def test_fail_twice_drops_a_narration_of_an_older_verdict(self, mock_generate):
+        self.case.narration = {"text": "Old.", "provider": "ollama", "model": "m", "generated_at": "t",
+                               "verdict": ["Safe", 0.0]}
+        self.case.save(update_fields=["narration"])
+        mock_generate.return_value = self._FAIL
+        self.connector.on_case_finalised(_event(self.case))
+        self.case.refresh_from_db()
+        self.assertIsNone(self.case.narration)
+
+    @provider_mock("ollama")
+    def test_retry_once_and_store_the_second_when_it_passes(self, mock_generate):
+        mock_generate.side_effect = [self._FAIL, self._PASS]
+        self.connector.on_case_finalised(_event(self.case))
+        self.assertEqual(mock_generate.call_count, 2)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.narration["text"], self._PASS)
+
+    @provider_mock("ollama")
+    def test_narration_is_hidden_once_the_verdict_changes(self, mock_generate):
+        mock_generate.return_value = self._PASS
+        self.connector.on_case_finalised(_event(self.case))
+        self.case.refresh_from_db()
+        self.case.results, self.case.final_score = "Safe", 0.0
+        self.assertIsNone(current_narration(self.case))
+        self.case.results, self.case.final_score = "Dangerous", 3.0
+        self.assertIsNone(current_narration(self.case))
 
 
 class AiNarrationProviderDispatchTest(TestCase):

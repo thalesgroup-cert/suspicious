@@ -55,3 +55,17 @@ def case_to_verdict_dict(case: Case) -> dict:
         "confidence": case.final_confidence,
         "rule": rule,
     }
+
+
+def verdict_key(case) -> list:
+    """The verdict a stored narration was written for: [results, final_score] (JSON-friendly)."""
+    return [str(case.results), case.final_score]
+
+
+def current_narration(case) -> dict | None:
+    """``case.narration`` while it still describes the case's verdict; None once the verdict changed
+    (analyst override, re-analysis) or when there is none. Every reader goes through this."""
+    stored = getattr(case, "narration", None)
+    if isinstance(stored, dict) and stored.get("text") and stored.get("verdict") == verdict_key(case):
+        return stored
+    return None
