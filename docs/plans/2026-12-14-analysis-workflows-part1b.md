@@ -114,3 +114,40 @@ Count earlier cases whose mail has the same sender address (lower case, from `Ma
 - [ ] **Step 4: Run** the whole backend suite (`ww test backend`). Expected: all pass, apart from the known `test_campaign_task` flake.
 - [ ] **Step 5: Measure** with `workflow_compare` on the lab sets and past cases, before and after this plan, counts only and per set. Report for each new fact how often it fires on normal and on unwanted mail. Say what the sets cannot show: no recent business HTML mail.
 - [ ] **Step 6: Commit:** `feat(workflows): note a sender seen in earlier mails`
+
+---
+
+## Reusing IOC results (short design, not yet approved)
+
+**Problem.** A value seen again in a new case is analyzed again. Only Cortex's own cache (10 minutes) avoids it. The URL planner's reuse across cases never fires: it looks for URLs marked `analyzed`, and nothing marks them so.
+
+**Design.** One rule where an engine job is started (`connectors.engines._start`), so it covers every engine:
+
+- Before starting, look for a `Success` report of the same analyzer on the same URL, domain, IP or hash, younger than that type's window.
+- If there is one, add the case's `CaseAnalyzerJob` row pointing at it, already finished. Nothing is started. The ledger already lets cases share a job.
+- A re-analysis (`force=True`) always runs.
+- Failed, unfinished and older reports are never reused. Age counts from when the report was made, so reuse never extends it.
+- Allow and deny lists and scoring apply to a reused report as to a new one.
+- Files and mail contents are left out.
+
+**Settings.** `analysis.reuse_hours` per type, **off by default** (0). Suggested when switched on: URL, domain and IP 24, hash 168.
+
+**URL planner.** Its own cross-case step is removed; merging duplicates within a mail and the per-domain limit stay.
+
+**What it costs.** A site that turns bad inside the window is missed until the window ends or someone re-runs the analysis. The analyst sees the report's date, not a "reused" label. Two cases arriving together still both run.
+
+**Not chosen.** A cache in front of each engine (several places to get wrong); reusing across the whole ledger with no age limit (stale verdicts).
+
+### Task 6: Reuse recent IOC results (only once the design above is approved)
+
+**Files:** Modify `BE/connectors/engines.py`, `BE/url_process/url_utils/url_planner.py`, `CONFIG.md`, `docs/architecture.md`, `docs/components/backend/observable-processors.md`, `CHANGELOG.md`. Test `BE/connectors/tests/test_engine_reuse.py`.
+
+**Interfaces:**
+- Consumes: `get_config("analysis.reuse_hours")` as `{type: hours}`; anything else, or a value that is not a positive whole number, means off.
+- Produces: in `_start`, the reused ledger job id is returned like a started one.
+
+- [ ] **Step 1: Write failing tests:** off by default starts the job; a fresh success is reused and the engine is not called; the case finalises with the same verdict as with a new run; an old, failed or in-progress report is not reused; `force` runs; another analyzer or value is not reused; a file is never reused; the same case dispatching twice keeps one row.
+- [ ] **Step 2: Run** `ww test backend connectors.tests.test_engine_reuse`. Expected: fails.
+- [ ] **Step 3: Implement**, and delete `_find_reusable_prior` and its step.
+- [ ] **Step 4: Run** `ww test backend connectors url_process cortex_job score_process`. Expected: all pass.
+- [ ] **Step 5: Commit:** `feat(connectors): reuse recent IOC results`
