@@ -30,6 +30,7 @@ from workflows.checks import CHECKS, DONE, Check, CheckResult
 from workflows.facts import Fact
 from workflows.material import Item
 from workflows.models import WorkflowRun, WorkflowStep, WorkflowVersion
+from workflows.starter import current_version
 
 BODY = "Please settle the March invoice before Friday, the account changed."
 LINKS = ("https://northwind-supplies.example/pay", "https://northwind-supplies.example/invoices")
@@ -354,3 +355,57 @@ class TaskTests(Base):
                           task.ignore_result), (True, True, 300, 330, True))
         entry = settings.CELERY_BEAT_SCHEDULE["sweep-workflow-runs"]
         self.assertEqual((entry["task"], entry["schedule"]), (tasks.sweep_runs.name, 300.0))
+
+
+class RetentionTests(Base):
+    def runs(self, case, *states, days_old=200):
+        version = current_version("mail")
+        made = [WorkflowRun.objects.create(case=case, version=version, mode="compare", state=state) for state in states]
+        WorkflowRun.objects.filter(pk__in=[r.pk for r in made]).update(created_at=timezone.now() - timedelta(days=days_old))
+        return made
+
+    def test_finished_runs_past_the_retention_go_with_their_steps(self):
+        case = self.mail_case()
+        old_done, old_failed, old_pending, old_running = self.runs(case, "done", "failed", "pending", "running")
+        recent, = self.runs(case, "done", days_old=179)
+        WorkflowStep.objects.create(run=old_done, position=0, block="lists", label="Lists")
+        WorkflowStep.objects.create(run=recent, position=0, block="lists", label="Lists")
+        tasks.delete_old_runs()
+        self.assertEqual(set(WorkflowRun.objects.values_list("pk", flat=True)), {old_pending.pk, old_running.pk, recent.pk})
+        self.assertEqual(list(WorkflowStep.objects.values_list("run_id", flat=True)), [recent.pk])
+
+    def test_the_retention_is_read_from_the_setting(self):
+        case = self.mail_case()
+        old, = self.runs(case, "done", days_old=31)
+        RuntimeConfig.objects.create(scope="backend", key="workflows.retention_days", value=60)
+        tasks.delete_old_runs()
+        self.assertTrue(WorkflowRun.objects.filter(pk=old.pk).exists())
+        RuntimeConfig.objects.filter(key="workflows.retention_days").update(value=30)
+        cache.clear()
+        tasks.delete_old_runs()
+        self.assertFalse(WorkflowRun.objects.filter(pk=old.pk).exists())
+
+    def test_zero_or_a_value_that_is_not_a_whole_number_keeps_every_run(self):
+        case = self.mail_case()
+        old, = self.runs(case, "done", days_old=5_000)
+        for value in (0, -1, "180", 1.5, True, [180], {"days": 1}):
+            with self.subTest(value):
+                RuntimeConfig.objects.update_or_create(scope="backend", key="workflows.retention_days",
+                                                       defaults={"value": value})
+                cache.clear()
+                tasks.delete_old_runs()
+                self.assertTrue(WorkflowRun.objects.filter(pk=old.pk).exists())
+
+    def test_a_large_backlog_goes_in_batches(self):
+        case = self.mail_case()
+        self.runs(case, *["done"] * 5)
+        with mock.patch.object(compare, "DELETE_BATCH", 2), CaptureQueriesContext(connection) as queries:
+            tasks.delete_old_runs()
+        self.assertEqual(WorkflowRun.objects.count(), 0)
+        deletes = [q["sql"] for q in queries.captured_queries if WRITE.match(q["sql"])
+                   and WRITE.match(q["sql"]).group(1) == "workflows_workflowrun"]
+        self.assertEqual(len(deletes), 3)
+
+    def test_the_cleanup_is_scheduled(self):
+        entry = settings.CELERY_BEAT_SCHEDULE["delete-old-workflow-runs"]
+        self.assertEqual(entry["task"], tasks.delete_old_runs.name)

@@ -12,3 +12,8 @@ def run_workflow(run_id: int) -> None:
 @shared_task(ignore_result=True)
 def sweep_runs() -> None:
     compare.sweep()
+
+
+@shared_task(ignore_result=True)
+def delete_old_runs() -> None:
+    compare.delete_old_runs()

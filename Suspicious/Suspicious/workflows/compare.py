@@ -21,6 +21,8 @@ MAX_ATTEMPTS = 3
 NEVER_PICKED_UP = timedelta(hours=1)  # a task no worker takes adds no attempt: queueing it again has to end
 SWEEP_BATCH = 200
 SWITCHED_OFF = "compare mode was switched off"
+RETENTION_DAYS = 180  # workflows.retention_days when it is not set
+DELETE_BATCH = 1_000  # runs per delete: a large backlog never holds a long lock
 
 # The rest of the app is imported where it is used: finalisation imports this module.
 
@@ -146,3 +148,20 @@ def sweep() -> None:
                                      started_at__lt=timezone.now() - NEVER_PICKED_UP), "never picked up")
     for run_id in stuck.filter(attempts__lt=MAX_ATTEMPTS).order_by("pk").values_list("pk", flat=True)[:SWEEP_BATCH]:
         _queue(run_id)
+
+
+def retention_days() -> int:
+    """workflows.retention_days when it is a whole number over 0, else 0: every run is kept."""
+    days = get_config("workflows.retention_days", RETENTION_DAYS)
+    return days if type(days) is int and days > 0 else 0  # bool is not a number here
+
+
+def delete_old_runs() -> None:
+    """Delete the runs older than the retention, their steps with them, in batches. A waiting or running run stays."""
+    days = retention_days()
+    if not days:
+        return
+    old = WorkflowRun.objects.filter(created_at__lt=timezone.now() - timedelta(days=days)).exclude(
+        state__in=(WorkflowRun.State.PENDING, WorkflowRun.State.RUNNING)).order_by("pk")
+    while batch := list(old.values_list("pk", flat=True)[:DELETE_BATCH]):
+        WorkflowRun.objects.filter(pk__in=batch).delete()

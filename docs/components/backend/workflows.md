@@ -48,6 +48,9 @@ take up to a minute). Any other value counts as `off` and logs a warning. The Ce
 - The beat task `workflows.tasks.sweep_runs` runs every 5 minutes. It queues again a run nobody is working on, after
   10 minutes, up to 3 attempts. A run no worker picks up, the first time or again, fails after one hour.
 - Switching the mode off fails the waiting runs. Stored results stay.
+- Runs are kept `workflows.retention_days` days (default 180), then deleted with their steps by the beat task
+  `workflows.tasks.delete_old_runs` (first of each month, 00:30, 1,000 runs per query). A waiting or running run is
+  never deleted. `0`, or a value that is not a whole number over 0, keeps every run. See [CONFIG.md](../../../CONFIG.md).
 
 ## The starter workflow
 
