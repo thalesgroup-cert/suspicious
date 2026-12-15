@@ -80,6 +80,14 @@ Report generated: {{ report.generated | md_text }}
 {{ report.description | md_text }}
 
 {% endif %}
+{% if report.narration %}
+## AI summary
+
+_AI-written summary, checked against the verdict · model {{ report.narration.model | md_text }} · generated {{ report.narration.generated_at | md_text }}_
+
+{{ report.narration.text | md_text }}
+
+{% endif %}
 {% if report.reporter_context %}
 ## Reporter context
 

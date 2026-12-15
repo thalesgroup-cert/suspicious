@@ -238,6 +238,9 @@
   <div class="body">
 
   {% if report.description %}<h2>Description</h2><p>{{ report.description }}</p>{% endif %}
+  {% if report.narration %}<h2>AI summary</h2>
+  <p class="sub">AI-written summary, checked against the verdict · model {{ report.narration.model }} · generated {{ report.narration.generated_at }}</p>
+  <p>{{ report.narration.text|linebreaksbr }}</p>{% endif %}
   {% if report.reporter_context %}<h2>Reporter context</h2><p>{{ report.reporter_context }}</p>{% endif %}
   {% if report.why %}<h2>Why this verdict</h2><ul>{% for w in report.why %}<li>{{ w }}</li>{% endfor %}</ul>{% endif %}
 

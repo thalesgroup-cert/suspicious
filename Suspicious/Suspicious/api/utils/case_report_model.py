@@ -59,6 +59,7 @@ class CaseReport:
     reporter_context: str
     why: list[str]
     ai: dict | None = None
+    narration: dict | None = None  # AI-written summary checked against the verdict (ai_narration), plain text
     case_connectors: list[ConnectorLine] = field(default_factory=list)
     watcher: dict | None = None  # what Watcher knows about the case's domains (api.utils.report_connectors.watcher_section)
     case_analysis: IndicatorBlock | None = None
@@ -202,6 +203,7 @@ def build_case_report(
     from score_process.scoring.health import analysis_health
 
     from api.utils.ai_assessment import viewer_is_elevated
+    from connectors.contrib.ai_narration.adapters import current_narration
 
     now = now or datetime.now(dt_tz.utc)
     if elevated is None:
@@ -223,6 +225,7 @@ def build_case_report(
         created=iso_utc(case.creation_date), generated=iso_utc(now),
         description=case.description or "", reporter_context=case.reporter_context or "",
         why=why,
+        narration=current_narration(case),
     )
 
     if fom and fom.mail_id:
