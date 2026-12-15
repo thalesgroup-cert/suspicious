@@ -53,7 +53,7 @@ The `Case` model and its related entities. Beyond the obvious scoring fields
 - `narration` (`JSONField`, nullable) — the AI-written summary from the
   `ai_narration` connector, stored only when it passed the verdict lock
   (`text`, `provider`, `model`, `generated_at`, `verdict`). Shown only while
-  `verdict` (`[results, final_score]`) still matches the case
+  `verdict` (`[results, final_score, rounded final_confidence]`) still matches the case
   (`connectors.contrib.ai_narration.adapters.current_narration`).
 - `is_challenged` / `challenge_proposed_result` / `challenge_reason` — the
   reporter challenge-a-verdict workflow, plus its own `CaseChallengeToken` model

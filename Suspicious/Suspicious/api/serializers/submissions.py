@@ -353,9 +353,9 @@ class SubmissionDetailsSerializer(SubmissionRowSerializer):
     @extend_schema_field({"type": "object", "nullable": True, "additionalProperties": True})
     def get_narration(self, obj):
         # Same audience as the verdict explanation: whoever opens the submission also gets its report.
-        from connectors.contrib.ai_narration.adapters import current_narration
+        from connectors.contrib.ai_narration.adapters import public_narration
 
-        return current_narration(obj)
+        return public_narration(obj)
 
     @extend_schema_field({"type": "array", "items": {"type": "object", "additionalProperties": True}})
     def get_analyzer_reports(self, obj):

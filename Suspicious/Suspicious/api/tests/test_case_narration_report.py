@@ -22,7 +22,7 @@ class CaseNarrationReportTest(TestCase):
             description="Reported text", reporter=user, observable_group=group,
             results="Dangerous", final_score=9.0, final_confidence=80.0,
             narration={"text": _HOSTILE, "provider": "ollama", "model": "example-model",
-                       "generated_at": "2026-12-01T10:00:00+00:00", "verdict": ["Dangerous", 9.0]},
+                       "generated_at": "2026-12-01T10:00:00+00:00", "verdict": ["Dangerous", 9.0, 80]},
         )
 
     def _html(self):
@@ -34,7 +34,7 @@ class CaseNarrationReportTest(TestCase):
     def test_html_shows_a_labelled_escaped_summary_after_the_description(self):
         body = self._html()
         self.assertIn("AI summary", body)
-        self.assertIn("AI-written summary, checked against the verdict", body)
+        self.assertIn("AI-written summary, checked against the verdict, not reviewed by an analyst", body)
         self.assertIn("example-model", body)
         self.assertNotIn("<script>alert(1)</script>", body)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", body)
@@ -43,7 +43,7 @@ class CaseNarrationReportTest(TestCase):
     def test_markdown_shows_a_labelled_escaped_summary(self):
         body = self._md()
         self.assertIn("## AI summary", body)
-        self.assertIn("AI-written summary, checked against the verdict", body)
+        self.assertIn("AI-written summary, checked against the verdict, not reviewed by an analyst", body)
         self.assertIn("example-model", body)
         self.assertNotIn("<script>", body)
         self.assertNotIn("[click](", body)
@@ -51,11 +51,16 @@ class CaseNarrationReportTest(TestCase):
         self.assertLess(body.index("Reported text"), body.index("## AI summary"))
 
     def test_no_section_without_a_current_narration(self):
-        for narration in (None, {**self.case.narration, "verdict": ["Safe", 0.0]}):
+        for narration in (None, {**self.case.narration, "verdict": ["Safe", 0.0, 0]}):
             Case.objects.filter(pk=self.case.pk).update(narration=narration)
             with self.subTest(narration=bool(narration)):
                 self.assertNotIn("AI summary", self._html())
                 self.assertNotIn("AI summary", self._md())
+
+    def test_a_blank_model_reads_unknown(self):
+        Case.objects.filter(pk=self.case.pk).update(narration={**self.case.narration, "model": ""})
+        self.assertIn("model unknown", self._html())
+        self.assertIn("model unknown", self._md())
 
     def test_state_digest_changes_with_the_narration(self):
         from api.utils.case_report_jinja import load_builtin_default_template

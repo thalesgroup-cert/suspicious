@@ -10,9 +10,9 @@ from case_handler.models import Case
 _TEXT = "The analyzers found a sign-in page imitating a known brand."
 
 
-def _narration(results="Dangerous", score=9.0):
+def _narration(results="Dangerous", score=9.0, confidence=80):
     return {"text": _TEXT, "provider": "ollama", "model": "example-model",
-            "generated_at": "2026-12-01T10:00:00+00:00", "verdict": [results, score]}
+            "generated_at": "2026-12-01T10:00:00+00:00", "verdict": [results, score, confidence]}
 
 
 @override_settings(ROOT_URLCONF="suspicious.urls")
@@ -22,7 +22,7 @@ class CaseNarrationApiTest(TestCase):
         self.analyst.groups.add(Group.objects.get_or_create(name="CERT")[0])
         self.owner = User.objects.create_user(username="owner", password="pw-12345")
         self.case = Case.objects.create(description="d", reporter=self.owner, results="Dangerous",
-                                        final_score=9.0, narration=_narration())
+                                        final_score=9.0, final_confidence=80.0, narration=_narration())
         self.client = APIClient()
 
     def _get(self, user, url):
@@ -36,8 +36,9 @@ class CaseNarrationApiTest(TestCase):
         for url in self._urls():
             with self.subTest(url):
                 body = self._get(self.analyst, url).json()
-                self.assertEqual(body["narration"]["text"], _TEXT)
-                self.assertEqual(body["narration"]["model"], "example-model")
+                self.assertEqual(body["narration"], {
+                    "text": _TEXT, "model": "example-model", "generated_at": "2026-12-01T10:00:00+00:00",
+                })  # only what the reader needs: no provider, no verdict key
 
     def test_reporter_sees_it_on_the_submission_and_cannot_open_the_investigation(self):
         self.assertEqual(self._get(self.owner, f"/api/submissions/{self.case.pk}/").json()["narration"]["text"], _TEXT)
@@ -54,3 +55,14 @@ class CaseNarrationApiTest(TestCase):
         for url in self._urls():
             with self.subTest(url):
                 self.assertIsNone(self._get(self.analyst, url).json()["narration"])
+
+    def test_another_user_cannot_open_the_submission(self):
+        stranger = User.objects.create_user(username="stranger", password="pw-12345")
+        self.assertIn(self._get(stranger, f"/api/submissions/{self.case.pk}/").status_code, (403, 404))
+
+    def test_a_non_integral_score_still_shows(self):
+        score = 22 / 3
+        Case.objects.filter(pk=self.case.pk).update(final_score=score, narration=_narration(score=score))
+        for url in self._urls():
+            with self.subTest(url):
+                self.assertEqual(self._get(self.analyst, url).json()["narration"]["text"], _TEXT)
