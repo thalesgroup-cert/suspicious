@@ -27,9 +27,11 @@ The connectors whose code the checks reuse (`url_evidence`, `mail_consistency`, 
 The tables hold no mail body, header block or attachment content, no words of the subject or the sender's name, and no
 attachment name. They hold the labels of domains and addresses, of links as their host and the first segment of their
 path, up to 100 characters, with "/..." when there is more (no later segment, ";" parameter, query, fragment, user name or
-port), attachments as "attachment 1", "attachment 2", and fact notes that name domains and hosts. Attachment notes are
-fixed sentences per finding: they do not quote the extension or the declared type. A server name from an Authentication-Results header is kept only when it is one of the trusted
-servers. A case's runs are deleted with the case.
+port; a first segment that holds an "@" or a run of over 32 letters, digits, "_", "=" or "-" is shown as "..."),
+attachments as "attachment 1", "attachment 2", and fact notes that name domains and hosts. Attachment notes are fixed
+sentences per finding: they do not quote the extension or the declared type. A server name from an
+Authentication-Results header is kept only when it is one of the trusted servers. A case's runs are deleted with the
+case.
 
 ## Switching it on
 
@@ -84,16 +86,25 @@ reputation check is not limited: it reads every stored observable of the case. A
 
 The mail parser's cost grows with the square of a header's length, so the checks read headers up to a cap:
 
-- 8,000 characters of a header value; 16,000 of an address header (From, Sender, Reply-To, To, Cc, Bcc, Resent-*), about
-  250 recipients written `"Lastname, Firstname" <address>`; 1,000 of an address header made mostly of quotes, commas or
-  backslashes, which cost the parser the most;
-- 1,000 characters of a `Content-*` header of a MIME part, and 256,000 characters for all the headers after the
-  message's own block (parts and attached mails); past that, part headers are read empty;
+- 8,000 characters of a header value;
+- 40,000 characters of an address header (From, Sender, Reply-To, To, Cc, Bcc, Resent-*) written as a plain list:
+  entries of at most 256 characters, each `name <address>` or a bare address, joined by commas. That keeps whole a To of
+  500 recipients written `"Lastname, Firstname" <firstname.lastname@company>` (about 38,500 characters, read in under
+  0.1 s); the worst plain list, 40,000 characters of tiny addresses, parses in about 0.5 s. Any other address header over
+  1,000 characters (runs of dots, quotes, commas or backslashes, a long comment or group) is cut to 1,000, because the
+  parser's cost on such values grows with the square of their length (16,000 dots 1.6 s, 16,000 quotes 3 s);
+- the headers after the message's own block (parts and attached mails): 1,000 characters of a `Content-*` header,
+  4,000 of a `Content-Type` or `Content-Disposition` (a long RFC 2231 file name), and 128,000 for all the `Content-*`
+  headers, where a header over 1,000 characters counts its length times its length divided by 1,000 (a 4,000-character
+  header counts 16,000); 1,000,000 characters for all the part headers. Past these, part headers are read empty. The
+  other headers of a part, such as those of a forwarded mail, are not read;
 - a header block over 64,000 bytes keeps only the headers the checks need, wherever they sit (From, Sender, Reply-To, To,
   Cc, Subject, Date, Message-ID, In-Reply-To, References, MIME-Version, Content-Type, Content-Transfer-Encoding,
   Content-Disposition, Content-ID, Content-Description, Authentication-Results, Received-SPF, ARC-Authentication-Results,
-  DKIM-Signature), each cut to 8,000 bytes; the rest is taken as filler. Such a block is also a fact of the headers check
-  (3 points, see below).
+  DKIM-Signature, Return-Path, X-Originating-IP, List-Id, Auto-Submitted, List-Unsubscribe, Precedence), each cut to
+  8,000 bytes: the first of each name and the first two of From, Sender and Reply-To always, the others while the block
+  stays under 64,000 bytes; the rest is taken as filler. Received headers are not kept, so such a block shows no hop.
+  Such a block is also a fact of the headers check (3 points, see below).
 
 When a header was cut, every check that reads the message adds a failed result ("a header was too long and was cut")
 and the sender is not proven, so the run is at most Inconclusive. `workflow_compare` counts the mails with a cut
