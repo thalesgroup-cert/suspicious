@@ -45,8 +45,8 @@ take up to a minute). Any other value counts as `off` and logs a warning. The Ce
 
 ## The starter workflow
 
-Allow and deny lists come first. A deny-listed host ends the run at once: the other checks are not run. Otherwise five
-base checks run, then the reputation check.
+Allow and deny lists come first. A deny-listed host ends the run at once: the other checks are not run. Otherwise the
+other base checks run, then the reputation check.
 
 The deny check reads only the hosts of links, domains and addresses, not IP, hash or file observables. A host, or a
 parent of it, is denied when it is on the domain deny list, on the campaign domain list or denied by Watcher.
@@ -54,9 +54,14 @@ parent of it, is denied when it is on the domain deny list, on the campaign doma
 | Check | Reads | Required |
 |---|---|---|
 | `base.lists` | Deny list, and whether the sender is proven | yes |
+| `base.origin` | The From domain against the company's domains, and the DMARC result of a trusted server | yes |
+| `base.seen_before` | How many earlier mail cases have the same sender address | no |
 | `base.headers` | Authentication results and header oddities | yes |
 | `base.conversation` | Whether the sender fits the quoted conversation and the text | yes |
 | `base.links` | Each link's address, no page is fetched | yes |
+| `base.link_text` | Links of the HTML that show one address and go to another, and QR codes | yes |
+| `base.content` | What the HTML and the text do and hide | yes |
+| `base.wording` | What the mail asks for | yes |
 | `base.domains` | The sender's domain and other domains, against the company's domains | yes |
 | `base.attachments` | Each attachment, nothing is executed | yes |
 | `connector.reputation` | Stored analyzer reports of the case's observables | no |
@@ -71,6 +76,49 @@ reputation check is not limited: it reads every stored observable of the case. A
 ## Points
 
 A check gives facts, and a fact has points. Facts of one group count up to the group's cap.
+
+### Origin
+
+`base.origin` answers `external`, `company`, `company_spoofed` or `unknown`. `company` needs a trusted server, its DMARC
+pass and headers our gateway wrote; `company_spoofed` is a company From with a DMARC failure from a trusted server. Without
+a trusted server, a company From is `unknown`. A company domain is the configured domain or a subdomain of it.
+
+| Fact | Points | Group (cap) |
+|---|---|---|
+| `company_spoofed`: From is the company and DMARC failed | 9 | origin (15) |
+| `company_reply_elsewhere`: From is the company, Reply-To is not | 4 | origin (15) |
+
+### Earlier mails of the sender
+
+`base.seen_before` counts the mail cases created before this one whose stored mail has the same sender address, and gives
+`earlier_cases`. It gives no fact and no points, so it does not change the verdict. A mail with no stored sender has no
+data; a mail file skips it. The count says the address was reported before, not that it is safe or harmful.
+
+### Shown address and QR codes
+
+| Fact | Points | Group (cap) |
+|---|---|---|
+| `shown_address_differs`: a link shows one site and goes to another | 6 | shown_address (6) |
+| `qr_code`: the stored mail was flagged as holding a QR code | 3 | qr_code (6) |
+
+QR codes are not read from a mail file.
+
+### Content
+
+Group `content`, cap 12. When the mail has a password field, `form` is not counted as well.
+
+| Fact | Points |
+|---|---|
+| `password_form`: a password field | 12 |
+| `data_link`: a link or a form leads to a `data:` or `javascript:` address | 10 |
+| `ai_directed_text`: text addressed to an AI | 10 |
+| `form`: a form | 6 |
+| `active_content`: a script, a frame or an embedded object | 6 |
+| `unicode_tags`: Unicode tag characters | 6 |
+| `image_only`: pictures with almost no words | 4 |
+| `invisible_characters`: many invisible characters | 3 |
+| `plain_html_differ`: the plain text and the HTML say different things | 3 |
+| `hidden_text`: text the reader does not see | 2 |
 
 ### Headers
 
@@ -121,6 +169,7 @@ facts still are.
 | Host anyone can register under | 4 | host (12) |
 | A company or watched brand name on another host | 10 | brand (10) |
 | An email address inside the link | 6 | target (6) |
+| `shortened_link`: the link is made by a known shortener | 3 | shortener (6) |
 | Any of the above in a URL hidden inside the link | the same, at most 12 | nested (12) |
 
 A link also gets the look-alike points below for its host. A host of the company, or an allow-listed one, is not judged.
@@ -143,11 +192,18 @@ Read in the subject and the visible text, in English and French. Group `wording`
 
 | Fact | Points |
 |---|---|
-| Asks for a payment, a transfer or gift cards, or holds an IBAN | 3 |
-| Asks to sign in, or for a password or an account check | 3 |
-| Urgent wording | 2 |
+| `asks_payment`: asks for a payment, a transfer or gift cards, or holds an IBAN | 3 |
+| `asks_credentials`: asks to sign in, or for a password or an account check | 3 |
+| `urgent`: urgent wording | 2 |
 
 Ordinary mail can match: invoices with bank details, sign-in and password-reset notices, "we reply within 24 hours".
+
+### Code shared with ingest
+
+The content and shown-address checks reuse code that also runs when a mail is ingested, and this work changed it:
+the mail-text reader (`common/visible_text.py`, with its copy in the email feeder) and the link finder
+(`mail_feeder/mail_utils/link_mismatch.py`). A change there changes the flags stored on new mails, whatever the workflow
+mode is.
 
 ### Attachments
 
@@ -236,4 +292,5 @@ each fact fired.
 Mail files and cases do not give the same items, so read them apart. A mail file has no stored reports (the reputation
 check is skipped) and proves no sender. Keep mail and datasets out of the repository.
 
-First numbers, on public mail sets: `docs/plans/2026-12-14-workflow-first-measurement.md` in the repository.
+Numbers on public mail sets, before and after the latest checks:
+`docs/plans/2026-12-14-workflow-first-measurement.md` in the repository.

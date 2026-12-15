@@ -94,3 +94,82 @@ The 56 `not-checked` mails have no `From` address that could be read, so the req
 
 Next measurement: past cases with an analyst verdict (`workflow_compare --cases`), which also reads the stored
 reputation reports, with a trusted server and the real company domains configured.
+
+## After part 1b
+
+The same three sets and the same setup, run again on branch `feat/analysis-workflows-part1b` with the checks
+`base.origin`, `base.link_text`, `base.content`, `base.wording`, shortened links and `base.seen_before`. No point or
+threshold was changed after reading these numbers. phishing_pot is by rf-peixoto, CC BY-NC 4.0 (links above).
+
+The text above, "Next measurement" included, describes the first run. Past cases are still not measured: the
+development database runs older code, so that comparison waits for compare mode on the development stack.
+
+### Verdicts, before and after
+
+No mail is Safe in either run. No mail failed to be read.
+
+| Set | Run | Inconclusive | Suspicious | Dangerous |
+|---|---|---|---|---|
+| phishing_pot (Dangerous), 300 | before | 228 (76.0%) | 62 (20.7%) | 10 (3.3%) |
+| | after | 182 (60.7%) | 100 (33.3%) | 18 (6.0%) |
+| untroubled 2025 (Unwanted), 10,830 | before | 8,333 (76.9%) | 2,444 (22.6%) | 53 (0.5%) |
+| | after | 6,843 (63.2%) | 3,700 (34.2%) | 287 (2.7%) |
+| kernel list (Safe), 400 | before | 318 (79.5%) | 82 (20.5%) | 0 |
+| | after | 318 (79.5%) | 80 (20.0%) | 2 (0.5%) |
+
+95% intervals after: Dangerous called Safe 0/300 (0.0% to 1.3%), by construction; Safe called Dangerous 2/400 (0.1% to
+1.8%); Inconclusive 55.0% to 66.0%, 62.3% to 64.1% and 75.3% to 83.2% in the order of the table.
+
+| Deciding rule | phishing_pot | untroubled | kernel list |
+|---|---|---|---|
+| `nothing-found` | 179 | 6,749 | 318 |
+| `points-suspicious` | 100 | 3,700 | 80 |
+| `points-dangerous` | 18 | 287 | 2 |
+| `not-checked` | 3 | 94 | 0 |
+
+The only failed steps are `base.origin` answering "From could not be read": 8 mails of phishing_pot and 118 of the
+spam. The check is required, so those that reach no threshold are now `not-checked`.
+
+### New facts, in how many mails
+
+| Fact | Points | phishing_pot (300) | untroubled (10,830) | kernel list (400) |
+|---|---|---|---|---|
+| `hidden_text` | 2 | 128 | 3,709 | 0 |
+| `plain_html_differ` | 3 | 12 | 1,956 | 0 |
+| `shown_address_differs` | 6 | 13 | 706 | 0 |
+| `urgent` | 2 | 37 | 634 | 19 |
+| `image_only` | 4 | 8 | 231 | 0 |
+| `asks_payment` | 3 | 4 | 218 | 0 |
+| `invisible_characters` | 3 | 12 | 198 | 0 |
+| `asks_credentials` | 3 | 7 | 99 | 0 |
+| `shortened_link` | 3 | 34 | 46 | 0 |
+| `active_content` | 6 | 5 | 29 | 0 |
+| `ai_directed_text` | 10 | 0 | 2 | 2 |
+| `data_link` | 10 | 0 | 1 | 0 |
+| `form` | 6 | 3 | 0 | 0 |
+| `password_form` | 12 | 0 | 0 | 0 |
+| `unicode_tags` | 6 | 0 | 0 | 0 |
+| `company_spoofed` | 9 | 0 | 0 | 0 |
+| `company_reply_elsewhere` | 4 | 0 | 0 | 0 |
+| `qr_code` | 3 | not read | not read | not read |
+
+The counts of the earlier facts are the same as in the first run. `base.seen_before` gives no fact and is skipped on
+mail files.
+
+### What to read in this
+
+- Suspicious or Dangerous went from 24% to 39% of phishing_pot, from 23% to 37% of the spam and stayed at 21% of the
+  kernel list. Most of phishing_pot (61%) still stays under 6 points.
+- Both Dangerous mails of the kernel list, the legitimate set, carry `ai_directed_text` (10) and `address_in_url` (6),
+  and no other fact. `ai_directed_text` fired in 2 of the 400 legitimate mails and in 2 of the 11,130 unwanted ones.
+- `urgent` fires on the legitimate list (19 of 400, 4.8%) about as often as on the spam (5.9%). On its own it is 2
+  points and reaches no threshold.
+- `hidden_text` is frequent in both unwanted sets. These sets do not show how often ordinary newsletters and business
+  mail have it.
+
+### What these sets cannot show
+
+- There is no recent business HTML mail. The zeros of the HTML facts on the kernel list, a technical mailing list, are
+  not a false-positive measurement.
+- No trusted gateway is configured, so `company_spoofed` cannot fire and `base.origin` never answers `company`.
+- Mail files never prove a sender, carry no QR reading, have no earlier cases and no stored analyzer reports.
