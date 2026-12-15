@@ -136,8 +136,17 @@ export type AiAssessment = {
   cross_check: null | { facts: { kind: "rule" | "source" | "list"; text: string }[]; disagrees: boolean };
 };
 
+/** AI-written summary of the case, checked against its verdict; null when none matches the current verdict. */
+export type CaseNarration = {
+  text: string;
+  provider: string;
+  model: string;
+  generated_at: string;
+};
+
 export type SubmissionDetails = SubmissionRow & {
   ai_assessment?: AiAssessment | null;
+  narration?: CaseNarration | null;
   analyzer_reports: SubmissionAnalyzerReport[];
   case_infos?: SubmissionCaseInfos;
   raw?: SubmissionRawDetails;

@@ -19,6 +19,7 @@ import { useMutation, useQueryClient, type UseMutationResult, type UseQueryResul
 import { setExercise, type InvestigationDetails, type InvestigationListResponse } from "@/features/investigation/api";
 import { AiAssessmentSection } from "@/features/submissions/components/AiAssessmentSection";
 import { AllowListSection } from "@/features/submissions/components/AllowListSection";
+import { CaseNarrationSection } from "@/features/submissions/components/CaseNarrationSection";
 import { WatcherPreview } from "@/features/submissions/components/WatcherPreview";
 import { VerdictExplanation } from "@/features/investigation/VerdictExplanation";
 import { ThreatBadge } from "@/features/investigation/ThreatBadge";
@@ -269,6 +270,8 @@ export function InvestigationOverview({
           <VerdictExplanation data={ci.verdict_explanation} />
         </Section>
       ) : null}
+
+      <CaseNarrationSection narration={d?.narration} />
 
       <WorkflowRunSection caseId={caseId} />
 

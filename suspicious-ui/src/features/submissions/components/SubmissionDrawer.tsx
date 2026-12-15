@@ -221,6 +221,7 @@ export function SubmissionDrawer({
                   noAnalyzersRan={noAnalyzersRan}
                   verdictHex={verdictHex}
                   aiAssessment={detailsQuery.data?.ai_assessment}
+                  narration={detailsQuery.data?.narration}
                   onOpenWatcher={() => {
                     setTabState({ id: selectedRow.id, tab: "watcher" });
                     requestAnimationFrame(() => document.getElementById("submission-tab-watcher")?.focus());

@@ -1,6 +1,6 @@
 import { api } from "@/api/client";
 import { parseObservableGroup, type ObservableGroup } from "./observableGroup";
-import type { AiAssessment } from "@/features/submissions/api";
+import type { AiAssessment, CaseNarration } from "@/features/submissions/api";
 import type { AnalyzerReportRow } from "@/features/submissions/components/AnalyzerReportCard";
 
 export type InvestigationStatus =
@@ -164,6 +164,7 @@ export type InvestigationDetails = {
   is_exercise?: boolean;
   is_reviewed?: boolean;
   ai_assessment?: AiAssessment | null;
+  narration?: CaseNarration | null;
   /** Relative URL to the rendered .eml→png preview, or null when absent / not a mail. */
   mail_preview_url?: string | null;
   /** Relative URL to the captured page screenshot, or null when none was captured. */
