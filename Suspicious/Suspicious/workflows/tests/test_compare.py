@@ -29,7 +29,7 @@ from workflows import compare, tasks
 from workflows.checks import CHECKS, DONE, Check, CheckResult
 from workflows.facts import Fact
 from workflows.material import Item
-from workflows.models import WorkflowRun, WorkflowStep
+from workflows.models import WorkflowRun, WorkflowStep, WorkflowVersion
 
 BODY = "Please settle the March invoice before Friday, the account changed."
 LINKS = ("https://northwind-supplies.example/pay", "https://northwind-supplies.example/invoices")
@@ -300,6 +300,15 @@ class TaskTests(Base):
             run.refresh_from_db()
             self.assertEqual((run.state, run.reason), ("failed", "compare mode was switched off"))
             self.assertIsNotNone(run.finished_at)
+
+    def test_a_stored_definition_that_is_not_valid_ends_inconclusive_with_its_reason(self):
+        run = self.waiting_run()
+        WorkflowVersion.objects.filter(pk=run.version_id).update(definition={})
+        tasks.run_workflow(run.pk)
+        run.refresh_from_db()
+        self.assertEqual((run.state, run.level, run.rule, run.attempts), ("done", "Inconclusive", "invalid-workflow", 1))
+        self.assertIn("not valid", run.reason)
+        self.assertEqual(run.steps.count(), 0)
 
     def test_a_case_deleted_before_the_task_runs(self):
         run = self.waiting_run()
