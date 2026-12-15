@@ -230,15 +230,6 @@ def _tags(part: str) -> tuple[set[str], bool]:
     return tags.found, False
 
 
-def _without_conditional(part: str) -> str:
-    """``part`` without Outlook's conditional comments: markup for one mail program, not text kept from the reader."""
-    kept, pos = [], 0
-    while (start := part.find("<!--[if", pos)) >= 0 and (end := part.find("-->", start)) >= 0:
-        kept.append(part[pos:start])
-        pos = end + 3
-    return ("".join(kept) + part[pos:]).replace("<!--<![endif]-->", "")
-
-
 def _words(text: str) -> int:
     spaced, unspaced = _UNSPACED.subn(" ", text)
     return unspaced + len(spaced.split())
@@ -254,15 +245,22 @@ def _content(m: Material) -> list[CheckResult]:
         text = html_to_visible(part)
         visible.append(text.visible)
         hidden.append(text.hidden)
-        rest = _without_conditional(part)
-        shown_hidden.append(text.hidden if rest == part else html_to_visible(rest).hidden)
+        # a second parse only where a conditional comment can be
+        conditional = "[if" in part or "[endif]" in part
+        shown_hidden.append(html_to_visible(part, skip_conditional=True).hidden if conditional else text.hidden)
     words = " ".join(visible)
     # the flag names only: their details quote the mail. The two judged here weigh differently than at ingest
     found |= {f["flag"] for f in content_flags(parts, plain, limit=MAX_TEXT_READ)} - {"ai_directed_text", "hidden_text"}
-    # ordinary sentences match the AI patterns, so wording the reader sees weighs less than hidden wording
-    if ai_directed(" ".join(hidden)[:MAX_TEXT_READ]):
+    # ordinary sentences match the AI patterns, so wording the reader sees weighs less than hidden wording. Beside an
+    # HTML body the reader does not see the plain part: wording found only there is hidden too
+    seen, unseen = set(ai_directed(words[:MAX_TEXT_READ])), set(ai_directed(" ".join(plain)[:MAX_TEXT_READ]))
+    if any(part.strip() for part in parts):
+        unseen -= seen
+    else:
+        seen, unseen = seen | unseen, set()
+    if unseen or ai_directed(" ".join(hidden)[:MAX_TEXT_READ]):
         found.add("ai_directed_text")
-    elif any(ai_directed(t[:MAX_TEXT_READ]) for t in (words, " ".join(plain))):
+    elif seen:
         found.add("ai_directed_visible")
     if len(" ".join(t for t in shown_hidden if t).replace(" ", "")) >= MIN_HIDDEN_CHARS:
         found.add("hidden_text")

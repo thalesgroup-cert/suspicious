@@ -61,6 +61,12 @@ def test_text_directly_in_an_unclosed_head_is_shown():
         assert html_to_visible(html).visible == "Pay today", html
 
 
+def test_conditional_comments_are_left_out_only_when_asked():
+    html = "<p>a</p><!--[if mso]> only <![endif]--><!--[if !mso]><!--><!--<![endif]--><!-- kept --><!--[if x] open -->"
+    assert html_to_visible(html, skip_conditional=True).hidden == "kept [if x] open"
+    assert "only" in html_to_visible(html).hidden
+
+
 def _mb():
     mb = _Mailbox.__new__(_Mailbox)
     mb._Mailbox__logger = logging.getLogger("test")

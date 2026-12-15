@@ -33,6 +33,14 @@ _HIDDEN_STYLE = re.compile(
 )
 _NO_SIZE = re.compile(r"(?:height|width):0(?![.\d%])")  # hides only with overflow:hidden; one pattern for both is quadratic
 
+# the two comments around content a conditional comment leaves visible: <!--[if !mso]><!--> and <!--<![endif]-->
+_MARKER = re.compile(r"\[if [^\]]*\]><!|<!\[endif\]")
+
+
+def _is_conditional(comment: str) -> bool:
+    """An Outlook conditional comment: markup for one mail program."""
+    return bool(comment.startswith("[if") and comment.endswith("<![endif]") or _MARKER.fullmatch(comment))
+
 
 @dataclass(frozen=True)
 class VisibleText:
@@ -56,8 +64,9 @@ def _is_hidden(attrs) -> bool:
 
 
 class _Collector(html.parser.HTMLParser):
-    def __init__(self) -> None:
+    def __init__(self, skip_conditional: bool = False) -> None:
         super().__init__(convert_charrefs=True)
+        self._skip_conditional = skip_conditional
         self.visible: list[str] = []
         self.hidden: list[str] = []
         self._stack: list[tuple[str, bool]] = []  # (tag, hidden or skipped)
@@ -104,7 +113,8 @@ class _Collector(html.parser.HTMLParser):
             self.hidden.append(data)
 
     def handle_comment(self, data):
-        self.hidden.append(data)
+        if not (self._skip_conditional and _is_conditional(data)):
+            self.hidden.append(data)
 
 
 def _tidy(parts: list[str]) -> str:
@@ -113,10 +123,12 @@ def _tidy(parts: list[str]) -> str:
     return "\n".join(line for line in lines if line)
 
 
-def html_to_visible(html_text: str) -> VisibleText:
-    """The visible and the hidden text of an HTML document. Never raises: unparseable input is returned as empty."""
+def html_to_visible(html_text: str, skip_conditional: bool = False) -> VisibleText:
+    """The visible and the hidden text of an HTML document. Never raises: unparseable input is returned as empty.
+
+    ``skip_conditional`` leaves Outlook conditional comments out of the hidden text."""
     try:
-        collector = _Collector()
+        collector = _Collector(skip_conditional)
         collector.feed(html_text or "")
         collector.close()
     except Exception:  # noqa: BLE001 -- hostile markup must not stop the mail from being read

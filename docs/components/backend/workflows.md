@@ -114,7 +114,7 @@ Group `content`, cap 12. When the mail has a password field, `form` is not count
 |---|---|
 | `password_form`: a password field | 12 |
 | `data_link`: a link or a form leads to a `data:` or `javascript:` address | 10 |
-| `ai_directed_text`: hidden text addressed to an AI | 10 |
+| `ai_directed_text`: text addressed to an AI that the reader does not see | 10 |
 | `form`: a form | 6 |
 | `active_content`: a script, a frame or an embedded object | 6 |
 | `unicode_tags`: Unicode tag characters | 6 |
@@ -122,10 +122,11 @@ Group `content`, cap 12. When the mail has a password field, `form` is not count
 | `invisible_characters`: many invisible characters | 3 |
 | `plain_html_differ`: the plain text and the HTML say different things | 3 |
 | `hidden_text`: text the reader does not see | 2 |
-| `ai_directed_visible`: wording addressed to an AI, only in the text the reader sees or in the plain text | 2 |
+| `ai_directed_visible`: wording addressed to an AI in the text the reader sees | 2 |
 
 A mail gets `ai_directed_text` or `ai_directed_visible`, never both. Ordinary sentences ("do not hesitate to report")
-match the AI patterns, so visible wording weighs little. `hidden_text` does not count Outlook's conditional comments
+match the AI patterns, so visible wording weighs little. The reader sees the HTML, or the plain text when the mail has no
+HTML: wording found only in the plain part of a mail that also has HTML counts as hidden. `hidden_text` does not count Outlook's conditional comments
 (`<!--[if ...]>` to `<![endif]-->`). `image_only` means a picture and at most 5 words; in a script written without spaces
 (Chinese, Japanese, Thai, Lao, Khmer, Burmese) each character counts as a word. The content flags stored at ingest
 follow their own rules and are not changed by these.
