@@ -50,6 +50,11 @@ The `Case` model and its related entities. Beyond the obvious scoring fields
   composed by `score_process.scoring.explanation`. Every render surface falls
   back to `verdict_rationale` / a generic guidance string when this is null
   (historical cases, or a case scored before the field existed).
+- `narration` (`JSONField`, nullable) — the AI-written summary from the
+  `ai_narration` connector, stored only when it passed the verdict lock
+  (`text`, `provider`, `model`, `generated_at`, `verdict`). Shown only while
+  `verdict` (`[results, final_score]`) still matches the case
+  (`connectors.contrib.ai_narration.adapters.current_narration`).
 - `is_challenged` / `challenge_proposed_result` / `challenge_reason` — the
   reporter challenge-a-verdict workflow, plus its own `CaseChallengeToken` model
 - `is_allowlisted` / `is_denylisted` / `list_reason` — org allow/deny-list hits

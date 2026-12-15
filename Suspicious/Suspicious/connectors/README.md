@@ -195,10 +195,25 @@ it declares that endpoint trusted. Pointing it at a vendor-hosted endpoint
 is a deliberate decision to send case content to that vendor. See
 `docs/specs/2026-10-14-ai-narration-openai-compatible-design.md` (and
 `2026-09-21-ai-narration-event-wiring-design.md`) for the full reasoning.
-Generated narration is currently observable only via an INFO log line
-(`connectors.contrib.ai_narration`, which carries `provider=<name>`); no
-report/email/UI rendering exists yet, pending resolution of the same
-prompt-injection concern for a reader-facing surface.
+**Where the narration goes.** The text is checked by the verdict lock
+(`score_process/scoring/narration/verdict_lock.py`). A text the lock rejects
+is generated once more; a provider error is not retried. A text that passes
+is stored in `Case.narration` (`text`, `provider`, `model`, `generated_at`
+and `verdict`, the `[results, final_score]` it was written for); a text that
+fails twice is not stored, and a stored narration of an older verdict is
+cleared. Readers go through `adapters.current_narration`, which hides a
+narration once the case's verdict changed (analyst decision, re-analysis).
+It is shown, labelled "AI-written summary, checked against the verdict" and
+as plain text, on the investigation overview, in the submission drawer
+(`narration` on both detail endpoints) and as the "AI summary" section of
+the HTML and Markdown case reports. The INFO log line
+(`connectors.contrib.ai_narration`) keeps provider, status, attempts, the
+lock's reasons and the text length, not the text. "Redo analysis" finalises
+the case again, so `case_finalised` fires and a new narration is written. A
+living-verdict or AI-recovery rescore emits `case_reassessed`, which this
+connector does not subscribe to: the old narration is hidden there and not
+replaced. The lock is lexical (see its module docstring), so the label says
+"checked against the verdict", not "correct".
 
 ---
 
