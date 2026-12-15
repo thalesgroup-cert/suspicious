@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-from django.db import IntegrityError
+from django.db import IntegrityError, OperationalError
 from django.db.models.query import QuerySet
 from django.test import TestCase
 
@@ -103,3 +103,26 @@ class StarterTests(TestCase):
             with self.assertRaises(ValueError):
                 current_version("mail")
         self.assertEqual(WorkflowVersion.objects.count(), 0)
+
+    def test_a_deadlock_is_tried_again(self):
+        current_version("mail")
+        changed = load("mail")
+        changed["blocks"]["end"]["label"] = "Finish"
+        create, deadlocks = WorkflowVersion.objects.create, [OperationalError(1213, "Deadlock found")]
+
+        def deadlock_once(**fields):
+            if deadlocks:
+                raise deadlocks.pop()
+            return create(**fields)
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch("workflows.starter.HERE", Path(folder)), \
+                mock.patch.object(WorkflowVersion.objects, "create", side_effect=deadlock_once):
+            Path(folder, "mail.json").write_text(json.dumps(changed))
+            mine = current_version("mail")
+        self.assertEqual((mine.number, mine.definition), (2, changed))
+        with tempfile.TemporaryDirectory() as folder, mock.patch("workflows.starter.HERE", Path(folder)), \
+                mock.patch.object(WorkflowVersion.objects, "create", side_effect=OperationalError(1213, "Deadlock")):
+            changed["blocks"]["end"]["label"] = "Done"
+            Path(folder, "mail.json").write_text(json.dumps(changed))
+            with self.assertRaises(RuntimeError):
+                current_version("mail")

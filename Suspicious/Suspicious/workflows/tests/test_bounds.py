@@ -8,6 +8,7 @@ from unittest import mock
 
 from django.test import TestCase
 
+from connectors.contrib.attachment_checks.checks import attachments
 from workflows.checks import CHECKS, FAILED
 from workflows.material import HEADERS_CUT, MAX_BODY, from_bytes
 from workflows.runner import execute
@@ -258,3 +259,16 @@ class BodyBoundsTests(TestCase):
             material = from_bytes(msg.as_bytes(), headers_trusted=True)
         self.assertFalse(material.headers_cut)
         self.assertTrue(material.sender_proven)
+
+    def test_a_cut_part_keeps_its_headers(self):
+        """A named inline text part cut to the cap is still an attachment, with its name and its charset."""
+        msg = mails._message()
+        msg.add_attachment(("\u00e9" * (MAX_BODY + 10)).encode("latin-1"), maintype="text", subtype="plain",
+                           filename="notes.txt", disposition="inline", cte="quoted-printable")
+        msg.get_payload()[1].set_param("charset", "iso-8859-1")
+        with mails.ours(), mock.patch("workflows.material.get_deny_listed_domains_set", return_value=set()):
+            material = from_bytes(msg.as_bytes())
+        self.assertTrue(material.headers_cut)
+        [part] = attachments(material.msg)
+        self.assertEqual((part.get_filename(), part.get_content_disposition()), ("notes.txt", "inline"))
+        self.assertEqual(part.get_content(), "\u00e9" * (MAX_BODY + 1))  # bodies() still sees it was cut

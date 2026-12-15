@@ -14,6 +14,7 @@ from .facts import Fact, _clip, total
 
 DANGEROUS_POINTS = 15
 SUSPICIOUS_POINTS = 6
+INCONCLUSIVE_SCORE = 5
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,7 @@ def _score(level: str, points: int) -> int:
         return min(7, 5 + max(0, points - SUSPICIOUS_POINTS) // 3)
     if level == "Safe":
         return min(4, points)
-    return 5
+    return INCONCLUSIVE_SCORE
 
 
 def score_run(data: RunInput) -> RunVerdict:

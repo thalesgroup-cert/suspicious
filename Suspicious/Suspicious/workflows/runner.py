@@ -12,7 +12,7 @@ from .checks import CHECKS, DONE, FAILED, NO_DATA, NOTHING, SKIPPED, CheckResult
 from .facts import DEFAULT_CAP, GROUP_CAPS, Fact
 from .graph import decide, ready, unreached, validate
 from .material import Item, Material, value
-from .scoring import RunInput, RunVerdict, _score, score_run
+from .scoring import INCONCLUSIVE_SCORE, RunInput, RunVerdict, score_run
 
 # the column sizes of WorkflowStep and WorkflowRun
 MAX_BLOCK, MAX_LABEL, MAX_WAY, MAX_DETAIL, MAX_REASON = 100, 200, 50, 300, 500
@@ -143,7 +143,7 @@ def execute(definition: dict, material: Material, *, layers=("base", "connector"
     problems = validate(definition, declared_outputs())
     if problems:
         reason = _text(f"The stored workflow is not valid: {problems[0].message}", MAX_REASON)
-        return RunRecord([], RunVerdict("Inconclusive", _score("Inconclusive", 0), 0, 0, INVALID, reason), {})
+        return RunRecord([], RunVerdict("Inconclusive", INCONCLUSIVE_SCORE, 0, 0, INVALID, reason), {})
     blocks = definition["blocks"]
     deadline = time.monotonic() + budget_s
     taken, outputs, steps, checks = {}, {}, [], []

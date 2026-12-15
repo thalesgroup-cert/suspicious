@@ -212,9 +212,9 @@ def _structural(entries: list[list[bytes]]) -> bytes:
 
 
 def parse(raw: bytes) -> tuple[EmailMessage, bool, bool]:
-    """(the message, whether a header was cut, whether the header block was over MAX_HEADER_BLOCK). An oversized block
-    keeps its structural headers only; each header value is cut to its cap; a check that reads a cut header cannot give
-    a clean answer."""
+    """(the message, whether a header or a body part was cut, whether the header block was over MAX_HEADER_BLOCK). An
+    oversized block keeps its structural headers only; each header value and each HTML or plain body part is cut to its
+    cap; a check that reads a cut message cannot give a clean answer."""
     end = _HEADER_END.search(raw)
     block = end.start() if end else len(raw)
     padded = block > MAX_HEADER_BLOCK
@@ -235,9 +235,10 @@ def _cut_bodies(msg) -> bool:
         kind = part.get_content_subtype()
         # the encoded payload is never shorter than its text: only a long one is decoded here
         if kind in ("html", "plain") and len(part.get_payload()) > MAX_BODY and len(text := _text_of(part)) > MAX_BODY:
-            # set_content ends it with a line end, one character past the cap: bodies() then still tells the body
-            # checks that it was not read in full
-            part.set_content(text[:MAX_BODY], subtype=kind, cte="base64")
+            # its other headers stay (a named text part is still an attachment); one character past the cap, so that
+            # bodies() still tells the body checks it was not read in full
+            del part["Content-Transfer-Encoding"]
+            part.set_payload(text[:MAX_BODY + 1], "utf-8")
             cut = True
     return cut
 

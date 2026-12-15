@@ -48,8 +48,8 @@ take up to a minute). Any other value counts as `off` and logs a warning. The Ce
 - The beat task `workflows.tasks.sweep_runs` runs every 5 minutes. It queues again a run nobody is working on, after
   10 minutes, up to 3 attempts. A run no worker picks up, the first time or again, fails after one hour.
 - A run that reaches the task's soft time limit (300 seconds) is queued again at once by the worker that ran it, not
-  after 10 minutes; on its third attempt it fails with "ran out of time". A worker killed outright (hard limit, lost
-  process) leaves the run to the sweep and its 10 minutes.
+  after 10 minutes; its one-hour "never picked up" clock starts again, and on its third attempt it fails with "ran out
+  of time". A worker killed outright (hard limit, lost process) leaves the run to the sweep and its 10 minutes.
 - Switching the mode off fails the waiting runs. Stored results stay.
 - Runs are kept `workflows.retention_days` days (default 180), then deleted with their steps by the beat task
   `workflows.tasks.delete_old_runs` (first of each month, 00:30, 1,000 runs per query). A waiting or running run is
@@ -117,8 +117,9 @@ check shares its code with the live analysis and reads a body whole (17 MB of li
 takes a few seconds).
 
 When a header or a body part was cut, every check that reads the message adds a failed result ("a header or a body
-part was too long and was cut") and the sender is not proven, so the run is at most Inconclusive. `workflow_compare`
-counts these mails with the cut headers.
+part was too long and was cut") and the sender is not proven, so the run is at most Inconclusive. A cut part keeps
+its headers, so a named text part is still read as an attachment. `workflow_compare` counts these mails, cut header or
+cut body part, under the key `with_cut_headers` (the name is kept for existing readers).
 
 ## Points
 

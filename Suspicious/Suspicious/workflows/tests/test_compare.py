@@ -9,7 +9,7 @@ from django.apps import apps
 from django.conf import settings
 from django.core import mail as django_mail
 from django.core.cache import cache
-from django.db import connection
+from django.db import OperationalError, connection
 from django.db.models import F
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
@@ -309,6 +309,21 @@ class TaskTests(Base):
         run.refresh_from_db()
         self.assertEqual((run.state, run.attempts), ("running", 2))
 
+    def test_a_run_queued_again_after_the_soft_limit_is_not_taken_as_never_picked_up(self):
+        run = self.waiting_run(created_at=timezone.now() - timedelta(minutes=50))
+        with mock.patch("workflows.runner.execute", side_effect=SoftTimeLimitExceeded()), \
+                mock.patch.object(tasks.run_workflow, "apply_async") as queued, self.assertLogs("workflows", "WARNING"):
+            tasks.run_workflow(run.pk)
+        queued.assert_called_once()
+        run.refresh_from_db()
+        self.assertEqual(run.state, "pending")
+        self.assertGreater(run.created_at, timezone.now() - timedelta(minutes=1))
+        with mock.patch.object(tasks.run_workflow, "apply_async"), \
+                mock.patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(minutes=20)):
+            tasks.sweep_runs()
+        run.refresh_from_db()
+        self.assertEqual(run.state, "pending")
+
     def test_switched_off_while_runs_wait(self):
         run = self.waiting_run()
         set_mode("off")
@@ -426,3 +441,11 @@ class RetentionTests(Base):
     def test_the_cleanup_is_scheduled(self):
         entry = settings.CELERY_BEAT_SCHEDULE["delete-old-workflow-runs"]
         self.assertEqual(entry["task"], tasks.delete_old_runs.name)
+        self.assertEqual((tasks.delete_old_runs.max_retries, tasks.delete_old_runs.acks_late), (3, True))
+
+    def test_a_failed_cleanup_is_tried_again(self):
+        with mock.patch.object(compare, "delete_old_runs", side_effect=OperationalError("gone")), \
+                mock.patch.object(tasks.delete_old_runs, "retry", side_effect=RuntimeError("retried")) as retry, \
+                self.assertRaisesMessage(RuntimeError, "retried"):
+            tasks.delete_old_runs()
+        retry.assert_called_once()

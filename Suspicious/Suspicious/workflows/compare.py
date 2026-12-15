@@ -89,7 +89,8 @@ def run(run_id: int) -> None:
         # this worker stops here: the run goes back at once, not after STALE, unless another worker claimed it since
         mine = WorkflowRun.objects.filter(pk=run_id, state=WorkflowRun.State.RUNNING, attempts=claimed.attempts)
         _fail(mine.filter(attempts__gte=MAX_ATTEMPTS), "ran out of time")
-        if mine.update(state=WorkflowRun.State.PENDING):
+        # created now: the sweep would take a run created long ago for one that no worker ever picked up
+        if mine.update(state=WorkflowRun.State.PENDING, created_at=timezone.now()):
             logger.warning("workflow run %s ran out of time on attempt %s", run_id, claimed.attempts)
             _queue(run_id)
 

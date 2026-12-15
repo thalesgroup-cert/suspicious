@@ -3,7 +3,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, OperationalError, transaction
 
 from workflows.checks import declared_outputs
 from workflows.graph import validate
@@ -31,7 +31,7 @@ def _publish(workflow: Workflow, digest: str, definition: dict) -> WorkflowVersi
                 return WorkflowVersion.objects.create(
                     workflow=workflow, number=newest.number + 1 if newest else 1, definition=definition, digest=digest,
                     note="Shipped with Suspicious")
-        except IntegrityError:
+        except (IntegrityError, OperationalError):  # the number was taken, or a deadlock (MariaDB 1213)
             continue
     raise RuntimeError(f"Starter {workflow.subject}: no free version number after {PUBLISH_TRIES} tries")
 
