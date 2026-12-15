@@ -8,11 +8,11 @@ from celery.exceptions import SoftTimeLimitExceeded
 
 from score_process.scoring.sources import SourceVerdict
 
-from .checks import CHECKS, DONE, FAILED, NO_DATA, NOTHING, SKIPPED, CheckResult, way_out
+from .checks import CHECKS, DONE, FAILED, NO_DATA, NOTHING, SKIPPED, CheckResult, declared_outputs, way_out
 from .facts import DEFAULT_CAP, GROUP_CAPS, Fact
-from .graph import decide, ready, unreached
+from .graph import decide, ready, unreached, validate
 from .material import Item, Material, value
-from .scoring import RunInput, RunVerdict, score_run
+from .scoring import RunInput, RunVerdict, _score, score_run
 
 # the column sizes of WorkflowStep and WorkflowRun
 MAX_BLOCK, MAX_LABEL, MAX_WAY, MAX_DETAIL, MAX_REASON = 100, 200, 50, 300, 500
@@ -21,6 +21,7 @@ MAX_BLOCK, MAX_LABEL, MAX_WAY, MAX_DETAIL, MAX_REASON = 100, 200, 50, 300, 500
 SAFE_NEEDS = ("base.lists", "base.origin", "base.headers", "base.conversation", "base.links", "base.link_text",
               "base.content", "base.wording", "base.domains", "base.attachments")
 BAD_SHAPE = "the check answered in a shape the runner cannot read"
+INVALID = "invalid-workflow"
 
 
 @dataclass
@@ -137,7 +138,12 @@ def _verdict(material: Material, checks: list[tuple[dict, StepRecord]]) -> RunVe
 
 
 def execute(definition: dict, material: Material, *, layers=("base", "connector"), budget_s: float = 240) -> RunRecord:
-    """``definition`` has passed ``graph.validate``. The budget is looked at between checks: none is interrupted."""
+    """The budget is looked at between checks: none is interrupted. A stored definition is validated again here (a row
+    can be changed in the database): one with a problem runs nothing and is Inconclusive."""
+    problems = validate(definition, declared_outputs())
+    if problems:
+        reason = _text(f"The stored workflow is not valid: {problems[0].message}", MAX_REASON)
+        return RunRecord([], RunVerdict("Inconclusive", _score("Inconclusive", 0), 0, 0, INVALID, reason), {})
     blocks = definition["blocks"]
     deadline = time.monotonic() + budget_s
     taken, outputs, steps, checks = {}, {}, [], []

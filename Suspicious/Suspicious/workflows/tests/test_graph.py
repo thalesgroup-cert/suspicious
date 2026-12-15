@@ -1,3 +1,4 @@
+import time
 from unittest import TestCase
 
 from workflows.graph import decide, ready, unreached, validate
@@ -332,3 +333,39 @@ class ValidateTests(TestCase):
                     {"blocks": {"start": {"type": "start"}, "c": {"type": "check", "check": ["x"], "required": "y"},
                                 "end": {"type": "end"}}, "links": []}):
             self.assertTrue(validate(bad, OUTPUTS), bad)
+
+
+def long_chain(n):
+    ids = [f"c{i}" for i in range(n)]
+    path = ["start", *ids, "end"]
+    return {"blocks": {"start": {"type": "start"}, "end": {"type": "end"}, **{i: check("base.headers") for i in ids}},
+            "links": [link(a, b) for a, b in zip(path, path[1:])]}
+
+
+def fan(n):
+    ids = [f"c{i}" for i in range(n)]
+    return {"blocks": {"start": {"type": "start"}, "end": {"type": "end"}, **{i: check("base.headers") for i in ids}},
+            "links": [link("start", i) for i in ids] + [link(i, "end") for i in ids]}
+
+
+class SizeTests(TestCase):
+    """A stored definition is read at every step of a run: one reading costs about its size, whatever the size."""
+
+    def assertQuick(self, call, limit=0.5):
+        start = time.monotonic()
+        call()
+        self.assertLess(time.monotonic() - start, limit)
+
+    def test_reading_a_large_definition_is_linear(self):
+        for name, d in (("chain", long_chain(5_000)), ("fan", fan(1_000))):
+            with self.subTest(name):
+                half = {f"c{i}": "done" for i in range(len(d["blocks"]) // 2)} | {"start": "next"}
+                self.assertQuick(lambda: ready(d, half))
+                self.assertQuick(lambda: unreached(d, half))
+
+    def test_a_definition_over_the_ceiling_is_refused_at_once(self):
+        for d in (long_chain(5_000), fan(1_000)):
+            start = time.monotonic()
+            found = validate(d, OUTPUTS)
+            self.assertLess(time.monotonic() - start, 0.5)
+            self.assertEqual([p.message for p in found], ["A workflow can have at most 60 blocks."])

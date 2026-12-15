@@ -1,3 +1,4 @@
+import time
 from dataclasses import replace
 from unittest import mock
 
@@ -7,7 +8,7 @@ from score_process.scoring.sources import SourceVerdict
 from workflows.checks import CHECKS, DONE, FAILED, SKIPPED, Check, CheckResult
 from workflows.facts import DEFAULT_CAP, GROUP_CAPS, Fact
 from workflows.material import Item, from_bytes
-from workflows.runner import BAD_SHAPE, execute
+from workflows.runner import BAD_SHAPE, INVALID, execute
 from workflows.starter import load
 
 from . import mails
@@ -226,3 +227,33 @@ class CheckShapeTests(TestCase):
                 self.assertEqual(record.verdict.points, kept)
         record = self.run_links([CheckResult(DONE, facts=[Fact("k", "some_group", 10**30, "n")])])
         self.assertEqual(record.verdict.points, DEFAULT_CAP)  # a group with no cap of its own
+
+
+class StoredDefinitionTests(TestCase):
+    """A stored definition is checked again when it runs: one that is not valid ends Inconclusive, it never raises."""
+
+    def test_an_invalid_definition_is_inconclusive_and_runs_nothing(self):
+        looped = one_check("base.links")
+        looped["links"].append({"from": "a", "way": "done", "to": "a"})
+        unknown = one_check("base.nothing")
+        for name, definition in (("empty", {}), ("a list", []), ("text", "x"), ("None", None), ("a loop", looped),
+                                 ("an unknown check", unknown), ("no blocks", {"blocks": {}, "links": []})):
+            with self.subTest(name):
+                record = execute(definition, material())
+                self.assertEqual((record.verdict.level, record.verdict.rule, record.verdict.confidence),
+                                 ("Inconclusive", INVALID, 0))
+                self.assertTrue(record.verdict.reason.startswith("The stored workflow is not valid: "))
+                self.assertEqual(record.steps, [])
+
+    def test_a_definition_over_the_block_ceiling_is_refused_quickly(self):
+        ids = [f"c{i}" for i in range(5_000)]
+        path = ["start", *ids, "end"]
+        chain = {"blocks": {"start": {"type": "start"}, "end": {"type": "end"},
+                            **{i: {"type": "check", "check": "base.lists"} for i in ids}},
+                 "links": [{"from": a, "way": "next" if a == "start" else "done", "to": b} for a, b in zip(path, path[1:])]}
+        m = material()
+        start = time.monotonic()
+        record = execute(chain, m)
+        self.assertLess(time.monotonic() - start, 2)
+        self.assertEqual(record.verdict.rule, INVALID)
+        self.assertIn("at most 60 blocks", record.verdict.reason)

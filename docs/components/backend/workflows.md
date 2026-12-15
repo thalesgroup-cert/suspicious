@@ -302,6 +302,12 @@ The first matching row decides.
 
 Confidence is the share of checks that answered, in percent. It is 100 for a deny-listed result.
 
+A stored workflow is validated again each time it runs: a version row can be changed in the database. One that is not
+valid runs no check; its run ends Inconclusive, score 5, confidence 0, rule `invalid-workflow`, with the first problem
+as its reason. A workflow has at most 60 blocks (the limit of the design). Each step of a run reads the whole graph, so
+a run costs about the square of its size: 60 blocks walk in a few milliseconds, 5,000 would take over a minute. A
+definition over 60 blocks is refused before anything else of it is read.
+
 ### No mail is Safe without a trusted server
 
 The sender is proven only when a server named in `scoring.trusted_authserv_ids` reports DMARC pass for a company sender,
