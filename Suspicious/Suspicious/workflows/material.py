@@ -44,6 +44,7 @@ MAX_DOMAINS = 20
 SORTED = 200  # links or domains whose points are worked out to pick the worst
 MAX_FOUND_LINKS = 1000  # distinct links read from a mail file; the others are only counted
 MAX_LABEL = 300
+MAX_BODY = 2_000_000  # characters of HTML, and of plain text, that the body checks read
 TYPES = {"url": "link", "domain": "domain", "mail": "address", "ip": "ip", "hash": "hash", "file": "file"}
 _DENY_SOURCE = {"link": "URL", "domain": "Domain", "address": "Mail Address"}
 _LISTED_KIND = {"link": "url", "domain": "domain", "ip": "ip", "address": "address"}
@@ -69,6 +70,8 @@ class Material:
     items_error: str = ""  # the items could not be read: no item check may say "nothing found"
     lists_error: str = ""  # the deny list could not be read: not "not listed"
     own_headers: bool = False  # the header block may be believed: not that of an uploaded file or a web upload
+    qr_code: bool | None = None  # None: no QR reading, as for a mail file
+    qr_error: str = ""
 
 
 def label(text) -> str:
@@ -175,8 +178,16 @@ def from_case(case) -> Material:
         raise
     except Exception as exc:  # noqa: BLE001
         items_error = f"the items could not be read ({type(exc).__name__})"
-    return _build(msg, error, items, case, items_error, lambda: msg is not None and ai_may_be_overruled(case),
-                  own_headers=own_headers)
+    material = _build(msg, error, items, case, items_error, lambda: msg is not None and ai_may_be_overruled(case),
+                      own_headers=own_headers)
+    try:
+        mail = getattr(case.fileOrMail, "mail", None)
+        material.qr_code = any(f["flag"] == "qr_code" for f in getattr(mail, "content_flags", None) or [])
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:  # noqa: BLE001 -- unread flags are a failed check, never "no QR code"
+        material.qr_code, material.qr_error = False, "the QR code flags could not be read"
+    return material
 
 
 def case_items(case) -> list[Item]:
@@ -189,16 +200,46 @@ def case_items(case) -> list[Item]:
     return items
 
 
+def _text_of(part) -> str:
+    try:
+        return part.get_content()
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:  # noqa: BLE001 -- an unknown charset: read the bytes as UTF-8
+        return (part.get_payload(decode=True) or b"").decode("utf-8", "replace")
+
+
 def _texts(msg):
     for part in msg.walk():
         if part.get_content_maintype() != "text" or part.get_content_disposition() == "attachment":
             continue
-        try:
-            yield part.get_content()
-        except SoftTimeLimitExceeded:
-            raise
-        except Exception:  # noqa: BLE001 -- an unknown charset: read the bytes as UTF-8
-            yield (part.get_payload(decode=True) or b"").decode("utf-8", "replace")
+        yield _text_of(part)
+
+
+def _body_parts(part):
+    """The text parts of the body: nothing of an attachment, not even the parts inside an attached mail."""
+    if part.get_content_disposition() == "attachment":
+        return
+    if part.is_multipart():
+        for child in part.get_payload():
+            yield from _body_parts(child)
+    elif part.get_content_maintype() == "text":
+        yield part
+
+
+def bodies(msg) -> tuple[list[str], list[str], bool]:
+    """(HTML parts, plain parts, truncated): at most MAX_BODY characters of each kind, attachments left out."""
+    kept = {"html": [], "plain": []}
+    room = dict.fromkeys(kept, MAX_BODY)
+    truncated = False
+    for part in _body_parts(msg):
+        kind = part.get_content_subtype()
+        if kind in kept:
+            text = _text_of(part)
+            truncated |= len(text) > room[kind]
+            kept[kind].append(text[:room[kind]])
+            room[kind] -= len(kept[kind][-1])
+    return kept["html"], kept["plain"], truncated
 
 
 def _urls(msg):

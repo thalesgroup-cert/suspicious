@@ -5,6 +5,7 @@ name only, so no mail text reaches a result; a message that could not be read fa
 """
 from __future__ import annotations
 
+import ipaddress
 import re
 from dataclasses import dataclass, field
 from typing import Callable
@@ -20,19 +21,23 @@ from connectors.contrib.misp.internal import is_company_domain
 from connectors.contrib.url_evidence import facts as url_facts
 from connectors.contrib.url_evidence.connector import URL_EVIDENCE
 from connectors.engines import ATTACHMENT_CHECKS_ANALYZER, MAIL_CONSISTENCY_ANALYZER, MAIL_SIGNALS_ANALYZER
+from mail_feeder.mail_utils import link_mismatch
 from score_process.scoring.observable_engine import score_observable
 from score_process.scoring.sources import SourceVerdict, source_verdict_from_report
 from score_process.scoring.trusted_sender import authenticated_company_sender
 from settings.config import get_config
 
 from . import material as mat
-from .facts import Fact, _clip, from_findings, from_lookalike, from_origin, from_signals, total
+from .facts import (Fact, _clip, from_findings, from_link_text, from_lookalike, from_origin, from_shortener, from_signals,
+                    total)
 from .material import Item, Material
 
 DONE, NOTHING, NO_DATA, FAILED, SKIPPED = "done", "nothing", "no_data", "failed", "skipped"  # NOTHING: nothing of that type to check
 
 _EXECUTABLE = frozenset({"executable_attachment", "double_extension", "archive_with_executable"})
 _REPORT_FIELD = {"link": "url", "domain": "domain", "address": "mail", "ip": "ip", "hash": "hash", "file": "file"}
+MAX_ANCHORS = 1000  # links of the HTML body compared with the address they show
+_ANCHOR = re.compile(r"<a[\s/]", re.IGNORECASE)
 
 
 @dataclass
@@ -131,6 +136,39 @@ def _conversation(m: Material) -> list[CheckResult]:
     return [CheckResult(DONE, outputs={"points": total(facts)}, facts=facts)]
 
 
+def _domain_of(host: str) -> str:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return link_mismatch._registrable(host)
+    return "an IP address"
+
+
+def _link_text(m: Material) -> list[CheckResult]:
+    html, _, truncated = mat.bodies(m.msg)
+    budget, found = MAX_ANCHORS, {}
+    for part in html:
+        anchors = len(_ANCHOR.findall(part))
+        if anchors and budget > 0:
+            # _find, not find_link_mismatches: that one answers "none" when it cannot parse, here that must fail
+            found.update({(f["shown"].lower(), f["target"]): f for f in link_mismatch._find(part, budget)})
+        budget -= anchors
+    first = next(iter(found.values()), None)
+    if first:
+        first = (_domain_of(link_mismatch._ADDRESS.match(first["shown"]).group(1).lower()),
+                 _domain_of(link_mismatch._host(first["target"])))
+    facts = from_link_text(first, bool(m.qr_code))
+    results = [CheckResult(DONE, outputs={"mismatches": len(found), "qr_code": bool(m.qr_code), "points": total(facts)},
+                           facts=facts, detail="QR codes are not read from a mail file" if m.qr_code is None else "")]
+    if m.qr_error:
+        results.append(CheckResult(FAILED, detail=m.qr_error))
+    if truncated:
+        results.append(CheckResult(FAILED, detail="the body was not read in full"))
+    if budget < 0:
+        results.append(CheckResult(FAILED, detail=f"links past the first {MAX_ANCHORS} were not read"))
+    return results
+
+
 def _per_item(m: Material, kind: str, judge) -> list[CheckResult]:
     """One result per item of ``kind``; an item that cannot be judged fails alone."""
     if m.items_error:
@@ -158,6 +196,7 @@ def _link(item: Item) -> CheckResult:
         keywords, watched = mat.watcher_brand()
         facts = _convert(url_facts.evaluate(mat.value(item), mat.company_domains() | watched, keywords))
         facts += from_lookalike(find_lookalike(host, mat.company_domains()), host) if host else []
+        facts += from_shortener(host)
     return CheckResult(DONE, item=item, outputs={"points": total(facts)}, facts=facts)
 
 
@@ -253,6 +292,8 @@ CHECKS: dict[str, Check] = {c.key: c for c in (
     _check("base.headers", "Headers", "base", {"points": "int", "auth_failed": "bool"}, _headers, needs_msg=True),
     _check("base.origin", "Where the mail comes from", "base", {"origin": "str", "points": "int"}, _origin, needs_msg=True),
     _check("base.conversation", "Sender and conversation", "base", {"points": "int"}, _conversation, needs_msg=True),
+    _check("base.link_text", "Shown address and QR codes", "base", {"mismatches": "int", "qr_code": "bool", "points": "int"},
+           _link_text, needs_msg=True),
     _check("base.links", "Links", "base", {"points": "int"}, _links),
     _check("base.domains", "Sender and other domains", "base", {"points": "int", "lookalike": "bool"}, _domains),
     _check("base.attachments", "Attachments", "base", {"points": "int", "executable": "bool"}, _attachments, needs_msg=True),

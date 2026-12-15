@@ -25,6 +25,8 @@ _ATTACHMENT_POINTS = {
     "type_mismatch": 10, "archive_with_executable": 10, "pdf_launch": 10, "padded_name": 10,
     "invisible_name": 6, "encrypted_archive": 4, "office_macros": 3, "pdf_active": 2, "carrier_attachment": 2,
 }
+SHORTENERS = frozenset({"bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "is.gd", "buff.ly", "rebrand.ly", "cutt.ly",
+                        "rb.gy", "shorturl.at", "t.ly"})
 _LOOKALIKE_POINTS = {"lookalike_characters": 12, "close_spelling": 10, "contains_company_name": 6, "other_tld": 3}
 _LOOKALIKE_HOW = {
     "other_tld": "the same name on another extension",
@@ -118,6 +120,23 @@ def from_origin(spoofed: bool, reply_elsewhere: str) -> list[Fact]:
         facts.append(Fact("company_reply_elsewhere", "origin", 4,
                           f"The sender says it is the company, but replies go to {_clip(reply_elsewhere)}."))
     return facts
+
+
+def from_link_text(shown_and_target: tuple[str, str] | None, qr_code: bool) -> list[Fact]:
+    """``shown_and_target``: the two registered domains of one link that shows one and goes to the other."""
+    facts = []
+    if shown_and_target:
+        shown, target = shown_and_target
+        facts.append(Fact("shown_address_differs", "shown_address", 6, f"A link shows {_clip(shown)} and goes to {_clip(target)}."))
+    if qr_code:
+        facts.append(Fact("qr_code", "qr_code", 3, "The mail holds a QR code."))
+    return facts
+
+
+def from_shortener(host: str) -> list[Fact]:
+    if host not in SHORTENERS:
+        return []
+    return [Fact("shortened_link", "shortener", 3, f"A link is shortened by {host}, which hides where it goes.")]
 
 
 def from_findings(findings: list) -> dict[str, list[Fact]]:

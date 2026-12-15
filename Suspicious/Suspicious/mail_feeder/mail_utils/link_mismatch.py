@@ -7,6 +7,7 @@ because every link of a protected mailbox points at the gateway.
 from __future__ import annotations
 
 import re
+from itertools import islice
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import tldextract
@@ -78,10 +79,14 @@ def _find(html: str, limit: int) -> list[dict[str, str]]:
     out: list[dict[str, str]] = []
     seen: set[tuple[str, str]] = set()
     for a in BeautifulSoup(html or "", "html.parser").find_all("a", href=True, limit=limit):
-        shown = " ".join(a.get_text(" ").split())
-        m = _ADDRESS.match(shown)
         href = (a["href"] or "").strip()
-        if not m or not re.match(r"^https?://", href, re.IGNORECASE):
+        if not re.match(r"^https?://", href, re.IGNORECASE):
+            continue
+        # two strings are enough: a second one puts a space in the text, which is then no address. Reading them all
+        # takes a minute on a body of unclosed <a> tags, which nest.
+        shown = " ".join(" ".join(islice(a.stripped_strings, 2)).split())
+        m = _ADDRESS.match(shown)
+        if not m:
             continue
         target = unwrap(href)
         if target is None:
