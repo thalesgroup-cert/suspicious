@@ -1,0 +1,119 @@
+"""The rules of editing a workflow: a draft per workflow, saved by revision, published as immutable versions."""
+from __future__ import annotations
+
+import hashlib
+import json
+
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from .checks import declared_outputs
+from .graph import validate
+from .models import Workflow, WorkflowChoice, WorkflowVersion
+from .starter import _publish
+
+MAX_DEFINITION = 200_000  # bytes of JSON
+SHIPPED = "Starter "  # the name of a shipped workflow starts so; current_version creates them
+
+
+class Refused(Exception):
+    def __init__(self, code: str, detail: str, **extra):
+        super().__init__(detail)
+        self.code, self.detail, self.extra = code, detail, extra
+
+
+def shipped(workflow: Workflow) -> bool:
+    return workflow.name.startswith(SHIPPED)
+
+
+def _canonical(definition) -> bytes | None:
+    """The bytes the digest is taken from, None when the value cannot be stored."""
+    try:
+        return json.dumps(definition, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
+                          allow_nan=False).encode()
+    except (TypeError, ValueError, RecursionError):  # ValueError covers a lone surrogate and NaN
+        return None
+
+
+def _unstorable(definition) -> str | None:
+    if not isinstance(definition, dict):
+        return "The workflow must be an object with blocks and links."
+    data = _canonical(definition)
+    if data is None:
+        return "The workflow holds a value that cannot be stored."
+    if len(data) > MAX_DEFINITION:
+        return f"The workflow is larger than {MAX_DEFINITION} bytes."
+    return None
+
+
+def problems(definition) -> list[dict]:
+    """Everything that stops a publication. Never raises: a person typed the definition."""
+    reason = _unstorable(definition)
+    if reason:
+        return [{"block": "", "message": reason}]
+    return [{"block": p.block, "message": p.message} for p in validate(definition, declared_outputs())]
+
+
+def _editable(workflow: Workflow) -> None:
+    if shipped(workflow):
+        raise Refused("shipped", "A shipped workflow is copied, not edited.")
+
+
+def _moved(workflow_id: int) -> Refused:
+    now = Workflow.objects.select_related("draft_by").get(pk=workflow_id)
+    return Refused("conflict", "The draft was changed since you opened it.", revision=now.draft_revision,
+                   changed_by=now.draft_by.username if now.draft_by else None, changed_at=now.draft_at)
+
+
+def create(name: str, copy_of: Workflow, user) -> Workflow:
+    name = name.strip()
+    if not 1 <= len(name) <= 100 or name.casefold().startswith(SHIPPED.strip().casefold()):
+        raise Refused("name", "A name has 1 to 100 characters and does not start with Starter.")
+    copy_of = Workflow.objects.select_related("current").get(pk=copy_of.pk)  # current may have moved since it was read
+    definition = copy_of.current.definition if copy_of.current else copy_of.draft
+    if definition is None:
+        raise Refused("invalid", "That workflow holds nothing to copy.", problems=[])
+    try:
+        with transaction.atomic():
+            return Workflow.objects.create(name=name, subject=copy_of.subject, draft=definition, draft_revision=1,
+                                           draft_by=user, draft_at=timezone.now())
+    except IntegrityError:
+        raise Refused("name", "A workflow of that name exists.") from None
+
+
+def save_draft(workflow: Workflow, definition, revision: int, user) -> tuple[int, list[dict]]:
+    """A draft with problems is saved, as work in progress; it cannot be published."""
+    _editable(workflow)
+    reason = _unstorable(definition)
+    if reason:
+        raise Refused("invalid", reason, problems=[{"block": "", "message": reason}])
+    saved = Workflow.objects.filter(pk=workflow.pk, draft_revision=revision).update(
+        draft=definition, draft_revision=revision + 1, draft_by=user, draft_at=timezone.now())
+    if not saved:
+        raise _moved(workflow.pk)
+    return revision + 1, problems(definition)
+
+
+def publish(workflow: Workflow, revision: int, note: str, user) -> WorkflowVersion:
+    """The draft as the current version. A definition published before keeps its number and becomes current again."""
+    _editable(workflow)
+    with transaction.atomic():
+        row = Workflow.objects.select_for_update().get(pk=workflow.pk)
+        if row.draft_revision != revision:
+            raise _moved(row.pk)
+        found = problems(row.draft)
+        if found:
+            raise Refused("invalid", "The workflow has problems.", problems=found)
+        digest = hashlib.sha256(_canonical(row.draft)).hexdigest()
+        version = _publish(row, digest, row.draft, note=note[:200], user=user)
+        Workflow.objects.filter(pk=row.pk).update(current=version)
+    return version
+
+
+def use(workflow: Workflow, user) -> None:
+    """Make this workflow the one its subject runs. A shipped one can be chosen again."""
+    workflow.refresh_from_db(fields=["current"])
+    if workflow.current_id is None:
+        raise Refused("invalid", "Publish the workflow before choosing it.", problems=[])
+    WorkflowChoice.objects.update_or_create(subject=workflow.subject,
+                                            defaults={"workflow": workflow, "chosen_by": user})

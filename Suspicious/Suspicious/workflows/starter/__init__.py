@@ -17,7 +17,8 @@ def load(subject: str) -> dict:
     return json.loads((HERE / f"{subject}.json").read_text(encoding="utf-8"))
 
 
-def _publish(workflow: Workflow, digest: str, definition: dict) -> WorkflowVersion:
+def _publish(workflow: Workflow, digest: str, definition: dict, note: str = "Shipped with Suspicious",
+             user=None) -> WorkflowVersion:
     """The version of ``digest``, published under the next free number. Another release may take that number between
     the read and the write: the number is read again, and only a row of this digest is ever returned."""
     for _ in range(PUBLISH_TRIES):
@@ -30,10 +31,10 @@ def _publish(workflow: Workflow, digest: str, definition: dict) -> WorkflowVersi
                 newest = workflow.versions.select_for_update().order_by("-number").first()
                 return WorkflowVersion.objects.create(
                     workflow=workflow, number=newest.number + 1 if newest else 1, definition=definition, digest=digest,
-                    note="Shipped with Suspicious")
+                    note=note, published_by=user)
         except (IntegrityError, OperationalError):  # the number was taken, or a deadlock (MariaDB 1213)
             continue
-    raise RuntimeError(f"Starter {workflow.subject}: no free version number after {PUBLISH_TRIES} tries")
+    raise RuntimeError(f"{workflow.name}: no free version number after {PUBLISH_TRIES} tries")
 
 
 def current_version(subject: str) -> WorkflowVersion:
