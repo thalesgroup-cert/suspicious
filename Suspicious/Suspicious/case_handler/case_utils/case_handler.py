@@ -1,4 +1,7 @@
 import logging
+import os
+import shutil
+from uuid import uuid4
 from pathlib import Path
 from typing import Any, Optional, Tuple, Dict, Union
 
@@ -101,7 +104,7 @@ class CaseHandler:
             return None, None, allow_listed, ""
 
         try:
-            file_inst, hash_inst = FileHandler.handle_file(file)
+            file_inst, hash_inst = FileHandler.handle_file(mail=self._keep_upload(file))
             if not file_inst or not hash_inst:
                 return file_inst, hash_inst, allow_listed, ""
 
@@ -119,6 +122,13 @@ class CaseHandler:
         except Exception:
             logger.exception("Error processing file form")
             return None, None, allow_listed, ""
+
+    def _keep_upload(self, file) -> str:
+        """Copy the upload to the case directory the worker shares: the analyzers start there, after the
+        request has ended and Django has deleted its temporary file."""
+        directory = self.base_case_path / "files" / uuid4().hex
+        directory.mkdir(parents=True)
+        return str(shutil.copy(file.temporary_file_path(), directory / os.path.basename(file.name)))
 
     def _allow_list_file(self, file_inst, hash_inst):
         file_inst.update_allow_listed()

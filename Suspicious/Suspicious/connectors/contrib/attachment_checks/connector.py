@@ -99,7 +99,7 @@ class AttachmentChecksConnector(Connector):
                                "unreadable": result["unreadable"]}]},
             data_type=DATA_TYPE_MAIL_ARCHIVE,
         )
-        return StartResult(job_id=f"attachment-checks-{uuid4().hex[:16]}", finished=finished)
+        return StartResult(job_id=f"attachment-checks-{uuid4().hex[:14]}", finished=finished)
 
     def fetch(self, job_id: str) -> FetchResult:
         return FetchResult(FETCH_GONE)  # an instant engine keeps nothing
