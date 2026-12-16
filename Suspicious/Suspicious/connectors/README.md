@@ -195,6 +195,16 @@ it declares that endpoint trusted. Pointing it at a vendor-hosted endpoint
 is a deliberate decision to send case content to that vendor. See
 `docs/specs/2026-10-14-ai-narration-openai-compatible-design.md` (and
 `2026-09-21-ai-narration-event-wiring-design.md`) for the full reasoning.
+**What the model is asked.** The prompt (`score_process/scoring/narration/prompt.py`) gives
+the fixed verdict facts, the analyzer findings as a numbered list fenced as untrusted data,
+and rules: plain text with no markdown, one paragraph of at most five short sentences
+(about 600 characters), only facts present in the data, no interpretation of a finding
+whose meaning the data does not give, "not available" for a missing result, no check
+that is not in the data, and one closing sentence on what an analyst should check next.
+Before the lock, the connector trims the answer and removes `**`, `__` and leading `#`,
+so a model that ignores the format rule still stores clean text; nothing else is cut
+except the 4,000-character cap.
+
 **Where the narration goes.** The text is checked by the verdict lock
 (`score_process/scoring/narration/verdict_lock.py`): it fails when it states
 another band or a confidence far from the case's, or, for a Suspicious,
