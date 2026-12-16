@@ -349,8 +349,8 @@ The endpoints need the `manage_workflows` permission, held by the `Admin` and `C
 - Published versions never change. Publishing a definition published before makes that version current again.
 - **Publishing does not switch what runs.** Once a workflow is chosen with `use`, its later publications run at once.
   Until a choice is made, the shipped starter runs.
-- A check the graph leaves out still counts against Safe: a mail is never Safe without the checks listed under
-  "Verdict".
+- Leaving a check out never makes a mail safer: a run that misses one of the base checks that can find something wrong
+  is never Safe (`SAFE_NEEDS` in `workflows/runner.py`).
 - `try` writes nothing, starts no analyzer and uses the stored reports only. `reports_expired` is true for a case older
   than 30 days, whose analyzer reports are deleted. It needs the analyst view of the case.
 - Creating, publishing and choosing a workflow are written to the audit log (`audit.workflows`), without the definition.
