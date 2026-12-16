@@ -23,16 +23,18 @@ PERMISSIONS: tuple[tuple[str, str], ...] = (
     ("manage_ai_model", "Retrain, shadow, promote and roll back the AI model"),
     ("read_blocklist", "Read the blocklist feed (confirmed phishing indicators for proxies, DNS and firewalls)"),
     ("grant_all_scope", 'Set a CISO profile\'s scope to "ALL" (no restriction)'),
+    ("manage_workflows", "Edit and publish analysis workflows"),
 )
 
 ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "Admin": (
         "investigate", "edit_case", "manage_settings", "view_stats", "dashboard_all_scopes",
         "view_all_submissions", "view_ai_model", "manage_ai_model", "read_blocklist", "grant_all_scope",
+        "manage_workflows",
     ),
     "CERT": (
         "investigate", "edit_case", "manage_settings", "view_stats", "dashboard_all_scopes", "view_all_submissions",
-        "read_blocklist",
+        "read_blocklist", "manage_workflows",
     ),
     "CISO": ("investigate", "view_stats", "view_scoped_submissions", "view_ai_model"),
     # A service account that polls the blocklist feed, and nothing else.
