@@ -204,6 +204,10 @@ that is not in the data, and one closing sentence on what an analyst should chec
 In the findings given to the model, e-mail addresses become `[email]` and a band word that is a
 whole token of an analyzer name is dropped (`Suspicious_Mail_Signals` is shown as `Mail_Signals`), so
 an echoed name is not read by the lock as another band; stored analyzer names do not change.
+Abuse_Finder reports (a host's abuse contact, not evidence about the mail) are left out before the
+20-report cap. The mail header analyzer's SPF/DKIM/DMARC `none` is given as "no result in the mail
+headers", and DomainMailSPFDMARC's `yes`/`no` and "SPF ok" category as "domain publishes (no) ...
+record", so neither reads as a passed or failed check. Stored reports and scoring are unchanged.
 Before the lock, the connector trims the answer and removes `**`, `__` and leading `#`,
 so a model that ignores the format rule still stores clean text; nothing else is cut
 except the 4,000-character cap.

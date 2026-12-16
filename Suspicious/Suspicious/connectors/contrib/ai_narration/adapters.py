@@ -14,6 +14,18 @@ _MAX_TAXONOMIES = 8
 _EMAIL_RX = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _BAND_TOKEN_RX = re.compile(r"(?:^|(?<=[_\-\s]))(?:safe|inconclusive|suspicious|dangerous)(?=[_\-\s]|$)[_\-\s]*",
                             re.IGNORECASE)
+# The abuse contact of a host is not evidence about the mail; the model read it as an abuse finding.
+_LEFT_OUT_PREFIXES = ("Abuse_Finder",)
+# Auth values the model read both ways ("none" as failed or as valid; "SPF ok" as a passed check).
+_HEADER_NO_RESULT = "no result in the mail headers"
+_TAG_WORDING = {
+    **{("MailHeaderAnalyzer", p, "none"): _HEADER_NO_RESULT for p in ("SPF", "DKIM", "DMARC")},
+    ("DomainMailSPF_DMARC", "SPF", "yes"): "domain publishes an SPF record",
+    ("DomainMailSPF_DMARC", "SPF", "no"): "domain publishes no SPF record",
+    ("DomainMailSPF_DMARC", "DMARC", "yes"): "domain publishes a DMARC record",
+    ("DomainMailSPF_DMARC", "DMARC", "no"): "domain publishes no DMARC record",
+}
+_DOMAIN_AUTH_CATEGORY_RX = re.compile(r"\b(SPF|DMARC) (ok|missing/invalid)\b")
 
 
 def _no_email(value) -> str:
@@ -30,24 +42,38 @@ def _taxonomy_summary(taxonomy) -> str:
     tags = []
     for t in (items or [])[:_MAX_TAXONOMIES]:
         if isinstance(t, dict):
-            tags.append(f"{t.get('namespace', '')}:{t.get('predicate', '')}={t.get('value', '')}")
+            ns, pred, value = t.get("namespace", ""), t.get("predicate", ""), t.get("value", "")
+            value = _TAG_WORDING.get((ns, pred, str(value).lower()), value)
+            tags.append(f"{ns}:{pred}={value}")
     return "; ".join(tags)
+
+
+def _category(report) -> str:
+    category = _no_email(report.category)
+    if report.analyzer.name.startswith("DomainMailSPFDMARC"):
+        category = _DOMAIN_AUTH_CATEGORY_RX.sub(
+            lambda m: f"domain publishes {'a valid' if m[2] == 'ok' else 'no valid'} {m[1]} record", category)
+    return category
 
 
 def analyzer_reports_for_prompt(case: Case) -> list[dict]:
     """Deduped, capped, allow-listed analyzer findings ready for build_prompt: name, level, category and a few
     taxonomy tags, e-mail addresses replaced by "[email]" and band words dropped from the analyzer name (the
-    model echoes names, and the lock would read "Suspicious_..." as a band). The raw ``report_full`` is never
-    passed on (it carries text an attacker wrote); build_prompt cleans and fences these strings. Shared by the manual test_ai_narration command and the on_case_finalised hook."""
+    model echoes names, and the lock would read "Suspicious_..." as a band). Abuse_Finder is left out and the
+    SPF/DKIM/DMARC values are worded so they cannot read as a passed check. The raw ``report_full`` is never
+    passed on (it carries text an attacker wrote); build_prompt cleans and fences these strings. Shared by the
+    manual test_ai_narration command and the on_case_finalised hook."""
     from api.utils.analyzer_reports import reports_for_case
     from api.views.investigations import _dedup_analyzer_reports
 
-    deduped = _dedup_analyzer_reports(reports_for_case(case))[:_MAX_REPORTS]
+    kept = [r for r in _dedup_analyzer_reports(reports_for_case(case))
+            if not r.analyzer.name.startswith(_LEFT_OUT_PREFIXES)]
+    deduped = kept[:_MAX_REPORTS]
     return [
         {
             "analyzer": _prompt_name(r.analyzer.name),
             "level": _no_email(r.level),
-            "category": _no_email(r.category),
+            "category": _category(r),
             "summary": _no_email(_taxonomy_summary(r.report_taxonomy)),
         }
         for r in deduped
