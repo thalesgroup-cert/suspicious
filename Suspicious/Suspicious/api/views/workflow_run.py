@@ -53,15 +53,22 @@ def _not_reached(definition, reached) -> list[str]:
             if block.get("type") == "check" and ident not in reached]
 
 
+def report(definition: dict, step_rows) -> dict:
+    """The checks of a run from its step rows in order, saved or not."""
+    checks = [list(rows) for _, rows in groupby(step_rows, key=lambda r: r.position)]
+    return {
+        "duration_ms": sum(rows[0].duration_ms for rows in checks),  # every row of a check repeats its time
+        "steps": [_step(rows) for rows in checks if rows[0].status],  # decisions and ends have no status
+        "not_reached": _not_reached(definition, {rows[0].block for rows in checks}),
+    }
+
+
 def _payload(run: WorkflowRun) -> dict:
-    checks = [list(rows) for _, rows in groupby(run.steps.order_by("position", "pk"), key=lambda r: r.position)]
     return {
         "workflow": run.version.workflow.name, "version": run.version.number, "finished_at": run.finished_at,
-        "duration_ms": sum(rows[0].duration_ms for rows in checks),  # every row of a check repeats its time
         "today": run.current_result, "level": run.level, "score": run.score, "confidence": run.confidence,
         "points": run.points, "rule": run.rule, "reason": run.reason, "left_out": run.left_out,
-        "steps": [_step(rows) for rows in checks if rows[0].status],  # decisions and ends have no status
-        "not_reached": _not_reached(run.version.definition, {rows[0].block for rows in checks}),
+        **report(run.version.definition, run.steps.order_by("position", "pk")),
     }
 
 

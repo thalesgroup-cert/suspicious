@@ -1,21 +1,33 @@
 """The workflow editor: list, copy, save drafts, publish, choose the running one. The rules are in workflows.editing."""
 from __future__ import annotations
 
+from datetime import timedelta
+
+from django.core.cache import cache
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
+from rest_framework.exceptions import NotFound
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from api.audit import log_workflow_change
+from api.permissions.submissions import has_elevated_view
 from api.permissions.workflows import CanManageWorkflows
 from api.views.downloads import get_request_ip
+from api.views.workflow_run import report
+from case_handler.models import Case
+from profiles.profiles_utils.scope import scoped_case_queryset
+from score_process.replay import road_of
 from workflows import editing, graph
 from workflows.checks import CHECKS
-from workflows.compare import mode
-from workflows.models import Workflow, WorkflowChoice
+from workflows.compare import _rows, mode
+from workflows.material import from_case
+from workflows.models import Workflow, WorkflowChoice, WorkflowRun
+from workflows.runner import execute
 from workflows.starter import current_version
 
 
@@ -32,6 +44,14 @@ class DraftSerializer(serializers.Serializer):
 class PublishSerializer(serializers.Serializer):
     revision = serializers.IntegerField(min_value=0)
     note = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+
+
+class TrySerializer(serializers.Serializer):
+    case_id = serializers.IntegerField(min_value=1)
+
+
+TRY_BUDGET_S = 30  # a try holds a web worker
+REPORTS_KEPT = timedelta(days=30)  # the default of tasp.cron.cleanup.delete_old_analyzer_reports
 
 
 def _name(user) -> str | None:
@@ -156,3 +176,40 @@ class WorkflowUseView(_WorkflowView):
         editing.use(workflow, request.user)
         self.audit("use", workflow.pk, workflow.current.number)
         return Response(status=204)
+
+
+class WorkflowTryView(_WorkflowView):
+    """The saved draft, or the current definition, run on a past mail case. Nothing is written."""
+
+    @extend_schema(request=TrySerializer, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request, pk: int):
+        workflow = self.workflow(pk)
+        case_id = self.body(TrySerializer)["case_id"]
+        cases = Case.objects.select_related("fileOrMail", "nonFileIocs")
+        case = scoped_case_queryset(cases, request.user).filter(pk=case_id).first()
+        # A user on their own submission is its reporter, not its analyst. One answer for all three.
+        if case is None or not has_elevated_view(request.user, case) or road_of(case) != "mail":
+            raise NotFound("Investigation not found.")
+        definition = workflow.draft
+        if definition is None and workflow.current:
+            definition = workflow.current.definition
+        found = editing.problems(definition)
+        if found:
+            raise editing.Refused("invalid", "The workflow has problems.", problems=found)
+        pending = f"workflow_try:pending:{request.user.pk}"
+        if not cache.add(pending, 1, TRY_BUDGET_S * 4):  # expires if the worker is killed
+            return Response({"detail": "Your previous try is still running."}, status=429)
+        try:
+            record = execute(definition, from_case(case), budget_s=TRY_BUDGET_S)
+        finally:
+            cache.delete(pending)
+        verdict, current = record.verdict, workflow.current
+        return Response({
+            "workflow": workflow.name,
+            "version": current.number if current and current.definition == definition else None,
+            "finished_at": timezone.now(), "today": case.results, "level": verdict.level, "score": verdict.score,
+            "confidence": verdict.confidence, "points": verdict.points, "rule": verdict.rule,
+            "reason": verdict.reason, "left_out": record.left_out,
+            **report(definition, _rows(WorkflowRun(), record.steps)),
+            "reports_expired": case.creation_date < timezone.now() - REPORTS_KEPT,
+        })

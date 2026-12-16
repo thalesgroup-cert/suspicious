@@ -1,10 +1,15 @@
 """The workflow editing API: who may use it, drafts and publishing, and trying a draft on a past case."""
+from unittest import mock
+
+from django.contrib.auth.models import Group, Permission
 from django.test import TestCase, override_settings
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from api.tests.test_ciso_submission_scope import _user
+from api.tests.test_ciso_submission_scope import CisoSubmissionScopeBase, _user
 from profiles.roles import has_role_permission, sync_role_permissions
+from workflows.material import from_bytes
+from workflows.models import WorkflowRun, WorkflowStep
 from workflows.starter import current_version
 
 
@@ -65,3 +70,46 @@ class WorkflowApiTests(TestCase):
         got = self.client.get(self.url("workflow-blocks")).data
         self.assertIn("base.lists", [c["key"] for c in got["checks"]])
         self.assertEqual(got["max_blocks"], 60)
+
+
+MAIL = b"From: a@b.example\nSubject: s\n\nhello\n"
+
+
+@override_settings(ROOT_URLCONF="suspicious.urls")
+class TryTests(CisoSubmissionScopeBase):
+    def setUp(self):
+        super().setUp()
+        sync_role_permissions()
+        self.starter = current_version("mail").workflow
+        self.as_user(_user("try_cert", groups=["CERT"]))
+
+    def post(self, case_id):
+        url = reverse("workflow-try", args=[self.starter.pk])
+        return self.client.post(url, {"case_id": case_id}, format="json")
+
+    def test_try_answers_a_report_and_writes_nothing(self):
+        before = (WorkflowRun.objects.count(), WorkflowStep.objects.count(), self.in_scope.results)
+        with mock.patch("api.views.workflows.road_of", return_value="mail"), \
+                mock.patch("api.views.workflows.from_case", return_value=from_bytes(MAIL)):
+            got = self.post(self.in_scope.pk)
+        self.in_scope.refresh_from_db()
+        self.assertEqual(got.status_code, 200)
+        self.assertTrue(got.data["steps"])
+        self.assertIn(got.data["level"], ("Safe", "Inconclusive", "Suspicious", "Dangerous"))
+        self.assertEqual((WorkflowRun.objects.count(), WorkflowStep.objects.count(), self.in_scope.results), before)
+
+    def test_try_hides_missing_and_non_mail_cases_alike(self):
+        for case_id, road in ((999999, "mail"), (self.in_scope.pk, "ioc")):
+            with mock.patch("api.views.workflows.road_of", return_value=road):
+                got = self.post(case_id)
+            self.assertEqual((got.status_code, got.data["detail"]), (404, "Investigation not found."))
+
+    def test_the_reporter_of_a_case_gets_the_same_404_as_for_a_missing_one(self):
+        self.ciso.groups.add(Group.objects.get(name="CISO"))
+        self.ciso.groups.get(name="CISO").permissions.add(Permission.objects.get(codename="manage_workflows"))
+        self.in_scope.reporter = self.ciso
+        self.in_scope.save(update_fields=["reporter"])
+        self.as_user(self.ciso)
+        with mock.patch("api.views.workflows.road_of", return_value="mail"):
+            got = self.post(self.in_scope.pk)
+        self.assertEqual((got.status_code, got.data["detail"]), (404, "Investigation not found."))

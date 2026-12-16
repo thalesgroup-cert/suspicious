@@ -98,6 +98,7 @@ from api.views.workflows import (
     WorkflowDraftView,
     WorkflowListView,
     WorkflowPublishView,
+    WorkflowTryView,
     WorkflowUseView,
     WorkflowVersionView,
 )
@@ -192,6 +193,7 @@ urlpatterns = [
     path("workflows/<int:pk>/publish/", WorkflowPublishView.as_view(), name="workflow-publish"),
     path("workflows/<int:pk>/versions/<int:number>/", WorkflowVersionView.as_view(), name="workflow-version"),
     path("workflows/<int:pk>/use/", WorkflowUseView.as_view(), name="workflow-use"),
+    path("workflows/<int:pk>/try/", WorkflowTryView.as_view(), name="workflow-try"),
 
     path("submit/config/", SubmitConfigView.as_view(), name="submit-config"),
     path("submit/url/", SubmitUrlView.as_view(), name="submit-url"),
