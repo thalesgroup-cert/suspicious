@@ -45,6 +45,10 @@ class ConnectorTests(SimpleTestCase):
         self.assertTrue(any("double extension" in n for n in full["notes"]))
         self.assertEqual(full["attachments"][0]["real"], "exe")
 
+    def test_the_job_id_fits_the_ledger(self):
+        out = start(mail(("invoice.pdf.exe", PE, "application/octet-stream")))
+        engines.ledger_ids("attachment_checks", out.job_id, ATTACHMENT_CHECKS)  # ValueError over 50 characters
+
     def test_a_clean_attachment_gets_no_report(self):
         self.assertIsNone(start(mail(("report.pdf", PDF, "application/pdf"))))
 
