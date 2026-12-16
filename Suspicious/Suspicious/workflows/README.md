@@ -15,6 +15,7 @@ Documentation: [docs/components/backend/workflows.md](../../../docs/components/b
 | `scoring.py` | The verdict table |
 | `runner.py` | One walk through a workflow |
 | `compare.py` | Compare mode: start, run, sweep |
+| `editing.py` | Drafts, publishing, choosing the running workflow (API in `api/views/workflows.py`) |
 | `measure.py` | Counts on labelled mails (`manage.py workflow_compare`) |
 | `starter/` | The shipped mail workflow |
 

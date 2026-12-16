@@ -2,7 +2,8 @@
 
 A workflow is a graph of checks and decisions that reads one message and gives a verdict. Suspicious ships one, the
 starter mail workflow (`workflows/starter/mail.json`). It can only run in **compare mode**, beside today's analysis.
-It does not decide anything yet.
+It does not decide anything yet. Copies of it can be edited through the API (see "Editing workflows"); there is no
+editor page yet.
 
 ## What compare mode does
 
@@ -326,6 +327,34 @@ every artifact of the case is allow-listed or the company's own, and nothing is 
 `scoring.trusted_authserv_ids` is empty, no mail is Safe.** A mail file is never proven either, because anyone can write
 its headers. A case from a web upload is never proven, for the same reason.
 
+## Editing workflows
+
+The endpoints need the `manage_workflows` permission, held by the `Admin` and `CERT` groups. Only mail workflows exist.
+
+| Method and path (under `/api/`) | Does |
+|---|---|
+| `GET workflows/` | The mode and every workflow, with the one that runs |
+| `POST workflows/` `{name, copy_of}` | A copy of a workflow, as a draft |
+| `GET workflows/blocks/` | The checks a block can name, their outputs, and what a decision can compare |
+| `GET workflows/<id>/` | The draft, its revision and the published versions |
+| `PUT workflows/<id>/draft/` `{definition, revision}` | Saves the draft and lists its problems |
+| `POST workflows/<id>/publish/` `{revision, note}` | The draft as the current version |
+| `GET workflows/<id>/versions/<number>/` | One published definition |
+| `POST workflows/<id>/use/` | Makes this the workflow compare mode runs |
+| `POST workflows/<id>/try/` `{case_id}` | Runs the draft on a past mail case |
+
+- The shipped workflow is copied, never edited. It can be chosen again at any time.
+- A save names the revision it started from. When the draft has moved, it is refused (409) and says who changed it.
+- A draft with problems is saved but cannot be published. A definition is at most 200,000 bytes and 60 blocks.
+- Published versions never change. Publishing a definition published before makes that version current again.
+- **Publishing does not switch what runs.** Once a workflow is chosen with `use`, its later publications run at once.
+  Until a choice is made, the shipped starter runs.
+- A check the graph leaves out still counts against Safe: a mail is never Safe without the checks listed under
+  "Verdict".
+- `try` writes nothing, starts no analyzer and uses the stored reports only. `reports_expired` is true for a case older
+  than 30 days, whose analyzer reports are deleted. It needs the analyst view of the case.
+- Creating, publishing and choosing a workflow are written to the audit log (`audit.workflows`), without the definition.
+
 ## Reading the case section
 
 The investigation page shows **Workflow comparison** when a run is done for the case, to users with the analyst view of
@@ -346,7 +375,7 @@ Django admin.
 ## Measuring
 
 `workflow_compare` runs the workflow on labelled mails and prints counts. It writes nothing to the database and shows
-nothing of a mail. It uses the published starter version, or the shipped file when none is published yet. It does not
+nothing of a mail. It uses the chosen workflow, else the published starter version, else the shipped file. It does not
 need compare mode to be on.
 
 ```bash
