@@ -9,7 +9,8 @@ from django.utils import timezone
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
-from rest_framework.exceptions import NotFound
+from rest_framework.exceptions import NotFound, ParseError
+from rest_framework.parsers import JSONParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -87,8 +88,19 @@ def _detail(pk: int) -> dict:
                           "published_at": v.published_at} for v in versions]}
 
 
+class _Parser(JSONParser):
+    """A body nested too deep is the client's mistake: json raises RecursionError, which DRF does not catch."""
+
+    def parse(self, stream, media_type=None, parser_context=None):
+        try:
+            return super().parse(stream, media_type, parser_context)
+        except RecursionError:
+            raise ParseError("The body is nested too deep.") from None
+
+
 class _WorkflowView(APIView):
     permission_classes = [IsAuthenticated, CanManageWorkflows]
+    parser_classes = [_Parser]
 
     def handle_exception(self, exc):
         if isinstance(exc, editing.Refused):

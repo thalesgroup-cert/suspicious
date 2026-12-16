@@ -10,10 +10,9 @@ from django.utils import timezone
 from .checks import declared_outputs
 from .graph import validate
 from .models import Workflow, WorkflowChoice, WorkflowVersion
-from .starter import _publish
+from .starter import SHIPPED, _publish
 
 MAX_DEFINITION = 200_000  # bytes of JSON
-SHIPPED = "Starter "  # the name of a shipped workflow starts so; current_version creates them
 
 
 class Refused(Exception):

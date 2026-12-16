@@ -13,7 +13,7 @@ from score_process.management.commands.score_replay import _rate_line
 from workflows import measure
 from workflows.checks import CHECKS
 from workflows.models import Workflow, WorkflowChoice
-from workflows.starter import HERE, load
+from workflows.starter import HERE, SHIPPED, load
 
 LABELS = ("Safe", "Unwanted", "Dangerous")
 LEVELS = ("Safe", "Inconclusive", "Suspicious", "Dangerous")
@@ -25,7 +25,7 @@ NO_REPUTATION = "The reputation check is always skipped for mail files: no repor
 def _definition() -> tuple[dict, str]:
     """The chosen workflow's published version, else the starter's, else the shipped file: nothing is published here."""
     choice = WorkflowChoice.objects.select_related("workflow__current").filter(subject="mail").first()
-    if choice and choice.workflow.current:
+    if choice and choice.workflow.current and not choice.workflow.name.startswith(SHIPPED):
         version = choice.workflow.current
         return version.definition, f"{choice.workflow.name}, version {version.number}"
     workflow = Workflow.objects.filter(name="Starter mail").select_related("current").first()

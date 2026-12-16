@@ -66,6 +66,11 @@ class WorkflowApiTests(TestCase):
             self.assertEqual(got.status_code, 400, body)
         self.assertEqual(self.client.get(self.url("workflow-detail", 999999)).status_code, 404)
 
+    def test_a_body_nested_too_deep_is_a_400(self):
+        body = '{"revision": 0, "definition": ' + "[" * 200_000 + "]" * 200_000 + "}"
+        got = self.client.put(self.url("workflow-draft", self.starter.pk), body, content_type="application/json")
+        self.assertEqual(got.status_code, 400)
+
     def test_blocks_lists_every_check(self):
         got = self.client.get(self.url("workflow-blocks")).data
         self.assertIn("base.lists", [c["key"] for c in got["checks"]])

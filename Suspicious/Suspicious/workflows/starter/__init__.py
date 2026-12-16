@@ -11,6 +11,7 @@ from workflows.models import Workflow, WorkflowChoice, WorkflowVersion
 
 HERE = Path(__file__).parent
 PUBLISH_TRIES = 5
+SHIPPED = "Starter "  # the name of a shipped workflow starts so
 
 
 def load(subject: str) -> dict:
@@ -43,7 +44,7 @@ def current_version(subject: str) -> WorkflowVersion:
     ``current`` is the newest published version: two releases running side by side each run their own file
     and do not flip it back and forth."""
     digest = hashlib.sha256((HERE / f"{subject}.json").read_bytes()).hexdigest()
-    workflow, _ = Workflow.objects.get_or_create(name=f"Starter {subject}", defaults={"subject": subject})
+    workflow, _ = Workflow.objects.get_or_create(name=f"{SHIPPED}{subject}", defaults={"subject": subject})
     version = workflow.versions.filter(digest=digest).order_by("-number").first()
     if version is None:
         definition = load(subject)
@@ -60,8 +61,9 @@ def current_version(subject: str) -> WorkflowVersion:
 
 
 def running_version(subject: str) -> WorkflowVersion:
-    """The version a run of ``subject`` uses: the chosen workflow's, else the starter's."""
+    """The version a run of ``subject`` uses: the chosen workflow's, else the starter's. A chosen starter is this
+    release's file, not the version that was current when it was chosen."""
     choice = WorkflowChoice.objects.select_related("workflow__current").filter(subject=subject).first()
-    if choice and choice.workflow.current:
+    if choice and choice.workflow.current and not choice.workflow.name.startswith(SHIPPED):
         return choice.workflow.current
     return current_version(subject)
