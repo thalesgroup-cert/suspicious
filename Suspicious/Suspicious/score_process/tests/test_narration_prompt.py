@@ -102,3 +102,8 @@ class BuildPromptTest(SimpleTestCase):
         prompt = build_prompt(VERDICT, reports)
         self.assertIn("<<<FINDINGS\n1. A: level=x; category=c; findings=s\n2. B: level=y; category=none; "
                       "findings=none\nFINDINGS>>>", prompt)
+
+    def test_band_words_are_reserved_for_the_verdict(self):
+        self.assertIn("Use the words Safe, Inconclusive, Suspicious and Dangerous only to state the verdict band, "
+                      "never as ordinary adjectives for findings, links, addresses or senders.",
+                      build_prompt(VERDICT, []))

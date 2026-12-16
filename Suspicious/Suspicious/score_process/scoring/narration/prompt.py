@@ -30,6 +30,8 @@ _INSTRUCTIONS = (
     "finding whose meaning is not given in the data: repeat it as written or leave it out. "
     "When a result is missing, say it is not available, never that it failed or is absent. "
     "Never mention a check that is not in the data. "
+    "Use the words Safe, Inconclusive, Suspicious and Dangerous only to state the verdict band, "
+    "never as ordinary adjectives for findings, links, addresses or senders. "
     "Format: plain text, no markdown, no headings, no bold, no lists; one paragraph of "
     "at most five short sentences (about 600 characters). "
     "Give no advice except one closing sentence naming what an analyst should check next, "
