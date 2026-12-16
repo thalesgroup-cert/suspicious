@@ -13,6 +13,7 @@ and are the actual trust boundary."""
 from __future__ import annotations
 
 import logging
+import re
 
 from time import monotonic
 
@@ -152,7 +153,7 @@ class AiNarrationConnector(Connector):
         provider_name, generate = select_auto_provider(self.config)
 
         def attempt_once(config: dict) -> tuple[str, ValidationResult]:
-            text = (generate(prompt, config) or "").strip()  # empty output is a failed generation
+            text = _plain(generate(prompt, config) or "")  # empty output is a failed generation
             if not text:
                 return text, ValidationResult(passed=False, reasons=["empty narration"])
             return text, validate_narration(text, verdict)
@@ -195,6 +196,14 @@ class AiNarrationConnector(Connector):
         _rerender_archive(case)
 
     on_case_reassessed = on_case_finalised  # a rescore that changed the verdict gets a new narration too
+
+
+_MARKUP_RX = re.compile(r"\*\*|__|^[ \t]*#+[ \t]*", re.MULTILINE)
+
+
+def _plain(text: str) -> str:
+    """The text without markdown bold/underline marks or heading hashes, trimmed: the UI shows plain text."""
+    return _MARKUP_RX.sub("", text).strip()
 
 
 def _cap(text: str) -> str:
