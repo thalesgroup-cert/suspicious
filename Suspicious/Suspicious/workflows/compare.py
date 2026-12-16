@@ -41,12 +41,12 @@ def start_safely(case) -> None:
     try:
         from score_process.replay import road_of
 
-        from .starter import current_version
+        from .starter import running_version
 
         if mode("mail") != COMPARE or road_of(case) != "mail":  # off costs no query
             return
         with transaction.atomic():  # a savepoint: a failed write leaves the caller's transaction usable
-            run = WorkflowRun.objects.create(case=case, version=current_version("mail"), mode=COMPARE)
+            run = WorkflowRun.objects.create(case=case, version=running_version("mail"), mode=COMPARE)
             transaction.on_commit(lambda: _queue(run.pk))
     except Exception:  # noqa: BLE001
         logger.exception("could not start the compare run of case %s", getattr(case, "pk", "?"))

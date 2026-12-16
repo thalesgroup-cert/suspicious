@@ -7,7 +7,7 @@ from django.db import IntegrityError, OperationalError, transaction
 
 from workflows.checks import declared_outputs
 from workflows.graph import validate
-from workflows.models import Workflow, WorkflowVersion
+from workflows.models import Workflow, WorkflowChoice, WorkflowVersion
 
 HERE = Path(__file__).parent
 PUBLISH_TRIES = 5
@@ -56,3 +56,11 @@ def current_version(subject: str) -> WorkflowVersion:
     if workflow.current_id != newest.pk:
         Workflow.objects.filter(pk=workflow.pk).update(current=newest)
     return version
+
+
+def running_version(subject: str) -> WorkflowVersion:
+    """The version a run of ``subject`` uses: the chosen workflow's, else the starter's."""
+    choice = WorkflowChoice.objects.select_related("workflow__current").filter(subject=subject).first()
+    if choice and choice.workflow.current:
+        return choice.workflow.current
+    return current_version(subject)

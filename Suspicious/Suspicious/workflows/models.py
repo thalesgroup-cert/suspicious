@@ -12,6 +12,11 @@ class Workflow(models.Model):
     name = models.CharField(max_length=100, unique=True)
     subject = models.CharField(max_length=10, choices=Subject.choices)
     current = models.ForeignKey("WorkflowVersion", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    draft = models.JSONField(null=True, blank=True)
+    draft_revision = models.PositiveIntegerField(default=0)  # a save names the revision it started from
+    draft_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                 related_name="+")
+    draft_at = models.DateTimeField(null=True, blank=True)
 
 
 class WorkflowVersion(models.Model):
@@ -26,6 +31,16 @@ class WorkflowVersion(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["workflow", "number"], name="workflow_version_number")]
+
+
+class WorkflowChoice(models.Model):
+    """The workflow a subject runs. No row means the shipped starter."""
+
+    subject = models.CharField(max_length=10, choices=Workflow.Subject.choices, unique=True)
+    workflow = models.ForeignKey(Workflow, on_delete=models.CASCADE, related_name="+")
+    chosen_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                  related_name="+")
+    chosen_at = models.DateTimeField(auto_now=True)
 
 
 class WorkflowRun(models.Model):
