@@ -9,7 +9,7 @@ from django.test import SimpleTestCase, TestCase
 from case_handler.models import Case, ObservableGroup
 from connectors.base import CaseEvent, EVENT_CASE_FINALISED, EVENT_CASE_MODIFIED, EVENT_CASE_REASSESSED
 from connectors.contrib.ai_narration.adapters import current_narration, verdict_key
-from connectors.contrib.ai_narration.connector import AiNarrationConnector
+from connectors.contrib.ai_narration.connector import AiNarrationConnector, _plain
 from connectors.contrib.ai_narration.select import PROVIDERS
 from connectors.models import ConnectorState
 from connectors.registry import registry
@@ -354,6 +354,12 @@ class AiNarrationReviewFollowUpTest(TestCase):
         self.assertTrue(text.endswith("word"))
 
     @provider_mock("ollama")
+    def test_markdown_is_stripped_before_storing(self, mock_generate):
+        mock_generate.return_value = "## Summary\n**This case is Dangerous**: a source confirmed it malicious."
+        self._run()
+        self.assertEqual(self.case.narration["text"], "Summary\nThis case is Dangerous: a source confirmed it malicious.")
+
+    @provider_mock("ollama")
     def test_storing_queues_only_the_markdown_report_rerender(self, mock_generate):
         ConnectorState.objects.update_or_create(name="markdown_report", defaults={"enabled": True})
         mock_generate.return_value = self._PASS
@@ -407,6 +413,19 @@ class AiNarrationReviewFollowUpTest(TestCase):
         self._run()
         self.assertEqual(Case.objects.get(pk=self.case.pk).narration["verdict"][1], 22 / 3)
         self.assertIsNotNone(current_narration(Case.objects.get(pk=self.case.pk)))
+
+
+class PlainTextTest(SimpleTestCase):
+    def test_removes_markdown_emphasis_and_heading_marks(self):
+        raw = "  ## Summary\n**This case is Dangerous** with __score__ 9.\n# Next\n  ### Check the link.  "
+        self.assertEqual(_plain(raw), "Summary\nThis case is Dangerous with score 9.\nNext\nCheck the link.")
+
+    def test_leaves_plain_text_alone(self):
+        text = "Score 9 of 10, confidence 88. Issue #4 and a*b stay."
+        self.assertEqual(_plain(text), text)
+
+    def test_markup_only_output_is_empty(self):
+        self.assertEqual(_plain(" **\n# __ \n"), "")
 
 
 class AiNarrationProviderDispatchTest(TestCase):
