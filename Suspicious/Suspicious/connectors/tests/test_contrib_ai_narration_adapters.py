@@ -105,3 +105,33 @@ class AnalyzerReportsForPromptTest(TestCase):
                 level="info", confidence=0, score=0, report_summary={}, report_taxonomy=tax or {}, report_full={},
             )
             self.assertEqual(len(analyzer_reports_for_prompt(self.case)), 1)
+
+    def _one(self, name="GTI_Lookup", **fields):
+        AnalyzerReport.objects.all().delete()
+        analyzer, _ = Analyzer.objects.get_or_create(name=name, defaults={"analyzer_cortex_id": name, "tier": 1})
+        defaults = {"level": "info", "confidence": 0, "score": 0, "report_summary": {}, "report_taxonomy": {},
+                    "report_full": {}}
+        AnalyzerReport.objects.create(cortex_job_id=f"j-{name}", type="ip", status="Success", analyzer=analyzer,
+                                      ip=self.ip, **{**defaults, **fields})
+        (row,) = analyzer_reports_for_prompt(self.case)
+        return row
+
+    def test_band_words_are_dropped_from_the_analyzer_name_only(self):
+        cases = {
+            "Suspicious_Mail_Signals": "Mail_Signals", "suspicious_url_evidence": "url_evidence",
+            "Mail_Dangerous-Check": "Mail_Check", "Safe Inconclusive Lookup": "Lookup",
+            "SafeLink_Check": "SafeLink_Check", "Suspicious": "analyzer",
+        }
+        for name, shown in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(self._one(name)["analyzer"], shown)
+        self.assertTrue(Analyzer.objects.filter(name="Suspicious_Mail_Signals").exists())  # the real name is kept
+
+    def test_email_addresses_are_replaced_in_every_field(self):
+        tax = [{"namespace": "Abuse", "predicate": "Address", "value": "abuse@host.example"}]
+        row = self._one("Finder a.b@x.example", level="info", category="mail first.last+tag@sub.example.org",
+                        report_taxonomy=tax)
+        self.assertNotIn("@", json.dumps(row))
+        self.assertEqual(row["summary"], "Abuse:Address=[email]")
+        self.assertEqual(row["category"], "mail [email]")
+        self.assertEqual(row["analyzer"], "Finder [email]")

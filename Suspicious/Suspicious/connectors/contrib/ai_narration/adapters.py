@@ -4,11 +4,24 @@ re-derives the verdict -- reads only fields the scoring engines already
 wrote."""
 from __future__ import annotations
 
+import re
+
 from case_handler.models import Case
 
 _KNOWN_BANDS = ("Safe", "Suspicious", "Dangerous", "Inconclusive")
 _MAX_REPORTS = 20
 _MAX_TAXONOMIES = 8
+_EMAIL_RX = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_BAND_TOKEN_RX = re.compile(r"(?:^|(?<=[_\-\s]))(?:safe|inconclusive|suspicious|dangerous)(?=[_\-\s]|$)[_\-\s]*",
+                            re.IGNORECASE)
+
+
+def _no_email(value) -> str:
+    return _EMAIL_RX.sub("[email]", str(value or ""))
+
+
+def _prompt_name(name: str) -> str:
+    return _BAND_TOKEN_RX.sub("", _no_email(name)).strip("_- ") or "analyzer"
 
 
 def _taxonomy_summary(taxonomy) -> str:
@@ -23,18 +36,19 @@ def _taxonomy_summary(taxonomy) -> str:
 
 def analyzer_reports_for_prompt(case: Case) -> list[dict]:
     """Deduped, capped, allow-listed analyzer findings ready for build_prompt: name, level, category and a few
-    taxonomy tags. The raw ``report_full`` is never passed on (it carries text an attacker wrote); build_prompt
-    cleans and fences these strings. Shared by the manual test_ai_narration command and the on_case_finalised hook."""
+    taxonomy tags, e-mail addresses replaced by "[email]" and band words dropped from the analyzer name (the
+    model echoes names, and the lock would read "Suspicious_..." as a band). The raw ``report_full`` is never
+    passed on (it carries text an attacker wrote); build_prompt cleans and fences these strings. Shared by the manual test_ai_narration command and the on_case_finalised hook."""
     from api.utils.analyzer_reports import reports_for_case
     from api.views.investigations import _dedup_analyzer_reports
 
     deduped = _dedup_analyzer_reports(reports_for_case(case))[:_MAX_REPORTS]
     return [
         {
-            "analyzer": r.analyzer.name,
-            "level": r.level,
-            "category": r.category or "",
-            "summary": _taxonomy_summary(r.report_taxonomy),
+            "analyzer": _prompt_name(r.analyzer.name),
+            "level": _no_email(r.level),
+            "category": _no_email(r.category),
+            "summary": _no_email(_taxonomy_summary(r.report_taxonomy)),
         }
         for r in deduped
     ]

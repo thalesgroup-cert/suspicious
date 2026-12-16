@@ -201,6 +201,9 @@ and rules: plain text with no markdown, one paragraph of at most five short sent
 (about 600 characters), only facts present in the data, no interpretation of a finding
 whose meaning the data does not give, "not available" for a missing result, no check
 that is not in the data, and one closing sentence on what an analyst should check next.
+In the findings given to the model, e-mail addresses become `[email]` and a band word that is a
+whole token of an analyzer name is dropped (`Suspicious_Mail_Signals` is shown as `Mail_Signals`), so
+an echoed name is not read by the lock as another band; stored analyzer names do not change.
 Before the lock, the connector trims the answer and removes `**`, `__` and leading `#`,
 so a model that ignores the format rule still stores clean text; nothing else is cut
 except the 4,000-character cap.
