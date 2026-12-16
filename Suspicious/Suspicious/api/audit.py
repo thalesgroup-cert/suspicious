@@ -42,3 +42,15 @@ def log_case_question(*, user, case_id, outcome, ip):
         "CASE_QUESTION",
         extra={"username": user.username, "case_id": case_id, "outcome": outcome, "ip_address": ip},
     )
+
+
+workflow_audit_logger = logging.getLogger("audit.workflows")
+
+
+def log_workflow_change(*, user, action, workflow_id, version, ip):
+    """One line per workflow created, published or chosen (action: create | publish | use). Never the definition."""
+    workflow_audit_logger.info(
+        "WORKFLOW_CHANGE",
+        extra={"username": user.username, "action": action, "workflow_id": workflow_id, "version": version,
+               "ip_address": ip},
+    )

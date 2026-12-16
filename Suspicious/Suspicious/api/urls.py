@@ -92,6 +92,15 @@ from api.views.connectors import (
 from api.views.lookup import ObservableLookupView
 from api.views.url_analysis import SubmissionUrlAnalyzeView
 from api.views.workflow_run import WorkflowRunView
+from api.views.workflows import (
+    WorkflowBlocksView,
+    WorkflowDetailView,
+    WorkflowDraftView,
+    WorkflowListView,
+    WorkflowPublishView,
+    WorkflowUseView,
+    WorkflowVersionView,
+)
 
 urlpatterns = [
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
@@ -175,6 +184,14 @@ urlpatterns = [
 
     path("investigations/<int:case_id>/ask/", CaseQuestionView.as_view(), name="investigation-ask"),
     path("investigations/<int:case_id>/workflow-run/", WorkflowRunView.as_view(), name="investigation-workflow-run"),
+
+    path("workflows/", WorkflowListView.as_view(), name="workflows"),
+    path("workflows/blocks/", WorkflowBlocksView.as_view(), name="workflow-blocks"),
+    path("workflows/<int:pk>/", WorkflowDetailView.as_view(), name="workflow-detail"),
+    path("workflows/<int:pk>/draft/", WorkflowDraftView.as_view(), name="workflow-draft"),
+    path("workflows/<int:pk>/publish/", WorkflowPublishView.as_view(), name="workflow-publish"),
+    path("workflows/<int:pk>/versions/<int:number>/", WorkflowVersionView.as_view(), name="workflow-version"),
+    path("workflows/<int:pk>/use/", WorkflowUseView.as_view(), name="workflow-use"),
 
     path("submit/config/", SubmitConfigView.as_view(), name="submit-config"),
     path("submit/url/", SubmitUrlView.as_view(), name="submit-url"),

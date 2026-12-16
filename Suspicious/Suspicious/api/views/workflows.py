@@ -1,0 +1,158 @@
+"""The workflow editor: list, copy, save drafts, publish, choose the running one. The rules are in workflows.editing."""
+from __future__ import annotations
+
+from django.shortcuts import get_object_or_404
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import extend_schema
+from rest_framework import serializers
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from api.audit import log_workflow_change
+from api.permissions.workflows import CanManageWorkflows
+from api.views.downloads import get_request_ip
+from workflows import editing, graph
+from workflows.checks import CHECKS
+from workflows.compare import mode
+from workflows.models import Workflow, WorkflowChoice
+from workflows.starter import current_version
+
+
+class CreateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=100)
+    copy_of = serializers.IntegerField()
+
+
+class DraftSerializer(serializers.Serializer):
+    definition = serializers.JSONField()
+    revision = serializers.IntegerField(min_value=0)
+
+
+class PublishSerializer(serializers.Serializer):
+    revision = serializers.IntegerField(min_value=0)
+    note = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
+
+
+def _name(user) -> str | None:
+    return user.username if user else None
+
+
+def _running_id() -> int | None:
+    """The workflow compare mode runs for mail."""
+    choice = WorkflowChoice.objects.select_related("workflow").filter(subject="mail").first()
+    if choice and choice.workflow.current_id:
+        return choice.workflow_id
+    return Workflow.objects.filter(name="Starter mail").values_list("pk", flat=True).first()
+
+
+def _summary(workflow: Workflow, running: int | None) -> dict:
+    current = workflow.current
+    return {"id": workflow.pk, "name": workflow.name, "subject": workflow.subject,
+            "shipped": editing.shipped(workflow), "running": workflow.pk == running,
+            "number": current.number if current else None,
+            "published_by": _name(current.published_by) if current else None,
+            "published_at": current.published_at if current else None}
+
+
+def _detail(pk: int) -> dict:
+    workflow = get_object_or_404(Workflow.objects.select_related("current__published_by", "draft_by"), pk=pk)
+    draft = workflow.draft
+    if draft is None and workflow.current:
+        draft = workflow.current.definition
+    versions = workflow.versions.select_related("published_by").defer("definition").order_by("-number")
+    return {**_summary(workflow, _running_id()), "revision": workflow.draft_revision, "draft": draft,
+            "draft_by": _name(workflow.draft_by), "draft_at": workflow.draft_at,
+            "versions": [{"number": v.number, "note": v.note, "published_by": _name(v.published_by),
+                          "published_at": v.published_at} for v in versions]}
+
+
+class _WorkflowView(APIView):
+    permission_classes = [IsAuthenticated, CanManageWorkflows]
+
+    def handle_exception(self, exc):
+        if isinstance(exc, editing.Refused):
+            return Response({"detail": exc.detail, **exc.extra}, status=409 if exc.code == "conflict" else 400)
+        return super().handle_exception(exc)
+
+    def body(self, serializer_class):
+        serializer = serializer_class(data=self.request.data)
+        serializer.is_valid(raise_exception=True)
+        return serializer.validated_data
+
+    def workflow(self, pk: int) -> Workflow:
+        return get_object_or_404(Workflow.objects.select_related("current"), pk=pk)
+
+    def audit(self, action: str, workflow_id: int, version: int | None):
+        log_workflow_change(user=self.request.user, action=action, workflow_id=workflow_id, version=version,
+                            ip=get_request_ip(self.request))
+
+
+@extend_schema(responses={200: OpenApiTypes.OBJECT})
+class WorkflowListView(_WorkflowView):
+    def get(self, request):
+        current_version("mail")  # the shipped workflow is there to copy before any run made it
+        running = _running_id()
+        rows = Workflow.objects.filter(subject="mail").select_related("current__published_by").order_by("name")
+        return Response({"mode": mode("mail"), "workflows": [_summary(w, running) for w in rows]})
+
+    @extend_schema(request=CreateSerializer, responses={201: OpenApiTypes.OBJECT})
+    def post(self, request):
+        data = self.body(CreateSerializer)
+        source = get_object_or_404(Workflow, pk=data["copy_of"], subject="mail")
+        made = editing.create(data["name"], source, request.user)
+        self.audit("create", made.pk, None)
+        return Response(_detail(made.pk), status=201)
+
+
+@extend_schema(responses={200: OpenApiTypes.OBJECT})
+class WorkflowBlocksView(_WorkflowView):
+    def get(self, request):
+        return Response({
+            "checks": [{"key": c.key, "label": c.label, "layer": c.layer, "outputs": c.outputs}
+                       for c in CHECKS.values()],
+            "operators": graph.OPERATORS, "overs": graph.OVERS, "joins": graph.JOINS,
+            "check_ways": graph.CHECK_WAYS, "max_blocks": graph.MAX_BLOCKS,
+        })
+
+
+@extend_schema(responses={200: OpenApiTypes.OBJECT})
+class WorkflowDetailView(_WorkflowView):
+    def get(self, request, pk: int):
+        return Response(_detail(pk))
+
+
+class WorkflowDraftView(_WorkflowView):
+    @extend_schema(request=DraftSerializer, responses={200: OpenApiTypes.OBJECT})
+    def put(self, request, pk: int):
+        workflow = self.workflow(pk)
+        data = self.body(DraftSerializer)
+        revision, found = editing.save_draft(workflow, data["definition"], data["revision"], request.user)
+        return Response({"revision": revision, "problems": found})
+
+
+class WorkflowPublishView(_WorkflowView):
+    @extend_schema(request=PublishSerializer, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request, pk: int):
+        workflow = self.workflow(pk)
+        data = self.body(PublishSerializer)
+        version = editing.publish(workflow, data["revision"], data["note"], request.user)
+        self.audit("publish", workflow.pk, version.number)
+        return Response({"number": version.number})
+
+
+@extend_schema(responses={200: OpenApiTypes.OBJECT})
+class WorkflowVersionView(_WorkflowView):
+    def get(self, request, pk: int, number: int):
+        version = get_object_or_404(self.workflow(pk).versions.select_related("published_by"), number=number)
+        return Response({"number": version.number, "definition": version.definition, "note": version.note,
+                         "published_by": _name(version.published_by), "published_at": version.published_at})
+
+
+class WorkflowUseView(_WorkflowView):
+    @extend_schema(request=None, responses={204: None})
+    def post(self, request, pk: int):
+        workflow = self.workflow(pk)
+        editing.use(workflow, request.user)
+        self.audit("use", workflow.pk, workflow.current.number)
+        return Response(status=204)

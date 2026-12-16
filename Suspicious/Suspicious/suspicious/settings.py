@@ -787,6 +787,11 @@ LOGGING = {
             "level":     "INFO",
             "propagate": False,
         },
+        "audit.workflows": {
+            "handlers":  ["audit"],
+            "level":     "INFO",
+            "propagate": False,
+        },
 
         "audit.thehive_push": {
             "handlers":  ["audit_thehive"],
