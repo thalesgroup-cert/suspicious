@@ -4,6 +4,22 @@ Status: backlog. Start after Plans E, F and G of the `ai_model` connector are me
 Origin: two ideas raised on 2026-11-07, read against a research summary on TypeSafe's Jev
 model (an AI-generated French report, not in the repository).
 
+## Parked on 2026-12-16: decision model double-check
+
+A local decision model (`d3:2b`) reads each finalised mail a second time and can challenge the case. This is H1
+taken further. The design is approved and part 1 (module, command line, measurement) is planned. Nothing is built.
+
+- [Design](2026-12-16-decision-model-double-check-design.md)
+- [Part 1 plan](2026-12-16-decision-model-part1.md)
+
+To resume: start part 1 at Task 1. The catch condition needs past mail cases with an analyst verdict and a
+classifier answer. CPU-only speed is the main risk (see the design's Open section).
+
+Study of 2026-12-16 (text only, the earlier five questions, 2,267 mailbox mails): the flag declared in advance caught
+0 of 18 dangerous mails the classifier calls safe, so it failed its bar. `d3` separated dangerous from safe far better
+than the first model (AUC 0.87 and 0.85 against 0.57 and 0.59 on the two ask and urgency questions). It does not
+settle the parked rule, but it is a warning for the catch condition: measure that before building past part 1.
+
 ## What the source says, and what holds up
 
 - **Jev is real.** TypeSafe's Jev is a non-generative decision model. It takes a state and a
