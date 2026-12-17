@@ -1,9 +1,34 @@
-import { Container, Typography } from "@mui/material";
+import * as React from "react";
+import { Alert, Box, Button, Container, LinearProgress, Stack, Typography } from "@mui/material";
+
+import NewWorkflowDialog from "@/features/workflows/components/NewWorkflowDialog";
+import WorkflowList from "@/features/workflows/components/WorkflowList";
+import { useWorkflows } from "@/features/workflows/hooks";
+
+const MODE_TEXT: Record<string, string> = {
+  compare: "Compare mode is on: the running workflow is tried beside today's analysis and changes no verdict.",
+  off: "Compare mode is off: nothing runs.",
+};
 
 export default function WorkflowsPage() {
+  const query = useWorkflows();
+  const [creating, setCreating] = React.useState(false);
+
   return (
     <Container maxWidth="lg" sx={{ py: 3 }}>
-      <Typography variant="h4" component="h1">Workflows</Typography>
+      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+        <Typography variant="h4" component="h1">Workflows</Typography>
+        <Button variant="contained" onClick={() => setCreating(true)} disabled={!query.data}>New workflow</Button>
+      </Stack>
+      {query.data && (
+        <Typography color="text.secondary" sx={{ mb: 2 }}>{MODE_TEXT[query.data.mode] ?? MODE_TEXT.off}</Typography>
+      )}
+      {query.isLoading && <LinearProgress aria-label="Loading workflows" />}
+      {query.isError && <Alert severity="error">Could not load the workflows.</Alert>}
+      {query.data && <Box><WorkflowList workflows={query.data.workflows} /></Box>}
+      {query.data && (
+        <NewWorkflowDialog open={creating} workflows={query.data.workflows} onClose={() => setCreating(false)} />
+      )}
     </Container>
   );
 }

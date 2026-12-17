@@ -28,7 +28,7 @@ function useWrite<V, R>(fn: (v: V) => Promise<R>, toastErrors = true) {
   const qc = useQueryClient();
   const { enqueueSnackbar } = useSnackbar();
   return useMutation({
-    mutationFn: fn,
+    mutationFn: (v: V) => fn(v), // not fn itself: react-query passes a second argument
     onSuccess: () => qc.invalidateQueries({ queryKey: workflowKeys.all }),
     onError: (e) => {
       if (toastErrors && !api.asConflict(e)) enqueueSnackbar(message(e), { variant: "error" });
