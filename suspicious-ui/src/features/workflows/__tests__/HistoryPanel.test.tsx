@@ -57,4 +57,18 @@ describe("HistoryPanel", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Load version 1 into draft" }));
     await waitFor(() => expect(onLoad).toHaveBeenCalledWith(v1));
   });
+
+  it("lists two steps with the same label without a duplicate key", async () => {
+    const twin: Definition = structuredClone(v1);
+    twin.blocks.b = { type: "check", check: "base.headers", label: "Same" };
+    twin.blocks.c = { type: "check", check: "base.headers", label: "Same" };
+    vi.mocked(api.getVersion).mockImplementation(async (_id, number) => ({
+      ...versions.find((v) => v.number === number)!, definition: number === 2 ? twin : v1,
+    }));
+    const spy = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    renderWithProviders(<HistoryPanel id={5} versions={versions} currentNumber={2} onLoad={vi.fn()} />);
+    expect(await screen.findAllByText("Same")).toHaveLength(2);
+    expect(spy.mock.calls.flat().join(" ")).not.toMatch(/same key/);
+    spy.mockRestore();
+  });
 });

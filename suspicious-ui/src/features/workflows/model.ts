@@ -61,6 +61,11 @@ export function order(def: Definition): string[] {
   return [...flow, ...Object.keys(def.blocks).filter((id) => !seen.has(id))];
 }
 
+/** The id of the start block, found by its type: a draft made elsewhere may call it anything. */
+export function startId(def: Definition): string | null {
+  return Object.keys(def.blocks).find((id) => def.blocks[id].type === "start") ?? null;
+}
+
 export function setLink(def: Definition, id: string, way: string, to: string | null): Definition {
   const next = copy(def);
   const at = next.links.findIndex((l) => l.from === id && l.way === way);
@@ -107,7 +112,8 @@ export function addDecision(def: Definition, from: { id: string; way: string }):
 export function removeBlock(def: Definition, id: string): Definition {
   const block = def.blocks[id];
   if (!block || block.type === "start" || block.type === "end") return def;
-  const onward = waysOf(block).map((w) => targetOf(def, id, w)).find((t) => t !== null) ?? null;
+  // Only the main way (the first) carries the flow on: if it ends the run, what led here now ends it too.
+  const onward = targetOf(def, id, waysOf(block)[0]);
   const next = copy(def);
   delete next.blocks[id];
   next.links = next.links

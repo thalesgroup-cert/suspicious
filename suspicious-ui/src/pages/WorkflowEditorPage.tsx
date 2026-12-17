@@ -13,7 +13,12 @@ export default function WorkflowEditorPage() {
 
   return (
     <Container maxWidth="xl" sx={{ py: 3 }}>
-      {(detail.isLoading || blocks.isLoading) && <LinearProgress aria-label="Loading the workflow" />}
+      {Number.isFinite(id) && (detail.isLoading || blocks.isLoading) && <LinearProgress aria-label="Loading the workflow" />}
+      {!Number.isFinite(id) && (
+        <Alert severity="error" action={<MuiLink component={Link} to="/workflows">Back to the workflows</MuiLink>}>
+          Workflow not found
+        </Alert>
+      )}
       {detail.isError && (
         <Alert severity="error" action={<MuiLink component={Link} to="/workflows">Back to the workflows</MuiLink>}>
           {isNotFound(detail.error) ? "Workflow not found" : "Could not load the workflow"}

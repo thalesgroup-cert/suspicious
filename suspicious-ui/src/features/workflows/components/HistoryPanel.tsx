@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Button, List, ListItem, ListItemText, Stack, TextField, Typography } from "@mui/material";
 import { useQueryClient } from "@tanstack/react-query";
+import { useSnackbar } from "notistack";
 
 import { getVersion } from "../api";
 import type { VersionInfo } from "../api";
@@ -22,7 +23,7 @@ function Lines({ title, lines }: { title: string; lines: string[] }) {
     <>
       <Typography variant="subtitle2" component="h3">{title}</Typography>
       <List dense disablePadding aria-label={title}>
-        {lines.map((line) => <ListItem key={line} disablePadding><ListItemText primary={line} /></ListItem>)}
+        {lines.map((line, n) => <ListItem key={n} disablePadding><ListItemText primary={line} /></ListItem>)}
       </List>
     </>
   );
@@ -31,6 +32,7 @@ function Lines({ title, lines }: { title: string; lines: string[] }) {
 /** The published versions, and what changed between any two of them. Loading one into the draft is how to go back. */
 export default function HistoryPanel({ id, versions, currentNumber, onLoad }: Props) {
   const qc = useQueryClient();
+  const { enqueueSnackbar } = useSnackbar();
   const sorted = [...versions].sort((a, b) => b.number - a.number);
   const latest = currentNumber ?? sorted[0]?.number ?? null;
   const [newer, setNewer] = React.useState<number | null>(latest);
@@ -39,8 +41,12 @@ export default function HistoryPanel({ id, versions, currentNumber, onLoad }: Pr
   const b = useVersion(id, newer);
 
   async function load(number: number) {
-    const v = await qc.fetchQuery({ queryKey: workflowKeys.version(id, number), queryFn: () => getVersion(id, number) });
-    onLoad(v.definition);
+    try {
+      const v = await qc.fetchQuery({ queryKey: workflowKeys.version(id, number), queryFn: () => getVersion(id, number) });
+      onLoad(v.definition);
+    } catch {
+      enqueueSnackbar("Could not load that version.", { variant: "error" });
+    }
   }
 
   const select = (label: string, value: number | null, set: (n: number) => void) => (

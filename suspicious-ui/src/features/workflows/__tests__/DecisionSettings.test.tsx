@@ -1,6 +1,6 @@
 import * as React from "react";
 import { describe, it, expect } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import type { CheckInfo } from "../api";
@@ -127,5 +127,22 @@ describe("DecisionSettings", () => {
     await userEvent.tab();
     expect(screen.getByText("Another branch already has this name")).toBeInTheDocument();
     expect(state().branches.map((b: { way: string }) => b.way)).toEqual(["yes", "x"]);
+  });
+
+  it("keeps a whole number whole", async () => {
+    render(<Harness initial={start()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    await userEvent.selectOptions(screen.getByLabelText("Reads"), "a.hits");
+    fireEvent.change(screen.getByLabelText("Value"), { target: { value: "2.7" } });
+    expect(state().branches[0].conditions[0].value).toBe(2);
+  });
+
+  it("shows a switch for a true or false value even when its output is gone", () => {
+    const def = start();
+    (def.blocks.d as { branches: { conditions: unknown[] }[] }).branches[0].conditions = [
+      { block: "gone", output: "x", op: "is", value: true },
+    ];
+    render(<Harness initial={def} />);
+    expect(screen.getByRole("switch", { name: "Value" })).toBeChecked();
   });
 });

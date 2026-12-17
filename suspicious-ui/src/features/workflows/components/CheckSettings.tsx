@@ -2,7 +2,7 @@ import { Button, FormControlLabel, Stack, Switch, TextField, Typography } from "
 
 import type { BlocksCatalog } from "../api";
 import type { Definition } from "../model";
-import { addCheck, addDecision, removeBlock, setLink, updateBlock } from "../model";
+import { addCheck, addDecision, removeBlock, setLink, startId, updateBlock } from "../model";
 import { stepLabel } from "../steps";
 import DecisionSettings from "./DecisionSettings";
 import WaysEditor from "./WaysEditor";
@@ -64,7 +64,7 @@ export default function CheckSettings({ definition, id, catalog, readOnly, edit,
           select(added.id);
         }} />
       {removable && !readOnly && (
-        <Button color="error" onClick={() => { edit((d) => removeBlock(d, id)); select("start"); }}>Remove step</Button>
+        <Button color="error" onClick={() => { edit((d) => removeBlock(d, id)); select(startId(definition) ?? ""); }}>Remove step</Button>
       )}
     </Stack>
   );

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, Stack, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import { useSnackbar } from "notistack";
 import { useBlocker } from "react-router";
 
 import { ConfirmDialog } from "@/features/settings/components/ConfirmDialog";
@@ -8,7 +9,7 @@ import { ConfirmDialog } from "@/features/settings/components/ConfirmDialog";
 import { asConflict, getWorkflow } from "../api";
 import type { BlocksCatalog, Conflict, Problem, WorkflowDetail } from "../api";
 import { useChoose, usePublish, useSave, useWorkflows } from "../hooks";
-import { order } from "../model";
+import { order, startId } from "../model";
 import type { Definition } from "../model";
 import { stepLabel } from "../steps";
 import { useDraft } from "../useDraft";
@@ -25,11 +26,12 @@ type Props = { detail: WorkflowDetail; catalog: BlocksCatalog };
 
 export default function WorkflowEditor({ detail, catalog }: Props) {
   const draft = useDraft(detail);
+  const { enqueueSnackbar } = useSnackbar();
   const list = useWorkflows();
   const save = useSave();
   const publish = usePublish();
   const choose = useChoose();
-  const [selected, setSelected] = React.useState(() => order(draft.definition)[0] ?? "start");
+  const [selected, setSelected] = React.useState(() => order(draft.definition)[0] ?? "");
   const [copying, setCopying] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const [running, setRunning] = React.useState(false);
@@ -37,7 +39,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
   const [loading, setLoading] = React.useState<Definition | null>(null);
   const [conflict, setConflict] = React.useState<Conflict | null>(null);
   const [published, setPublished] = React.useState<number | null>(null);
-  const current = draft.definition.blocks[selected] ? selected : "start";
+  const current = draft.definition.blocks[selected] ? selected : (startId(draft.definition) ?? order(draft.definition)[0] ?? null);
 
   // Only while dirty: an always-on handler makes the browser nag on every close.
   React.useEffect(() => {
@@ -70,12 +72,20 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
     } catch (error) {
       const c = asConflict(error);
       if (c) setConflict(c);
+      const found = (error as { response?: { status?: number; data?: { problems?: Problem[] } } })?.response;
+      if (found?.status === 400 && Array.isArray(found.data?.problems)) setProblems(found.data.problems);
     }
     setPublishing(false);
   }
 
   async function loadTheirs() {
-    const fresh = await getWorkflow(detail.id);
+    let fresh: WorkflowDetail;
+    try {
+      fresh = await getWorkflow(detail.id);
+    } catch {
+      enqueueSnackbar("Could not load that version.", { variant: "error" });
+      return;
+    }
     draft.reset(fresh.draft ?? draft.definition, fresh.revision);
     setProblems(fresh.problems);
     setConflict(null);
@@ -83,7 +93,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
 
   function loadVersion(definition: Definition) {
     draft.reset(definition, draft.revision, false);
-    setSelected("start");
+    setSelected(startId(definition) ?? "");
     setLoading(null);
   }
 
@@ -102,7 +112,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
         {editable && <Button variant="outlined" disabled={save.isPending || !draft.dirty} onClick={saveDraft}>Save draft</Button>}
         {editable && <Button variant="outlined" disabled={save.isPending} onClick={saveDraft}>Check</Button>}
         {editable && (
-          <Button variant="contained" disabled={draft.dirty || problems.length > 0} onClick={() => setPublishing(true)}>
+          <Button variant="contained" disabled={draft.dirty || save.isPending || problems.length > 0} onClick={() => setPublishing(true)}>
             Publish…
           </Button>
         )}
@@ -118,10 +128,12 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
         onKeepMine={() => { draft.rebase(conflict.revision); setConflict(null); }} />}
       <ProblemsAlert problems={problems} label={label} onSelect={(id) => draft.definition.blocks[id] && setSelected(id)} />
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(260px, 1fr) 2fr" }, gap: 3 }}>
-        <StepList definition={draft.definition} checks={catalog.checks} selected={current} problems={problems}
+        <StepList definition={draft.definition} checks={catalog.checks} selected={current ?? ""} problems={problems}
           onSelect={setSelected} />
-        <CheckSettings definition={draft.definition} id={current} catalog={catalog} readOnly={detail.shipped}
-          edit={draft.edit} select={setSelected} />
+        {current ? (
+          <CheckSettings definition={draft.definition} id={current} catalog={catalog} readOnly={detail.shipped}
+            edit={draft.edit} select={setSelected} />
+        ) : <Typography>This workflow has no steps.</Typography>}
       </Box>
       {detail.versions.length > 0 && (
         <Accordion slotProps={{ transition: { unmountOnExit: true } }}>
@@ -142,7 +154,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
       )}
       <PublishDialog open={publishing} busy={publish.isPending} onClose={() => setPublishing(false)} onPublish={publishDraft} />
       <ConfirmDialog open={running} title="Run this workflow?"
-        body="Compare mode will run this one on finalised mails, in place of the workflow that runs now."
+        body="Compare mode will run this one on finalised mails, in place of the workflow that runs now. It runs the published version, not the draft on screen."
         confirmLabel="Run this one" onCancel={() => setRunning(false)}
         onConfirm={async () => { try { await choose.mutateAsync(detail.id); } catch { /* the toast shows it */ } setRunning(false); }} />
       <ConfirmDialog open={loading !== null} title="Discard unsaved changes?"

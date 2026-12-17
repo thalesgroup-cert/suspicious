@@ -46,7 +46,9 @@ export default function DecisionSettings({ definition, id, checks, operators, ov
   if (block.type !== "decision") return null;
   const outputs: Outputs = Object.fromEntries(checks.map((c) => [c.key, c.outputs]));
   const choices = earlierOutputs(definition, id, outputs);
-  const typeOf = (c: Condition) => choices.find((o) => o.block === c.block && o.output === c.output)?.type ?? "str";
+  const typeOf = (c: Condition) =>
+    choices.find((o) => o.block === c.block && o.output === c.output)?.type ??
+    (typeof c.value === "boolean" ? "bool" : typeof c.value === "number" ? "int" : "str");
 
   const setConditions = (index: number, conditions: Condition[]) =>
     edit((d) => updateBranch(d, id, index, { conditions }));
@@ -105,9 +107,9 @@ export default function DecisionSettings({ definition, id, checks, operators, ov
                       onChange={(e) => patchCondition(index, at, branch.conditions, { value: e.target.checked })} />} />
                 ) : (
                   <TextField size="small" label="Value" disabled={readOnly}
-                    type={type === "int" ? "number" : "text"} value={String(c.value ?? "")}
+                    type={type === "int" ? "number" : "text"} slotProps={type === "int" ? { htmlInput: { step: 1 } } : undefined} value={String(c.value ?? "")}
                     onChange={(e) => patchCondition(index, at, branch.conditions, {
-                      value: type === "int" ? (e.target.value === "" ? 0 : Number(e.target.value)) : e.target.value,
+                      value: type === "int" ? (e.target.value === "" ? 0 : Math.trunc(Number(e.target.value))) : e.target.value,
                     })} />
                 )}
                 <TextField size="small" select label="Over several results" value={c.over ?? "any"} disabled={readOnly}

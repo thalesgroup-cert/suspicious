@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addBranch, addCheck, addDecision, earlierOutputs, order, removeBlock, removeBranch, setLink, updateBranch, waysOf,
+import { addBranch, addCheck, addDecision, earlierOutputs, order, removeBlock, removeBranch, setLink, startId, updateBranch, waysOf,
   type Definition, type Outputs } from "../model";
 
 const base = (): Definition => ({
@@ -85,5 +85,26 @@ describe("renaming a branch", () => {
   it("renames only the link of that branch", () => {
     const after = updateBranch(two(), "d", 1, { way: "yes_strong" });
     expect(after.links).toEqual([{ from: "d", way: "yes", to: "p" }, { from: "d", way: "yes_strong", to: "q" }]);
+  });
+});
+
+describe("removing a check whose main way ends the run", () => {
+  it("does not send the flow down its failure way", () => {
+    const def: Definition = {
+      blocks: { start: { type: "start" }, c: { type: "check", check: "base.lists" }, alert: { type: "end" }, end: { type: "end" } },
+      links: [{ from: "start", way: "next", to: "c" }, { from: "c", way: "failed", to: "alert" }],
+    };
+    const after = removeBlock(def, "c");
+    expect(after.links.filter((l) => l.to === "alert")).toEqual([]);
+    expect(after.links.some((l) => l.to === "c")).toBe(false);
+  });
+});
+
+describe("startId", () => {
+  it("finds the start block by its type, whatever its id", () => {
+    expect(startId({ blocks: { begin: { type: "start" }, x: { type: "end" } }, links: [] })).toBe("begin");
+  });
+  it("is null when there is no start block", () => {
+    expect(startId({ blocks: {}, links: [] })).toBeNull();
   });
 });

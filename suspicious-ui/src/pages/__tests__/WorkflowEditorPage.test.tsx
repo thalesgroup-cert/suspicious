@@ -352,3 +352,63 @@ describe("WorkflowEditorPage saving and publishing", () => {
     await waitFor(() => expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument());
   });
 });
+
+describe("WorkflowEditorPage edge cases", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getMe).mockResolvedValue(mockMe as never);
+    vi.mocked(api.getBlocks).mockResolvedValue(catalog as never);
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail() as never);
+    vi.mocked(api.listWorkflows).mockResolvedValue({ mode: "compare", workflows: [] } as never);
+    vi.mocked(api.saveDraft).mockResolvedValue({ revision: 2, problems: [] });
+  });
+
+  it("opens a draft that has no start block without crashing", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({ draft: { blocks: {}, links: [] } }) as never);
+    open();
+    expect(await screen.findByRole("heading", { name: "Mine" })).toBeInTheDocument();
+    expect(screen.getByText("This workflow has no steps.")).toBeInTheDocument();
+  });
+
+  it("says not found for an id that is not a number", async () => {
+    renderWithProviders(shell, { initialPath: "/workflows/abc", routePath: "*" });
+    expect(await screen.findByText("Workflow not found")).toBeInTheDocument();
+    expect(api.getWorkflow).not.toHaveBeenCalled();
+  });
+
+  it("puts the problems of a refused publish in the list", async () => {
+    vi.mocked(api.publish).mockRejectedValueOnce(Object.assign(new Error("x"), {
+      isAxiosError: true,
+      response: { status: 400, data: { detail: "The workflow has problems.", problems: [{ block: "lists", message: "Lists is wrong" }] } },
+    }));
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Publish…" }));
+    await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText("Lists is wrong")).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Publish…" })).toBeDisabled();
+  });
+
+  it("does not offer Publish while a save is in flight", async () => {
+    vi.mocked(api.saveDraft).mockReturnValueOnce(new Promise(() => undefined));
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Check" }));
+    expect(screen.getByRole("button", { name: "Publish…" })).toBeDisabled();
+  });
+
+  it("says so when their version cannot be loaded", async () => {
+    vi.mocked(api.saveDraft).mockRejectedValueOnce(conflict());
+    await makeAnEdit();
+    vi.mocked(api.getWorkflow).mockRejectedValue(new Error("down"));
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Load their version" }));
+    expect(await screen.findByText("Could not load that version.")).toBeInTheDocument();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+  });
+
+  it("says in the confirmation that the published version is what runs", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({ number: 2, running: false }) as never);
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Run this workflow" }));
+    expect(screen.getByText(/the published version/i)).toBeInTheDocument();
+  });
+});
