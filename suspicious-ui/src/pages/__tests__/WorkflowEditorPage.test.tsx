@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { renderWithProviders, mockMe } from "@/test/utils";
@@ -59,7 +59,7 @@ const shell = (
   </Routes>
 );
 
-export const open = () => renderWithProviders(shell, { initialPath: "/workflows/5" });
+export const open = () => renderWithProviders(shell, { initialPath: "/workflows/5", routePath: "*" });
 export const stepNames = async () => {
   const list = await screen.findByRole("list", { name: "Steps" });
   return within(list).getAllByRole("button").map((b) => (b.textContent ?? "").replace(/(Check|Decision|Required).*$/, "").trim());
@@ -145,5 +145,145 @@ describe("WorkflowEditorPage decisions", () => {
     expect(screen.getByLabelText("Reads")).toHaveValue("lists.deny_listed");
     expect(screen.getByLabelText("When yes, go to")).toBeInTheDocument();
     expect(screen.getByLabelText("When otherwise, go to")).toBeInTheDocument();
+  });
+});
+
+const conflict = (revision = 4) =>
+  Object.assign(new Error("conflict"), {
+    isAxiosError: true,
+    response: { status: 409, data: { detail: "changed", changed_by: "bob", changed_at: "2026-12-17T09:00:00Z", revision } },
+  });
+
+/** Opens the editor on "Lists" and turns "Required" on: one unsaved edit. */
+async function makeAnEdit() {
+  const view = open();
+  await userEvent.click((await screen.findAllByRole("button", { name: /^Lists/ }))[0]);
+  await userEvent.click(screen.getByRole("switch", { name: "Required" }));
+  return view;
+}
+
+describe("WorkflowEditorPage saving and publishing", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getMe).mockResolvedValue(mockMe as never);
+    vi.mocked(api.getBlocks).mockResolvedValue(catalog as never);
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail() as never);
+    vi.mocked(api.listWorkflows).mockResolvedValue({ mode: "compare", workflows: [] } as never);
+    vi.mocked(api.saveDraft).mockResolvedValue({ revision: 2, problems: [] });
+  });
+
+  it("saves the definition with its revision, then is no longer dirty and uses the new revision", async () => {
+    await makeAnEdit();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument());
+    const sent = vi.mocked(api.saveDraft).mock.calls[0];
+    expect(sent[0]).toBe(5);
+    expect(sent[1].revision).toBe(1);
+    expect(sent[1].definition.blocks.lists).toMatchObject({ required: true });
+    await userEvent.click(screen.getByRole("switch", { name: "Required" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(vi.mocked(api.saveDraft).mock.calls[1][1].revision).toBe(2));
+  });
+
+  it("shows who changed the draft on a 409 and keeps the edit; Keep mine saves over their revision", async () => {
+    vi.mocked(api.saveDraft).mockRejectedValueOnce(conflict());
+    await makeAnEdit();
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByText(/bob changed this draft at/)).toBeInTheDocument();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Required" })).toBeChecked();
+    await userEvent.click(screen.getByRole("button", { name: "Keep mine" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(vi.mocked(api.saveDraft).mock.calls[1][1].revision).toBe(4));
+    await waitFor(() => expect(screen.queryByText(/bob changed this draft/)).not.toBeInTheDocument());
+  });
+
+  it("Load their version replaces the local definition", async () => {
+    vi.mocked(api.saveDraft).mockRejectedValueOnce(conflict());
+    const theirs = definition();
+    (theirs.blocks.lists as { required?: boolean }).required = false;
+    theirs.blocks.headers = { type: "check", check: "base.headers" };
+    await makeAnEdit();
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({ draft: theirs, revision: 4 }) as never);
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Load their version" }));
+    await waitFor(() => expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument());
+    expect(screen.getByRole("switch", { name: "Required" })).not.toBeChecked();
+    expect(screen.queryByText(/bob changed this draft/)).not.toBeInTheDocument();
+  });
+
+  it("Check saves and lists each problem, marking both steps", async () => {
+    vi.mocked(api.saveDraft).mockResolvedValue({
+      revision: 2,
+      problems: [{ block: "lists", message: "Lists has no way out" }, { block: "end", message: "End is not reached" }],
+    });
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Check" }));
+    expect(await screen.findByText("Lists has no way out")).toBeInTheDocument();
+    expect(screen.getByText("End is not reached")).toBeInTheDocument();
+    const steps = screen.getByRole("list", { name: "Steps" });
+    expect(within(steps).getAllByText("1 problem")).toHaveLength(2);
+    expect(vi.mocked(api.saveDraft)).toHaveBeenCalledTimes(1);
+  });
+
+  it("disables Publish while the draft has problems or unsaved changes", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({ problems: [{ block: "lists", message: "bad" }] }) as never);
+    open();
+    expect(await screen.findByRole("button", { name: "Publish…" })).toBeDisabled();
+  });
+
+  it("disables Publish after an edit and enables it once saved clean", async () => {
+    await makeAnEdit();
+    expect(screen.getByRole("button", { name: "Publish…" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Publish…" })).toBeEnabled());
+  });
+
+  it("publishes with a note and shows the new version number", async () => {
+    vi.mocked(api.publish).mockResolvedValue({ number: 3 });
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Publish…" }));
+    await userEvent.type(screen.getByLabelText("Note"), "first release");
+    await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await waitFor(() => expect(api.publish).toHaveBeenCalledWith(5, { revision: 1, note: "first release" }));
+    expect(await screen.findByText("Published as version 3")).toBeInTheDocument();
+  });
+
+  it("shows the conflict alert when publishing hits a 409", async () => {
+    vi.mocked(api.publish).mockRejectedValueOnce(conflict());
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Publish…" }));
+    await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+    expect(await screen.findByText(/bob changed this draft at/)).toBeInTheDocument();
+  });
+
+  it("asks before it makes this workflow the running one, then calls use", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({ number: 2, running: false }) as never);
+    vi.mocked(api.chooseWorkflow).mockResolvedValue(undefined);
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Run this workflow" }));
+    expect(screen.getByText(/compare mode will run this one/i)).toBeInTheDocument();
+    expect(api.chooseWorkflow).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Run this one" }));
+    await waitFor(() => expect(api.chooseWorkflow).toHaveBeenCalledWith(5));
+  });
+
+  it("does not offer Run this workflow for a workflow that is already running", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({ number: 2, running: true }) as never);
+    open();
+    await screen.findByRole("button", { name: "Publish…" });
+    expect(screen.queryByRole("button", { name: "Run this workflow" })).not.toBeInTheDocument();
+  });
+
+  it("asks before leaving with unsaved changes, and staying keeps the edit", async () => {
+    const view = await makeAnEdit();
+    await view.router!.navigate("/workflows");
+    expect(await screen.findByText("Discard unsaved changes?")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("switch", { name: "Required" })).toBeChecked();
+    await view.router!.navigate("/workflows");
+    await userEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    expect(await screen.findByText("the list")).toBeInTheDocument();
   });
 });

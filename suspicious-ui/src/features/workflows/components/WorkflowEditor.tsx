@@ -1,38 +1,112 @@
 import * as React from "react";
 import { Alert, Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { useBlocker } from "react-router";
 
-import type { BlocksCatalog, WorkflowDetail } from "../api";
+import { ConfirmDialog } from "@/features/settings/components/ConfirmDialog";
+
+import { asConflict, getWorkflow } from "../api";
+import type { BlocksCatalog, Conflict, Problem, WorkflowDetail } from "../api";
+import { useChoose, usePublish, useSave, useWorkflows } from "../hooks";
 import { order } from "../model";
+import { stepLabel } from "../steps";
 import { useDraft } from "../useDraft";
 import CheckSettings from "./CheckSettings";
+import ConflictAlert from "./ConflictAlert";
 import NewWorkflowDialog from "./NewWorkflowDialog";
+import ProblemsAlert from "./ProblemsAlert";
+import PublishDialog from "./PublishDialog";
 import StepList from "./StepList";
-import { useWorkflows } from "../hooks";
 
 type Props = { detail: WorkflowDetail; catalog: BlocksCatalog };
 
 export default function WorkflowEditor({ detail, catalog }: Props) {
   const draft = useDraft(detail);
   const list = useWorkflows();
+  const save = useSave();
+  const publish = usePublish();
+  const choose = useChoose();
   const [selected, setSelected] = React.useState(() => order(draft.definition)[0] ?? "start");
   const [copying, setCopying] = React.useState(false);
+  const [publishing, setPublishing] = React.useState(false);
+  const [running, setRunning] = React.useState(false);
+  const [problems, setProblems] = React.useState<Problem[]>(detail.problems);
+  const [conflict, setConflict] = React.useState<Conflict | null>(null);
+  const [published, setPublished] = React.useState<number | null>(null);
   const current = draft.definition.blocks[selected] ? selected : "start";
+
+  // Only while dirty: an always-on handler makes the browser nag on every close.
+  React.useEffect(() => {
+    if (!draft.dirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [draft.dirty]);
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => draft.dirty && currentLocation.pathname !== nextLocation.pathname);
+
+  async function saveDraft() {
+    try {
+      const saved = await save.mutateAsync({ id: detail.id, definition: draft.definition, revision: draft.revision });
+      draft.markSaved(saved.revision);
+      setProblems(saved.problems);
+      setConflict(null);
+      setPublished(null);
+    } catch (error) {
+      const c = asConflict(error);
+      if (c) setConflict(c);
+    }
+  }
+
+  async function publishDraft(note: string) {
+    try {
+      const done = await publish.mutateAsync({ id: detail.id, revision: draft.revision, note });
+      setPublished(done.number);
+      setConflict(null);
+    } catch (error) {
+      const c = asConflict(error);
+      if (c) setConflict(c);
+    }
+    setPublishing(false);
+  }
+
+  async function loadTheirs() {
+    const fresh = await getWorkflow(detail.id);
+    draft.reset(fresh.draft ?? draft.definition, fresh.revision);
+    setProblems(fresh.problems);
+    setConflict(null);
+  }
+
+  const label = (id: string) => stepLabel(id, draft.definition.blocks[id], catalog.checks);
+  const editable = !detail.shipped;
+  const canRun = detail.number !== null && !detail.running;
 
   return (
     <Stack spacing={2}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-        <Typography variant="h4" component="h1">{detail.name}</Typography>
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
+        <Typography variant="h4" component="h1" sx={{ mr: 1 }}>{detail.name}</Typography>
         {detail.shipped && <Chip label="Shipped" />}
         {detail.running && <Chip color="success" label="Running" />}
         {draft.dirty && <Chip color="warning" label="Unsaved changes" />}
+        <Box sx={{ flexGrow: 1 }} />
+        {editable && <Button variant="outlined" disabled={save.isPending || !draft.dirty} onClick={saveDraft}>Save draft</Button>}
+        {editable && <Button variant="outlined" disabled={save.isPending} onClick={saveDraft}>Check</Button>}
+        {editable && (
+          <Button variant="contained" disabled={draft.dirty || problems.length > 0} onClick={() => setPublishing(true)}>
+            Publish…
+          </Button>
+        )}
+        {canRun && <Button variant="outlined" onClick={() => setRunning(true)}>Run this workflow</Button>}
       </Stack>
       {detail.shipped && (
         <Alert severity="info" action={<Button color="inherit" onClick={() => setCopying(true)}>Copy to edit</Button>}>
           A shipped workflow is read only. Copy it to change it.
         </Alert>
       )}
+      {published !== null && <Alert severity="success">{`Published as version ${published}`}</Alert>}
+      {conflict && <ConflictAlert conflict={conflict} onLoadTheirs={loadTheirs}
+        onKeepMine={() => { draft.rebase(conflict.revision); setConflict(null); }} />}
+      <ProblemsAlert problems={problems} label={label} onSelect={(id) => draft.definition.blocks[id] && setSelected(id)} />
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(260px, 1fr) 2fr" }, gap: 3 }}>
-        <StepList definition={draft.definition} checks={catalog.checks} selected={current} problems={detail.problems}
+        <StepList definition={draft.definition} checks={catalog.checks} selected={current} problems={problems}
           onSelect={setSelected} />
         <CheckSettings definition={draft.definition} id={current} catalog={catalog} readOnly={detail.shipped}
           edit={draft.edit} select={setSelected} />
@@ -41,6 +115,15 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
         <NewWorkflowDialog open={copying} workflows={list.data.workflows} defaultCopyId={detail.id}
           onClose={() => setCopying(false)} />
       )}
+      <PublishDialog open={publishing} busy={publish.isPending} onClose={() => setPublishing(false)} onPublish={publishDraft} />
+      <ConfirmDialog open={running} title="Run this workflow?"
+        body="Compare mode will run this one on finalised mails, in place of the workflow that runs now."
+        confirmLabel="Run this one" onCancel={() => setRunning(false)}
+        onConfirm={async () => { try { await choose.mutateAsync(detail.id); } catch { /* the toast shows it */ } setRunning(false); }} />
+      <ConfirmDialog open={blocker.state === "blocked"} title="Discard unsaved changes?"
+        body="Your edits have not been saved and will be lost if you leave." confirmLabel="Discard" destructive
+        onConfirm={() => blocker.state === "blocked" && blocker.proceed()}
+        onCancel={() => blocker.state === "blocked" && blocker.reset()} />
     </Stack>
   );
 }
