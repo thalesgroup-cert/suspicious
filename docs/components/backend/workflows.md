@@ -2,8 +2,8 @@
 
 A workflow is a graph of checks and decisions that reads one message and gives a verdict. Suspicious ships one, the
 starter mail workflow (`workflows/starter/mail.json`). It can only run in **compare mode**, beside today's analysis.
-It does not decide anything yet. Copies of it can be edited through the API (see "Editing workflows"); there is no
-editor page yet.
+It does not decide anything yet. Copies of it can be edited through the API (see "Editing workflows") or on the
+Workflows page (see "The editor page").
 
 ## What compare mode does
 
@@ -354,6 +354,33 @@ The endpoints need the `manage_workflows` permission, held by the `Admin` and `C
 - `try` writes nothing, starts no analyzer and uses the stored reports only. `reports_expired` is true for a case older
   than 30 days, whose analyzer reports are deleted. It needs the analyst view of the case.
 - Creating, publishing and choosing a workflow are written to the audit log (`audit.workflows`), without the definition.
+
+## The editor page
+
+Menu entry **Workflows** (`/workflows`, `/workflows/:id`). It is shown to, and open to, users with `manage_workflows`
+(`Admin` and `CERT`); anyone else is sent away. It calls only the endpoints in "Editing workflows".
+
+- **List.** Every workflow, which one runs, and its published version. "New workflow" copies an existing one under a
+  new name.
+- **Editor.** The steps in flow order on the left, the settings of the selected step on the right. A check has a label,
+  a check to run and a Required switch. A decision has branches, each with a name, "all" or "any" and conditions
+  (an output of an earlier check, an operator that fits its type, a value, and `over` for checks that give several
+  results). Each way out of a step ("When done, go to") picks the next step; "Add a check after" and "Add a decision
+  after" put a new step on a way. Everything works from the keyboard. The shipped starter is read only: "Copy to edit".
+- **Save draft, Check, Publish.** Check saves the draft and lists the problems the server finds, each pointing at its
+  step. Publish asks for a note and is off while the draft has unsaved changes or problems. If someone else saved the
+  draft first, the page says who and when, and offers "Load their version" or "Keep mine" (the next save then
+  overwrites on purpose). Leaving the page with unsaved changes asks first.
+- **Run this workflow.** For a published workflow that does not run yet. Compare mode then runs this one on finalised
+  mails (after a confirmation). Nothing else changes: the workflow still decides nothing.
+- **History.** The published versions, a comparison of any two (steps added, removed, changed, and ways rerouted) and
+  "Load into draft", which is how to go back: it is an unsaved edit that is then saved and published.
+- **Try on a past case.** Runs the saved draft on a past mail case and shows the result in the same layout as the case
+  page. Unsaved changes are not tried, and the page says so. Reports older than 30 days are deleted, so checks that
+  need them ran without; the page says that too.
+
+Not there yet: a drawn graph (steps are a list), greying of checks whose connector is off, a note of what a check
+sends outside, a switch for the mode, and deleting a workflow.
 
 ## Reading the case section
 
