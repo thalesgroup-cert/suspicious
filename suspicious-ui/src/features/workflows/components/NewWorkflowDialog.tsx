@@ -5,17 +5,17 @@ import { useNavigate } from "react-router";
 import type { WorkflowSummary } from "../api";
 import { useCreate } from "../hooks";
 
-type Props = { open: boolean; workflows: WorkflowSummary[]; onClose: () => void };
+type Props = { open: boolean; workflows: WorkflowSummary[]; defaultCopyId?: number; onClose: () => void };
 
 function reason(error: unknown): string {
   const data = (error as { response?: { data?: { detail?: unknown } } })?.response?.data;
   return typeof data?.detail === "string" ? data.detail : "The workflow could not be created.";
 }
 
-export default function NewWorkflowDialog({ open, workflows, onClose }: Props) {
+export default function NewWorkflowDialog({ open, workflows, defaultCopyId, onClose }: Props) {
   const navigate = useNavigate();
   const create = useCreate();
-  const fallback = (workflows.find((w) => w.running) ?? workflows[0])?.id;
+  const fallback = defaultCopyId ?? (workflows.find((w) => w.running) ?? workflows[0])?.id;
   const [name, setName] = React.useState("");
   const [source, setSource] = React.useState<number | null>(null);
   const copyOf = source ?? fallback;

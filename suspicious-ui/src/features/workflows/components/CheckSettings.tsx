@@ -1,0 +1,61 @@
+import { Button, FormControlLabel, Stack, Switch, TextField, Typography } from "@mui/material";
+
+import type { CheckInfo } from "../api";
+import type { Definition } from "../model";
+import { addCheck, removeBlock, setLink, updateBlock } from "../model";
+import { stepLabel } from "../steps";
+import WaysEditor from "./WaysEditor";
+
+type Props = {
+  definition: Definition;
+  id: string;
+  checks: CheckInfo[];
+  readOnly: boolean;
+  maxBlocks: number;
+  edit: (change: (d: Definition) => Definition) => void;
+  select: (id: string) => void;
+};
+
+/** The settings of one step: for a check, its label, which check it is and whether it is required. */
+export default function CheckSettings({ definition, id, checks, readOnly, maxBlocks, edit, select }: Props) {
+  const block = definition.blocks[id];
+  const removable = block.type !== "start" && block.type !== "end";
+  const layers = [...new Set(checks.map((c) => c.layer))];
+
+  return (
+    <Stack spacing={2} component="section" aria-label="Step settings">
+      <Typography variant="h6" component="h2">{stepLabel(id, block, checks)}</Typography>
+      {block.type === "check" && (
+        <>
+          <TextField size="small" label="Label" value={block.label ?? ""} disabled={readOnly}
+            slotProps={{ htmlInput: { maxLength: 200 } }}
+            onChange={(e) => edit((d) => updateBlock(d, id, { label: e.target.value || undefined }))} />
+          <TextField size="small" select label="Check" value={block.check} disabled={readOnly}
+            onChange={(e) => edit((d) => updateBlock(d, id, { check: e.target.value }))}
+            slotProps={{ select: { native: true } }}>
+            {!checks.some((c) => c.key === block.check) && <option value={block.check}>{block.check}</option>}
+            {layers.map((layer) => (
+              <optgroup key={layer} label={layer}>
+                {checks.filter((c) => c.layer === layer).map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+              </optgroup>
+            ))}
+          </TextField>
+          <FormControlLabel label="Required" disabled={readOnly}
+            control={<Switch checked={!!block.required}
+              onChange={(e) => edit((d) => updateBlock(d, id, { required: e.target.checked }))} />} />
+        </>
+      )}
+      <WaysEditor definition={definition} id={id} checks={checks} readOnly={readOnly}
+        full={Object.keys(definition.blocks).length >= maxBlocks}
+        onGoTo={(way, to) => edit((d) => setLink(d, id, way, to))}
+        onAddCheck={(way, check) => {
+          const added = addCheck(definition, check.key, check.label, { id, way });
+          edit(() => added.def);
+          select(added.id);
+        }} />
+      {removable && !readOnly && (
+        <Button color="error" onClick={() => { edit((d) => removeBlock(d, id)); select("start"); }}>Remove step</Button>
+      )}
+    </Stack>
+  );
+}

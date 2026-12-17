@@ -17,6 +17,7 @@ const SubmissionsPage  = lazy(() => import("@/pages/SubmissionsPage"));
 const InvestigationPage = lazy(() => import("@/pages/InvestigationPage"));
 const AboutPage        = lazy(() => import("@/pages/AboutPage"));
 const WorkflowsPage    = lazy(() => import("@/pages/WorkflowsPage"));
+const WorkflowEditorPage = lazy(() => import("@/pages/WorkflowEditorPage"));
 const NotFound         = lazy(() => import("@/pages/NotFound"));
 
 const fallback = <PageLoader />;
@@ -83,6 +84,15 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute requirePerm="manage_workflows">
             <S><WorkflowsPage /></S>
+          </ProtectedRoute>
+        ),
+      },
+
+      {
+        path: "workflows/:id",
+        element: (
+          <ProtectedRoute requirePerm="manage_workflows">
+            <S><WorkflowEditorPage /></S>
           </ProtectedRoute>
         ),
       },

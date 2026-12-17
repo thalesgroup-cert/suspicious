@@ -16,7 +16,7 @@ export default function WorkflowsPage() {
 
   return (
     <Container maxWidth="lg" sx={{ py: 3 }}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 1 }}>
+      <Stack direction="row" sx={{ mb: 1, alignItems: "center", justifyContent: "space-between" }}>
         <Typography variant="h4" component="h1">Workflows</Typography>
         <Button variant="contained" onClick={() => setCreating(true)} disabled={!query.data}>New workflow</Button>
       </Stack>
