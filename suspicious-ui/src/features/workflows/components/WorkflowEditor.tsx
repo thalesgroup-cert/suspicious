@@ -34,8 +34,8 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
       <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(260px, 1fr) 2fr" }, gap: 3 }}>
         <StepList definition={draft.definition} checks={catalog.checks} selected={current} problems={detail.problems}
           onSelect={setSelected} />
-        <CheckSettings definition={draft.definition} id={current} checks={catalog.checks} readOnly={detail.shipped}
-          maxBlocks={catalog.max_blocks} edit={draft.edit} select={setSelected} />
+        <CheckSettings definition={draft.definition} id={current} catalog={catalog} readOnly={detail.shipped}
+          edit={draft.edit} select={setSelected} />
       </Box>
       {list.data && (
         <NewWorkflowDialog open={copying} workflows={list.data.workflows} defaultCopyId={detail.id}

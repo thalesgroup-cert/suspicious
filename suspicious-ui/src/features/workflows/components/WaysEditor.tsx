@@ -14,10 +14,11 @@ type Props = {
   full: boolean;
   onGoTo: (way: string, to: string | null) => void;
   onAddCheck: (way: string, check: CheckInfo) => void;
+  onAddDecision: (way: string) => void;
 };
 
 /** Where each way out of a step goes, and a way to put a new check on it. A way with no target ends the run. */
-export default function WaysEditor({ definition, id, checks, readOnly, full, onGoTo, onAddCheck }: Props) {
+export default function WaysEditor({ definition, id, checks, readOnly, full, onGoTo, onAddCheck, onAddDecision }: Props) {
   const [menu, setMenu] = React.useState<{ anchor: HTMLElement; way: string } | null>(null);
   const block = definition.blocks[id];
   const endId = Object.keys(definition.blocks).find((b) => definition.blocks[b].type === "end");
@@ -39,6 +40,11 @@ export default function WaysEditor({ definition, id, checks, readOnly, full, onG
             {!readOnly && (
               <Button size="small" disabled={full} onClick={(e) => setMenu({ anchor: e.currentTarget, way })}>
                 {`Add a check after ${way}`}
+              </Button>
+            )}
+            {!readOnly && (
+              <Button size="small" disabled={full} onClick={() => onAddDecision(way)}>
+                {`Add a decision after ${way}`}
               </Button>
             )}
           </Stack>

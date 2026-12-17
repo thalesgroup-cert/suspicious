@@ -125,3 +125,25 @@ describe("WorkflowEditorPage steps", () => {
     expect(screen.getByRole("link", { name: "Back to the workflows" })).toHaveAttribute("href", "/workflows");
   });
 });
+
+describe("WorkflowEditorPage decisions", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getMe).mockResolvedValue(mockMe as never);
+    vi.mocked(api.getBlocks).mockResolvedValue(catalog as never);
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail() as never);
+    vi.mocked(api.listWorkflows).mockResolvedValue({ mode: "compare", workflows: [] } as never);
+  });
+
+  it("adds a decision after a way and edits a condition on it", async () => {
+    open();
+    await userEvent.click((await screen.findAllByRole("button", { name: /^Lists/ }))[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Add a decision after done" }));
+    const steps = await screen.findByRole("list", { name: "Steps" });
+    expect(within(steps).getByRole("button", { name: /^Decision/ })).toHaveAttribute("aria-current", "step");
+    await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    expect(screen.getByLabelText("Reads")).toHaveValue("lists.deny_listed");
+    expect(screen.getByLabelText("When yes, go to")).toBeInTheDocument();
+    expect(screen.getByLabelText("When otherwise, go to")).toBeInTheDocument();
+  });
+});

@@ -1,23 +1,24 @@
 import { Button, FormControlLabel, Stack, Switch, TextField, Typography } from "@mui/material";
 
-import type { CheckInfo } from "../api";
+import type { BlocksCatalog } from "../api";
 import type { Definition } from "../model";
-import { addCheck, removeBlock, setLink, updateBlock } from "../model";
+import { addCheck, addDecision, removeBlock, setLink, updateBlock } from "../model";
 import { stepLabel } from "../steps";
+import DecisionSettings from "./DecisionSettings";
 import WaysEditor from "./WaysEditor";
 
 type Props = {
   definition: Definition;
   id: string;
-  checks: CheckInfo[];
+  catalog: BlocksCatalog;
   readOnly: boolean;
-  maxBlocks: number;
   edit: (change: (d: Definition) => Definition) => void;
   select: (id: string) => void;
 };
 
 /** The settings of one step: for a check, its label, which check it is and whether it is required. */
-export default function CheckSettings({ definition, id, checks, readOnly, maxBlocks, edit, select }: Props) {
+export default function CheckSettings({ definition, id, catalog, readOnly, edit, select }: Props) {
+  const { checks, max_blocks: maxBlocks } = catalog;
   const block = definition.blocks[id];
   const removable = block.type !== "start" && block.type !== "end";
   const layers = [...new Set(checks.map((c) => c.layer))];
@@ -45,11 +46,20 @@ export default function CheckSettings({ definition, id, checks, readOnly, maxBlo
               onChange={(e) => edit((d) => updateBlock(d, id, { required: e.target.checked }))} />} />
         </>
       )}
+      {block.type === "decision" && (
+        <DecisionSettings definition={definition} id={id} checks={checks} operators={catalog.operators}
+          overs={catalog.overs} joins={catalog.joins} readOnly={readOnly} edit={edit} />
+      )}
       <WaysEditor definition={definition} id={id} checks={checks} readOnly={readOnly}
         full={Object.keys(definition.blocks).length >= maxBlocks}
         onGoTo={(way, to) => edit((d) => setLink(d, id, way, to))}
         onAddCheck={(way, check) => {
           const added = addCheck(definition, check.key, check.label, { id, way });
+          edit(() => added.def);
+          select(added.id);
+        }}
+        onAddDecision={(way) => {
+          const added = addDecision(definition, { id, way });
           edit(() => added.def);
           select(added.id);
         }} />
