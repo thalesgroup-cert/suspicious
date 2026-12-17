@@ -1,0 +1,83 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { renderWithProviders } from "@/test/utils";
+
+vi.mock("@/features/workflows/api", async (original) => ({
+  ...(await original<typeof import("@/features/workflows/api")>()),
+  tryWorkflow: vi.fn(),
+}));
+
+import * as api from "@/features/workflows/api";
+import TryPanel from "../components/TryPanel";
+
+const run = (over: object = {}) => ({
+  workflow: "Mine", version: null, finished_at: "2026-12-17T10:00:00Z", duration_ms: 120, today: "Safe",
+  level: "Suspicious", score: 40, confidence: 0.8, points: 7, rule: "points-suspicious", reason: "Seven points.",
+  left_out: {}, steps: [{ label: "Lists", status: "done", points: 0, items: [{ item: "", status: "done", detail: "Nothing found", facts: [], sources: [] }] }],
+  not_reached: [], reports_expired: false, ...over,
+});
+const failure = (status: number, data: object) => Object.assign(new Error("x"), { isAxiosError: true, response: { status, data } });
+
+async function tryCase(number = "42") {
+  await userEvent.type(screen.getByLabelText("Investigation number"), number);
+  await userEvent.click(screen.getByRole("button", { name: "Try" }));
+}
+
+describe("TryPanel", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("sends the case number and shows the level, the steps and that it ran the saved draft", async () => {
+    vi.mocked(api.tryWorkflow).mockResolvedValue(run() as never);
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} />);
+    await tryCase();
+    expect(api.tryWorkflow).toHaveBeenCalledWith(5, 42);
+    expect(await screen.findByText(/Workflow: Suspicious, 7 points/)).toBeInTheDocument();
+    expect(screen.getByText("Lists")).toBeInTheDocument();
+    expect(screen.getByText("Tried on the saved draft")).toBeInTheDocument();
+    expect(screen.queryByText(/unsaved changes/i)).not.toBeInTheDocument();
+  });
+
+  it("says the reports are gone when the case is old", async () => {
+    vi.mocked(api.tryWorkflow).mockResolvedValue(run({ reports_expired: true }) as never);
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} />);
+    await tryCase();
+    expect(await screen.findByText("Reports older than 30 days are deleted: those checks ran without them")).toBeInTheDocument();
+  });
+
+  it("warns that unsaved changes are not tried", () => {
+    renderWithProviders(<TryPanel workflowId={5} dirty />);
+    expect(screen.getByText(/unsaved changes are not tried/i)).toBeInTheDocument();
+  });
+
+  it("shows not found for a 404", async () => {
+    vi.mocked(api.tryWorkflow).mockRejectedValue(failure(404, { detail: "Investigation not found." }));
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} />);
+    await tryCase();
+    expect(await screen.findByText("Investigation not found.")).toBeInTheDocument();
+  });
+
+  it("lists the problems of the workflow for a 400", async () => {
+    vi.mocked(api.tryWorkflow).mockRejectedValue(failure(400, {
+      detail: "The workflow has problems.", problems: [{ block: "a", message: "A has no way out" }, { block: "b", message: "B is not reached" }],
+    }));
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} />);
+    await tryCase();
+    expect(await screen.findByText("A has no way out")).toBeInTheDocument();
+    expect(screen.getByText("B is not reached")).toBeInTheDocument();
+  });
+
+  it("shows the server's message for a 429", async () => {
+    vi.mocked(api.tryWorkflow).mockRejectedValue(failure(429, { detail: "Your previous try is still running." }));
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} />);
+    await tryCase();
+    expect(await screen.findByText("Your previous try is still running.")).toBeInTheDocument();
+  });
+
+  it("does not send an empty or non-positive number", async () => {
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} />);
+    expect(screen.getByRole("button", { name: "Try" })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("Investigation number"), "0");
+    expect(screen.getByRole("button", { name: "Try" })).toBeDisabled();
+  });
+});

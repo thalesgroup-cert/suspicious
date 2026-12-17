@@ -301,4 +301,10 @@ describe("WorkflowEditorPage saving and publishing", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Load version 1 into draft" }));
     expect(await screen.findByText("Unsaved changes")).toBeInTheDocument();
   });
+
+  it("offers Try on a past case", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Try on a past case" }));
+    expect(await screen.findByLabelText("Investigation number")).toBeInTheDocument();
+  });
 });

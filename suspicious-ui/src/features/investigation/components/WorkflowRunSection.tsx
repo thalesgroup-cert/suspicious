@@ -1,7 +1,7 @@
 import { Alert, Box, Stack, Typography } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 
-import { getWorkflowRun, type WorkflowItem, type WorkflowStatus, type WorkflowStep } from "@/features/investigation/api";
+import { getWorkflowRun, type WorkflowItem, type WorkflowRun, type WorkflowStatus, type WorkflowStep } from "@/features/investigation/api";
 import { Section } from "@/shared/components/SheetSection";
 import { humanStatus } from "@/shared/lib/scoreUtils";
 import { monoStack } from "@/styles/themes";
@@ -111,36 +111,43 @@ export function WorkflowRunSection({ caseId }: { caseId: number }) {
     );
   }
   if (!run) return null;
-  const seconds = run.duration_ms < 1000 ? "under 1 s" : `${Math.round(run.duration_ms / 1000)} s`;
   return (
     <Section title="Workflow comparison">
-      <Stack spacing={1.25}>
-        <Box>
-          <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-            {`${run.workflow}, version ${run.version} · ${seconds} · finished ${new Date(run.finished_at).toLocaleString()}`}
-          </Typography>
-          <Stack direction="row" useFlexGap spacing={2.5} sx={{ flexWrap: "wrap" }}>
-            <Typography variant="body2">{`At the time of the run: ${run.today ? humanStatus(run.today) : "no verdict"}`}</Typography>
-            <Typography variant="body2" sx={{ fontWeight: 650 }}>
-              {`Workflow: ${humanStatus(run.level)}, ${run.points} point${run.points === 1 ? "" : "s"}`}
-            </Typography>
-          </Stack>
-          <Typography variant="body2" color="text.secondary">The workflow does not change this case.</Typography>
-        </Box>
-        <Stack component="ul" spacing={1} sx={{ m: 0, p: 0, listStyle: "none" }}>
-          {run.steps.map((step, n) => <Step key={n} step={step} />)}
-        </Stack>
-        <Box>
-          <Typography variant="body2">{`Decided by: ${DECIDED_BY[run.rule] ?? run.rule}`}</Typography>
-          <Typography variant="body2" color="text.secondary" sx={wrap}>{run.reason}</Typography>
-          {run.not_reached.length ? (
-            <Typography variant="body2" sx={wrap}>{`Not reached: ${run.not_reached.join(", ")}`}</Typography>
-          ) : null}
-          {Object.entries(run.left_out).map(([kind, n]) => (
-            <Typography key={kind} variant="body2">{`${n} more ${kind}${n === 1 ? "" : "s"} not checked`}</Typography>
-          ))}
-        </Box>
-      </Stack>
+      <WorkflowRunView run={run} />
     </Section>
+  );
+}
+
+/** What a run says: its level and points, the steps, and the rule that decided. Used by the case page and by "Try". */
+export function WorkflowRunView({ run }: { run: WorkflowRun }) {
+  const seconds = run.duration_ms < 1000 ? "under 1 s" : `${Math.round(run.duration_ms / 1000)} s`;
+  return (
+    <Stack spacing={1.25}>
+      <Box>
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+          {`${run.workflow}, ${run.version === null ? "saved draft" : `version ${run.version}`} · ${seconds} · finished ${new Date(run.finished_at).toLocaleString()}`}
+        </Typography>
+        <Stack direction="row" useFlexGap spacing={2.5} sx={{ flexWrap: "wrap" }}>
+          <Typography variant="body2">{`At the time of the run: ${run.today ? humanStatus(run.today) : "no verdict"}`}</Typography>
+          <Typography variant="body2" sx={{ fontWeight: 650 }}>
+            {`Workflow: ${humanStatus(run.level)}, ${run.points} point${run.points === 1 ? "" : "s"}`}
+          </Typography>
+        </Stack>
+        <Typography variant="body2" color="text.secondary">The workflow does not change this case.</Typography>
+      </Box>
+      <Stack component="ul" spacing={1} sx={{ m: 0, p: 0, listStyle: "none" }}>
+        {run.steps.map((step, n) => <Step key={n} step={step} />)}
+      </Stack>
+      <Box>
+        <Typography variant="body2">{`Decided by: ${DECIDED_BY[run.rule] ?? run.rule}`}</Typography>
+        <Typography variant="body2" color="text.secondary" sx={wrap}>{run.reason}</Typography>
+        {run.not_reached.length ? (
+          <Typography variant="body2" sx={wrap}>{`Not reached: ${run.not_reached.join(", ")}`}</Typography>
+        ) : null}
+        {Object.entries(run.left_out).map(([kind, n]) => (
+          <Typography key={kind} variant="body2">{`${n} more ${kind}${n === 1 ? "" : "s"} not checked`}</Typography>
+        ))}
+      </Box>
+    </Stack>
   );
 }

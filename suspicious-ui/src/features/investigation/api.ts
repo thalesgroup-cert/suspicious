@@ -564,7 +564,8 @@ export type WorkflowStep = {
 };
 export type WorkflowRun = {
   workflow: string;
-  version: number;
+  /** Null when a try ran a draft that is not a published version. */
+  version: number | null;
   finished_at: string;
   duration_ms: number;
   today: string;

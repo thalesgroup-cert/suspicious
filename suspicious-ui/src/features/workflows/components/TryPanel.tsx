@@ -1,0 +1,61 @@
+import * as React from "react";
+import { Alert, Button, List, ListItem, ListItemText, Stack, TextField, Typography } from "@mui/material";
+
+import { WorkflowRunView } from "@/features/investigation/components/WorkflowRunSection";
+
+import type { Problem } from "../api";
+import { useTry } from "../hooks";
+
+type Props = { workflowId: number; dirty: boolean };
+
+type Failure = { status?: number; data?: { detail?: unknown; problems?: Problem[] } };
+
+function refusal(error: unknown): { text: string; problems: Problem[] } {
+  const { status, data } = ((error as { response?: Failure })?.response ?? {}) as Failure;
+  const detail = typeof data?.detail === "string" ? data.detail : null;
+  if (status === 404) return { text: "Investigation not found.", problems: [] };
+  if (status === 400 && Array.isArray(data?.problems)) {
+    return { text: detail ?? "The workflow has problems.", problems: data.problems };
+  }
+  return { text: detail ?? "The try failed.", problems: [] };
+}
+
+/** Run the saved draft on a past mail case. Nothing is written: the case keeps its verdict. */
+export default function TryPanel({ workflowId, dirty }: Props) {
+  const attempt = useTry();
+  const [number, setNumber] = React.useState("");
+  const caseId = Number(number);
+  const valid = Number.isInteger(caseId) && caseId > 0;
+  const failed = attempt.isError ? refusal(attempt.error) : null;
+
+  return (
+    <Stack spacing={1.5}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+        <TextField size="small" type="number" label="Investigation number" value={number}
+          onChange={(e) => setNumber(e.target.value)} />
+        <Button variant="outlined" disabled={!valid || attempt.isPending}
+          onClick={() => attempt.mutate({ id: workflowId, caseId })}>Try</Button>
+      </Stack>
+      <Typography variant="body2" color="text.secondary">Tried on the saved draft</Typography>
+      {dirty && <Alert severity="warning">Your unsaved changes are not tried. Save the draft first.</Alert>}
+      {failed && (
+        <Alert severity="error">
+          {failed.text}
+          {failed.problems.length > 0 && (
+            <List dense disablePadding aria-label="Problems of the workflow">
+              {failed.problems.map((p, i) => <ListItem key={i} disablePadding><ListItemText primary={p.message} /></ListItem>)}
+            </List>
+          )}
+        </Alert>
+      )}
+      {attempt.data && (
+        <>
+          {attempt.data.reports_expired && (
+            <Alert severity="info">Reports older than 30 days are deleted: those checks ran without them</Alert>
+          )}
+          <WorkflowRunView run={attempt.data} />
+        </>
+      )}
+    </Stack>
+  );
+}
