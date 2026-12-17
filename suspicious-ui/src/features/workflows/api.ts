@@ -1,0 +1,75 @@
+import { api } from "@/api/client";
+import { endpoints } from "@/api/endpoints";
+import type { WorkflowRun } from "@/features/investigation/api";
+
+import type { Definition, Outputs } from "./model";
+
+const base = endpoints.workflows;
+
+export type WorkflowSummary = {
+  id: number;
+  name: string;
+  subject: string;
+  shipped: boolean;
+  running: boolean;
+  number: number | null;
+  published_by: string | null;
+  published_at: string | null;
+};
+export type WorkflowList = { mode: string; workflows: WorkflowSummary[] };
+export type Problem = { block: string; message: string };
+export type VersionInfo = { number: number; note: string; published_by: string | null; published_at: string };
+export type WorkflowDetail = WorkflowSummary & {
+  revision: number;
+  /** The saved draft, else the current definition. */
+  draft: Definition | null;
+  draft_by: string | null;
+  draft_at: string | null;
+  problems: Problem[];
+  versions: VersionInfo[];
+};
+export type CheckInfo = { key: string; label: string; layer: string; outputs: Outputs[string] };
+export type BlocksCatalog = {
+  checks: CheckInfo[];
+  operators: string[];
+  overs: string[];
+  joins: string[];
+  check_ways: string[];
+  max_blocks: number;
+};
+export type VersionDefinition = VersionInfo & { definition: Definition };
+export type TryResult = WorkflowRun & { reports_expired: boolean };
+
+/** The draft was changed by someone else since it was opened (HTTP 409). */
+export class Conflict extends Error {
+  constructor(
+    message: string,
+    public changedBy: string | null,
+    public changedAt: string | null,
+    public revision: number,
+  ) {
+    super(message);
+  }
+}
+
+export function asConflict(error: unknown): Conflict | null {
+  const e = error as { isAxiosError?: boolean; response?: { status?: number; data?: Record<string, unknown> } } | null;
+  if (!e?.isAxiosError || e.response?.status !== 409) return null;
+  const d = e.response.data ?? {};
+  return new Conflict(String(d.detail ?? ""), (d.changed_by as string) ?? null, (d.changed_at as string) ?? null, Number(d.revision ?? 0));
+}
+
+export const listWorkflows = async (): Promise<WorkflowList> => (await api.get(base)).data;
+export const getBlocks = async (): Promise<BlocksCatalog> => (await api.get(`${base}blocks/`)).data;
+export const getWorkflow = async (id: number): Promise<WorkflowDetail> => (await api.get(`${base}${id}/`)).data;
+export const createWorkflow = async (body: { name: string; copy_of: number }): Promise<WorkflowDetail> =>
+  (await api.post(base, body)).data;
+export const saveDraft = async (id: number, body: { definition: Definition; revision: number }) =>
+  (await api.put(`${base}${id}/draft/`, body)).data as { revision: number; problems: Problem[] };
+export const publish = async (id: number, body: { revision: number; note: string }) =>
+  (await api.post(`${base}${id}/publish/`, body)).data as { number: number };
+export const getVersion = async (id: number, number: number): Promise<VersionDefinition> =>
+  (await api.get(`${base}${id}/versions/${number}/`)).data;
+export const chooseWorkflow = async (id: number) => { await api.post(`${base}${id}/use/`); };
+export const tryWorkflow = async (id: number, caseId: number): Promise<TryResult> =>
+  (await api.post(`${base}${id}/try/`, { case_id: caseId })).data;

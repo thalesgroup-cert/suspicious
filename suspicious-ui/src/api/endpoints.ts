@@ -6,4 +6,5 @@ export const endpoints = {
   dashboardScopes: "/dashboard/scopes/",
   connectors: "/connectors/",
   aiModel: "/ai-model/",
+  workflows: "/workflows/",
 };

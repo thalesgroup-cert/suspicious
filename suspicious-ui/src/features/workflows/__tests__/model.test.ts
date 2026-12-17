@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { addBranch, addCheck, addDecision, earlierOutputs, order, removeBlock, removeBranch, setLink, waysOf,
-  type Definition } from "../model";
+  type Definition, type Outputs } from "../model";
 
 const base = (): Definition => ({
   blocks: { start: { type: "start" }, a: { type: "check", check: "base.lists" }, end: { type: "end" } },
   links: [{ from: "start", way: "next", to: "a" }, { from: "a", way: "done", to: "end" }],
 });
-const outputs = { "base.lists": { deny_listed: "bool" }, "base.headers": { spf_fail: "bool" } };
+const outputs: Outputs = { "base.lists": { deny_listed: "bool" }, "base.headers": { spf_fail: "bool" } };
 
 describe("model", () => {
   it("orders the blocks of the flow", () => expect(order(base())).toEqual(["start", "a", "end"]));
