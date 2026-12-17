@@ -20,13 +20,13 @@ export function useDraft(server: { draft: Definition | null; revision: number })
       setState((s) => ({ definition, revision, saved: saved ? JSON.stringify(definition) : s.saved })),
     [],
   );
-  /** The current definition was saved as this revision. */
+  /** `sent` was saved as this revision: anything edited since stays unsaved. */
   const markSaved = React.useCallback(
-    (revision: number) => setState((s) => ({ ...s, revision, saved: JSON.stringify(s.definition) })),
+    (revision: number, sent: Definition) => setState((s) => ({ ...s, revision, saved: JSON.stringify(sent) })),
     [],
   );
-  /** Keep the local definition and take the server's revision: the next save overwrites on purpose. */
-  const rebase = React.useCallback((revision: number) => setState((s) => ({ ...s, revision })), []);
+  /** Keep the local definition and take the server's revision: it counts as unsaved, so the next save overwrites on purpose. */
+  const rebase = React.useCallback((revision: number) => setState((s) => ({ ...s, revision, saved: "" })), []);
 
   return {
     definition: state.definition,

@@ -136,13 +136,20 @@ export function addBranch(def: Definition, id: string): Definition {
   return next;
 }
 
+/** A branch name must be filled, not "otherwise", and not used by another branch of the same decision. */
+export function nameFree(def: Definition, id: string, index: number, way: string): boolean {
+  return way.trim() !== "" && way !== OTHERWISE && !branchesOf(def, id).some((b, i) => i !== index && b.way === way);
+}
+
 export function updateBranch(def: Definition, id: string, index: number, patch: Partial<Branch>): Definition {
   const old = branchesOf(def, id)[index];
   if (!old) return def;
+  if (patch.way !== undefined && patch.way !== old.way && !nameFree(def, id, index, patch.way)) return def;
   const next = copy(def);
   branchesOf(next, id)[index] = { ...old, ...patch };
   if (patch.way !== undefined && patch.way !== old.way) {
-    for (const link of next.links) if (link.from === id && link.way === old.way) link.way = patch.way;
+    const link = next.links.find((l) => l.from === id && l.way === old.way);
+    if (link) link.way = patch.way;
   }
   return next;
 }

@@ -1,8 +1,9 @@
+import * as React from "react";
 import { Button, FormControlLabel, Stack, Switch, TextField, Typography } from "@mui/material";
 
 import type { CheckInfo } from "../api";
 import type { Branch, Condition, Definition, Outputs } from "../model";
-import { addBranch, earlierOutputs, removeBranch, updateBlock, updateBranch } from "../model";
+import { addBranch, earlierOutputs, nameFree, removeBranch, updateBlock, updateBranch } from "../model";
 
 type Props = {
   definition: Definition;
@@ -20,6 +21,22 @@ const OPERATORS_BY_TYPE: Record<string, string[]> = {
   int: ["is", "is_not", "at_least", "at_most"],
   str: ["is", "is_not", "contains"],
 };
+
+/** The name is edited as text and committed on blur, so passing through another branch's name never rewires a link. */
+function BranchName({ way, free, disabled, onCommit }: {
+  way: string; free: (name: string) => boolean; disabled: boolean; onCommit: (name: string) => void;
+}) {
+  const [text, setText] = React.useState(way);
+  const [shown, setShown] = React.useState(way);
+  if (shown !== way) { setShown(way); setText(way); }
+  const refused = text !== way && !free(text);
+  return (
+    <TextField size="small" label="Branch name" value={text} disabled={disabled} error={refused}
+      helperText={refused ? "Another branch already has this name" : undefined}
+      slotProps={{ htmlInput: { maxLength: 60 } }} onChange={(e) => setText(e.target.value)}
+      onBlur={() => { if (text !== way && free(text)) onCommit(text); }} />
+  );
+}
 
 const emptyValue = (type: string): unknown => (type === "bool" ? false : type === "int" ? 0 : "");
 
@@ -45,9 +62,8 @@ export default function DecisionSettings({ definition, id, checks, operators, ov
         <Stack key={index} spacing={1} component="fieldset" aria-label={`Branch ${branch.way}`}
           sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5, m: 0 }}>
           <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-            <TextField size="small" label="Branch name" value={branch.way} disabled={readOnly}
-              slotProps={{ htmlInput: { maxLength: 60 } }}
-              onChange={(e) => edit((d) => updateBranch(d, id, index, { way: e.target.value }))} />
+            <BranchName way={branch.way} disabled={readOnly} free={(n) => nameFree(definition, id, index, n)}
+              onCommit={(n) => edit((d) => updateBranch(d, id, index, { way: n }))} />
             <TextField size="small" select label="Join" value={branch.join} disabled={readOnly}
               onChange={(e) => edit((d) => updateBranch(d, id, index, { join: e.target.value as Branch["join"] }))}
               slotProps={{ select: { native: true } }}>
@@ -57,7 +73,7 @@ export default function DecisionSettings({ definition, id, checks, operators, ov
           </Stack>
           {branch.conditions.map((c, at) => {
             const known = choices.some((o) => o.block === c.block && o.output === c.output);
-            const type = typeOf(c);
+            const type = c.over === "count" ? "int" : typeOf(c);
             const ops = (OPERATORS_BY_TYPE[type] ?? OPERATORS_BY_TYPE.str).filter((o) => operators.includes(o));
             return (
               <Stack key={at} direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
@@ -96,7 +112,16 @@ export default function DecisionSettings({ definition, id, checks, operators, ov
                 )}
                 <TextField size="small" select label="Over several results" value={c.over ?? "any"} disabled={readOnly}
                   slotProps={{ select: { native: true } }}
-                  onChange={(e) => patchCondition(index, at, branch.conditions, { over: e.target.value === "any" ? undefined : e.target.value })}>
+                  onChange={(e) => {
+                    const over = e.target.value;
+                    const next = over === "count" ? "int" : typeOf({ ...c, over: undefined });
+                    const allowed = OPERATORS_BY_TYPE[next] ?? OPERATORS_BY_TYPE.str;
+                    const was = c.over === "count" ? "int" : typeOf(c);
+                    patchCondition(index, at, branch.conditions, {
+                      over: over === "any" ? undefined : over,
+                      ...(was !== next ? { op: next === "int" && over === "count" ? "at_least" : allowed.includes(c.op) ? c.op : allowed[0], value: emptyValue(next) } : {}),
+                    });
+                  }}>
                   {overs.map((o) => <option key={o} value={o}>{o}</option>)}
                 </TextField>
                 {!readOnly && (

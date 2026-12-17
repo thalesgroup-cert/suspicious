@@ -9,6 +9,7 @@ import { asConflict, getWorkflow } from "../api";
 import type { BlocksCatalog, Conflict, Problem, WorkflowDetail } from "../api";
 import { useChoose, usePublish, useSave, useWorkflows } from "../hooks";
 import { order } from "../model";
+import type { Definition } from "../model";
 import { stepLabel } from "../steps";
 import { useDraft } from "../useDraft";
 import CheckSettings from "./CheckSettings";
@@ -33,6 +34,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
   const [publishing, setPublishing] = React.useState(false);
   const [running, setRunning] = React.useState(false);
   const [problems, setProblems] = React.useState<Problem[]>(detail.problems);
+  const [loading, setLoading] = React.useState<Definition | null>(null);
   const [conflict, setConflict] = React.useState<Conflict | null>(null);
   const [published, setPublished] = React.useState<number | null>(null);
   const current = draft.definition.blocks[selected] ? selected : "start";
@@ -48,8 +50,9 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
 
   async function saveDraft() {
     try {
-      const saved = await save.mutateAsync({ id: detail.id, definition: draft.definition, revision: draft.revision });
-      draft.markSaved(saved.revision);
+      const sent = draft.definition;
+      const saved = await save.mutateAsync({ id: detail.id, definition: sent, revision: draft.revision });
+      draft.markSaved(saved.revision, sent);
       setProblems(saved.problems);
       setConflict(null);
       setPublished(null);
@@ -76,6 +79,12 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
     draft.reset(fresh.draft ?? draft.definition, fresh.revision);
     setProblems(fresh.problems);
     setConflict(null);
+  }
+
+  function loadVersion(definition: Definition) {
+    draft.reset(definition, draft.revision, false);
+    setSelected("start");
+    setLoading(null);
   }
 
   const label = (id: string) => stepLabel(id, draft.definition.blocks[id], catalog.checks);
@@ -119,7 +128,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
           <AccordionSummary expandIcon={<ExpandMoreIcon />}>History</AccordionSummary>
           <AccordionDetails>
             <HistoryPanel id={detail.id} versions={detail.versions} currentNumber={detail.number}
-              onLoad={(definition) => { draft.reset(definition, draft.revision, false); setSelected("start"); }} />
+              onLoad={(definition) => (draft.dirty ? setLoading(definition) : loadVersion(definition))} />
           </AccordionDetails>
         </Accordion>
       )}
@@ -136,6 +145,9 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
         body="Compare mode will run this one on finalised mails, in place of the workflow that runs now."
         confirmLabel="Run this one" onCancel={() => setRunning(false)}
         onConfirm={async () => { try { await choose.mutateAsync(detail.id); } catch { /* the toast shows it */ } setRunning(false); }} />
+      <ConfirmDialog open={loading !== null} title="Discard unsaved changes?"
+        body="Loading this version replaces the edits you have not saved." confirmLabel="Discard" destructive
+        onConfirm={() => loading && loadVersion(loading)} onCancel={() => setLoading(null)} />
       <ConfirmDialog open={blocker.state === "blocked"} title="Discard unsaved changes?"
         body="Your edits have not been saved and will be lost if you leave." confirmLabel="Discard" destructive
         onConfirm={() => blocker.state === "blocked" && blocker.proceed()}

@@ -94,4 +94,38 @@ describe("DecisionSettings", () => {
     await userEvent.click(screen.getAllByRole("button", { name: "Remove branch" })[1]);
     expect(state().branches).toHaveLength(1);
   });
+
+  it("counts: over count on a boolean output takes a number and the number operators", async () => {
+    render(<Harness initial={start()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Add condition" }));
+    await userEvent.selectOptions(screen.getByLabelText("Over several results"), "count");
+    expect(optionNames(screen.getByLabelText("Operator"))).toContain("at_least");
+    await userEvent.clear(screen.getByLabelText("Value"));
+    await userEvent.type(screen.getByLabelText("Value"), "2");
+    expect(state().branches[0].conditions[0]).toMatchObject({ over: "count", op: "at_least", value: 2 });
+  });
+
+  it("renaming a branch keystroke by keystroke through another branch's name keeps both ways", async () => {
+    const def = start();
+    (def.blocks.d as { branches: unknown[] }).branches.push({ way: "x", join: "all", conditions: [] });
+    def.links.push({ from: "d", way: "x", to: "a" });
+    render(<Harness initial={def} />);
+    const name = screen.getAllByLabelText("Branch name")[1];
+    await userEvent.clear(name);
+    await userEvent.type(name, "yes_strong");
+    await userEvent.tab();
+    expect(state().branches.map((b: { way: string }) => b.way)).toEqual(["yes", "yes_strong"]);
+  });
+
+  it("shows why a branch name is refused and keeps the old one", async () => {
+    const def = start();
+    (def.blocks.d as { branches: unknown[] }).branches.push({ way: "x", join: "all", conditions: [] });
+    render(<Harness initial={def} />);
+    const name = screen.getAllByLabelText("Branch name")[1];
+    await userEvent.clear(name);
+    await userEvent.type(name, "yes");
+    await userEvent.tab();
+    expect(screen.getByText("Another branch already has this name")).toBeInTheDocument();
+    expect(state().branches.map((b: { way: string }) => b.way)).toEqual(["yes", "x"]);
+  });
 });

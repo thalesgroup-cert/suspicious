@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addBranch, addCheck, addDecision, earlierOutputs, order, removeBlock, removeBranch, setLink, waysOf,
+import { addBranch, addCheck, addDecision, earlierOutputs, order, removeBlock, removeBranch, setLink, updateBranch, waysOf,
   type Definition, type Outputs } from "../model";
 
 const base = (): Definition => ({
@@ -62,5 +62,28 @@ describe("model", () => {
     const { def, id } = addDecision(one.def, { id: one.id, way: "done" });
     expect(earlierOutputs(def, id, outputs).map((o) => `${o.block}.${o.output}`)).toEqual(["a.deny_listed", `${one.id}.spf_fail`]);
     expect(earlierOutputs(def, "a", outputs)).toEqual([]);
+  });
+});
+
+describe("renaming a branch", () => {
+  const two = (): Definition => ({
+    blocks: {
+      start: { type: "start" }, a: { type: "check", check: "base.lists" }, d: { type: "decision", branches: [
+        { way: "yes", join: "all", conditions: [] }, { way: "x", join: "all", conditions: [] }] },
+      p: { type: "end" }, q: { type: "end" }, end: { type: "end" },
+    },
+    links: [{ from: "d", way: "yes", to: "p" }, { from: "d", way: "x", to: "q" }],
+  });
+
+  it("refuses a name another branch or otherwise already has, so links never merge", () => {
+    const before = two();
+    expect(updateBranch(before, "d", 1, { way: "yes" })).toEqual(before);
+    expect(updateBranch(before, "d", 1, { way: "otherwise" })).toEqual(before);
+    expect(updateBranch(before, "d", 1, { way: "" })).toEqual(before);
+  });
+
+  it("renames only the link of that branch", () => {
+    const after = updateBranch(two(), "d", 1, { way: "yes_strong" });
+    expect(after.links).toEqual([{ from: "d", way: "yes", to: "p" }, { from: "d", way: "yes_strong", to: "q" }]);
   });
 });

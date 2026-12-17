@@ -307,4 +307,48 @@ describe("WorkflowEditorPage saving and publishing", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Try on a past case" }));
     expect(await screen.findByLabelText("Investigation number")).toBeInTheDocument();
   });
+
+  it("keeps an edit made while a save is in flight unsaved", async () => {
+    let finish: (v: { revision: number; problems: never[] }) => void = () => undefined;
+    vi.mocked(api.saveDraft).mockReturnValueOnce(new Promise((r) => { finish = r; }));
+    await makeAnEdit();
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await userEvent.type(screen.getByLabelText("Label"), "later");
+    finish({ revision: 2, problems: [] });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Publish…" })).toBeDisabled());
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+  });
+
+  it("after Keep mine on a publish conflict the draft is unsaved: Save on, Publish off", async () => {
+    vi.mocked(api.publish).mockRejectedValueOnce(conflict());
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Publish…" }));
+    await userEvent.click(screen.getByRole("button", { name: "Publish" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Keep mine" }));
+    expect(screen.getByRole("button", { name: "Publish…" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save draft" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(vi.mocked(api.saveDraft).mock.calls[0][1].revision).toBe(4));
+  });
+
+  it("asks before Load into draft replaces unsaved edits", async () => {
+    const old = definition();
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({
+      number: 2, running: true,
+      versions: [{ number: 2, note: "now", published_by: "ann", published_at: "2026-12-17T10:00:00Z" },
+        { number: 1, note: "before", published_by: "bob", published_at: "2026-12-16T10:00:00Z" }],
+    }) as never);
+    vi.mocked(api.getVersion).mockResolvedValue({ number: 1, note: "before", published_by: "bob", published_at: "2026-12-16T10:00:00Z", definition: old });
+    open();
+    await userEvent.click((await screen.findAllByRole("button", { name: /^Lists/ }))[0]);
+    await userEvent.click(screen.getByRole("switch", { name: "Required" }));
+    await userEvent.click(screen.getByRole("button", { name: "History" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Load version 1 into draft" }));
+    expect(await screen.findByText("Discard unsaved changes?")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(await screen.findByRole("switch", { name: "Required" })).toBeChecked();
+    await userEvent.click(await screen.findByRole("button", { name: "Load version 1 into draft" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Discard" }));
+    await waitFor(() => expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument());
+  });
 });
