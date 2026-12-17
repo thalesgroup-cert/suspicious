@@ -66,6 +66,14 @@ class WorkflowApiTests(TestCase):
             self.assertEqual(got.status_code, 400, body)
         self.assertEqual(self.client.get(self.url("workflow-detail", 999999)).status_code, 404)
 
+    def test_detail_lists_the_problems_of_a_saved_draft(self):
+        made = self.client.post(self.url("workflows"), {"name": "Mine", "copy_of": self.starter.pk}, format="json")
+        pk = made.data["id"]
+        self.assertEqual(made.data["problems"], [])
+        self.client.put(self.url("workflow-draft", pk), {"definition": {"blocks": {}, "links": []},
+                                                          "revision": made.data["revision"]}, format="json")
+        self.assertTrue(self.client.get(self.url("workflow-detail", pk)).data["problems"])
+
     def test_a_body_nested_too_deep_is_a_400(self):
         body = '{"revision": 0, "definition": ' + "[" * 200_000 + "]" * 200_000 + "}"
         got = self.client.put(self.url("workflow-draft", self.starter.pk), body, content_type="application/json")

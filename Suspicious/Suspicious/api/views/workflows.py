@@ -84,6 +84,7 @@ def _detail(pk: int) -> dict:
     versions = workflow.versions.select_related("published_by").defer("definition").order_by("-number")
     return {**_summary(workflow, _running_id()), "revision": workflow.draft_revision, "draft": draft,
             "draft_by": _name(workflow.draft_by), "draft_at": workflow.draft_at,
+            "problems": editing.problems(draft) if draft is not None else [],
             "versions": [{"number": v.number, "note": v.note, "published_by": _name(v.published_by),
                           "published_at": v.published_at} for v in versions]}
 
