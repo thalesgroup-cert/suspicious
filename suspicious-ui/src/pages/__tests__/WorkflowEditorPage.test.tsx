@@ -286,4 +286,19 @@ describe("WorkflowEditorPage saving and publishing", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Discard" }));
     expect(await screen.findByText("the list")).toBeInTheDocument();
   });
+
+  it("loads an older version into the draft as an unsaved change", async () => {
+    const old = definition();
+    (old.blocks.lists as { required?: boolean }).required = true;
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({
+      number: 2, running: true,
+      versions: [{ number: 2, note: "now", published_by: "ann", published_at: "2026-12-17T10:00:00Z" },
+        { number: 1, note: "before", published_by: "bob", published_at: "2026-12-16T10:00:00Z" }],
+    }) as never);
+    vi.mocked(api.getVersion).mockResolvedValue({ number: 1, note: "before", published_by: "bob", published_at: "2026-12-16T10:00:00Z", definition: old });
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "History" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Load version 1 into draft" }));
+    expect(await screen.findByText("Unsaved changes")).toBeInTheDocument();
+  });
 });

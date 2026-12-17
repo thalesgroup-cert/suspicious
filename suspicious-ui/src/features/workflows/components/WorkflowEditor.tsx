@@ -1,5 +1,6 @@
 import * as React from "react";
-import { Alert, Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, Stack, Typography } from "@mui/material";
+import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useBlocker } from "react-router";
 
 import { ConfirmDialog } from "@/features/settings/components/ConfirmDialog";
@@ -11,6 +12,7 @@ import { order } from "../model";
 import { stepLabel } from "../steps";
 import { useDraft } from "../useDraft";
 import CheckSettings from "./CheckSettings";
+import HistoryPanel from "./HistoryPanel";
 import ConflictAlert from "./ConflictAlert";
 import NewWorkflowDialog from "./NewWorkflowDialog";
 import ProblemsAlert from "./ProblemsAlert";
@@ -111,6 +113,15 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
         <CheckSettings definition={draft.definition} id={current} catalog={catalog} readOnly={detail.shipped}
           edit={draft.edit} select={setSelected} />
       </Box>
+      {detail.versions.length > 0 && (
+        <Accordion slotProps={{ transition: { unmountOnExit: true } }}>
+          <AccordionSummary expandIcon={<ExpandMoreIcon />}>History</AccordionSummary>
+          <AccordionDetails>
+            <HistoryPanel id={detail.id} versions={detail.versions} currentNumber={detail.number}
+              onLoad={(definition) => { draft.reset(definition, draft.revision, false); setSelected("start"); }} />
+          </AccordionDetails>
+        </Accordion>
+      )}
       {list.data && (
         <NewWorkflowDialog open={copying} workflows={list.data.workflows} defaultCopyId={detail.id}
           onClose={() => setCopying(false)} />
