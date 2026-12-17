@@ -33,7 +33,7 @@ import {
   getPageTitle,
   type NavItemConfig,
 } from "@/layouts/nav";
-import { can } from "@/api/permissions";
+import { can, type Permission } from "@/api/permissions";
 import { ACCOUNT_NAV, PRIMARY_NAV, SECTIONS, WORKSPACE_NAV } from "@/layouts/navConfig";
 import { HelpButton, LogoutButton, NavItem, NavSection, UserCard } from "@/layouts/components/navComponents";
 import { HelpTourProvider } from "@/features/help/HelpTourProvider";
@@ -136,9 +136,10 @@ export default function AppLayout() {
     if (!isDesktop) setHovered(false);
   }
 
-  const primaryItems   = React.useMemo(() => filterItems(PRIMARY_NAV,   isElevated), [isElevated]);
-  const workspaceItems = React.useMemo(() => filterItems(WORKSPACE_NAV, isElevated), [isElevated]);
-  const accountItems   = React.useMemo(() => filterItems(ACCOUNT_NAV,   isElevated), [isElevated]);
+  const has = React.useCallback((p: Permission) => can(me, p), [me]);
+  const primaryItems   = React.useMemo(() => filterItems(PRIMARY_NAV,   isElevated, has), [isElevated, has]);
+  const workspaceItems = React.useMemo(() => filterItems(WORKSPACE_NAV, isElevated, has), [isElevated, has]);
+  const accountItems   = React.useMemo(() => filterItems(ACCOUNT_NAV,   isElevated, has), [isElevated, has]);
 
   const allItems = React.useMemo(
     () => [...primaryItems, ...workspaceItems, ...accountItems],

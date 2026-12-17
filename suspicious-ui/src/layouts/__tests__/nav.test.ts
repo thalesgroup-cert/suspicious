@@ -20,6 +20,15 @@ describe("filterItems", () => {
   });
 });
 
+describe("filterItems with a permission", () => {
+  it("shows an item that needs a permission only to someone who holds it", () => {
+    const gated = { ...item("/workflows", "Workflows"), requiresPermission: "manage_workflows" as const };
+    expect(filterItems([gated], true, () => false)).toHaveLength(0);
+    expect(filterItems([gated], false, (p) => p === "manage_workflows")).toHaveLength(1);
+    expect(filterItems([gated], true)).toHaveLength(0); // no answer given: hidden
+  });
+});
+
 describe("getPageTitle", () => {
   it("matches a non-root route by prefix", () => {
     expect(getPageTitle("/submit/new", items)).toBe("Submit");
