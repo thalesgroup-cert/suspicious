@@ -8,7 +8,7 @@
 
 pandas>=3.1.2
 pyarrow>=26.0.1
-scikit-learn>=1.9.1
+scikit-learn>=1.10.0
 imbalanced-learn>=0.14.2
 matplotlib>=3.11.2
 seaborn>=0.13.2
