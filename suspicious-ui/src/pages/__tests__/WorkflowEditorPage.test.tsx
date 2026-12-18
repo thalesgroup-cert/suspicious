@@ -374,6 +374,42 @@ describe("WorkflowEditorPage saving and publishing", () => {
     sessionStorage.clear();
   });
 
+  it("undoes and redoes an edit from the buttons", async () => {
+    await makeAnEdit();
+    expect(screen.getByRole("button", { name: "Redo" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Required" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: "Required" })).toBeChecked();
+  });
+
+  it("undoes with Ctrl+Z, but leaves the key to a text field that has the focus", async () => {
+    await makeAnEdit();
+    await userEvent.click(screen.getByRole("heading", { name: "Mine" }));
+    await userEvent.keyboard("{Control>}z{/Control}");
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Control>}{Shift>}z{/Shift}{/Control}");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText("Label"));
+    await userEvent.keyboard("{Control>}z{/Control}");
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+  });
+
+  it("says whether the draft is saved, saving, or has unsaved changes", async () => {
+    let finish: (v: { revision: number; problems: never[] }) => void = () => undefined;
+    vi.mocked(api.saveDraft).mockReturnValueOnce(new Promise((r) => { finish = r; }));
+    await makeAnEdit();
+    expect(screen.queryByText("All changes saved")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    expect(await screen.findByText("Saving…")).toBeInTheDocument();
+    finish({ revision: 2, problems: [] });
+    expect(await screen.findByText("All changes saved")).toBeInTheDocument();
+    expect(screen.queryByText("Saving…")).not.toBeInTheDocument();
+  });
+
   it("keeps an edit made while a save is in flight unsaved", async () => {
     let finish: (v: { revision: number; problems: never[] }) => void = () => undefined;
     vi.mocked(api.saveDraft).mockReturnValueOnce(new Promise((r) => { finish = r; }));

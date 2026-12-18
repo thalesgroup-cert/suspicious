@@ -1,6 +1,8 @@
 import * as React from "react";
-import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, IconButton, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
+import RedoIcon from "@mui/icons-material/Redo";
+import UndoIcon from "@mui/icons-material/Undo";
 import { useSnackbar } from "notistack";
 import { useBlocker } from "react-router";
 
@@ -55,6 +57,21 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
     window.addEventListener("beforeunload", onBeforeUnload);
     return () => window.removeEventListener("beforeunload", onBeforeUnload);
   }, [draft.dirty]);
+  // Ctrl+Z and Ctrl+Shift+Z (Ctrl+Y) undo and redo, but a text field keeps its own undo
+  const { undo, redo } = draft;
+  React.useEffect(() => {
+    if (detail.shipped) return;
+    const onKey = (e: KeyboardEvent) => {
+      const at = e.target as HTMLElement | null;
+      if (at && (at.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(at.tagName) && at.getAttribute("role") !== "switch")) return;
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === "z" && !e.shiftKey) { e.preventDefault(); undo(); }
+      else if ((key === "z" && e.shiftKey) || key === "y") { e.preventDefault(); redo(); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [detail.shipped, undo, redo]);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => draft.dirty && currentLocation.pathname !== nextLocation.pathname);
 
   async function saveDraft(check = false): Promise<boolean> {
@@ -118,8 +135,16 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
         <Typography variant="h4" component="h1" sx={{ mr: 1 }}>{detail.name}</Typography>
         {detail.shipped && <Chip label="Shipped" />}
         {detail.running && <Chip color="success" label="Running" />}
-        {draft.dirty && <Chip color="warning" label="Unsaved changes" />}
+        {save.isPending ? <Chip color="info" label="Saving…" />
+          : draft.dirty ? <Chip color="warning" label="Unsaved changes" />
+            : editable && <Chip variant="outlined" label="All changes saved" />}
         <Box sx={{ flexGrow: 1 }} />
+        {editable && (
+          <>
+            <IconButton aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!draft.canUndo} onClick={draft.undo}><UndoIcon /></IconButton>
+            <IconButton aria-label="Redo" title="Redo (Ctrl+Shift+Z)" disabled={!draft.canRedo} onClick={draft.redo}><RedoIcon /></IconButton>
+          </>
+        )}
         {editable && <Button variant="outlined" disabled={save.isPending || !draft.dirty} onClick={() => void saveDraft()}>Save draft</Button>}
         {editable && <Button variant="outlined" disabled={save.isPending} title="Saves the draft, then checks it" onClick={() => void saveDraft(true)}>Check</Button>}
         {editable && (
