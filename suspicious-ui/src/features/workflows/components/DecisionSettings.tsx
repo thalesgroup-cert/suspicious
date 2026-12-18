@@ -13,7 +13,7 @@ type Props = {
   overs: string[];
   joins: string[];
   readOnly: boolean;
-  edit: (change: (d: Definition) => Definition) => void;
+  edit: (change: (d: Definition) => Definition, group?: string) => void;
 };
 
 const OPERATORS_BY_TYPE: Record<string, string[]> = {
@@ -50,16 +50,16 @@ export default function DecisionSettings({ definition, id, checks, operators, ov
     choices.find((o) => o.block === c.block && o.output === c.output)?.type ??
     (typeof c.value === "boolean" ? "bool" : typeof c.value === "number" ? "int" : "str");
 
-  const setConditions = (index: number, conditions: Condition[]) =>
-    edit((d) => updateBranch(d, id, index, { conditions }));
-  const patchCondition = (index: number, at: number, conditions: Condition[], patch: Partial<Condition>) =>
-    setConditions(index, conditions.map((c, i) => (i === at ? { ...c, ...patch } : c)));
+  const setConditions = (index: number, conditions: Condition[], group?: string) =>
+    edit((d) => updateBranch(d, id, index, { conditions }), group);
+  const patchCondition = (index: number, at: number, conditions: Condition[], patch: Partial<Condition>, group?: string) =>
+    setConditions(index, conditions.map((c, i) => (i === at ? { ...c, ...patch } : c)), group);
 
   return (
     <Stack spacing={2}>
       <TextField size="small" label="Label" value={block.label ?? ""} disabled={readOnly}
         slotProps={{ htmlInput: { maxLength: 200 } }}
-        onChange={(e) => edit((d) => updateBlock(d, id, { label: e.target.value || undefined }))} />
+        onChange={(e) => edit((d) => updateBlock(d, id, { label: e.target.value || undefined }), `label:${id}`)} />
       {block.branches.map((branch: Branch, index) => (
         <Stack key={index} spacing={1} component="fieldset" aria-label={`Branch ${branch.way}`}
           sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 1.5, m: 0 }}>
@@ -110,7 +110,7 @@ export default function DecisionSettings({ definition, id, checks, operators, ov
                     type={type === "int" ? "number" : "text"} slotProps={type === "int" ? { htmlInput: { step: 1 } } : undefined} value={String(c.value ?? "")}
                     onChange={(e) => patchCondition(index, at, branch.conditions, {
                       value: type === "int" ? (e.target.value === "" ? 0 : Math.trunc(Number(e.target.value))) : e.target.value,
-                    })} />
+                    }, `value:${id}:${index}:${at}`)} />
                 )}
                 <TextField size="small" select label="Over several results" value={c.over ?? "any"} disabled={readOnly}
                   slotProps={{ select: { native: true } }}

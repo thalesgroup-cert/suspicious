@@ -12,7 +12,7 @@ type Props = {
   id: string;
   catalog: BlocksCatalog;
   readOnly: boolean;
-  edit: (change: (d: Definition) => Definition) => void;
+  edit: (change: (d: Definition) => Definition, group?: string) => void;
   select: (id: string) => void;
 };
 
@@ -30,7 +30,7 @@ export default function CheckSettings({ definition, id, catalog, readOnly, edit,
         <>
           <TextField size="small" label="Label" value={block.label ?? ""} disabled={readOnly}
             slotProps={{ htmlInput: { maxLength: 200 } }}
-            onChange={(e) => edit((d) => updateBlock(d, id, { label: e.target.value || undefined }))} />
+            onChange={(e) => edit((d) => updateBlock(d, id, { label: e.target.value || undefined }), `label:${id}`)} />
           <TextField size="small" select label="Check" value={block.check} disabled={readOnly}
             onChange={(e) => edit((d) => updateBlock(d, id, { check: e.target.value }))}
             slotProps={{ select: { native: true } }}>

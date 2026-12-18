@@ -3,6 +3,7 @@ import * as React from "react";
 import type { Definition } from "./model";
 
 const KEPT = 100; // steps that can be undone
+const TYPING_MS = 1000;
 
 type State = { definition: Definition; revision: number; saved: string; past: Definition[]; future: Definition[] };
 
@@ -17,25 +18,32 @@ export function useDraft(server: { draft: Definition | null; revision: number })
     definition: first, revision: server.revision, saved: JSON.stringify(first), past: [], future: [],
   });
 
+  // the field being typed in: its edits made within a second of each other are one step
+  const typing = React.useRef<{ group: string; at: number } | null>(null);
   const edit = React.useCallback(
-    (change: (d: Definition) => Definition) =>
+    (change: (d: Definition) => Definition, group?: string) => {
+      const now = Date.now();
+      const merge = !!group && typing.current?.group === group && now - typing.current.at < TYPING_MS;
+      typing.current = group ? { group, at: now } : null;
       setState((s) => {
         const next = change(s.definition);
         if (next === s.definition) return s;
+        if (merge) return { ...s, definition: next };
         return { ...s, definition: next, past: [...s.past, s.definition].slice(-KEPT), future: [] };
-      }),
+      });
+    },
     [],
   );
   const undo = React.useCallback(
-    () => setState((s) => (s.past.length === 0 ? s : {
+    () => { typing.current = null; setState((s) => (s.past.length === 0 ? s : {
       ...s, definition: s.past[s.past.length - 1], past: s.past.slice(0, -1), future: [s.definition, ...s.future],
-    })),
+    })); },
     [],
   );
   const redo = React.useCallback(
-    () => setState((s) => (s.future.length === 0 ? s : {
+    () => { typing.current = null; setState((s) => (s.future.length === 0 ? s : {
       ...s, definition: s.future[0], past: [...s.past, s.definition].slice(-KEPT), future: s.future.slice(1),
-    })),
+    })); },
     [],
   );
   /** Replace the definition and revision, as saved (loading the server's version), or unsaved (loading a version). */

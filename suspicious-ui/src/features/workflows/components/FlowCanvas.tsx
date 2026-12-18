@@ -19,7 +19,7 @@ type Props = {
   selected: string;
   readOnly: boolean;
   maxBlocks: number;
-  edit: (change: (d: Definition) => Definition) => void;
+  edit: (change: (d: Definition) => Definition, group?: string) => void;
   onSelect: (id: string) => void;
   onRefused: (reason: string) => void;
   /** The path of a tried run, drawn on the boxes and arrows; leave it out to show none. */

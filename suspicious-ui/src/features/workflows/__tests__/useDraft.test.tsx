@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 
 import type { Definition } from "../model";
@@ -62,6 +62,43 @@ describe("useDraft undo and redo", () => {
     for (let n = 0; n < 130; n++) act(() => result.current.edit(withLabel(String(n))));
     for (let n = 0; n < 130; n++) act(() => result.current.undo());
     expect(labelOf(result.current.definition)).toBe("29"); // 130 edits, the 30 oldest steps are gone
+  });
+
+  describe("typing", () => {
+    it("is one step for the edits of one field made in quick succession", () => {
+      const { result } = open();
+      for (const t of ["a", "ab", "abc"]) act(() => result.current.edit(withLabel(t), "label:x"));
+      act(() => result.current.undo());
+      expect(result.current.definition).toEqual(base());
+      expect(result.current.canUndo).toBe(false);
+    });
+
+    it("is a new step for another field, or when the pause is long", () => {
+      vi.useFakeTimers();
+      try {
+        const { result } = open();
+        act(() => result.current.edit(withLabel("a"), "label:x"));
+        act(() => result.current.edit(withLabel("b"), "label:y"));
+        vi.advanceTimersByTime(2000);
+        act(() => result.current.edit(withLabel("c"), "label:y"));
+        act(() => result.current.undo());
+        expect(labelOf(result.current.definition)).toBe("b");
+        act(() => result.current.undo());
+        expect(labelOf(result.current.definition)).toBe("a");
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("starts a new step after an undo", () => {
+      const { result } = open();
+      act(() => result.current.edit(withLabel("a"), "label:x"));
+      act(() => result.current.undo());
+      act(() => result.current.edit(withLabel("b"), "label:x"));
+      act(() => result.current.edit(withLabel("c"), "label:x"));
+      act(() => result.current.undo());
+      expect(result.current.definition).toEqual(base());
+    });
   });
 
   it("an edit that changes nothing adds no step", () => {
