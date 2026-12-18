@@ -1,10 +1,10 @@
 import * as React from "react";
-import { Alert, Button, List, ListItem, ListItemText, Stack, TextField, Typography } from "@mui/material";
+import { Alert, Button, List, ListItem, ListItemText, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 
 import { WorkflowRunView } from "@/features/investigation/components/WorkflowRunSection";
 
 import type { Problem, TryResult } from "../api";
-import { useTry } from "../hooks";
+import { useTry, type TryInput } from "../hooks";
 
 type Props = {
   workflowId: number; dirty: boolean; revision: number; onSaveFirst: () => Promise<boolean>;
@@ -31,23 +31,36 @@ export default function TryPanel({ workflowId, dirty, revision, onSaveFirst, onR
   const attempt = useTry();
   const answered = attempt.data ?? null;
   const [triedAt, setTriedAt] = React.useState<number | null>(null);
-  const run = (v: { id: number; caseId: number }) => attempt.mutate(v, { onSuccess: () => setTriedAt(revision) });
+  const run = (v: TryInput) => attempt.mutate(v, { onSuccess: () => setTriedAt(revision) });
+  const [source, setSource] = React.useState<"case" | "mail">("case");
+  const [mail, setMail] = React.useState("");
   React.useEffect(() => { onResult?.(answered); }, [answered, onResult]);
   const [number, setNumber] = React.useState("");
   const caseId = Number(number);
-  const valid = Number.isInteger(caseId) && caseId > 0;
+  const valid = source === "mail" ? mail.trim().length > 0 && mail.length <= 2_000_000 : Number.isInteger(caseId) && caseId > 0;
+  const input = (): TryInput => (source === "mail" ? { id: workflowId, mail } : { id: workflowId, caseId });
   const failed = attempt.isError ? refusal(attempt.error) : null;
 
   return (
     <Stack spacing={1.5}>
-      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
-        <TextField size="small" type="number" label="Investigation number" value={number}
-          onChange={(e) => setNumber(e.target.value)} />
-        <Button variant="outlined" disabled={!valid || attempt.isPending || dirty}
-          onClick={() => run({ id: workflowId, caseId })}>Try</Button>
+      <ToggleButtonGroup exclusive size="small" aria-label="Try on" value={source}
+        onChange={(_, next: "case" | "mail" | null) => next && setSource(next)} sx={{ alignSelf: "flex-start" }}>
+        <ToggleButton value="case">A past case</ToggleButton>
+        <ToggleButton value="mail">A pasted mail</ToggleButton>
+      </ToggleButtonGroup>
+      <Stack direction="row" spacing={1} sx={{ alignItems: "flex-start" }}>
+        {source === "case" ? (
+          <TextField size="small" type="number" label="Investigation number" value={number}
+            onChange={(e) => setNumber(e.target.value)} />
+        ) : (
+          <TextField size="small" multiline minRows={4} maxRows={12} label="Mail text" value={mail} sx={{ minWidth: 360 }}
+            onChange={(e) => setMail(e.target.value)}
+            helperText="The whole mail with its headers. It is read for this try only; nothing is stored. Checks that need a stored case have no data on it." />
+        )}
+        <Button variant="outlined" disabled={!valid || attempt.isPending || dirty} onClick={() => run(input())}>Try</Button>
         {dirty && (
           <Button variant="contained" disabled={!valid || attempt.isPending}
-            onClick={async () => { if (await onSaveFirst()) run({ id: workflowId, caseId }); }}>Save and try</Button>
+            onClick={async () => { if (await onSaveFirst()) run(input()); }}>Save and try</Button>
         )}
       </Stack>
       <Typography variant="body2" color="text.secondary">

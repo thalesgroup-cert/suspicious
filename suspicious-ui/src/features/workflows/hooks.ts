@@ -43,8 +43,9 @@ export const useSave = () =>
 export const usePublish = () =>
   useWrite((v: { id: number; revision: number; note: string }) => api.publish(v.id, { revision: v.revision, note: v.note }));
 export const useChoose = () => useWrite((id: number) => api.chooseWorkflow(id));
+export type TryInput = { id: number; caseId: number } | { id: number; mail: string };
 export const useTry = () =>
-  useMutation({ mutationFn: (v: { id: number; caseId: number }) => api.tryWorkflow(v.id, v.caseId) });
+  useMutation({ mutationFn: (v: TryInput) => ("mail" in v ? api.tryPasted(v.id, v.mail) : api.tryWorkflow(v.id, v.caseId)) });
 export const useStartReplay = () =>
   useMutation({ mutationFn: (v: { id: number; limit: number }) => api.startReplay(v.id, v.limit) });
 /** Polls a replay until it is done or failed. */

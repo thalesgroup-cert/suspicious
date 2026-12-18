@@ -74,6 +74,9 @@ export const chooseWorkflow = async (id: number) => { await api.post(`${base}${i
 export const tryWorkflow = async (id: number, caseId: number): Promise<TryResult> =>
   (await api.post(`${base}${id}/try/`, { case_id: caseId })).data;
 
+export const tryPasted = async (id: number, mail: string): Promise<TryResult> =>
+  (await api.post(`${base}${id}/try-pasted/`, { mail })).data;
+
 export type ReplayRow = {
   case_id: number; today?: string; level?: string; points?: number; changed?: boolean;
   reports_expired?: boolean; comparable?: boolean; created?: string; error?: string;

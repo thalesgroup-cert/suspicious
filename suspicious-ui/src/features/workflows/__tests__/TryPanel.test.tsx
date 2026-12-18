@@ -6,6 +6,7 @@ import { renderWithProviders } from "@/test/utils";
 vi.mock("@/features/workflows/api", async (original) => ({
   ...(await original<typeof import("@/features/workflows/api")>()),
   tryWorkflow: vi.fn(),
+  tryPasted: vi.fn(),
 }));
 
 import * as api from "@/features/workflows/api";
@@ -90,6 +91,38 @@ describe("TryPanel", () => {
     view.rerender(<TryPanel workflowId={5} dirty={false} revision={2} onSaveFirst={vi.fn()} />);
     await screen.findByText("The draft was changed since this try.");
     expect(screen.queryByText(/The Graph view shows the path it took/)).not.toBeInTheDocument();
+  });
+
+  it("tries a pasted mail and says it is not stored", async () => {
+    vi.mocked(api.tryPasted).mockResolvedValue(run({ today: null }) as never);
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} revision={1} onSaveFirst={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "A pasted mail" }));
+    expect(screen.getByRole("button", { name: "Try" })).toBeDisabled();
+    await userEvent.type(screen.getByLabelText("Mail text"), "Subject: hello");
+    expect(screen.getByText(/nothing is stored/i)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Try" }));
+    expect(api.tryPasted).toHaveBeenCalledWith(5, "Subject: hello");
+    expect(api.tryWorkflow).not.toHaveBeenCalled();
+    expect(await screen.findByText(/Workflow: Suspicious/)).toBeInTheDocument();
+  });
+
+  it("keeps the case number and the pasted text apart when switching", async () => {
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} revision={1} onSaveFirst={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Investigation number"), "42");
+    await userEvent.click(screen.getByRole("button", { name: "A pasted mail" }));
+    await userEvent.type(screen.getByLabelText("Mail text"), "x");
+    await userEvent.click(screen.getByRole("button", { name: "A past case" }));
+    expect(screen.getByLabelText("Investigation number")).toHaveValue(42);
+  });
+
+  it("Save and try works for a pasted mail too", async () => {
+    vi.mocked(api.tryPasted).mockResolvedValue(run() as never);
+    const saveFirst = vi.fn().mockResolvedValue(true);
+    renderWithProviders(<TryPanel workflowId={5} dirty revision={1} onSaveFirst={saveFirst} />);
+    await userEvent.click(screen.getByRole("button", { name: "A pasted mail" }));
+    await userEvent.type(screen.getByLabelText("Mail text"), "Subject: hi");
+    await userEvent.click(screen.getByRole("button", { name: "Save and try" }));
+    await waitFor(() => expect(api.tryPasted).toHaveBeenCalledWith(5, "Subject: hi"));
   });
 
   it("shows not found for a 404", async () => {
