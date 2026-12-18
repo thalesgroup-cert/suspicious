@@ -15,7 +15,6 @@ const def = (): Definition => ({
 
 describe("toFlow with a tried run", () => {
   const trace = [
-    { block: "start", way: "next", status: "", points: 0, duration_ms: 0 },
     { block: "a", way: "done", status: "done", points: 3, duration_ms: 5 },
     { block: "end", way: "", status: "", points: 0, duration_ms: 0 },
   ];
@@ -23,10 +22,19 @@ describe("toFlow with a tried run", () => {
   it("gives each block the run went through its way, points and time, and marks the others not reached", () => {
     const { nodes } = toFlow(def(), [], checks, trace);
     const by = Object.fromEntries(nodes.map((n) => [n.id, n.data]));
-    expect(by.a.trace).toEqual(trace[1]);
+    expect(by.a.trace).toEqual(trace[0]);
     expect(by.a.skipped).toBe(false);
     expect(by.b.trace).toBeNull();
     expect(by.b.skipped).toBe(true);
+    expect(by.start.skipped).toBe(false); // every run starts there, though the server does not list it
+  });
+
+  it("draws the way taken in colour and thick, the others faint", () => {
+    const { edges } = toFlow(def(), [], checks, trace);
+    const style = (id: string) => edges.find((e) => e.id === id)?.style;
+    expect(style("a:done")).toMatchObject({ strokeWidth: 3 });
+    expect(style("a:done")?.stroke).toBeTruthy();
+    expect(style("b:done")).toMatchObject({ opacity: 0.35 });
   });
 
   it("marks the arrow of the way taken, and no other", () => {

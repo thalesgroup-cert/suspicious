@@ -20,6 +20,9 @@ export default function ReplayPanel({ workflowId, dirty, onSaveFirst }: Props) {
   const storeKey = `workflow-replay:${workflowId}`;
   const [job, setJob] = React.useState<string | null>(() => sessionStorage.getItem(storeKey));
   const replay = useReplay(workflowId, job);
+  // the replay before this one: its table stays on screen while the new one runs
+  const [before, setBefore] = React.useState<string | null>(null);
+  const earlierRun = useReplay(workflowId, before);
   const gone = replay.isError && (replay.error as { response?: { status?: number } })?.response?.status === 404;
   React.useEffect(() => { if (gone) sessionStorage.removeItem(storeKey); }, [gone, storeKey]);
   const limit = Number(count);
@@ -28,13 +31,14 @@ export default function ReplayPanel({ workflowId, dirty, onSaveFirst }: Props) {
 
   async function go() {
     if (dirty && !(await onSaveFirst())) return;
+    if (replay.data?.state === "done") setBefore(job);
     start.mutate({ id: workflowId, limit }, { onSuccess: (r) => { sessionStorage.setItem(storeKey, r.job); setJob(r.job); } });
   }
 
-  // while a new replay has not answered yet the earlier results stay, marked as such
   const data = gone ? undefined : replay.data;
-  const earlier = replay.isPlaceholderData;
-  const changed = data?.rows.filter((r) => r.changed) ?? [];
+  const earlier = data?.state === "running" && earlierRun.data?.state === "done";
+  const shown = earlier ? earlierRun.data : data;
+  const changed = shown?.rows.filter((r) => r.changed) ?? [];
   const changedOld = changed.filter((r) => r.reports_expired);
 
   return (
@@ -52,27 +56,26 @@ export default function ReplayPanel({ workflowId, dirty, onSaveFirst }: Props) {
       {start.isError && <Alert severity="error">{refusal(start.error)}</Alert>}
       {replay.isError && !gone && <Alert severity="error">The progress could not be read.</Alert>}
       {data?.state === "failed" && <Alert severity="error">The replay stopped before it finished.</Alert>}
-      {data && !earlier && (
+      {data && (
         <>
           <LinearProgress variant="determinate" aria-label="Replay progress"
             value={data.total ? (100 * data.done) / data.total : 0} />
           <Typography variant="body2">{`${data.done} of ${data.total} cases`}</Typography>
         </>
       )}
-      {data && data.rows.length > 0 && (
+      {shown && shown.rows.length > 0 && (
         <>
-          {(dirty || earlier) && (
-            <Alert severity="info">These results are from the draft before your changes.</Alert>
-          )}
+          {dirty && <Alert severity="info">These results are from the draft before your changes.</Alert>}
+          {earlier && <Alert severity="info">These results are from the replay before this one.</Alert>}
           <Typography variant="subtitle2">
-            {`${changed.length} of ${data.rows.length} cases changed${changedOld.length ? `, ${changedOld.length} of them with deleted reports` : ""}`}
+            {`${changed.length} of ${shown.rows.length} cases changed${changedOld.length ? `, ${changedOld.length} of them with deleted reports` : ""}`}
           </Typography>
           <Table size="small" aria-label="Verdicts of the draft on past cases">
             <TableHead>
               <TableRow><TableCell>Investigation</TableCell><TableCell>Date</TableCell><TableCell>Today</TableCell><TableCell>Draft</TableCell><TableCell>Points</TableCell><TableCell>Note</TableCell></TableRow>
             </TableHead>
             <TableBody>
-              {data.rows.map((r) => (
+              {shown.rows.map((r) => (
                 <TableRow key={r.case_id} selected={!!r.changed}>
                   <TableCell>{`#${r.case_id}`}</TableCell>
                   <TableCell>{r.created?.slice(0, 10) ?? ""}</TableCell>

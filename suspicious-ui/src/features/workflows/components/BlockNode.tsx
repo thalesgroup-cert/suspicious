@@ -26,9 +26,9 @@ export default function BlockNode({ data, selected }: NodeProps<Node<BlockData>>
       {data.kind !== "start" && <Handle type="target" position={Position.Left} aria-label="Incoming" />}
       <Box sx={{ px: 1.25, height: 40, display: "flex", alignItems: "center", gap: 0.75 }}>
         <Box sx={{ flexGrow: 1, minWidth: 0 }}>
-          <Typography variant="body2" sx={{ fontWeight: 650, overflowWrap: "anywhere" }} noWrap>{data.label}</Typography>
+          <Typography variant="body2" title={data.label} sx={{ fontWeight: 650, overflowWrap: "anywhere" }} noWrap>{data.label}</Typography>
           {/* inside the fixed-height header: the handles of the ways are placed from its height */}
-          {note && <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block", lineHeight: 1.2 }}>{note}</Typography>}
+          {note && <Typography variant="caption" color="text.secondary" noWrap title={note} sx={{ display: "block", lineHeight: 1.2 }}>{note}</Typography>}
         </Box>
         {data.required && <Chip size="small" label="Required" />}
         {data.problems > 0 && <Chip size="small" color="error" label={`${data.problems} ${data.problems === 1 ? "problem" : "problems"}`} />}

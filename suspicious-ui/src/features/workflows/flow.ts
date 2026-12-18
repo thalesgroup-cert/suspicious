@@ -8,6 +8,8 @@ import type { Definition } from "./model";
 import { addCheck, addDecision, setLink, startId, waysOf } from "./model";
 import { stepLabel } from "./steps";
 
+const TAKEN = "#1976d2"; // the way a tried run took; readable on the light and the dark canvas
+
 export type BlockData = {
   label: string;
   kind: "start" | "check" | "decision" | "end";
@@ -25,6 +27,9 @@ export function toFlow(def: Definition, problems: Problem[], checks: CheckInfo[]
   const at = layout(def);
   const end = Object.keys(def.blocks).find((id) => def.blocks[id].type === "end");
   const stops = new Map((trace ?? []).map((s) => [s.block, s]));
+  const first = startId(def);
+  // the server does not list Start, but every run goes through it
+  if (trace?.length && first && !stops.has(first)) stops.set(first, { block: first, way: "next", status: "", points: 0, duration_ms: 0 });
   const nodes = Object.entries(def.blocks).map(([id, block]): Node<BlockData> => ({
     id,
     type: "block",
@@ -48,7 +53,7 @@ export function toFlow(def: Definition, problems: Problem[], checks: CheckInfo[]
       if (link && def.blocks[link.to]) {
         edges.push({
           id: `${id}:${way}`, source: id, sourceHandle: way, target: link.to,
-          ...(trace ? { data: { taken }, style: taken ? { strokeWidth: 3 } : { opacity: 0.35 } } : {}),
+          ...(trace ? { data: { taken }, style: taken ? { stroke: TAKEN, strokeWidth: 3 } : { opacity: 0.35 } } : {}),
         });
       } else if (end) {
         edges.push({

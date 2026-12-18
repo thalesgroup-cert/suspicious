@@ -7,7 +7,7 @@ import type { Problem, TryResult } from "../api";
 import { useTry } from "../hooks";
 
 type Props = {
-  workflowId: number; dirty: boolean; onSaveFirst: () => Promise<boolean>;
+  workflowId: number; dirty: boolean; revision: number; onSaveFirst: () => Promise<boolean>;
   /** The last run that answered, or null; the editor draws it on the graph. */
   onResult?: (run: TryResult | null) => void;
 };
@@ -25,9 +25,11 @@ function refusal(error: unknown): { text: string; problems: Problem[] } {
 }
 
 /** Run the saved draft on a past mail case. Nothing is written: the case keeps its verdict. */
-export default function TryPanel({ workflowId, dirty, onSaveFirst, onResult }: Props) {
+export default function TryPanel({ workflowId, dirty, revision, onSaveFirst, onResult }: Props) {
   const attempt = useTry();
   const answered = attempt.data ?? null;
+  const [triedAt, setTriedAt] = React.useState<number | null>(null);
+  const run = (v: { id: number; caseId: number }) => attempt.mutate(v, { onSuccess: () => setTriedAt(revision) });
   React.useEffect(() => { onResult?.(answered); }, [answered, onResult]);
   const [number, setNumber] = React.useState("");
   const caseId = Number(number);
@@ -40,10 +42,10 @@ export default function TryPanel({ workflowId, dirty, onSaveFirst, onResult }: P
         <TextField size="small" type="number" label="Investigation number" value={number}
           onChange={(e) => setNumber(e.target.value)} />
         <Button variant="outlined" disabled={!valid || attempt.isPending || dirty}
-          onClick={() => attempt.mutate({ id: workflowId, caseId })}>Try</Button>
+          onClick={() => run({ id: workflowId, caseId })}>Try</Button>
         {dirty && (
           <Button variant="contained" disabled={!valid || attempt.isPending}
-            onClick={async () => { if (await onSaveFirst()) attempt.mutate({ id: workflowId, caseId }); }}>Save and try</Button>
+            onClick={async () => { if (await onSaveFirst()) run({ id: workflowId, caseId }); }}>Save and try</Button>
         )}
       </Stack>
       <Typography variant="body2" color="text.secondary">Tried on the saved draft. The Graph view shows the path it took.</Typography>
@@ -63,6 +65,7 @@ export default function TryPanel({ workflowId, dirty, onSaveFirst, onResult }: P
           {attempt.data.reports_expired && (
             <Alert severity="info">Reports older than 30 days are deleted: those checks ran without them</Alert>
           )}
+          {triedAt !== null && triedAt !== revision && <Alert severity="info">The draft was changed since this try.</Alert>}
           <WorkflowRunView run={attempt.data} />
         </>
       )}
