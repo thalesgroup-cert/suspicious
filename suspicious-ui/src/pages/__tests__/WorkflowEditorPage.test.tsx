@@ -98,6 +98,14 @@ describe("WorkflowEditorPage steps", () => {
     expect(screen.getByRole("combobox", { name: "When next, go to" })).toHaveValue("");
   });
 
+  it("keeps the label of a way that goes to End above the field", async () => {
+    open();
+    await userEvent.click((await screen.findAllByRole("button", { name: /^Lists/ }))[0]);
+    const field = screen.getByRole("combobox", { name: "When done, go to" });
+    expect(field).toHaveValue("");
+    expect(field.closest(".MuiFormControl-root")?.querySelector("label")).toHaveAttribute("data-shrink", "true");
+  });
+
   it("changes where a way goes", async () => {
     vi.mocked(api.getWorkflow).mockResolvedValue(detail({
       draft: { ...definition(), blocks: { ...definition().blocks, headers: { type: "check", check: "base.headers" } } },
@@ -225,6 +233,22 @@ describe("WorkflowEditorPage saving and publishing", () => {
     const steps = screen.getByRole("list", { name: "Steps" });
     expect(within(steps).getAllByText("1 problem")).toHaveLength(2);
     expect(vi.mocked(api.saveDraft)).toHaveBeenCalledTimes(1);
+  });
+
+  it("Check says so when the draft has no problems, and drops the message on the next edit", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Check" }));
+    expect(await screen.findByText("No problems found. The draft is saved and can be published.")).toBeInTheDocument();
+    await userEvent.click((await screen.findAllByRole("button", { name: /^Lists/ }))[0]);
+    await userEvent.click(screen.getByRole("switch", { name: "Required" }));
+    expect(screen.queryByText(/No problems found/)).not.toBeInTheDocument();
+  });
+
+  it("Save draft does not claim the draft was checked", async () => {
+    await makeAnEdit();
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await waitFor(() => expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument());
+    expect(screen.queryByText(/No problems found/)).not.toBeInTheDocument();
   });
 
   it("disables Publish while the draft has problems or unsaved changes", async () => {

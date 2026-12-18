@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/utils";
 
@@ -29,7 +29,7 @@ describe("TryPanel", () => {
 
   it("sends the case number and shows the level, the steps and that it ran the saved draft", async () => {
     vi.mocked(api.tryWorkflow).mockResolvedValue(run() as never);
-    renderWithProviders(<TryPanel workflowId={5} dirty={false} />);
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} onSaveFirst={vi.fn()} />);
     await tryCase();
     expect(api.tryWorkflow).toHaveBeenCalledWith(5, 42);
     expect(await screen.findByText(/Workflow: Suspicious, 7 points/)).toBeInTheDocument();
@@ -40,19 +40,40 @@ describe("TryPanel", () => {
 
   it("says the reports are gone when the case is old", async () => {
     vi.mocked(api.tryWorkflow).mockResolvedValue(run({ reports_expired: true }) as never);
-    renderWithProviders(<TryPanel workflowId={5} dirty={false} />);
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} onSaveFirst={vi.fn()} />);
     await tryCase();
     expect(await screen.findByText("Reports older than 30 days are deleted: those checks ran without them")).toBeInTheDocument();
   });
 
-  it("warns that unsaved changes are not tried", () => {
-    renderWithProviders(<TryPanel workflowId={5} dirty />);
+  it("will not try while there are unsaved changes, and says why", async () => {
+    renderWithProviders(<TryPanel workflowId={5} dirty onSaveFirst={vi.fn()} />);
     expect(screen.getByText(/unsaved changes are not tried/i)).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Investigation number"), "42");
+    expect(screen.getByRole("button", { name: "Try" })).toBeDisabled();
+  });
+
+  it("Save and try saves first, then tries the case", async () => {
+    vi.mocked(api.tryWorkflow).mockResolvedValue(run() as never);
+    const saveFirst = vi.fn().mockResolvedValue(true);
+    renderWithProviders(<TryPanel workflowId={5} dirty onSaveFirst={saveFirst} />);
+    await userEvent.type(screen.getByLabelText("Investigation number"), "42");
+    await userEvent.click(screen.getByRole("button", { name: "Save and try" }));
+    expect(saveFirst).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(api.tryWorkflow).toHaveBeenCalledWith(5, 42));
+  });
+
+  it("Save and try does not try when the save fails", async () => {
+    const saveFirst = vi.fn().mockResolvedValue(false);
+    renderWithProviders(<TryPanel workflowId={5} dirty onSaveFirst={saveFirst} />);
+    await userEvent.type(screen.getByLabelText("Investigation number"), "42");
+    await userEvent.click(screen.getByRole("button", { name: "Save and try" }));
+    expect(saveFirst).toHaveBeenCalledTimes(1);
+    expect(api.tryWorkflow).not.toHaveBeenCalled();
   });
 
   it("shows not found for a 404", async () => {
     vi.mocked(api.tryWorkflow).mockRejectedValue(failure(404, { detail: "Investigation not found." }));
-    renderWithProviders(<TryPanel workflowId={5} dirty={false} />);
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} onSaveFirst={vi.fn()} />);
     await tryCase();
     expect(await screen.findByText("Investigation not found.")).toBeInTheDocument();
   });
@@ -61,7 +82,7 @@ describe("TryPanel", () => {
     vi.mocked(api.tryWorkflow).mockRejectedValue(failure(400, {
       detail: "The workflow has problems.", problems: [{ block: "a", message: "A has no way out" }, { block: "b", message: "B is not reached" }],
     }));
-    renderWithProviders(<TryPanel workflowId={5} dirty={false} />);
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} onSaveFirst={vi.fn()} />);
     await tryCase();
     expect(await screen.findByText("A has no way out")).toBeInTheDocument();
     expect(screen.getByText("B is not reached")).toBeInTheDocument();
@@ -69,13 +90,13 @@ describe("TryPanel", () => {
 
   it("shows the server's message for a 429", async () => {
     vi.mocked(api.tryWorkflow).mockRejectedValue(failure(429, { detail: "Your previous try is still running." }));
-    renderWithProviders(<TryPanel workflowId={5} dirty={false} />);
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} onSaveFirst={vi.fn()} />);
     await tryCase();
     expect(await screen.findByText("Your previous try is still running.")).toBeInTheDocument();
   });
 
   it("does not send an empty or non-positive number", async () => {
-    renderWithProviders(<TryPanel workflowId={5} dirty={false} />);
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} onSaveFirst={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Try" })).toBeDisabled();
     await userEvent.type(screen.getByLabelText("Investigation number"), "0");
     expect(screen.getByRole("button", { name: "Try" })).toBeDisabled();

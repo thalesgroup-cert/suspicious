@@ -6,7 +6,7 @@ import { WorkflowRunView } from "@/features/investigation/components/WorkflowRun
 import type { Problem } from "../api";
 import { useTry } from "../hooks";
 
-type Props = { workflowId: number; dirty: boolean };
+type Props = { workflowId: number; dirty: boolean; onSaveFirst: () => Promise<boolean> };
 
 type Failure = { status?: number; data?: { detail?: unknown; problems?: Problem[] } };
 
@@ -21,7 +21,7 @@ function refusal(error: unknown): { text: string; problems: Problem[] } {
 }
 
 /** Run the saved draft on a past mail case. Nothing is written: the case keeps its verdict. */
-export default function TryPanel({ workflowId, dirty }: Props) {
+export default function TryPanel({ workflowId, dirty, onSaveFirst }: Props) {
   const attempt = useTry();
   const [number, setNumber] = React.useState("");
   const caseId = Number(number);
@@ -33,8 +33,12 @@ export default function TryPanel({ workflowId, dirty }: Props) {
       <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
         <TextField size="small" type="number" label="Investigation number" value={number}
           onChange={(e) => setNumber(e.target.value)} />
-        <Button variant="outlined" disabled={!valid || attempt.isPending}
+        <Button variant="outlined" disabled={!valid || attempt.isPending || dirty}
           onClick={() => attempt.mutate({ id: workflowId, caseId })}>Try</Button>
+        {dirty && (
+          <Button variant="contained" disabled={!valid || attempt.isPending}
+            onClick={async () => { if (await onSaveFirst()) attempt.mutate({ id: workflowId, caseId }); }}>Save and try</Button>
+        )}
       </Stack>
       <Typography variant="body2" color="text.secondary">Tried on the saved draft</Typography>
       {dirty && <Alert severity="warning">Your unsaved changes are not tried. Save the draft first.</Alert>}

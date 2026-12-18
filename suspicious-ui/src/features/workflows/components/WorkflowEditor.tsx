@@ -41,6 +41,8 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
   const [loading, setLoading] = React.useState<Definition | null>(null);
   const [conflict, setConflict] = React.useState<Conflict | null>(null);
   const [published, setPublished] = React.useState<number | null>(null);
+  // Revision of the draft that Check found clean; an edit makes the message stale.
+  const [checked, setChecked] = React.useState<number | null>(null);
   const current = draft.definition.blocks[selected] ? selected : (startId(draft.definition) ?? order(draft.definition)[0] ?? null);
 
   // Only while dirty: an always-on handler makes the browser nag on every close.
@@ -52,7 +54,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
   }, [draft.dirty]);
   const blocker = useBlocker(({ currentLocation, nextLocation }) => draft.dirty && currentLocation.pathname !== nextLocation.pathname);
 
-  async function saveDraft() {
+  async function saveDraft(check = false): Promise<boolean> {
     try {
       const sent = draft.definition;
       const saved = await save.mutateAsync({ id: detail.id, definition: sent, revision: draft.revision });
@@ -60,9 +62,12 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
       setProblems(saved.problems);
       setConflict(null);
       setPublished(null);
+      setChecked(check && saved.problems.length === 0 ? saved.revision : null);
+      return true;
     } catch (error) {
       const c = asConflict(error);
       if (c) setConflict(c);
+      return false;
     }
   }
 
@@ -111,8 +116,8 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
         {detail.running && <Chip color="success" label="Running" />}
         {draft.dirty && <Chip color="warning" label="Unsaved changes" />}
         <Box sx={{ flexGrow: 1 }} />
-        {editable && <Button variant="outlined" disabled={save.isPending || !draft.dirty} onClick={saveDraft}>Save draft</Button>}
-        {editable && <Button variant="outlined" disabled={save.isPending} onClick={saveDraft}>Check</Button>}
+        {editable && <Button variant="outlined" disabled={save.isPending || !draft.dirty} onClick={() => void saveDraft()}>Save draft</Button>}
+        {editable && <Button variant="outlined" disabled={save.isPending} onClick={() => void saveDraft(true)}>Check</Button>}
         {editable && (
           <Button variant="contained" disabled={draft.dirty || save.isPending || problems.length > 0} onClick={() => setPublishing(true)}>
             Publish…
@@ -128,6 +133,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
       {published !== null && <Alert severity="success">{`Published as version ${published}`}</Alert>}
       {conflict && <ConflictAlert conflict={conflict} onLoadTheirs={loadTheirs}
         onKeepMine={() => { draft.rebase(conflict.revision); setConflict(null); }} />}
+      {checked === draft.revision && !draft.dirty && <Alert severity="success">No problems found. The draft is saved and can be published.</Alert>}
       <ProblemsAlert problems={problems} label={label} onSelect={(id) => draft.definition.blocks[id] && setSelected(id)} />
       <ToggleButtonGroup exclusive size="small" aria-label="View" value={view}
         onChange={(_, next: "steps" | "graph" | null) => next && setView(next)} sx={{ alignSelf: "flex-start" }}>
@@ -160,7 +166,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
       )}
       <Accordion slotProps={{ transition: { unmountOnExit: true } }}>
         <AccordionSummary expandIcon={<ExpandMoreIcon />}>Try on a past case</AccordionSummary>
-        <AccordionDetails><TryPanel workflowId={detail.id} dirty={draft.dirty} /></AccordionDetails>
+        <AccordionDetails><TryPanel workflowId={detail.id} dirty={draft.dirty} onSaveFirst={saveDraft} /></AccordionDetails>
       </Accordion>
       {list.data && (
         <NewWorkflowDialog open={copying} workflows={list.data.workflows} defaultCopyId={detail.id}
