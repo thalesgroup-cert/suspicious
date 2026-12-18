@@ -63,6 +63,21 @@ class WorkflowRunViewTests(CisoSubmissionScopeBase):
                                                       {"points": 4, "note": "lesser"}])
         self.assertEqual(links["items"][2]["detail"], "ValueError")
 
+    def test_the_path_names_every_block_run_in_order_with_the_way_it_took(self):
+        run = self.make_run()
+        self.step(run, 0, "lists", "Allow and deny lists", layer="base", status="done", way="done", duration_ms=5,
+                  facts=[_fact(3, "small")])
+        self.step(run, 1, "deny_listed", "On a deny list?", way="otherwise", duration_ms=1)
+        self.step(run, 2, "end", "End")
+
+        data = self.get(self.analyst).data["run"]
+
+        self.assertEqual([p["block"] for p in data["path"]], ["lists", "deny_listed", "end"])
+        self.assertEqual([p["way"] for p in data["path"]], ["done", "otherwise", ""])
+        self.assertEqual(data["path"][0], {"block": "lists", "way": "done", "status": "done", "points": 3, "duration_ms": 5})
+        self.assertEqual(data["path"][1]["status"], "")  # a decision has no status
+        self.assertEqual(data["steps"][0]["block"], "lists")
+
     def test_checks_the_run_never_reached_are_named(self):
         self.version.definition = {"blocks": {
             "start": {"type": "start"},

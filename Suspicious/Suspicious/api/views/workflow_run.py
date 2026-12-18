@@ -41,9 +41,16 @@ def _step(rows):
                                               -_points([r])))
     # as the run scores it: what is about the message adds up, of the items only the worst counts
     points = _points([r for r in rows if not r.item]) + max((_points([r]) for r in rows if r.item), default=0)
-    return {"label": rows[0].label, "layer": rows[0].layer, "way": rows[0].way, "points": points,
+    return {"block": rows[0].block, "label": rows[0].label, "layer": rows[0].layer, "way": rows[0].way, "points": points,
             "status": next((s for s in _STATUS_ORDER if s in statuses), rows[0].status),
             "items": [_item(r) for r in worst_first]}
+
+
+def _stop(rows):
+    """One block the run went through: the way it took, and for a check what it found and how long it took."""
+    status = rows[0].status and _step(rows)["status"]
+    return {"block": rows[0].block, "way": rows[0].way, "status": status or "",
+            "points": _step(rows)["points"] if status else 0, "duration_ms": rows[0].duration_ms}
 
 
 def _not_reached(definition, reached) -> list[str]:
@@ -59,6 +66,7 @@ def report(definition: dict, step_rows) -> dict:
     return {
         "duration_ms": sum(rows[0].duration_ms for rows in checks),  # every row of a check repeats its time
         "steps": [_step(rows) for rows in checks if rows[0].status],  # decisions and ends have no status
+        "path": [_stop(rows) for rows in checks],  # every block in the order the run went through it
         "not_reached": _not_reached(definition, {rows[0].block for rows in checks}),
     }
 
