@@ -29,15 +29,16 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
   const theme = useTheme();
   const [edge, setEdge] = React.useState<string | null>(null);
   const [drop, setDrop] = React.useState<{ top: number; left: number; id: string; way: string } | null>(null);
+  const root = React.useRef<HTMLDivElement>(null);
   const flow = React.useMemo(() => toFlow(definition, problems, checks), [definition, problems, checks]);
-  const nodes: Node<BlockData>[] = React.useMemo(() => flow.nodes.map((n) => ({ ...n, selected: n.id === selected })), [flow, selected]);
+  const nodes: Node<BlockData>[] = React.useMemo(() => flow.nodes.map((n) => ({ ...n, selected: n.id === selected && !edge })), [flow, selected, edge]);
   const edges: Edge[] = React.useMemo(() => flow.edges.map((e) => ({ ...e, selected: e.id === edge })), [flow, edge]);
 
   const onNodesChange = (changes: NodeChangeset<Node<BlockData>>) => {
     for (const c of changes) if (c.type === "select" && c.selected) { setEdge(null); onSelect(c.id); }
   };
   const onEdgesChange = (changes: EdgeChangeset<Edge>) => {
-    for (const c of changes) if (c.type === "select") setEdge(c.selected ? c.id : null);
+    for (const c of changes) if (c.type === "select") setEdge((prev) => (c.selected ? c.id : prev === c.id ? null : prev));
   };
   const onConnect = (c: Connection) => {
     const result = connect(definition, c);
@@ -53,12 +54,17 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
   };
 
   return (
-    <Box role="region" aria-label="Workflow graph" sx={{ height: 520, border: 1, borderColor: "divider", borderRadius: 1 }}>
+    <Box ref={root} role="region" aria-label="Workflow graph" sx={{ height: 520, border: 1, borderColor: "divider", borderRadius: 1 }}>
       <ReactFlow
         nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView forceColorMode={theme.palette.mode}
         nodesDraggable={false} nodesConnectable={!readOnly} deleteKeyCode={readOnly ? null : "Delete"}
         onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onConnectEnd={onConnectEnd}
         isValidConnection={() => true /* the reason for a refusal is shown by onRefused, not hidden by the cursor */}
+        // the key is heard on the whole page: only act when the focus is on the canvas or on nothing, not on a settings control
+        onBeforeDelete={async (found) => {
+          const at = document.activeElement;
+          return !at || at === document.body || !!root.current?.contains(at) ? found : false;
+        }}
         onDelete={({ nodes: gone, edges: cut }) => {
           const ids = new Set(gone.map((n) => n.id));
           for (const n of gone) edit((d) => removeBlock(d, n.id));

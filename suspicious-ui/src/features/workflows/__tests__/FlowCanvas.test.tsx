@@ -35,12 +35,19 @@ function Harness({ initial, readOnly = false, first = "a", spy }: {
       <FlowCanvas definition={definition} checks={checks} problems={[{ block: "b", message: "bad" }]} selected={selected}
         readOnly={readOnly} maxBlocks={60} onSelect={setSelected} onRefused={() => undefined}
         edit={(change) => setDefinition((d) => { const next = change(d); spy?.(next); return next; })} />
+      <button>outside</button>
       <output data-testid="blocks">{Object.keys(definition.blocks).sort().join(",")}</output>
       <output data-testid="selected">{selected}</output>
     </>
   );
 }
 const blocks = () => screen.getByTestId("blocks").textContent;
+const arrow = async (id: string) =>
+  waitFor(() => {
+    const el = document.querySelector(`.react-flow__edge[data-id="${id}"]`);
+    if (!el) throw new Error(`no arrow ${id}`);
+    return el;
+  });
 
 describe("FlowCanvas", () => {
   it("names the region and shows each box by its label, with its problem count", async () => {
@@ -94,6 +101,39 @@ describe("FlowCanvas", () => {
     first.unmount();
     renderWithProviders(<Harness initial={{ blocks: {}, links: [] }} first="" />);
     expect(await screen.findByRole("region", { name: "Workflow graph" })).toBeInTheDocument();
+  });
+});
+
+describe("deleting arrows and the keyboard", () => {
+  it("cuts only the selected arrow, not the selected box as well", async () => {
+    const spy = vi.fn();
+    renderWithProviders(<Harness initial={def()} spy={spy} first="a" />);
+    fireEvent.click(await arrow("a:done"));
+    await userEvent.keyboard("{Delete}");
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(blocks()).toBe("a,b,end,start");
+    expect(spy.mock.calls[0][0].links.some((l: { from: string; way: string }) => l.from === "a" && l.way === "done")).toBe(false);
+  });
+
+  it("selects an arrow after another one was selected, whatever the order of the arrows", async () => {
+    const spy = vi.fn();
+    renderWithProviders(<Harness initial={def()} spy={spy} first="a" />);
+    fireEvent.click(await arrow("b:done"));
+    fireEvent.click(await arrow("a:done"));
+    await userEvent.keyboard("{Delete}");
+    await waitFor(() => expect(spy).toHaveBeenCalledTimes(1));
+    expect(spy.mock.calls[0][0].links.some((l: { from: string; way: string }) => l.from === "a" && l.way === "done")).toBe(false);
+    expect(spy.mock.calls[0][0].links.some((l: { from: string; way: string }) => l.from === "b" && l.way === "done")).toBe(true);
+  });
+
+  it("ignores Delete when the focus is on a control outside the canvas", async () => {
+    const spy = vi.fn();
+    renderWithProviders(<Harness initial={def()} spy={spy} first="a" />);
+    fireEvent.click(await screen.findByText("Lists"));
+    screen.getByRole("button", { name: "outside" }).focus();
+    await userEvent.keyboard("{Delete}");
+    expect(spy).not.toHaveBeenCalled();
+    expect(blocks()).toBe("a,b,end,start");
   });
 });
 
