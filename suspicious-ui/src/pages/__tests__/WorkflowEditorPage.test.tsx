@@ -497,6 +497,31 @@ describe("WorkflowEditorPage graph view", () => {
     vi.mocked(api.saveDraft).mockResolvedValue({ revision: 2, problems: [] });
   });
 
+  it("shows what a tried run did on each box of the graph, and drops it once the draft is edited", async () => {
+    vi.mocked(api.tryWorkflow).mockResolvedValue({
+      workflow: "Mine", version: null, finished_at: "2026-12-18T10:00:00Z", duration_ms: 5, today: "Safe", level: "Suspicious",
+      score: 40, confidence: 0.8, points: 3, rule: "r", reason: "x", left_out: {}, steps: [], not_reached: [], reports_expired: false,
+      path: [
+        { block: "start", way: "next", status: "", points: 0, duration_ms: 0 },
+        { block: "lists", way: "done", status: "done", points: 3, duration_ms: 5 },
+        { block: "end", way: "", status: "", points: 0, duration_ms: 0 },
+      ],
+    } as never);
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Try on a past case" }));
+    await userEvent.type(await screen.findByLabelText("Investigation number"), "42");
+    await userEvent.click(screen.getByRole("button", { name: "Try" }));
+    await screen.findByText(/Workflow: Suspicious/);
+    await userEvent.click(screen.getByRole("button", { name: "Graph" }));
+    expect(await screen.findByText("done, 3 points, 5 ms")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Steps" }));
+    await userEvent.click((await screen.findAllByRole("button", { name: /^Lists/ }))[0]);
+    await userEvent.click(screen.getByRole("switch", { name: "Required" }));
+    await userEvent.click(screen.getByRole("button", { name: "Graph" }));
+    await screen.findByRole("region", { name: "Workflow graph" });
+    expect(screen.queryByText("done, 3 points, 5 ms")).not.toBeInTheDocument();
+  });
+
   it("switches between the steps and the graph", async () => {
     open();
     expect(await screen.findByRole("list", { name: "Steps" })).toBeInTheDocument();

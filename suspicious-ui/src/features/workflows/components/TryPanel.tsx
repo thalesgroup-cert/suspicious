@@ -3,10 +3,14 @@ import { Alert, Button, List, ListItem, ListItemText, Stack, TextField, Typograp
 
 import { WorkflowRunView } from "@/features/investigation/components/WorkflowRunSection";
 
-import type { Problem } from "../api";
+import type { Problem, TryResult } from "../api";
 import { useTry } from "../hooks";
 
-type Props = { workflowId: number; dirty: boolean; onSaveFirst: () => Promise<boolean> };
+type Props = {
+  workflowId: number; dirty: boolean; onSaveFirst: () => Promise<boolean>;
+  /** The last run that answered, or null; the editor draws it on the graph. */
+  onResult?: (run: TryResult | null) => void;
+};
 
 type Failure = { status?: number; data?: { detail?: unknown; problems?: Problem[] } };
 
@@ -21,8 +25,10 @@ function refusal(error: unknown): { text: string; problems: Problem[] } {
 }
 
 /** Run the saved draft on a past mail case. Nothing is written: the case keeps its verdict. */
-export default function TryPanel({ workflowId, dirty, onSaveFirst }: Props) {
+export default function TryPanel({ workflowId, dirty, onSaveFirst, onResult }: Props) {
   const attempt = useTry();
+  const answered = attempt.data ?? null;
+  React.useEffect(() => { onResult?.(answered); }, [answered, onResult]);
   const [number, setNumber] = React.useState("");
   const caseId = Number(number);
   const valid = Number.isInteger(caseId) && caseId > 0;
@@ -40,7 +46,7 @@ export default function TryPanel({ workflowId, dirty, onSaveFirst }: Props) {
             onClick={async () => { if (await onSaveFirst()) attempt.mutate({ id: workflowId, caseId }); }}>Save and try</Button>
         )}
       </Stack>
-      <Typography variant="body2" color="text.secondary">Tried on the saved draft</Typography>
+      <Typography variant="body2" color="text.secondary">Tried on the saved draft. The Graph view shows the path it took.</Typography>
       {dirty && <Alert severity="warning">Your unsaved changes are not tried. Save the draft first.</Alert>}
       {failed && (
         <Alert severity="error">

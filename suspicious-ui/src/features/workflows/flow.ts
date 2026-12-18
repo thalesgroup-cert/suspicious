@@ -1,5 +1,7 @@
 import type { Edge, Node } from "@xyflow/react";
 
+import type { PathStop } from "@/features/investigation/api";
+
 import type { CheckInfo, Problem } from "./api";
 import { layout } from "./layout";
 import type { Definition } from "./model";
@@ -12,13 +14,17 @@ export type BlockData = {
   ways: string[];
   problems: number;
   required: boolean;
+  /** What a tried run did here; undefined when no run is shown. */
+  trace?: PathStop | null;
+  skipped?: boolean;
   [key: string]: unknown;
 };
 
 /** The boxes and arrows of a definition. Every way of every block has one arrow: a way with no link runs to End, so it is drawn so. */
-export function toFlow(def: Definition, problems: Problem[], checks: CheckInfo[]): { nodes: Node<BlockData>[]; edges: Edge[] } {
+export function toFlow(def: Definition, problems: Problem[], checks: CheckInfo[], trace?: PathStop[] | null): { nodes: Node<BlockData>[]; edges: Edge[] } {
   const at = layout(def);
   const end = Object.keys(def.blocks).find((id) => def.blocks[id].type === "end");
+  const stops = new Map((trace ?? []).map((s) => [s.block, s]));
   const nodes = Object.entries(def.blocks).map(([id, block]): Node<BlockData> => ({
     id,
     type: "block",
@@ -31,18 +37,23 @@ export function toFlow(def: Definition, problems: Problem[], checks: CheckInfo[]
       ways: waysOf(block),
       problems: problems.filter((p) => p.block === id).length,
       required: block.type === "check" && !!block.required,
+      ...(trace ? { trace: stops.get(id) ?? null, skipped: !stops.has(id) } : {}),
     },
   }));
   const edges: Edge[] = [];
   for (const [id, block] of Object.entries(def.blocks)) {
     for (const way of waysOf(block)) {
       const link = def.links.find((l) => l.from === id && l.way === way);
+      const taken = stops.get(id)?.way === way;
       if (link && def.blocks[link.to]) {
-        edges.push({ id: `${id}:${way}`, source: id, sourceHandle: way, target: link.to });
+        edges.push({
+          id: `${id}:${way}`, source: id, sourceHandle: way, target: link.to,
+          ...(trace ? { data: { taken }, style: taken ? { strokeWidth: 3 } : { opacity: 0.35 } } : {}),
+        });
       } else if (end) {
         edges.push({
           id: `${id}:${way}:end`, source: id, sourceHandle: way, target: end, deletable: false,
-          data: { implicit: true }, style: { strokeDasharray: "5 4", opacity: 0.6 },
+          data: { implicit: true, taken }, style: { strokeDasharray: "5 4", opacity: trace && !taken ? 0.25 : 0.6 },
         });
       }
     }

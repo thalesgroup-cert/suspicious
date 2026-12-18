@@ -7,7 +7,7 @@ import { useBlocker } from "react-router";
 import { ConfirmDialog } from "@/features/settings/components/ConfirmDialog";
 
 import { asConflict, getWorkflow } from "../api";
-import type { BlocksCatalog, Conflict, Problem, WorkflowDetail } from "../api";
+import type { BlocksCatalog, Conflict, Problem, TryResult, WorkflowDetail } from "../api";
 import { useChoose, usePublish, useSave, useWorkflows } from "../hooks";
 import { order, startId } from "../model";
 import type { Definition } from "../model";
@@ -43,6 +43,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
   const [conflict, setConflict] = React.useState<Conflict | null>(null);
   const [published, setPublished] = React.useState<number | null>(null);
   // Revision of the draft that Check found clean; an edit makes the message stale.
+  const [tried, setTried] = React.useState<TryResult | null>(null);
   const settingsRef = React.useRef<HTMLDivElement>(null);
   const [checked, setChecked] = React.useState<number | null>(null);
   const current = draft.definition.blocks[selected] ? selected : (startId(draft.definition) ?? order(draft.definition)[0] ?? null);
@@ -65,6 +66,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
       setConflict(null);
       setPublished(null);
       setChecked(check && saved.problems.length === 0 ? saved.revision : null);
+      if (draft.dirty) setTried(null); // the saved edits may have changed the blocks the path names
       return true;
     } catch (error) {
       const c = asConflict(error);
@@ -152,6 +154,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
         {view === "graph" ? (
           <FlowCanvas definition={draft.definition} checks={catalog.checks} problems={problems} selected={current ?? ""}
             readOnly={detail.shipped} maxBlocks={catalog.max_blocks} edit={draft.edit} onSelect={setSelected}
+            trace={draft.dirty ? null : (tried?.path ?? null)}
             onRefused={(reason) => enqueueSnackbar(reason, { variant: "warning" })} />
         ) : (
           <StepList definition={draft.definition} checks={catalog.checks} selected={current ?? ""} problems={problems}
@@ -175,7 +178,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
       )}
       <Accordion slotProps={{ transition: { unmountOnExit: true } }}>
         <AccordionSummary expandIcon={<ExpandMoreIcon />}>Try on a past case</AccordionSummary>
-        <AccordionDetails><TryPanel workflowId={detail.id} dirty={draft.dirty} onSaveFirst={saveDraft} /></AccordionDetails>
+        <AccordionDetails><TryPanel workflowId={detail.id} dirty={draft.dirty} onSaveFirst={saveDraft} onResult={setTried} /></AccordionDetails>
       </Accordion>
       <Accordion slotProps={{ transition: { unmountOnExit: true } }}
         defaultExpanded={sessionStorage.getItem(`workflow-replay:${detail.id}`) !== null}>

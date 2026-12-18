@@ -3,6 +3,8 @@ import { Background, Controls, ReactFlow, type Connection, type Edge, type EdgeC
 import "@xyflow/react/dist/style.css";
 import { Box, useTheme } from "@mui/material";
 
+import type { PathStop } from "@/features/investigation/api";
+
 import type { CheckInfo, Problem } from "../api";
 import { connect, placeBlock, toFlow, type BlockData } from "../flow";
 import type { Definition } from "../model";
@@ -20,17 +22,19 @@ type Props = {
   edit: (change: (d: Definition) => Definition) => void;
   onSelect: (id: string) => void;
   onRefused: (reason: string) => void;
+  /** The path of a tried run, drawn on the boxes and arrows; leave it out to show none. */
+  trace?: PathStop[] | null;
 };
 
 const nodeTypes = { block: BlockNode };
 
 /** The definition as a graph. It holds no copy: every edit goes through `edit`, and the picture is redrawn from the definition. */
-export default function FlowCanvas({ definition, checks, problems, selected, readOnly, maxBlocks, edit, onSelect, onRefused }: Props) {
+export default function FlowCanvas({ definition, checks, problems, selected, readOnly, maxBlocks, edit, onSelect, onRefused, trace }: Props) {
   const theme = useTheme();
   const [edge, setEdge] = React.useState<string | null>(null);
   const [drop, setDrop] = React.useState<{ top: number; left: number; id: string; way: string } | null>(null);
   const root = React.useRef<HTMLDivElement>(null);
-  const flow = React.useMemo(() => toFlow(definition, problems, checks), [definition, problems, checks]);
+  const flow = React.useMemo(() => toFlow(definition, problems, checks, trace), [definition, problems, checks, trace]);
   const nodes: Node<BlockData>[] = React.useMemo(() => flow.nodes.map((n) => ({ ...n, selected: n.id === selected && !edge })), [flow, selected, edge]);
   const edges: Edge[] = React.useMemo(() => flow.edges.map((e) => ({ ...e, selected: e.id === edge })), [flow, edge]);
 

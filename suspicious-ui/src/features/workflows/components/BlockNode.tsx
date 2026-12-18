@@ -3,21 +3,33 @@ import { Box, Chip, Typography } from "@mui/material";
 
 import type { BlockData } from "../flow";
 
+/** What a tried run did at this block, as one line. */
+function traceNote(data: BlockData): string | null {
+  if (data.skipped) return "Not reached";
+  if (!data.trace) return null;
+  const { trace } = data;
+  if (data.kind === "check") return `${trace.status || trace.way}, ${trace.points} ${trace.points === 1 ? "point" : "points"}, ${trace.duration_ms} ms`;
+  return data.kind === "decision" ? `Took: ${trace.way}` : null;
+}
+
 /** One block: its label as plain text, a target handle on the left, one source handle on the right for each way out. */
 export default function BlockNode({ data, selected }: NodeProps<Node<BlockData>>) {
+  const note = traceNote(data);
   return (
     <Box
       sx={{
         width: 220, bgcolor: "background.paper", color: "text.primary", borderRadius: 1, overflow: "visible",
         border: 2, borderColor: data.problems ? "error.main" : selected ? "primary.main" : "divider",
-        boxShadow: selected ? 3 : 0, position: "relative",
+        boxShadow: selected ? 3 : 0, position: "relative", opacity: data.skipped ? 0.5 : 1,
       }}
     >
       {data.kind !== "start" && <Handle type="target" position={Position.Left} aria-label="Incoming" />}
       <Box sx={{ px: 1.25, height: 40, display: "flex", alignItems: "center", gap: 0.75 }}>
-        <Typography variant="body2" sx={{ fontWeight: 650, flexGrow: 1, minWidth: 0, overflowWrap: "anywhere" }} noWrap>
-          {data.label}
-        </Typography>
+        <Box sx={{ flexGrow: 1, minWidth: 0 }}>
+          <Typography variant="body2" sx={{ fontWeight: 650, overflowWrap: "anywhere" }} noWrap>{data.label}</Typography>
+          {/* inside the fixed-height header: the handles of the ways are placed from its height */}
+          {note && <Typography variant="caption" color="text.secondary" noWrap sx={{ display: "block", lineHeight: 1.2 }}>{note}</Typography>}
+        </Box>
         {data.required && <Chip size="small" label="Required" />}
         {data.problems > 0 && <Chip size="small" color="error" label={`${data.problems} ${data.problems === 1 ? "problem" : "problems"}`} />}
       </Box>

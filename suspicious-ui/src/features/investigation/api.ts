@@ -579,7 +579,10 @@ export type WorkflowRun = {
   steps: WorkflowStep[];
   /** Labels of the checks the run did not get to. */
   not_reached: string[];
+  /** Every block the run went through, in order: the way it took, and for a check what it found and how long it took. */
+  path?: PathStop[];
 };
+export type PathStop = { block: string; way: string; status: string; points: number; duration_ms: number };
 
 export async function getWorkflowRun(caseId: number): Promise<WorkflowRun | null> {
   const res = await api.get(`/investigations/${caseId}/workflow-run/`);

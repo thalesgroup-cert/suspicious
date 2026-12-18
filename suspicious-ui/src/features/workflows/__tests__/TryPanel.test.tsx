@@ -34,7 +34,7 @@ describe("TryPanel", () => {
     expect(api.tryWorkflow).toHaveBeenCalledWith(5, 42);
     expect(await screen.findByText(/Workflow: Suspicious, 7 points/)).toBeInTheDocument();
     expect(screen.getByText("Lists")).toBeInTheDocument();
-    expect(screen.getByText("Tried on the saved draft")).toBeInTheDocument();
+    expect(screen.getByText("Tried on the saved draft. The Graph view shows the path it took.")).toBeInTheDocument();
     expect(screen.queryByText(/unsaved changes/i)).not.toBeInTheDocument();
   });
 

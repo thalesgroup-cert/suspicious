@@ -13,6 +13,34 @@ const def = (): Definition => ({
   links: [{ from: "start", way: "next", to: "a" }, { from: "a", way: "done", to: "b" }, { from: "b", way: "done", to: "end" }],
 });
 
+describe("toFlow with a tried run", () => {
+  const trace = [
+    { block: "start", way: "next", status: "", points: 0, duration_ms: 0 },
+    { block: "a", way: "done", status: "done", points: 3, duration_ms: 5 },
+    { block: "end", way: "", status: "", points: 0, duration_ms: 0 },
+  ];
+
+  it("gives each block the run went through its way, points and time, and marks the others not reached", () => {
+    const { nodes } = toFlow(def(), [], checks, trace);
+    const by = Object.fromEntries(nodes.map((n) => [n.id, n.data]));
+    expect(by.a.trace).toEqual(trace[1]);
+    expect(by.a.skipped).toBe(false);
+    expect(by.b.trace).toBeNull();
+    expect(by.b.skipped).toBe(true);
+  });
+
+  it("marks the arrow of the way taken, and no other", () => {
+    const { edges } = toFlow(def(), [], checks, trace);
+    expect(edges.filter((e) => e.data?.taken).map((e) => e.id).sort()).toEqual(["a:done", "start:next"]);
+  });
+
+  it("marks nothing without a run", () => {
+    const { nodes, edges } = toFlow(def(), [], checks);
+    expect(nodes.every((n) => n.data.trace === undefined && !n.data.skipped)).toBe(true);
+    expect(edges.some((e) => e.data?.taken)).toBe(false);
+  });
+});
+
 describe("toFlow", () => {
   it("makes one node per block, labelled, with its ways and problem count", () => {
     const { nodes } = toFlow(def(), [{ block: "a", message: "x" }, { block: "a", message: "y" }], checks);
