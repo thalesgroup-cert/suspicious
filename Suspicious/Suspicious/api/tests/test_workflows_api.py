@@ -14,7 +14,7 @@ from case_handler.models import Case
 from profiles.roles import has_role_permission, sync_role_permissions
 from workflows import replay
 from workflows.material import from_bytes
-from workflows.models import WorkflowRun, WorkflowStep
+from workflows.models import Workflow, WorkflowRun, WorkflowStep
 from workflows.starter import current_version
 
 
@@ -143,6 +143,47 @@ class TryTests(CisoSubmissionScopeBase):
         with mock.patch("api.views.workflows.road_of", return_value="mail"):
             got = self.post(self.in_scope.pk)
         self.assertEqual((got.status_code, got.data["detail"]), (404, "Investigation not found."))
+
+
+@override_settings(ROOT_URLCONF="suspicious.urls")
+class TryPastedTests(CisoSubmissionScopeBase):
+    def setUp(self):
+        super().setUp()
+        sync_role_permissions()
+        cache.clear()
+        self.starter = current_version("mail").workflow
+        self.as_user(_user("pasted_cert", groups=["CERT"]))
+
+    def post(self, body):
+        return self.client.post(reverse("workflow-try-pasted", args=[self.starter.pk]), body, format="json")
+
+    def test_a_pasted_mail_is_run_and_nothing_is_written(self):
+        before = (WorkflowRun.objects.count(), WorkflowStep.objects.count(), Case.objects.count())
+        got = self.post({"mail": MAIL.decode()})
+        self.assertEqual(got.status_code, 200)
+        self.assertTrue(got.data["steps"])
+        self.assertIsNone(got.data["today"])
+        self.assertIn(got.data["level"], ("Safe", "Inconclusive", "Suspicious", "Dangerous"))
+        self.assertTrue(got.data["path"])
+        self.assertEqual((WorkflowRun.objects.count(), WorkflowStep.objects.count(), Case.objects.count()), before)
+
+    def test_an_empty_or_huge_or_missing_mail_is_a_400(self):
+        for body in ({}, {"mail": ""}, {"mail": "x" * 2_000_001}, {"mail": 5}):
+            self.assertEqual(self.post(body).status_code, 400, str(body)[:30])
+
+    def test_a_workflow_with_problems_is_refused_with_them(self):
+        Workflow.objects.filter(pk=self.starter.pk).update(draft={"blocks": {}, "links": []})
+        got = self.post({"mail": MAIL.decode()})
+        self.assertEqual(got.status_code, 400)
+        self.assertTrue(got.data["problems"])
+
+    def test_another_try_still_running_gets_a_429(self):
+        cache.add(f"workflow_try:pending:{User.objects.get(username='pasted_cert').pk}", 1, 60)
+        self.assertEqual(self.post({"mail": MAIL.decode()}).status_code, 429)
+
+    def test_those_without_the_permission_are_refused(self):
+        self.as_user(_user("pasted_ciso", groups=["CISO"]))
+        self.assertEqual(self.post({"mail": MAIL.decode()}).status_code, 403)
 
 
 @override_settings(ROOT_URLCONF="suspicious.urls")

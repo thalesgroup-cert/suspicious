@@ -100,6 +100,7 @@ from api.views.workflows import (
     WorkflowPublishView,
     WorkflowReplayStatusView,
     WorkflowReplayView,
+    WorkflowTryPastedView,
     WorkflowTryView,
     WorkflowUseView,
     WorkflowVersionView,
@@ -196,6 +197,7 @@ urlpatterns = [
     path("workflows/<int:pk>/versions/<int:number>/", WorkflowVersionView.as_view(), name="workflow-version"),
     path("workflows/<int:pk>/use/", WorkflowUseView.as_view(), name="workflow-use"),
     path("workflows/<int:pk>/try/", WorkflowTryView.as_view(), name="workflow-try"),
+    path("workflows/<int:pk>/try-pasted/", WorkflowTryPastedView.as_view(), name="workflow-try-pasted"),
     path("workflows/<int:pk>/replay/", WorkflowReplayView.as_view(), name="workflow-replay"),
     path("workflows/<int:pk>/replay/<str:job>/", WorkflowReplayStatusView.as_view(), name="workflow-replay-status"),
 

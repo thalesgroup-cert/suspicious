@@ -24,7 +24,7 @@ from score_process.replay import road_of
 from workflows import editing, graph
 from workflows.checks import CHECKS
 from workflows.compare import _rows, mode
-from workflows.material import from_case
+from workflows.material import from_bytes, from_case
 from workflows.models import Workflow, WorkflowChoice, WorkflowRun
 from workflows.runner import execute
 from workflows import replay
@@ -51,8 +51,15 @@ class TrySerializer(serializers.Serializer):
     case_id = serializers.IntegerField(min_value=1)
 
 
+MAX_PASTED = 2_000_000  # characters of a mail pasted to try a workflow on
+
+
 class ReplaySerializer(serializers.Serializer):
     limit = serializers.IntegerField(min_value=1, max_value=replay.MAX_LIMIT, default=replay.DEFAULT_LIMIT)
+
+
+class TryPastedSerializer(serializers.Serializer):
+    mail = serializers.CharField(max_length=MAX_PASTED, trim_whitespace=False)
 
 
 TRY_BUDGET_S = 30  # a try holds a web worker
@@ -222,23 +229,50 @@ class WorkflowTryView(_WorkflowView):
         found = editing.problems(definition)
         if found:
             raise editing.Refused("invalid", "The workflow has problems.", problems=found)
-        pending = f"workflow_try:pending:{request.user.pk}"
-        if not cache.add(pending, 1, TRY_BUDGET_S * 4):  # expires if the worker is killed
-            return Response({"detail": "Your previous try is still running."}, status=429)
-        try:
-            record = execute(definition, from_case(case), budget_s=TRY_BUDGET_S)
-        finally:
-            cache.delete(pending)
-        verdict, current = record.verdict, workflow.current
-        return Response({
-            "workflow": workflow.name,
-            "version": current.number if current and current.definition == definition else None,
-            "finished_at": timezone.now(), "today": case.results, "level": verdict.level, "score": verdict.score,
-            "confidence": verdict.confidence, "points": verdict.points, "rule": verdict.rule,
-            "reason": verdict.reason, "left_out": record.left_out,
-            **report(definition, _rows(WorkflowRun(), record.steps)),
-            "reports_expired": case.creation_date < timezone.now() - REPORTS_KEPT,
-        })
+        return _tried(request.user, workflow, definition, lambda: from_case(case), case.results,
+                      case.creation_date < timezone.now() - REPORTS_KEPT)
+
+
+def _tried(user, workflow: Workflow, definition: dict, material, today: str | None, expired: bool):
+    """Run the definition on the material `material()` builds, one try at a time per user. Nothing is written."""
+    pending = f"workflow_try:pending:{user.pk}"
+    if not cache.add(pending, 1, TRY_BUDGET_S * 4):  # expires if the worker is killed
+        return Response({"detail": "Your previous try is still running."}, status=429)
+    try:
+        record = execute(definition, material(), budget_s=TRY_BUDGET_S)
+    finally:
+        cache.delete(pending)
+    verdict, current = record.verdict, workflow.current
+    return Response({
+        "workflow": workflow.name,
+        "version": current.number if current and current.definition == definition else None,
+        "finished_at": timezone.now(), "today": today, "level": verdict.level, "score": verdict.score,
+        "confidence": verdict.confidence, "points": verdict.points, "rule": verdict.rule,
+        "reason": verdict.reason, "left_out": record.left_out,
+        **report(definition, _rows(WorkflowRun(), record.steps)),
+        "reports_expired": expired,
+    })
+
+
+class WorkflowTryPastedView(_WorkflowView):
+    """The saved draft, or the current definition, run on a mail pasted in the request. The mail is read in this
+    request and kept nowhere: no case, no run, no log of its text."""
+
+    @extend_schema(request=TryPastedSerializer, responses={200: OpenApiTypes.OBJECT})
+    def post(self, request, pk: int):
+        workflow = self.workflow(pk)
+        mail = self.body(TryPastedSerializer)["mail"]
+        if not isinstance(request.data.get("mail"), str) or not mail.strip():  # a number is not a mail, whatever DRF coerces
+            raise ParseError("Paste the mail to try.")
+        definition = workflow.draft
+        if definition is None and workflow.current:
+            definition = workflow.current.definition
+        found = editing.problems(definition)
+        if found:
+            raise editing.Refused("invalid", "The workflow has problems.", problems=found)
+        # a pasted mail carries the headers its writer chose: it proves no sender, as for a web upload
+        return _tried(request.user, workflow, definition, lambda: from_bytes(mail.encode("utf-8", "surrogateescape")),
+                      None, False)
 
 
 class WorkflowReplayView(_WorkflowView):
