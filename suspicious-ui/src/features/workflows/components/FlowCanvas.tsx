@@ -1,10 +1,10 @@
 import * as React from "react";
-import { Background, Controls, ReactFlow, type Connection, type EdgeChange, type NodeChange } from "@xyflow/react";
+import { Background, Controls, ReactFlow, type Connection, type Edge, type EdgeChangeset, type Node, type NodeChangeset } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Box, useTheme } from "@mui/material";
 
 import type { CheckInfo, Problem } from "../api";
-import { connect, toFlow } from "../flow";
+import { connect, toFlow, type BlockData } from "../flow";
 import type { Definition } from "../model";
 import { removeBlock, setLink } from "../model";
 import BlockNode from "./BlockNode";
@@ -28,13 +28,13 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
   const theme = useTheme();
   const [edge, setEdge] = React.useState<string | null>(null);
   const flow = React.useMemo(() => toFlow(definition, problems, checks), [definition, problems, checks]);
-  const nodes = React.useMemo(() => flow.nodes.map((n) => ({ ...n, selected: n.id === selected })), [flow, selected]);
-  const edges = React.useMemo(() => flow.edges.map((e) => ({ ...e, selected: e.id === edge })), [flow, edge]);
+  const nodes: Node<BlockData>[] = React.useMemo(() => flow.nodes.map((n) => ({ ...n, selected: n.id === selected })), [flow, selected]);
+  const edges: Edge[] = React.useMemo(() => flow.edges.map((e) => ({ ...e, selected: e.id === edge })), [flow, edge]);
 
-  const onNodesChange = (changes: NodeChange[]) => {
+  const onNodesChange = (changes: NodeChangeset<Node<BlockData>>) => {
     for (const c of changes) if (c.type === "select" && c.selected) { setEdge(null); onSelect(c.id); }
   };
-  const onEdgesChange = (changes: EdgeChange[]) => {
+  const onEdgesChange = (changes: EdgeChangeset<Edge>) => {
     for (const c of changes) if (c.type === "select") setEdge(c.selected ? c.id : null);
   };
   const onConnect = (c: Connection) => {
@@ -46,7 +46,7 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
   return (
     <Box role="region" aria-label="Workflow graph" sx={{ height: 520, border: 1, borderColor: "divider", borderRadius: 1 }}>
       <ReactFlow
-        nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView colorMode={theme.palette.mode}
+        nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView forceColorMode={theme.palette.mode}
         nodesDraggable={false} nodesConnectable={!readOnly} deleteKeyCode={readOnly ? null : "Delete"}
         onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect}
         isValidConnection={() => true /* the reason for a refusal is shown by onRefused, not hidden by the cursor */}
