@@ -42,6 +42,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
   const [conflict, setConflict] = React.useState<Conflict | null>(null);
   const [published, setPublished] = React.useState<number | null>(null);
   // Revision of the draft that Check found clean; an edit makes the message stale.
+  const settingsRef = React.useRef<HTMLDivElement>(null);
   const [checked, setChecked] = React.useState<number | null>(null);
   const current = draft.definition.blocks[selected] ? selected : (startId(draft.definition) ?? order(draft.definition)[0] ?? null);
 
@@ -117,7 +118,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
         {draft.dirty && <Chip color="warning" label="Unsaved changes" />}
         <Box sx={{ flexGrow: 1 }} />
         {editable && <Button variant="outlined" disabled={save.isPending || !draft.dirty} onClick={() => void saveDraft()}>Save draft</Button>}
-        {editable && <Button variant="outlined" disabled={save.isPending} onClick={() => void saveDraft(true)}>Check</Button>}
+        {editable && <Button variant="outlined" disabled={save.isPending} title="Saves the draft, then checks it" onClick={() => void saveDraft(true)}>Check</Button>}
         {editable && (
           <Button variant="contained" disabled={draft.dirty || save.isPending || problems.length > 0} onClick={() => setPublishing(true)}>
             Publish…
@@ -134,7 +135,12 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
       {conflict && <ConflictAlert conflict={conflict} onLoadTheirs={loadTheirs}
         onKeepMine={() => { draft.rebase(conflict.revision); setConflict(null); }} />}
       {checked === draft.revision && !draft.dirty && <Alert severity="success">No problems found. The draft is saved and can be published.</Alert>}
-      <ProblemsAlert problems={problems} label={label} onSelect={(id) => draft.definition.blocks[id] && setSelected(id)} />
+      <ProblemsAlert problems={problems} stale={draft.dirty} label={label} onSelect={(id) => {
+        if (!draft.definition.blocks[id]) return;
+        setSelected(id);
+        // the list can be long: bring the settings of the step into view
+        requestAnimationFrame(() => settingsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      }} />
       <ToggleButtonGroup exclusive size="small" aria-label="View" value={view}
         onChange={(_, next: "steps" | "graph" | null) => next && setView(next)} sx={{ alignSelf: "flex-start" }}>
         <ToggleButton value="steps">Steps</ToggleButton>
@@ -150,10 +156,12 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
           <StepList definition={draft.definition} checks={catalog.checks} selected={current ?? ""} problems={problems}
             onSelect={setSelected} />
         )}
-        {current ? (
-          <CheckSettings definition={draft.definition} id={current} catalog={catalog} readOnly={detail.shipped}
-            edit={draft.edit} select={setSelected} />
-        ) : <Typography>This workflow has no steps.</Typography>}
+        <Box ref={settingsRef} sx={{ scrollMarginTop: 16 }}>
+          {current ? (
+            <CheckSettings definition={draft.definition} id={current} catalog={catalog} readOnly={detail.shipped}
+              edit={draft.edit} select={setSelected} />
+          ) : <Typography>This workflow has no steps.</Typography>}
+        </Box>
       </Box>
       {detail.versions.length > 0 && (
         <Accordion slotProps={{ transition: { unmountOnExit: true } }}>

@@ -27,7 +27,8 @@ export default function StepList({ definition, checks, selected, problems, onSel
               onClick={() => onSelect(id)}>
               <ListItemText primary={stepLabel(id, block, checks)} secondary={kind || undefined} />
               {block.type === "check" && block.required && <Chip size="small" label="Required" sx={{ ml: 1 }} />}
-              {issues > 0 && <Chip size="small" color="error" label={`${issues} ${issues === 1 ? "problem" : "problems"}`} sx={{ ml: 1 }} />}
+              {issues > 0 && <Chip size="small" color="error" label={`${issues} ${issues === 1 ? "problem" : "problems"}`} sx={{ ml: 1 }}
+                title={problems.filter((p) => p.block === id).map((p) => p.message).join("\n")} />}
             </ListItemButton>
           </ListItem>
         );

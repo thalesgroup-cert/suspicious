@@ -244,6 +244,33 @@ describe("WorkflowEditorPage saving and publishing", () => {
     expect(screen.queryByText(/No problems found/)).not.toBeInTheDocument();
   });
 
+  it("says the listed problems are from the last Check once the draft is edited", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({ problems: [{ block: "lists", message: "Lists has no way out" }] }) as never);
+    open();
+    expect(await screen.findByText("Lists has no way out")).toBeInTheDocument();
+    expect(screen.queryByText(/Found at the last Check/)).not.toBeInTheDocument();
+    await userEvent.click((await screen.findAllByRole("button", { name: /^Lists/ }))[0]);
+    await userEvent.click(screen.getByRole("switch", { name: "Required" }));
+    expect(screen.getByText(/Found at the last Check/)).toBeInTheDocument();
+  });
+
+  it("explains in the badge what the problem is and that Check saves", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({ problems: [{ block: "lists", message: "Lists has no way out" }] }) as never);
+    open();
+    const steps = await screen.findByRole("list", { name: "Steps" });
+    expect(within(steps).getByText("1 problem").closest(".MuiChip-root")).toHaveAttribute("title", "Lists has no way out");
+    expect(screen.getByRole("button", { name: "Check" })).toHaveAttribute("title", "Saves the draft, then checks it");
+  });
+
+  it("scrolls to the settings of the step a problem points at", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({ problems: [{ block: "lists", message: "Lists has no way out" }] }) as never);
+    const scroll = vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(() => undefined);
+    open();
+    await userEvent.click(await screen.findByText("Lists has no way out"));
+    expect(scroll).toHaveBeenCalled();
+    scroll.mockRestore();
+  });
+
   it("Save draft does not claim the draft was checked", async () => {
     await makeAnEdit();
     await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
