@@ -50,6 +50,29 @@ const arrow = async (id: string) =>
   });
 
 describe("FlowCanvas", () => {
+  it("fits a long workflow into the canvas: every box is inside it, and it can be zoomed out further", async () => {
+    let long = def();
+    let at = { id: "b", way: "done" };
+    for (let n = 0; n < 6; n++) {
+      const next = addCheck(long, "base.lists", "Lists", at);
+      long = next.def;
+      at = { id: next.id, way: "done" };
+    }
+    renderWithProviders(<Harness initial={long} />);
+    const region = await screen.findByRole("region", { name: "Workflow graph" });
+    await waitFor(() => {
+      const view = region.getBoundingClientRect();
+      const boxes = [...region.querySelectorAll(".react-flow__node")].map((n) => n.getBoundingClientRect());
+      expect(boxes.length).toBe(Object.keys(long.blocks).length);
+      for (const b of boxes) {
+        expect(b.left).toBeGreaterThanOrEqual(view.left - 2);
+        expect(b.right).toBeLessThanOrEqual(view.right + 2);
+        expect(b.top).toBeGreaterThanOrEqual(view.top - 2);
+        expect(b.bottom).toBeLessThanOrEqual(view.bottom + 2);
+      }
+    });
+  });
+
   it("names the region and shows each box by its label, with its problem count", async () => {
     renderWithProviders(<Harness initial={def()} />);
     expect(await screen.findByRole("region", { name: "Workflow graph" })).toBeInTheDocument();

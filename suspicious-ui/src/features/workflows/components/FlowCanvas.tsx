@@ -60,7 +60,7 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
   return (
     <Box ref={root} role="region" aria-label="Workflow graph" sx={{ height: 520, border: 1, borderColor: "divider", borderRadius: 1 }}>
       <ReactFlow
-        nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView forceColorMode={theme.palette.mode}
+        nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.1} forceColorMode={theme.palette.mode}
         nodesDraggable={false} nodesConnectable={!readOnly} deleteKeyCode={readOnly ? null : "Delete"}
         onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onConnectEnd={onConnectEnd}
         isValidConnection={() => true /* the reason for a refusal is shown by onRefused, not hidden by the cursor */}
