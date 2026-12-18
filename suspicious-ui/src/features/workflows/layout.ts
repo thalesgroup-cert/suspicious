@@ -1,8 +1,11 @@
 import type { Definition } from "./model";
-import { order, startId } from "./model";
+import { order, startId, waysOf } from "./model";
 
 export const COLUMN_WIDTH = 280;
-export const ROW_HEIGHT = 120;
+const GAP = 28;
+
+/** How tall a box is: a title and one line for each way out. */
+export const nodeHeight = (ways: number) => 48 + 22 * ways;
 
 type Place = { x: number; y: number };
 
@@ -16,20 +19,24 @@ export function layout(def: Definition): Record<string, Place> {
   if (flow.length === 0) return {};
   const start = startId(def);
   const column = start ? columns(def, start) : null;
-  if (!column) return Object.fromEntries(flow.map((id, row) => [id, { x: 0, y: row * ROW_HEIGHT }]));
+  const height = (id: string) => nodeHeight(waysOf(def.blocks[id]).length);
+  if (!column) {
+    let y = 0;
+    return Object.fromEntries(flow.map((id) => { const at = { x: 0, y }; y += height(id) + GAP; return [id, at]; }));
+  }
 
   const end = flow.find((id) => def.blocks[id].type === "end");
   const others = flow.filter((id) => id !== end);
   const last = Math.max(0, ...others.map((id) => column.get(id) ?? 0));
   // blocks no path from the start reaches are put in the last column, below the others
   for (const id of others) if (!column.has(id)) column.set(id, last);
-  const rows = new Map<number, number>();
+  const used = new Map<number, number>();
   const at: Record<string, Place> = {};
   for (const id of others) {
     const c = column.get(id) as number;
-    const row = rows.get(c) ?? 0;
-    rows.set(c, row + 1);
-    at[id] = { x: c * COLUMN_WIDTH, y: row * ROW_HEIGHT };
+    const y = used.get(c) ?? 0;
+    used.set(c, y + height(id) + GAP);
+    at[id] = { x: c * COLUMN_WIDTH, y };
   }
   if (end) at[end] = { x: (last + 1) * COLUMN_WIDTH, y: 0 };
   return at;

@@ -1,0 +1,69 @@
+import * as React from "react";
+import { Background, Controls, ReactFlow, type Connection, type EdgeChange, type NodeChange } from "@xyflow/react";
+import "@xyflow/react/dist/style.css";
+import { Box, useTheme } from "@mui/material";
+
+import type { CheckInfo, Problem } from "../api";
+import { connect, toFlow } from "../flow";
+import type { Definition } from "../model";
+import { removeBlock, setLink } from "../model";
+import BlockNode from "./BlockNode";
+
+type Props = {
+  definition: Definition;
+  checks: CheckInfo[];
+  problems: Problem[];
+  selected: string;
+  readOnly: boolean;
+  maxBlocks: number;
+  edit: (change: (d: Definition) => Definition) => void;
+  onSelect: (id: string) => void;
+  onRefused: (reason: string) => void;
+};
+
+const nodeTypes = { block: BlockNode };
+
+/** The definition as a graph. It holds no copy: every edit goes through `edit`, and the picture is redrawn from the definition. */
+export default function FlowCanvas({ definition, checks, problems, selected, readOnly, edit, onSelect, onRefused }: Props) {
+  const theme = useTheme();
+  const [edge, setEdge] = React.useState<string | null>(null);
+  const flow = React.useMemo(() => toFlow(definition, problems, checks), [definition, problems, checks]);
+  const nodes = React.useMemo(() => flow.nodes.map((n) => ({ ...n, selected: n.id === selected })), [flow, selected]);
+  const edges = React.useMemo(() => flow.edges.map((e) => ({ ...e, selected: e.id === edge })), [flow, edge]);
+
+  const onNodesChange = (changes: NodeChange[]) => {
+    for (const c of changes) if (c.type === "select" && c.selected) { setEdge(null); onSelect(c.id); }
+  };
+  const onEdgesChange = (changes: EdgeChange[]) => {
+    for (const c of changes) if (c.type === "select") setEdge(c.selected ? c.id : null);
+  };
+  const onConnect = (c: Connection) => {
+    const result = connect(definition, c);
+    if ("def" in result) edit(() => result.def);
+    else onRefused(result.refused);
+  };
+
+  return (
+    <Box role="region" aria-label="Workflow graph" sx={{ height: 520, border: 1, borderColor: "divider", borderRadius: 1 }}>
+      <ReactFlow
+        nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView colorMode={theme.palette.mode}
+        nodesDraggable={false} nodesConnectable={!readOnly} deleteKeyCode={readOnly ? null : "Delete"}
+        onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect}
+        isValidConnection={() => true /* the reason for a refusal is shown by onRefused, not hidden by the cursor */}
+        onDelete={({ nodes: gone, edges: cut }) => {
+          const ids = new Set(gone.map((n) => n.id));
+          for (const n of gone) edit((d) => removeBlock(d, n.id));
+          // arrows that touch a removed block went with it: only the others are links to cut
+          for (const e of cut) {
+            if (ids.has(e.source) || ids.has(e.target) || e.data?.implicit || !e.sourceHandle) continue;
+            edit((d) => setLink(d, e.source, e.sourceHandle as string, null));
+          }
+        }}
+        proOptions={{ hideAttribution: true }}
+      >
+        <Background />
+        <Controls showInteractive={false} />
+      </ReactFlow>
+    </Box>
+  );
+}

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { COLUMN_WIDTH, ROW_HEIGHT, layout } from "../layout";
+import { COLUMN_WIDTH, layout, nodeHeight } from "../layout";
 import { order } from "../model";
 import type { Definition } from "../model";
 
 const chk = { type: "check", check: "base.lists" } as const;
 const col = (p: { x: number }) => p.x / COLUMN_WIDTH;
-const row = (p: { y: number }) => p.y / ROW_HEIGHT;
+const row = (p: { y: number }) => p.y;
 
 const diamond = (): Definition => ({
   blocks: { start: { type: "start" }, a: chk, b: chk, c: chk, end: { type: "end" } },
@@ -61,6 +61,22 @@ describe("layout", () => {
     expect(layout({ blocks: {}, links: [] })).toEqual({});
     const p = layout({ blocks: { a: chk, end: { type: "end" } }, links: [{ from: "a", way: "done", to: "end" }] });
     expect(new Set(Object.values(p).map((v) => `${v.x},${v.y}`)).size).toBe(2);
+  });
+
+  it("never lets two boxes in a column overlap, even for a decision with many branches", () => {
+    const def = diamond();
+    def.blocks.d = { type: "decision", branches: Array.from({ length: 8 }, (_, n) => ({ way: `w${n}`, join: "all" as const, conditions: [] })) };
+    def.links = [
+      { from: "start", way: "next", to: "a" }, { from: "a", way: "done", to: "d" }, { from: "a", way: "failed", to: "b" },
+      { from: "b", way: "done", to: "c" }, { from: "d", way: "w0", to: "c" }, { from: "c", way: "done", to: "end" },
+    ];
+    const p = layout(def);
+    const column = Object.entries(p).filter(([, v]) => v.x === p.d.x).sort((x, y) => x[1].y - y[1].y);
+    expect(column.length).toBeGreaterThan(1);
+    column.slice(1).forEach(([, v], n) => {
+      const [id, above] = column[n];
+      expect(v.y).toBeGreaterThanOrEqual(above.y + nodeHeight(def.blocks[id].type === "decision" ? 9 : 3));
+    });
   });
 
   it("places 60 blocks in a chain, all different", () => {
