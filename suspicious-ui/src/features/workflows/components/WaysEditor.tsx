@@ -33,7 +33,7 @@ export default function WaysEditor({ definition, id, checks, readOnly, full, onG
           <Stack key={way} direction="row" spacing={1} sx={{ alignItems: "center" }}>
             <TextField size="small" select label={`When ${way}, go to`} value={to === endId ? "" : (to ?? "")}
               disabled={readOnly} onChange={(e) => onGoTo(way, e.target.value || null)} sx={{ minWidth: 220 }}
-              slotProps={{ select: { native: true } }}>
+              slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}>
               <option value="">End</option>
               {targets.map((b) => <option key={b} value={b}>{stepLabel(b, definition.blocks[b], checks)}</option>)}
             </TextField>
