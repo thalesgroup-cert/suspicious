@@ -125,6 +125,20 @@ describe("TryPanel", () => {
     await waitFor(() => expect(api.tryPasted).toHaveBeenCalledWith(5, "Subject: hi"));
   });
 
+  it("says nothing about a tried draft before there is a result", () => {
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} revision={1} onSaveFirst={vi.fn()} />);
+    expect(screen.queryByText(/Tried on the saved draft/)).not.toBeInTheDocument();
+  });
+
+  it("marks the result as out of date while there are unsaved changes", async () => {
+    vi.mocked(api.tryWorkflow).mockResolvedValue(run() as never);
+    const view = renderWithProviders(<TryPanel workflowId={5} dirty={false} revision={1} onSaveFirst={vi.fn()} />);
+    await tryCase();
+    await screen.findByText(/Workflow: Suspicious/);
+    view.rerender(<TryPanel workflowId={5} dirty revision={1} onSaveFirst={vi.fn()} />);
+    expect(screen.getByText("This result is of the saved draft, not of your changes.")).toBeInTheDocument();
+  });
+
   it("shows not found for a 404", async () => {
     vi.mocked(api.tryWorkflow).mockRejectedValue(failure(404, { detail: "Investigation not found." }));
     renderWithProviders(<TryPanel workflowId={5} dirty={false} revision={1} onSaveFirst={vi.fn()} />);

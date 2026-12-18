@@ -63,9 +63,11 @@ export default function TryPanel({ workflowId, dirty, revision, onSaveFirst, onR
             onClick={async () => { if (await onSaveFirst()) run(input()); }}>Save and try</Button>
         )}
       </Stack>
-      <Typography variant="body2" color="text.secondary">
-        {triedAt !== null && triedAt !== revision ? "Tried on the saved draft." : "Tried on the saved draft. The Graph view shows the path it took."}
-      </Typography>
+      {attempt.data && (
+        <Typography variant="body2" color="text.secondary">
+          {triedAt !== null && triedAt !== revision ? "Tried on the saved draft." : "Tried on the saved draft. The Graph view shows the path it took."}
+        </Typography>
+      )}
       {dirty && <Alert severity="warning">Your unsaved changes are not tried. Save the draft first.</Alert>}
       {failed && (
         <Alert severity="error">
@@ -91,6 +93,7 @@ export default function TryPanel({ workflowId, dirty, revision, onSaveFirst, onR
             <Alert severity="info">Reports older than 30 days are deleted: those checks ran without them</Alert>
           )}
           {triedAt !== null && triedAt !== revision && <Alert severity="info">The draft was changed since this try.</Alert>}
+          {dirty && <Alert severity="warning">This result is of the saved draft, not of your changes.</Alert>}
           <WorkflowRunView run={attempt.data} />
         </>
       )}
