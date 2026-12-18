@@ -216,6 +216,23 @@ class ReplayTests(CisoSubmissionScopeBase):
         out = self.client.get(reverse("workflow-replay-status", args=[self.starter.pk, got.data["job"]]))
         self.assertIs(out.data["rows"][0]["reports_expired"], False)
 
+    def test_a_row_carries_the_date_of_the_case(self):
+        got, task = self.start()
+        with mock.patch("workflows.replay.from_case", return_value=from_bytes(MAIL)):
+            replay.run(got.data["job"], task.delay.call_args.args[1], [self.in_scope.pk], self.cert_id())
+        out = self.client.get(reverse("workflow-replay-status", args=[self.starter.pk, got.data["job"]]))
+        self.assertTrue(out.data["rows"][0]["created"].startswith(str(self.in_scope.creation_date.year)))
+
+    def test_a_case_without_a_comparable_verdict_is_not_a_change(self):
+        for today in ("Failure", "Unchallenged", "AllowListed"):
+            cache.clear()
+            Case.objects.filter(pk=self.in_scope.pk).update(results=today)
+            got, task = self.start()
+            with mock.patch("workflows.replay.from_case", return_value=from_bytes(MAIL)):
+                replay.run(got.data["job"], task.delay.call_args.args[1], [self.in_scope.pk], self.cert_id())
+            row = self.client.get(reverse("workflow-replay-status", args=[self.starter.pk, got.data["job"]])).data["rows"][0]
+            self.assertEqual((row["today"], row["changed"], row["comparable"]), (today, False, False), today)
+
     def test_it_writes_nothing(self):
         got, task = self.start()
         before = (WorkflowRun.objects.count(), WorkflowStep.objects.count(), self.in_scope.results)

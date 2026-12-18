@@ -14,6 +14,7 @@ from .runner import execute
 log = logging.getLogger(__name__)
 
 REPORTS_KEPT = timedelta(days=30)  # the default of tasp.cron.cleanup.delete_old_analyzer_reports
+LEVELS = ("Safe", "Inconclusive", "Suspicious", "Dangerous")
 KEPT_S = 3600  # how long a replay can be read back
 CASE_BUDGET_S = 20
 DEFAULT_LIMIT, MAX_LIMIT = 50, 200
@@ -65,6 +66,9 @@ def _row(Case, case_id: int, definition: dict) -> dict:
         log.exception("workflow replay: case %s", case_id)
         return {"case_id": case_id, "today": case.results, "error": "This case could not be run."}
     # a case older than the reports are kept ran its checks without them, so a change may not be the draft's doing
+    # today's verdict can be something the workflow never answers (Failure, Unchallenged, AllowListed)
+    comparable = case.results in LEVELS
     return {"case_id": case_id, "today": case.results, "level": verdict.level, "points": verdict.points,
-            "changed": verdict.level != case.results,
+            "comparable": comparable, "changed": comparable and verdict.level != case.results,
+            "created": case.creation_date.isoformat(),
             "reports_expired": case.creation_date < timezone.now() - REPORTS_KEPT}

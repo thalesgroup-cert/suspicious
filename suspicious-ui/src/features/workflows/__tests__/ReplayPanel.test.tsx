@@ -94,6 +94,39 @@ describe("ReplayPanel", () => {
     expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument();
   });
 
+  it("shows the date of each case and says a verdict it cannot compare with", async () => {
+    vi.mocked(api.getReplay).mockResolvedValue(done([
+      { case_id: 11, today: "Failure", level: "Safe", points: 0, changed: false, comparable: false, created: "2026-12-07T10:00:00Z" },
+    ]) as never);
+    renderWithProviders(<ReplayPanel workflowId={5} dirty={false} onSaveFirst={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Replay" }));
+    expect(await screen.findByText("2026-12-07")).toBeInTheDocument();
+    expect(screen.getByText("Not compared: today's verdict is Failure")).toBeInTheDocument();
+    expect(screen.getByText("0 of 1 cases changed")).toBeInTheDocument();
+  });
+
+  it("says the results on screen are of an earlier draft once there are unsaved changes", async () => {
+    vi.mocked(api.getReplay).mockResolvedValue(done([{ case_id: 11, today: "Safe", level: "Safe", points: 0, changed: false, comparable: true }]) as never);
+    const view = renderWithProviders(<ReplayPanel workflowId={5} dirty={false} onSaveFirst={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Replay" }));
+    await screen.findByRole("table", { name: "Verdicts of the draft on past cases" });
+    expect(screen.queryByText(/before your changes/)).not.toBeInTheDocument();
+    view.rerender(<ReplayPanel workflowId={5} dirty onSaveFirst={vi.fn()} />);
+    expect(await screen.findByText("These results are from the draft before your changes.")).toBeInTheDocument();
+  });
+
+  it("keeps the earlier results on screen while a new replay starts", async () => {
+    vi.mocked(api.getReplay).mockResolvedValueOnce(done([{ case_id: 11, today: "Safe", level: "Safe", points: 0, changed: false, comparable: true }]) as never);
+    renderWithProviders(<ReplayPanel workflowId={5} dirty={false} onSaveFirst={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Replay" }));
+    await screen.findByText("#11");
+    vi.mocked(api.startReplay).mockResolvedValue({ job: "j2", total: 1 });
+    vi.mocked(api.getReplay).mockReturnValue(new Promise(() => undefined));
+    await userEvent.click(screen.getByRole("button", { name: "Replay" }));
+    await waitFor(() => expect(api.getReplay).toHaveBeenLastCalledWith(5, "j2"));
+    expect(screen.getByText("#11")).toBeInTheDocument();
+  });
+
   it("saves first when there are unsaved changes, and does not start if the save fails", async () => {
     const saveFirst = vi.fn().mockResolvedValue(false);
     renderWithProviders(<ReplayPanel workflowId={5} dirty onSaveFirst={saveFirst} />);

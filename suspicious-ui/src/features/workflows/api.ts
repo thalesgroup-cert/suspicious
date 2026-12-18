@@ -76,7 +76,7 @@ export const tryWorkflow = async (id: number, caseId: number): Promise<TryResult
 
 export type ReplayRow = {
   case_id: number; today?: string; level?: string; points?: number; changed?: boolean;
-  reports_expired?: boolean; error?: string;
+  reports_expired?: boolean; comparable?: boolean; created?: string; error?: string;
 };
 export type Replay = { state: "running" | "done" | "failed"; total: number; done: number; rows: ReplayRow[] };
 export const startReplay = async (id: number, limit: number): Promise<{ job: string; total: number }> =>

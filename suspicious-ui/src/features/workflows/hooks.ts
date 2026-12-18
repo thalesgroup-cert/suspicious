@@ -51,6 +51,6 @@ export const useStartReplay = () =>
 export const useReplay = (id: number, job: string | null) =>
   useQuery({
     queryKey: [...workflowKeys.one(id), "replay", job] as const, queryFn: () => api.getReplay(id, job as string),
-    enabled: job !== null, retry: false,
+    enabled: job !== null, retry: false, placeholderData: (previous) => previous,
     refetchInterval: (q) => (q.state.data && q.state.data.state !== "running" ? false : 1500),
   });

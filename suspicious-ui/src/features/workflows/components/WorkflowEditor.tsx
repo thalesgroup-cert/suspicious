@@ -177,7 +177,8 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
         <AccordionSummary expandIcon={<ExpandMoreIcon />}>Try on a past case</AccordionSummary>
         <AccordionDetails><TryPanel workflowId={detail.id} dirty={draft.dirty} onSaveFirst={saveDraft} /></AccordionDetails>
       </Accordion>
-      <Accordion slotProps={{ transition: { unmountOnExit: true } }}>
+      <Accordion slotProps={{ transition: { unmountOnExit: true } }}
+        defaultExpanded={sessionStorage.getItem(`workflow-replay:${detail.id}`) !== null}>
         <AccordionSummary expandIcon={<ExpandMoreIcon />}>Replay on past cases</AccordionSummary>
         <AccordionDetails><ReplayPanel workflowId={detail.id} dirty={draft.dirty} onSaveFirst={saveDraft} /></AccordionDetails>
       </Accordion>

@@ -22,6 +22,7 @@ vi.mock("@/features/workflows/api", async (original) => ({
   chooseWorkflow: vi.fn(),
   getVersion: vi.fn(),
   tryWorkflow: vi.fn(),
+  getReplay: vi.fn(),
 }));
 
 import { getMe } from "@/api/auth";
@@ -363,6 +364,14 @@ describe("WorkflowEditorPage saving and publishing", () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Replay on past cases" }));
     expect(await screen.findByLabelText("Number of recent cases")).toBeInTheDocument();
+  });
+
+  it("opens the replay section by itself when a replay of this workflow is on its way", async () => {
+    sessionStorage.setItem("workflow-replay:5", "j1");
+    vi.mocked(api.getReplay).mockResolvedValue({ state: "running", total: 4, done: 1, rows: [] });
+    open();
+    expect(await screen.findByText("1 of 4 cases")).toBeInTheDocument();
+    sessionStorage.clear();
   });
 
   it("keeps an edit made while a save is in flight unsaved", async () => {

@@ -28,11 +28,12 @@ export default function ReplayPanel({ workflowId, dirty, onSaveFirst }: Props) {
 
   async function go() {
     if (dirty && !(await onSaveFirst())) return;
-    setJob(null);
     start.mutate({ id: workflowId, limit }, { onSuccess: (r) => { sessionStorage.setItem(storeKey, r.job); setJob(r.job); } });
   }
 
+  // while a new replay has not answered yet the earlier results stay, marked as such
   const data = gone ? undefined : replay.data;
+  const earlier = replay.isPlaceholderData;
   const changed = data?.rows.filter((r) => r.changed) ?? [];
   const changedOld = changed.filter((r) => r.reports_expired);
 
@@ -51,7 +52,7 @@ export default function ReplayPanel({ workflowId, dirty, onSaveFirst }: Props) {
       {start.isError && <Alert severity="error">{refusal(start.error)}</Alert>}
       {replay.isError && !gone && <Alert severity="error">The progress could not be read.</Alert>}
       {data?.state === "failed" && <Alert severity="error">The replay stopped before it finished.</Alert>}
-      {data && (
+      {data && !earlier && (
         <>
           <LinearProgress variant="determinate" aria-label="Replay progress"
             value={data.total ? (100 * data.done) / data.total : 0} />
@@ -60,22 +61,26 @@ export default function ReplayPanel({ workflowId, dirty, onSaveFirst }: Props) {
       )}
       {data && data.rows.length > 0 && (
         <>
+          {(dirty || earlier) && (
+            <Alert severity="info">These results are from the draft before your changes.</Alert>
+          )}
           <Typography variant="subtitle2">
             {`${changed.length} of ${data.rows.length} cases changed${changedOld.length ? `, ${changedOld.length} of them with deleted reports` : ""}`}
           </Typography>
           <Table size="small" aria-label="Verdicts of the draft on past cases">
             <TableHead>
-              <TableRow><TableCell>Investigation</TableCell><TableCell>Today</TableCell><TableCell>Draft</TableCell><TableCell>Points</TableCell><TableCell>Note</TableCell></TableRow>
+              <TableRow><TableCell>Investigation</TableCell><TableCell>Date</TableCell><TableCell>Today</TableCell><TableCell>Draft</TableCell><TableCell>Points</TableCell><TableCell>Note</TableCell></TableRow>
             </TableHead>
             <TableBody>
               {data.rows.map((r) => (
                 <TableRow key={r.case_id} selected={!!r.changed}>
                   <TableCell>{`#${r.case_id}`}</TableCell>
+                  <TableCell>{r.created?.slice(0, 10) ?? ""}</TableCell>
                   <TableCell>{r.today ?? ""}</TableCell>
                   <TableCell>{r.level ?? ""}</TableCell>
                   <TableCell>{r.points ?? ""}</TableCell>
                   <TableCell>
-                    {r.error ?? (r.changed ? "Changed" : "")}
+                    {r.error ?? (r.comparable === false ? `Not compared: today's verdict is ${r.today}` : r.changed ? "Changed" : "")}
                     {r.changed && r.reports_expired && (
                       <Typography variant="caption" sx={{ display: "block" }}>Reports deleted: this may not be the draft's doing</Typography>
                     )}
