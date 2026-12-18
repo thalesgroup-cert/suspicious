@@ -1,0 +1,80 @@
+import type { Edge, Node } from "@xyflow/react";
+
+import type { CheckInfo, Problem } from "./api";
+import { layout } from "./layout";
+import type { Definition } from "./model";
+import { setLink, startId, waysOf } from "./model";
+import { stepLabel } from "./steps";
+
+export type BlockData = {
+  label: string;
+  kind: "start" | "check" | "decision" | "end";
+  ways: string[];
+  problems: number;
+  required: boolean;
+  [key: string]: unknown;
+};
+
+/** The boxes and arrows of a definition. Every way of every block has one arrow: a way with no link runs to End, so it is drawn so. */
+export function toFlow(def: Definition, problems: Problem[], checks: CheckInfo[]): { nodes: Node<BlockData>[]; edges: Edge[] } {
+  const at = layout(def);
+  const end = Object.keys(def.blocks).find((id) => def.blocks[id].type === "end");
+  const nodes = Object.entries(def.blocks).map(([id, block]): Node<BlockData> => ({
+    id,
+    type: "block",
+    position: at[id] ?? { x: 0, y: 0 },
+    draggable: false,
+    deletable: block.type === "check" || block.type === "decision",
+    data: {
+      label: stepLabel(id, block, checks),
+      kind: block.type,
+      ways: waysOf(block),
+      problems: problems.filter((p) => p.block === id).length,
+      required: block.type === "check" && !!block.required,
+    },
+  }));
+  const edges: Edge[] = [];
+  for (const [id, block] of Object.entries(def.blocks)) {
+    for (const way of waysOf(block)) {
+      const link = def.links.find((l) => l.from === id && l.way === way);
+      if (link && def.blocks[link.to]) {
+        edges.push({ id: `${id}:${way}`, source: id, sourceHandle: way, target: link.to });
+      } else if (end) {
+        edges.push({
+          id: `${id}:${way}:end`, source: id, sourceHandle: way, target: end, deletable: false,
+          data: { implicit: true }, style: { strokeDasharray: "5 4", opacity: 0.6 },
+        });
+      }
+    }
+  }
+  return { nodes, edges };
+}
+
+/** Whether `to` can be reached from `from` over these links. */
+function reaches(links: Definition["links"], from: string, to: string): boolean {
+  const seen = new Set([from]);
+  for (const todo = [from]; todo.length; ) {
+    const id = todo.pop() as string;
+    if (id === to) return true;
+    for (const l of links) if (l.from === id && !seen.has(l.to)) { seen.add(l.to); todo.push(l.to); }
+  }
+  return false;
+}
+
+/** A connection dragged on the canvas, as the new definition, or the reason it is not allowed. */
+export function connect(
+  def: Definition,
+  c: { source: string; sourceHandle: string | null; target: string },
+): { def: Definition } | { refused: string } {
+  const from = def.blocks[c.source];
+  const to = def.blocks[c.target];
+  if (!from || !to) return { refused: "That step does not exist." };
+  if (from.type === "end") return { refused: "End has no way out." };
+  if (to.type === "start" || c.target === startId(def)) return { refused: "Nothing leads back to Start." };
+  if (c.source === c.target) return { refused: "A step cannot lead to itself." };
+  const way = c.sourceHandle;
+  if (!way || !waysOf(from).includes(way)) return { refused: "Pick a way to connect from." };
+  const rest = def.links.filter((l) => !(l.from === c.source && l.way === way));
+  if (reaches(rest, c.target, c.source)) return { refused: "That would make a loop." };
+  return { def: setLink(def, c.source, way, c.target) };
+}

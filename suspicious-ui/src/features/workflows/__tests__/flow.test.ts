@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+
+import type { CheckInfo } from "../api";
+import { connect, toFlow } from "../flow";
+import { addDecision, setLink, waysOf } from "../model";
+import type { Definition } from "../model";
+
+const checks: CheckInfo[] = [{ key: "base.lists", label: "Lists", layer: "base", outputs: { deny_listed: "bool" } }];
+const chk = { type: "check", check: "base.lists" } as const;
+
+const def = (): Definition => ({
+  blocks: { start: { type: "start" }, a: { ...chk, required: true }, b: chk, end: { type: "end" } },
+  links: [{ from: "start", way: "next", to: "a" }, { from: "a", way: "done", to: "b" }, { from: "b", way: "done", to: "end" }],
+});
+
+describe("toFlow", () => {
+  it("makes one node per block, labelled, with its ways and problem count", () => {
+    const { nodes } = toFlow(def(), [{ block: "a", message: "x" }, { block: "a", message: "y" }], checks);
+    expect(nodes.map((n) => n.id).sort()).toEqual(["a", "b", "end", "start"]);
+    const a = nodes.find((n) => n.id === "a")!;
+    expect(a.data).toMatchObject({ label: "Lists", kind: "check", ways: ["done", "no_data", "failed"], problems: 2, required: true });
+    expect(nodes.every((n) => n.draggable === false && n.type === "block")).toBe(true);
+  });
+
+  it("lets only checks and decisions be deleted", () => {
+    const d = addDecision(def(), { id: "a", way: "done" });
+    const { nodes } = toFlow(d.def, [], checks);
+    const deletable = Object.fromEntries(nodes.map((n) => [n.id, n.deletable]));
+    expect(deletable).toMatchObject({ start: false, end: false, a: true, b: true, [d.id]: true });
+  });
+
+  it("draws every link, and a dashed undeletable arrow to End for each way with no link", () => {
+    const { edges } = toFlow(def(), [], checks);
+    const real = edges.filter((e) => !e.data?.implicit);
+    expect(real.map((e) => e.id).sort()).toEqual(["a:done", "b:done", "start:next"]);
+    const implicit = edges.filter((e) => e.data?.implicit);
+    expect(implicit.map((e) => e.id).sort()).toEqual(["a:failed:end", "a:no_data:end", "b:failed:end", "b:no_data:end"]);
+    expect(implicit.every((e) => e.target === "end" && e.deletable === false && e.sourceHandle)).toBe(true);
+    expect(edges.find((e) => e.id === "a:done")).toMatchObject({ source: "a", sourceHandle: "done", target: "b" });
+  });
+
+  it("covers every way of every block exactly once", () => {
+    const d = addDecision(def(), { id: "a", way: "done" });
+    const { edges } = toFlow(d.def, [], checks);
+    const ways = Object.entries(d.def.blocks).filter(([, b]) => b.type !== "end")
+      .flatMap(([id, b]) => waysOf(b).map((w) => `${id}:${w}`));
+    expect(edges.map((e) => `${e.source}:${e.sourceHandle}`).sort()).toEqual(ways.sort());
+  });
+
+  it("draws no implicit arrows when there is no end block", () => {
+    const d = def();
+    delete d.blocks.end;
+    d.links = d.links.filter((l) => l.to !== "end");
+    expect(toFlow(d, [], checks).edges.some((e) => e.data?.implicit)).toBe(false);
+  });
+});
+
+describe("connect", () => {
+  it("makes the link with setLink", () => {
+    const r = connect(def(), { source: "a", sourceHandle: "failed", target: "b" });
+    expect(r).toEqual({ def: setLink(def(), "a", "failed", "b") });
+  });
+
+  it("allows replacing the link of a way, even to a block that led to its old target", () => {
+    const r = connect(def(), { source: "a", sourceHandle: "done", target: "end" });
+    expect("def" in r && r.def.links.find((l) => l.from === "a" && l.way === "done")?.to).toBe("end");
+  });
+
+  it.each([
+    ["from End", { source: "end", sourceHandle: "done", target: "a" }, "End has no way out."],
+    ["to Start", { source: "a", sourceHandle: "done", target: "start" }, "Nothing leads back to Start."],
+    ["to itself", { source: "a", sourceHandle: "failed", target: "a" }, "A step cannot lead to itself."],
+    ["without a way", { source: "a", sourceHandle: null, target: "b" }, "Pick a way to connect from."],
+    ["making a loop", { source: "b", sourceHandle: "failed", target: "a" }, "That would make a loop."],
+  ])("refuses a connection %s", (_name, c, reason) => {
+    expect(connect(def(), c)).toEqual({ refused: reason });
+  });
+});
