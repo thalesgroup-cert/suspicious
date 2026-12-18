@@ -1,7 +1,6 @@
 """The workflow editor: list, copy, save drafts, publish, choose the running one. The rules are in workflows.editing."""
 from __future__ import annotations
 
-from datetime import timedelta
 
 from django.core.cache import cache
 from django.shortcuts import get_object_or_404
@@ -29,7 +28,9 @@ from workflows.compare import _rows, mode
 from workflows.material import from_case
 from workflows.models import Workflow, WorkflowChoice, WorkflowRun
 from workflows.runner import execute
+from workflows import replay
 from workflows.starter import current_version
+from workflows.tasks import replay_draft
 
 
 class CreateSerializer(serializers.Serializer):
@@ -51,8 +52,12 @@ class TrySerializer(serializers.Serializer):
     case_id = serializers.IntegerField(min_value=1)
 
 
+class ReplaySerializer(serializers.Serializer):
+    limit = serializers.IntegerField(min_value=1, max_value=replay.MAX_LIMIT, default=replay.DEFAULT_LIMIT)
+
+
 TRY_BUDGET_S = 30  # a try holds a web worker
-REPORTS_KEPT = timedelta(days=30)  # the default of tasp.cron.cleanup.delete_old_analyzer_reports
+REPORTS_KEPT = replay.REPORTS_KEPT
 
 
 def _name(user) -> str | None:
@@ -226,3 +231,39 @@ class WorkflowTryView(_WorkflowView):
             **report(definition, _rows(WorkflowRun(), record.steps)),
             "reports_expired": case.creation_date < timezone.now() - REPORTS_KEPT,
         })
+
+
+class WorkflowReplayView(_WorkflowView):
+    """Start a replay of the saved draft over the latest finalised mail cases the user may analyse."""
+
+    @extend_schema(request=ReplaySerializer, responses={202: OpenApiTypes.OBJECT})
+    def post(self, request, pk: int):
+        workflow = self.workflow(pk)
+        limit = self.body(ReplaySerializer)["limit"]
+        definition = workflow.draft
+        if definition is None and workflow.current:
+            definition = workflow.current.definition
+        found = editing.problems(definition)
+        if found:
+            raise editing.Refused("invalid", "The workflow has problems.", problems=found)
+        recent = (scoped_case_queryset(Case.objects.select_related("fileOrMail", "nonFileIocs"), request.user)
+                  .filter(finalized_at__isnull=False).order_by("-pk")[:limit * 4])
+        case_ids = [c.pk for c in recent if road_of(c) == "mail" and has_elevated_view(request.user, c)][:limit]
+        if not case_ids:
+            raise editing.Refused("empty", "There is no finalised mail case to replay it on.")
+        if not cache.add(replay.pending_key(request.user.pk), 1, 1800):  # expires if the worker is killed
+            return Response({"detail": "Your previous replay is still running."}, status=429)
+        job = replay.start(request.user.pk, workflow.pk, case_ids)
+        replay_draft.delay(job, definition, case_ids, request.user.pk)
+        return Response({"job": job, "total": len(case_ids)}, status=202)
+
+
+class WorkflowReplayStatusView(_WorkflowView):
+    """How far a replay got, and one row per case done. Only the user who started it can read it."""
+
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
+    def get(self, request, pk: int, job: str):
+        data = cache.get(replay.key(job))
+        if data is None or data["user"] != request.user.pk or data["workflow"] != pk:
+            raise NotFound("Replay not found.")
+        return Response({k: data[k] for k in ("state", "total", "done", "rows")})

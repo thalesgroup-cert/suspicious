@@ -1,13 +1,18 @@
 """The workflow editing API: who may use it, drafts and publishing, and trying a draft on a past case."""
+from datetime import timedelta
 from unittest import mock
 
-from django.contrib.auth.models import Group, Permission
+from django.contrib.auth.models import Group, Permission, User
+from django.core.cache import cache
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from api.tests.test_ciso_submission_scope import CisoSubmissionScopeBase, _user
+from case_handler.models import Case
 from profiles.roles import has_role_permission, sync_role_permissions
+from workflows import replay
 from workflows.material import from_bytes
 from workflows.models import WorkflowRun, WorkflowStep
 from workflows.starter import current_version
@@ -126,3 +131,98 @@ class TryTests(CisoSubmissionScopeBase):
         with mock.patch("api.views.workflows.road_of", return_value="mail"):
             got = self.post(self.in_scope.pk)
         self.assertEqual((got.status_code, got.data["detail"]), (404, "Investigation not found."))
+
+
+@override_settings(ROOT_URLCONF="suspicious.urls")
+class ReplayTests(CisoSubmissionScopeBase):
+    def setUp(self):
+        super().setUp()
+        sync_role_permissions()
+        self.starter = current_version("mail").workflow
+        self.as_user(_user("replay_cert", groups=["CERT"]))
+        cache.clear()  # the pending-replay lock outlives a test
+        self.in_scope.finalized_at = timezone.now()
+        self.in_scope.save(update_fields=["finalized_at"])
+
+    def start(self, **body):
+        url = reverse("workflow-replay", args=[self.starter.pk])
+        with mock.patch("api.views.workflows.road_of", return_value="mail"), \
+                mock.patch("api.views.workflows.replay_draft") as task:
+            got = self.client.post(url, body, format="json")
+        return got, task
+
+    def test_start_queues_the_scoped_cases_and_answers_a_job_id(self):
+        got, task = self.start(limit=10)
+        self.assertEqual(got.status_code, 202)
+        args = task.delay.call_args.args
+        self.assertEqual((args[0], args[2]), (got.data["job"], [self.in_scope.pk]))
+        self.assertEqual(got.data["total"], 1)
+
+    def test_start_refuses_a_second_replay_while_one_runs(self):
+        self.start()
+        got, _ = self.start()
+        self.assertEqual(got.status_code, 429)
+
+    def test_start_with_no_case_to_replay_is_a_400(self):
+        Case.objects.update(finalized_at=None)
+        got, task = self.start()
+        self.assertEqual(got.status_code, 400)
+        task.delay.assert_not_called()
+
+    def test_limit_is_bounded(self):
+        for bad in (0, 201, "x"):
+            cache.clear()
+            self.assertEqual(self.start(limit=bad)[0].status_code, 400, bad)
+
+    def test_the_job_reports_progress_and_each_case_verdict(self):
+        got, task = self.start()
+        job, definition = got.data["job"], task.delay.call_args.args[1]
+        with mock.patch("workflows.replay.from_case", return_value=from_bytes(MAIL)):
+            replay.run(job, definition, [self.in_scope.pk], self.cert_id())
+        out = self.client.get(reverse("workflow-replay-status", args=[self.starter.pk, job]))
+        self.assertEqual((out.data["state"], out.data["done"], out.data["total"]), ("done", 1, 1))
+        row = out.data["rows"][0]
+        self.assertEqual(row["case_id"], self.in_scope.pk)
+        self.assertIn(row["level"], ("Safe", "Inconclusive", "Suspicious", "Dangerous"))
+        self.assertEqual(row["changed"], row["level"] != row["today"])
+
+    def test_a_case_that_cannot_run_is_a_row_with_an_error_and_the_job_goes_on(self):
+        got, task = self.start()
+        job, definition = got.data["job"], task.delay.call_args.args[1]
+        with mock.patch("workflows.replay.from_case", side_effect=ValueError("boom")):
+            replay.run(job, definition, [self.in_scope.pk, 999999], self.cert_id())
+        out = self.client.get(reverse("workflow-replay-status", args=[self.starter.pk, job])).data
+        self.assertEqual((out["state"], out["done"]), ("done", 2))
+        self.assertEqual([r["error"] for r in out["rows"]], ["This case could not be run.", "The investigation is gone."])
+
+    def test_another_user_cannot_read_the_job(self):
+        got, _ = self.start()
+        self.as_user(_user("other_cert", groups=["CERT"]))
+        out = self.client.get(reverse("workflow-replay-status", args=[self.starter.pk, got.data["job"]]))
+        self.assertEqual(out.status_code, 404)
+
+    def test_a_row_says_when_the_reports_of_an_old_case_are_gone(self):
+        got, task = self.start()
+        Case.objects.filter(pk=self.in_scope.pk).update(creation_date=timezone.now() - timedelta(days=31))
+        with mock.patch("workflows.replay.from_case", return_value=from_bytes(MAIL)):
+            replay.run(got.data["job"], task.delay.call_args.args[1], [self.in_scope.pk], self.cert_id())
+        out = self.client.get(reverse("workflow-replay-status", args=[self.starter.pk, got.data["job"]]))
+        self.assertIs(out.data["rows"][0]["reports_expired"], True)
+
+    def test_a_recent_case_is_not_marked_expired(self):
+        got, task = self.start()
+        with mock.patch("workflows.replay.from_case", return_value=from_bytes(MAIL)):
+            replay.run(got.data["job"], task.delay.call_args.args[1], [self.in_scope.pk], self.cert_id())
+        out = self.client.get(reverse("workflow-replay-status", args=[self.starter.pk, got.data["job"]]))
+        self.assertIs(out.data["rows"][0]["reports_expired"], False)
+
+    def test_it_writes_nothing(self):
+        got, task = self.start()
+        before = (WorkflowRun.objects.count(), WorkflowStep.objects.count(), self.in_scope.results)
+        with mock.patch("workflows.replay.from_case", return_value=from_bytes(MAIL)):
+            replay.run(got.data["job"], task.delay.call_args.args[1], [self.in_scope.pk], self.cert_id())
+        self.in_scope.refresh_from_db()
+        self.assertEqual((WorkflowRun.objects.count(), WorkflowStep.objects.count(), self.in_scope.results), before)
+
+    def cert_id(self):
+        return User.objects.get(username="replay_cert").pk
