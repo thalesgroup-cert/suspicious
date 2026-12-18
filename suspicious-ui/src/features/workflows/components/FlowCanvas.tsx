@@ -1,12 +1,13 @@
 import * as React from "react";
-import { Background, Controls, ReactFlow, type Connection, type Edge, type EdgeChangeset, type Node, type NodeChangeset } from "@xyflow/react";
+import { Background, Controls, ReactFlow, type Connection, type Edge, type EdgeChangeset, type Node, type NodeChangeset, type OnConnectEnd } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Box, useTheme } from "@mui/material";
 
 import type { CheckInfo, Problem } from "../api";
-import { connect, toFlow, type BlockData } from "../flow";
+import { connect, placeBlock, toFlow, type BlockData } from "../flow";
 import type { Definition } from "../model";
 import { removeBlock, setLink } from "../model";
+import AddMenu from "./AddMenu";
 import BlockNode from "./BlockNode";
 
 type Props = {
@@ -24,9 +25,10 @@ type Props = {
 const nodeTypes = { block: BlockNode };
 
 /** The definition as a graph. It holds no copy: every edit goes through `edit`, and the picture is redrawn from the definition. */
-export default function FlowCanvas({ definition, checks, problems, selected, readOnly, edit, onSelect, onRefused }: Props) {
+export default function FlowCanvas({ definition, checks, problems, selected, readOnly, maxBlocks, edit, onSelect, onRefused }: Props) {
   const theme = useTheme();
   const [edge, setEdge] = React.useState<string | null>(null);
+  const [drop, setDrop] = React.useState<{ top: number; left: number; id: string; way: string } | null>(null);
   const flow = React.useMemo(() => toFlow(definition, problems, checks), [definition, problems, checks]);
   const nodes: Node<BlockData>[] = React.useMemo(() => flow.nodes.map((n) => ({ ...n, selected: n.id === selected })), [flow, selected]);
   const edges: Edge[] = React.useMemo(() => flow.edges.map((e) => ({ ...e, selected: e.id === edge })), [flow, edge]);
@@ -43,12 +45,19 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
     else onRefused(result.refused);
   };
 
+  const onConnectEnd: OnConnectEnd = (event, state) => {
+    // dropped on empty canvas, from a way: offer to put a new block there
+    if (readOnly || state.toNode || !state.fromNode || !state.fromHandle?.id) return;
+    const point = "changedTouches" in event ? event.changedTouches[0] : event;
+    setDrop({ top: point.clientY, left: point.clientX, id: state.fromNode.id, way: state.fromHandle.id });
+  };
+
   return (
     <Box role="region" aria-label="Workflow graph" sx={{ height: 520, border: 1, borderColor: "divider", borderRadius: 1 }}>
       <ReactFlow
         nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView forceColorMode={theme.palette.mode}
         nodesDraggable={false} nodesConnectable={!readOnly} deleteKeyCode={readOnly ? null : "Delete"}
-        onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect}
+        onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onConnectEnd={onConnectEnd}
         isValidConnection={() => true /* the reason for a refusal is shown by onRefused, not hidden by the cursor */}
         onDelete={({ nodes: gone, edges: cut }) => {
           const ids = new Set(gone.map((n) => n.id));
@@ -64,6 +73,15 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
         <Background />
         <Controls showInteractive={false} />
       </ReactFlow>
+      <AddMenu anchor={drop && { top: drop.top, left: drop.left }} checks={checks} full={Object.keys(definition.blocks).length >= maxBlocks}
+        onClose={() => setDrop(null)}
+        onPick={(pick) => {
+          if (!drop) return;
+          const added = placeBlock(definition, { id: drop.id, way: drop.way }, pick, checks);
+          edit(() => added.def);
+          onSelect(added.id);
+          setDrop(null);
+        }} />
     </Box>
   );
 }

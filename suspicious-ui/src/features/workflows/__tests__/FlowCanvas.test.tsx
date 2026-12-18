@@ -7,9 +7,11 @@ import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/utils";
 
 import type { CheckInfo } from "../api";
+import AddMenu from "../components/AddMenu";
 import FlowCanvas from "../components/FlowCanvas";
+import { placeBlock } from "../flow";
 import type { Definition } from "../model";
-import { removeBlock } from "../model";
+import { addCheck, addDecision, removeBlock } from "../model";
 
 const checks: CheckInfo[] = [
   { key: "base.lists", label: "Lists", layer: "base", outputs: { deny_listed: "bool" } },
@@ -92,5 +94,33 @@ describe("FlowCanvas", () => {
     first.unmount();
     renderWithProviders(<Harness initial={{ blocks: {}, links: [] }} first="" />);
     expect(await screen.findByRole("region", { name: "Workflow graph" })).toBeInTheDocument();
+  });
+});
+
+describe("adding a block where a connection was dropped", () => {
+  it("lists the checks by layer and a decision", async () => {
+    renderWithProviders(<AddMenu anchor={{ top: 50, left: 50 }} checks={checks} full={false} onPick={() => undefined} onClose={() => undefined} />);
+    expect(await screen.findByRole("menuitem", { name: "Lists" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Headers" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Decision" })).toBeInTheDocument();
+    expect(screen.getByText("base")).toBeInTheDocument();
+  });
+
+  it("picks a check or a decision, and does nothing when the workflow is full", async () => {
+    const onPick = vi.fn();
+    const view = renderWithProviders(<AddMenu anchor={{ top: 50, left: 50 }} checks={checks} full={false} onPick={onPick} onClose={() => undefined} />);
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Headers" }));
+    expect(onPick).toHaveBeenCalledWith(checks[1]);
+    await userEvent.click(screen.getByRole("menuitem", { name: "Decision" }));
+    expect(onPick).toHaveBeenLastCalledWith("decision");
+    view.unmount();
+    renderWithProviders(<AddMenu anchor={{ top: 50, left: 50 }} checks={checks} full onPick={onPick} onClose={() => undefined} />);
+    expect(await screen.findByRole("menuitem", { name: "Lists" })).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("placeBlock is addCheck or addDecision after the way", () => {
+    const from = { id: "a", way: "failed" };
+    expect(placeBlock(def(), from, checks[1], checks)).toEqual(addCheck(def(), "base.headers", "Headers", from));
+    expect(placeBlock(def(), from, "decision", checks)).toEqual(addDecision(def(), from));
   });
 });

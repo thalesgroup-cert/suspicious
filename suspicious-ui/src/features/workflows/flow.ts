@@ -3,7 +3,7 @@ import type { Edge, Node } from "@xyflow/react";
 import type { CheckInfo, Problem } from "./api";
 import { layout } from "./layout";
 import type { Definition } from "./model";
-import { setLink, startId, waysOf } from "./model";
+import { addCheck, addDecision, setLink, startId, waysOf } from "./model";
 import { stepLabel } from "./steps";
 
 export type BlockData = {
@@ -77,4 +77,14 @@ export function connect(
   const rest = def.links.filter((l) => !(l.from === c.source && l.way === way));
   if (reaches(rest, c.target, c.source)) return { refused: "That would make a loop." };
   return { def: setLink(def, c.source, way, c.target) };
+}
+
+/** A new check or decision put on a way, as `addCheck` and `addDecision` do it for the list. */
+export function placeBlock(
+  def: Definition,
+  from: { id: string; way: string },
+  pick: CheckInfo | "decision",
+  _checks: CheckInfo[],
+): { def: Definition; id: string } {
+  return pick === "decision" ? addDecision(def, from) : addCheck(def, pick.key, pick.label, from);
 }
