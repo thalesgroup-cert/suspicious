@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useSnackbar } from "notistack";
 import { useBlocker } from "react-router";
@@ -16,6 +16,7 @@ import { useDraft } from "../useDraft";
 import CheckSettings from "./CheckSettings";
 import HistoryPanel from "./HistoryPanel";
 import ConflictAlert from "./ConflictAlert";
+import FlowCanvas from "./FlowCanvas";
 import NewWorkflowDialog from "./NewWorkflowDialog";
 import ProblemsAlert from "./ProblemsAlert";
 import PublishDialog from "./PublishDialog";
@@ -32,6 +33,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
   const publish = usePublish();
   const choose = useChoose();
   const [selected, setSelected] = React.useState(() => order(draft.definition)[0] ?? "");
+  const [view, setView] = React.useState<"steps" | "graph">("steps");
   const [copying, setCopying] = React.useState(false);
   const [publishing, setPublishing] = React.useState(false);
   const [running, setRunning] = React.useState(false);
@@ -127,9 +129,21 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
       {conflict && <ConflictAlert conflict={conflict} onLoadTheirs={loadTheirs}
         onKeepMine={() => { draft.rebase(conflict.revision); setConflict(null); }} />}
       <ProblemsAlert problems={problems} label={label} onSelect={(id) => draft.definition.blocks[id] && setSelected(id)} />
-      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "minmax(260px, 1fr) 2fr" }, gap: 3 }}>
-        <StepList definition={draft.definition} checks={catalog.checks} selected={current ?? ""} problems={problems}
-          onSelect={setSelected} />
+      <ToggleButtonGroup exclusive size="small" aria-label="View" value={view}
+        onChange={(_, next: "steps" | "graph" | null) => next && setView(next)} sx={{ alignSelf: "flex-start" }}>
+        <ToggleButton value="steps">Steps</ToggleButton>
+        <ToggleButton value="graph">Graph</ToggleButton>
+      </ToggleButtonGroup>
+      <Box sx={{ display: "grid", gap: 3,
+        gridTemplateColumns: { xs: "1fr", md: view === "graph" ? "2fr minmax(300px, 1fr)" : "minmax(260px, 1fr) 2fr" } }}>
+        {view === "graph" ? (
+          <FlowCanvas definition={draft.definition} checks={catalog.checks} problems={problems} selected={current ?? ""}
+            readOnly={detail.shipped} maxBlocks={catalog.max_blocks} edit={draft.edit} onSelect={setSelected}
+            onRefused={(reason) => enqueueSnackbar(reason, { variant: "warning" })} />
+        ) : (
+          <StepList definition={draft.definition} checks={catalog.checks} selected={current ?? ""} problems={problems}
+            onSelect={setSelected} />
+        )}
         {current ? (
           <CheckSettings definition={draft.definition} id={current} catalog={catalog} readOnly={detail.shipped}
             edit={draft.edit} select={setSelected} />

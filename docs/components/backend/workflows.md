@@ -367,6 +367,12 @@ Menu entry **Workflows** (`/workflows`, `/workflows/:id`). It is shown to, and o
   (an output of an earlier check, an operator that fits its type, a value, and `over` for checks that give several
   results). Each way out of a step ("When done, go to") picks the next step; "Add a check after" and "Add a decision
   after" put a new step on a way. Everything works from the keyboard. The shipped starter is read only: "Copy to edit".
+- **Graph.** The switch "Steps | Graph" shows the draft as a graph, left to right, laid out automatically (nothing about
+  the layout is saved, boxes cannot be moved). Click a box to open its settings. Drag from a way's dot to another box to
+  connect it; a link that would make a loop, leave End, go to Start or to the same step is refused with a reason. Drop it
+  on empty space to add a check or decision there. Delete removes the selected box (not Start or End) or arrow. A way
+  with no link is drawn as a dashed arrow to End, because that is where the run goes. The steps list stays the way to do
+  everything from the keyboard. Library: `@xyflow/react`.
 - **Save draft, Check, Publish.** Check saves the draft and lists the problems the server finds, each pointing at its
   step. Publish asks for a note and is off while the draft has unsaved changes or problems. If someone else saved the
   draft first, the page says who and when, and offers "Load their version" or "Keep mine" (the next save then
@@ -379,7 +385,7 @@ Menu entry **Workflows** (`/workflows`, `/workflows/:id`). It is shown to, and o
   page. Unsaved changes are not tried, and the page says so. Reports older than 30 days are deleted, so checks that
   need them ran without; the page says that too.
 
-Not there yet: a drawn graph (steps are a list), greying of checks whose connector is off, a note of what a check
+Not there yet: boxes you place yourself, greying of checks whose connector is off, a note of what a check
 sends outside, a switch for the mode, and deleting a workflow.
 
 ## Reading the case section

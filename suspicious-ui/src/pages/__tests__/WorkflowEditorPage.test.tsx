@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { renderWithProviders, mockMe } from "@/test/utils";
@@ -410,5 +410,65 @@ describe("WorkflowEditorPage edge cases", () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Run this workflow" }));
     expect(screen.getByText(/the published version/i)).toBeInTheDocument();
+  });
+});
+
+/** A box of the graph, found by its block id (its label also shows in the settings). */
+const box = (id: string) =>
+  waitFor(() => {
+    const el = document.querySelector(`.react-flow__node[data-id="${id}"]`);
+    if (!el) throw new Error(`no box ${id}`);
+    return el;
+  });
+
+describe("WorkflowEditorPage graph view", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getMe).mockResolvedValue(mockMe as never);
+    vi.mocked(api.getBlocks).mockResolvedValue(catalog as never);
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail() as never);
+    vi.mocked(api.listWorkflows).mockResolvedValue({ mode: "compare", workflows: [] } as never);
+    vi.mocked(api.saveDraft).mockResolvedValue({ revision: 2, problems: [] });
+  });
+
+  it("switches between the steps and the graph", async () => {
+    open();
+    expect(await screen.findByRole("list", { name: "Steps" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Workflow graph" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Graph" }));
+    expect(await screen.findByRole("region", { name: "Workflow graph" })).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Steps" })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Steps" }));
+    expect(await screen.findByRole("list", { name: "Steps" })).toBeInTheDocument();
+  });
+
+  it("opens the settings of a box that is clicked, and adds a check from them", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Graph" }));
+    fireEvent.click(await box("lists"));
+    expect(await screen.findByRole("heading", { name: "Lists" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Add a check after done" }));
+    await userEvent.click(await screen.findByRole("menuitem", { name: "Headers" }));
+    await waitFor(() => expect(document.querySelector('.react-flow__node[data-id="headers"]')).not.toBeNull());
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+  });
+
+  it("removes the selected check from the graph with Delete", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Graph" }));
+    fireEvent.click(await box("lists"));
+    await userEvent.keyboard("{Delete}");
+    expect(await screen.findByText("Unsaved changes")).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('.react-flow__node[data-id="lists"]')).toBeNull());
+  });
+
+  it("does not change a shipped workflow from the graph", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({ shipped: true }) as never);
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Graph" }));
+    fireEvent.click(await box("lists"));
+    await userEvent.keyboard("{Delete}");
+    expect(screen.getByText("A shipped workflow is read only. Copy it to change it.")).toBeInTheDocument();
+    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
   });
 });

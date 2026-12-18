@@ -126,4 +126,13 @@ describe("Workflow pages: structure and keyboard", () => {
     const decision = Object.values(sent.blocks).find((b) => b.type === "decision") as { branches: { conditions: unknown[] }[] };
     expect(decision.branches[0].conditions).toEqual([{ block: "lists", output: "deny_listed", op: "is", value: false }]);
   });
+
+  it("names every control with the graph on, and reaches the view switch by keyboard", async () => {
+    open("/workflows/5");
+    await screen.findByRole("list", { name: "Steps" });
+    await tabTo("Steps"); // the buttons of a toggle group are moved between with the arrow keys
+    await userEvent.keyboard("{ArrowRight}{Enter}");
+    expect(await screen.findByRole("region", { name: "Workflow graph" })).toBeInTheDocument();
+    expectStructure();
+  });
 });
