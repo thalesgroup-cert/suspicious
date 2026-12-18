@@ -1,0 +1,87 @@
+import * as React from "react";
+import {
+  Alert, Button, LinearProgress, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
+} from "@mui/material";
+
+import { useReplay, useStartReplay } from "../hooks";
+
+type Props = { workflowId: number; dirty: boolean; onSaveFirst: () => Promise<boolean> };
+
+function refusal(error: unknown): string {
+  const data = (error as { response?: { data?: { detail?: unknown } } })?.response?.data;
+  return typeof data?.detail === "string" ? data.detail : "The replay could not start.";
+}
+
+/** Run the saved draft over the latest finalised mail cases and set its verdicts beside today's. Nothing is written. */
+export default function ReplayPanel({ workflowId, dirty, onSaveFirst }: Props) {
+  const start = useStartReplay();
+  const [count, setCount] = React.useState("50");
+  const [job, setJob] = React.useState<string | null>(null);
+  const replay = useReplay(workflowId, job);
+  const limit = Number(count);
+  const valid = Number.isInteger(limit) && limit >= 1 && limit <= 200;
+  const running = start.isPending || replay.data?.state === "running";
+
+  async function go() {
+    if (dirty && !(await onSaveFirst())) return;
+    setJob(null);
+    start.mutate({ id: workflowId, limit }, { onSuccess: (r) => setJob(r.job) });
+  }
+
+  const data = replay.data;
+  const changed = data?.rows.filter((r) => r.changed) ?? [];
+  const changedOld = changed.filter((r) => r.reports_expired);
+
+  return (
+    <Stack spacing={1.5}>
+      <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+        <TextField size="small" type="number" label="Number of recent cases" value={count}
+          onChange={(e) => setCount(e.target.value)} helperText="Between 1 and 200" error={!valid} />
+        <Button variant={dirty ? "contained" : "outlined"} disabled={!valid || running} onClick={() => void go()}>
+          {dirty ? "Save and replay" : "Replay"}
+        </Button>
+      </Stack>
+      <Typography variant="body2" color="text.secondary">
+        Runs the saved draft on the latest finalised mail cases you can analyse. Nothing is written: cases keep their verdicts.
+      </Typography>
+      {start.isError && <Alert severity="error">{refusal(start.error)}</Alert>}
+      {replay.isError && <Alert severity="error">The progress could not be read.</Alert>}
+      {data?.state === "failed" && <Alert severity="error">The replay stopped before it finished.</Alert>}
+      {data && (
+        <>
+          <LinearProgress variant="determinate" aria-label="Replay progress"
+            value={data.total ? (100 * data.done) / data.total : 0} />
+          <Typography variant="body2">{`${data.done} of ${data.total} cases`}</Typography>
+        </>
+      )}
+      {data && data.rows.length > 0 && (
+        <>
+          <Typography variant="subtitle2">
+            {`${changed.length} of ${data.rows.length} cases changed${changedOld.length ? `, ${changedOld.length} of them with deleted reports` : ""}`}
+          </Typography>
+          <Table size="small" aria-label="Verdicts of the draft on past cases">
+            <TableHead>
+              <TableRow><TableCell>Investigation</TableCell><TableCell>Today</TableCell><TableCell>Draft</TableCell><TableCell>Points</TableCell><TableCell>Note</TableCell></TableRow>
+            </TableHead>
+            <TableBody>
+              {data.rows.map((r) => (
+                <TableRow key={r.case_id} selected={!!r.changed}>
+                  <TableCell>{`#${r.case_id}`}</TableCell>
+                  <TableCell>{r.today ?? ""}</TableCell>
+                  <TableCell>{r.level ?? ""}</TableCell>
+                  <TableCell>{r.points ?? ""}</TableCell>
+                  <TableCell>
+                    {r.error ?? (r.changed ? "Changed" : "")}
+                    {r.changed && r.reports_expired && (
+                      <Typography variant="caption" sx={{ display: "block" }}>Reports deleted: this may not be the draft's doing</Typography>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </>
+      )}
+    </Stack>
+  );
+}

@@ -73,3 +73,13 @@ export const getVersion = async (id: number, number: number): Promise<VersionDef
 export const chooseWorkflow = async (id: number) => { await api.post(`${base}${id}/use/`); };
 export const tryWorkflow = async (id: number, caseId: number): Promise<TryResult> =>
   (await api.post(`${base}${id}/try/`, { case_id: caseId })).data;
+
+export type ReplayRow = {
+  case_id: number; today?: string; level?: string; points?: number; changed?: boolean;
+  reports_expired?: boolean; error?: string;
+};
+export type Replay = { state: "running" | "done" | "failed"; total: number; done: number; rows: ReplayRow[] };
+export const startReplay = async (id: number, limit: number): Promise<{ job: string; total: number }> =>
+  (await api.post(`${base}${id}/replay/`, { limit })).data;
+export const getReplay = async (id: number, job: string): Promise<Replay> =>
+  (await api.get(`${base}${id}/replay/${job}/`)).data;

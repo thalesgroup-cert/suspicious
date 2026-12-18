@@ -1,7 +1,6 @@
 """The workflow editor: list, copy, save drafts, publish, choose the running one. The rules are in workflows.editing."""
 from __future__ import annotations
 
-
 from django.core.cache import cache
 from django.shortcuts import get_object_or_404
 from django.utils import timezone

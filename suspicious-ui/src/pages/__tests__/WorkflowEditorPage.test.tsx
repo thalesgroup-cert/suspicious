@@ -359,6 +359,12 @@ describe("WorkflowEditorPage saving and publishing", () => {
     expect(await screen.findByLabelText("Investigation number")).toBeInTheDocument();
   });
 
+  it("offers a replay of the draft over past cases", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Replay on past cases" }));
+    expect(await screen.findByLabelText("Number of recent cases")).toBeInTheDocument();
+  });
+
   it("keeps an edit made while a save is in flight unsaved", async () => {
     let finish: (v: { revision: number; problems: never[] }) => void = () => undefined;
     vi.mocked(api.saveDraft).mockReturnValueOnce(new Promise((r) => { finish = r; }));

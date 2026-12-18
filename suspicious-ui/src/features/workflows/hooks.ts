@@ -45,3 +45,12 @@ export const usePublish = () =>
 export const useChoose = () => useWrite((id: number) => api.chooseWorkflow(id));
 export const useTry = () =>
   useMutation({ mutationFn: (v: { id: number; caseId: number }) => api.tryWorkflow(v.id, v.caseId) });
+export const useStartReplay = () =>
+  useMutation({ mutationFn: (v: { id: number; limit: number }) => api.startReplay(v.id, v.limit) });
+/** Polls a replay until it is done or failed. */
+export const useReplay = (id: number, job: string | null) =>
+  useQuery({
+    queryKey: [...workflowKeys.one(id), "replay", job] as const, queryFn: () => api.getReplay(id, job as string),
+    enabled: job !== null, retry: false,
+    refetchInterval: (q) => (q.state.data && q.state.data.state !== "running" ? false : 1500),
+  });

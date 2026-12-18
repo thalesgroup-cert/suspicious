@@ -21,6 +21,7 @@ import NewWorkflowDialog from "./NewWorkflowDialog";
 import ProblemsAlert from "./ProblemsAlert";
 import PublishDialog from "./PublishDialog";
 import StepList from "./StepList";
+import ReplayPanel from "./ReplayPanel";
 import TryPanel from "./TryPanel";
 
 type Props = { detail: WorkflowDetail; catalog: BlocksCatalog };
@@ -175,6 +176,10 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
       <Accordion slotProps={{ transition: { unmountOnExit: true } }}>
         <AccordionSummary expandIcon={<ExpandMoreIcon />}>Try on a past case</AccordionSummary>
         <AccordionDetails><TryPanel workflowId={detail.id} dirty={draft.dirty} onSaveFirst={saveDraft} /></AccordionDetails>
+      </Accordion>
+      <Accordion slotProps={{ transition: { unmountOnExit: true } }}>
+        <AccordionSummary expandIcon={<ExpandMoreIcon />}>Replay on past cases</AccordionSummary>
+        <AccordionDetails><ReplayPanel workflowId={detail.id} dirty={draft.dirty} onSaveFirst={saveDraft} /></AccordionDetails>
       </Accordion>
       {list.data && (
         <NewWorkflowDialog open={copying} workflows={list.data.workflows} defaultCopyId={detail.id}
