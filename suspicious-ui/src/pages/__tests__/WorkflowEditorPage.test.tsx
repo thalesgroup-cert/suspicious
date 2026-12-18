@@ -456,7 +456,10 @@ describe("WorkflowEditorPage graph view", () => {
   it("removes the selected check from the graph with Delete", async () => {
     open();
     await userEvent.click(await screen.findByRole("button", { name: "Graph" }));
-    fireEvent.click(await box("lists"));
+    const lists = (await box("lists")) as HTMLElement;
+    fireEvent.click(lists);
+    await waitFor(() => expect(getComputedStyle(lists).visibility).toBe("visible")); // boxes are hidden until measured
+    lists.focus(); // a click in a browser puts the focus on the box
     await userEvent.keyboard("{Delete}");
     expect(await screen.findByText("Unsaved changes")).toBeInTheDocument();
     await waitFor(() => expect(document.querySelector('.react-flow__node[data-id="lists"]')).toBeNull());
