@@ -56,7 +56,7 @@ export default function ReplayPanel({ workflowId, dirty, onSaveFirst }: Props) {
       {start.isError && <Alert severity="error">{refusal(start.error)}</Alert>}
       {replay.isError && !gone && <Alert severity="error">The progress could not be read.</Alert>}
       {data?.state === "failed" && <Alert severity="error">The replay stopped before it finished.</Alert>}
-      {data && (
+      {data && !start.isPending && (
         <>
           <LinearProgress variant="determinate" aria-label="Replay progress"
             value={data.total ? (100 * data.done) / data.total : 0} />

@@ -34,7 +34,7 @@ describe("TryPanel", () => {
     expect(api.tryWorkflow).toHaveBeenCalledWith(5, 42);
     expect(await screen.findByText(/Workflow: Suspicious, 7 points/)).toBeInTheDocument();
     expect(screen.getByText("Lists")).toBeInTheDocument();
-    expect(screen.getByText("Tried on the saved draft. The Graph view shows the path it took.")).toBeInTheDocument();
+    expect(screen.getByText(/The Graph view shows the path it took/)).toBeInTheDocument();
     expect(screen.queryByText(/unsaved changes/i)).not.toBeInTheDocument();
   });
 
@@ -79,6 +79,17 @@ describe("TryPanel", () => {
     expect(screen.queryByText(/changed since this try/)).not.toBeInTheDocument();
     view.rerender(<TryPanel workflowId={5} dirty={false} revision={2} onSaveFirst={vi.fn()} />);
     expect(await screen.findByText("The draft was changed since this try.")).toBeInTheDocument();
+  });
+
+  it("drops the line about the graph once the result is from an earlier draft", async () => {
+    vi.mocked(api.tryWorkflow).mockResolvedValue(run() as never);
+    const view = renderWithProviders(<TryPanel workflowId={5} dirty={false} revision={1} onSaveFirst={vi.fn()} />);
+    await tryCase();
+    await screen.findByText(/Workflow: Suspicious/);
+    expect(screen.getByText(/The Graph view shows the path it took/)).toBeInTheDocument();
+    view.rerender(<TryPanel workflowId={5} dirty={false} revision={2} onSaveFirst={vi.fn()} />);
+    await screen.findByText("The draft was changed since this try.");
+    expect(screen.queryByText(/The Graph view shows the path it took/)).not.toBeInTheDocument();
   });
 
   it("shows not found for a 404", async () => {

@@ -58,7 +58,7 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
   };
 
   return (
-    <Box ref={root} role="region" aria-label="Workflow graph" sx={{ height: 520, border: 1, borderColor: "divider", borderRadius: 1 }}>
+    <Box ref={root} role="region" aria-label="Workflow graph" sx={{ height: "max(520px, calc(100vh - 280px))", border: 1, borderColor: "divider", borderRadius: 1 }}>
       <ReactFlow
         nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.1} forceColorMode={theme.palette.mode}
         nodesDraggable={false} nodesConnectable={!readOnly} deleteKeyCode={readOnly ? null : "Delete"}

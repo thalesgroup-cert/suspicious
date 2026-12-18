@@ -50,7 +50,9 @@ export default function TryPanel({ workflowId, dirty, revision, onSaveFirst, onR
             onClick={async () => { if (await onSaveFirst()) run({ id: workflowId, caseId }); }}>Save and try</Button>
         )}
       </Stack>
-      <Typography variant="body2" color="text.secondary">Tried on the saved draft. The Graph view shows the path it took.</Typography>
+      <Typography variant="body2" color="text.secondary">
+        {triedAt !== null && triedAt !== revision ? "Tried on the saved draft." : "Tried on the saved draft. The Graph view shows the path it took."}
+      </Typography>
       {dirty && <Alert severity="warning">Your unsaved changes are not tried. Save the draft first.</Alert>}
       {failed && (
         <Alert severity="error">

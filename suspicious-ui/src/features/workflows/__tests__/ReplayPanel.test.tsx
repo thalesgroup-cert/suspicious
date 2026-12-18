@@ -78,6 +78,16 @@ describe("ReplayPanel", () => {
     expect(api.startReplay).toHaveBeenCalledTimes(1);
   });
 
+  it("does not show the progress of the last replay while the next one is starting", async () => {
+    vi.mocked(api.getReplay).mockResolvedValue(done([{ case_id: 11, today: "Safe", level: "Safe", points: 0, changed: false, comparable: true }]) as never);
+    renderWithProviders(<ReplayPanel workflowId={5} dirty={false} onSaveFirst={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Replay" }));
+    expect(await screen.findByText("1 of 1 cases")).toBeInTheDocument();
+    vi.mocked(api.startReplay).mockReturnValue(new Promise(() => undefined));
+    await userEvent.click(screen.getByRole("button", { name: "Replay" }));
+    await waitFor(() => expect(screen.queryByText("1 of 1 cases")).not.toBeInTheDocument());
+  });
+
   it("does not resume the replay of another workflow", async () => {
     sessionStorage.setItem("workflow-replay:6", "other");
     vi.mocked(api.getReplay).mockResolvedValue({ state: "running", total: 2, done: 1, rows: [] });
