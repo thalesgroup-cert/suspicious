@@ -122,6 +122,18 @@ class TryTests(CisoSubmissionScopeBase):
                 got = self.post(case_id)
             self.assertEqual((got.status_code, got.data["detail"]), (404, "Investigation not found."))
 
+    def test_a_404_suggests_recent_cases_the_user_may_try(self):
+        Case.objects.filter(pk=self.in_scope.pk).update(finalized_at=timezone.now())
+        with mock.patch("api.views.workflows.road_of", return_value="mail"):
+            got = self.post(999999)
+        self.assertEqual((got.status_code, got.data["detail"]), (404, "Investigation not found."))
+        self.assertEqual(got.data["suggestions"], [self.in_scope.pk])
+
+    def test_a_404_for_a_case_that_is_not_theirs_suggests_none_of_its_kind(self):
+        with mock.patch("api.views.workflows.road_of", return_value="ioc"):
+            got = self.post(self.in_scope.pk)
+        self.assertEqual((got.status_code, got.data["suggestions"]), (404, []))
+
     def test_the_reporter_of_a_case_gets_the_same_404_as_for_a_missing_one(self):
         self.ciso.groups.add(Group.objects.get(name="CISO"))
         self.ciso.groups.get(name="CISO").permissions.add(Permission.objects.get(codename="manage_workflows"))

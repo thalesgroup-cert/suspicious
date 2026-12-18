@@ -88,6 +88,23 @@ describe("TryPanel", () => {
     expect(await screen.findByText("Investigation not found.")).toBeInTheDocument();
   });
 
+  it("offers the suggested cases when the number is not found, and a click fills the number in", async () => {
+    vi.mocked(api.tryWorkflow).mockRejectedValue(failure(404, { detail: "Investigation not found.", suggestions: [570, 569] }));
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} revision={1} onSaveFirst={vi.fn()} />);
+    await tryCase("99999999");
+    expect(await screen.findByText("Investigation not found.")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Use #569" }));
+    expect(screen.getByLabelText("Investigation number")).toHaveValue(569);
+  });
+
+  it("says no case is available when the 404 has no suggestion", async () => {
+    vi.mocked(api.tryWorkflow).mockRejectedValue(failure(404, { detail: "Investigation not found.", suggestions: [] }));
+    renderWithProviders(<TryPanel workflowId={5} dirty={false} revision={1} onSaveFirst={vi.fn()} />);
+    await tryCase();
+    expect(await screen.findByText("Investigation not found.")).toBeInTheDocument();
+    expect(screen.queryByText(/Recent mail cases/)).not.toBeInTheDocument();
+  });
+
   it("lists the problems of the workflow for a 400", async () => {
     vi.mocked(api.tryWorkflow).mockRejectedValue(failure(400, {
       detail: "The workflow has problems.", problems: [{ block: "a", message: "A has no way out" }, { block: "b", message: "B is not reached" }],

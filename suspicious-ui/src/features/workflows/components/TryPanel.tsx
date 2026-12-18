@@ -12,16 +12,18 @@ type Props = {
   onResult?: (run: TryResult | null) => void;
 };
 
-type Failure = { status?: number; data?: { detail?: unknown; problems?: Problem[] } };
+type Failure = { status?: number; data?: { detail?: unknown; problems?: Problem[]; suggestions?: number[] } };
 
-function refusal(error: unknown): { text: string; problems: Problem[] } {
+function refusal(error: unknown): { text: string; problems: Problem[]; suggestions: number[] } {
   const { status, data } = ((error as { response?: Failure })?.response ?? {}) as Failure;
   const detail = typeof data?.detail === "string" ? data.detail : null;
-  if (status === 404) return { text: "Investigation not found.", problems: [] };
-  if (status === 400 && Array.isArray(data?.problems)) {
-    return { text: detail ?? "The workflow has problems.", problems: data.problems };
+  if (status === 404) {
+    return { text: "Investigation not found.", problems: [], suggestions: Array.isArray(data?.suggestions) ? data.suggestions : [] };
   }
-  return { text: detail ?? "The try failed.", problems: [] };
+  if (status === 400 && Array.isArray(data?.problems)) {
+    return { text: detail ?? "The workflow has problems.", problems: data.problems, suggestions: [] };
+  }
+  return { text: detail ?? "The try failed.", problems: [], suggestions: [] };
 }
 
 /** Run the saved draft on a past mail case. Nothing is written: the case keeps its verdict. */
@@ -53,6 +55,14 @@ export default function TryPanel({ workflowId, dirty, revision, onSaveFirst, onR
       {failed && (
         <Alert severity="error">
           {failed.text}
+          {failed.suggestions.length > 0 && (
+            <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", mt: 0.5 }}>
+              <Typography variant="body2">Recent mail cases:</Typography>
+              {failed.suggestions.map((id) => (
+                <Button key={id} size="small" aria-label={`Use #${id}`} onClick={() => setNumber(String(id))}>{`#${id}`}</Button>
+              ))}
+            </Stack>
+          )}
           {failed.problems.length > 0 && (
             <List dense disablePadding aria-label="Problems of the workflow">
               {failed.problems.map((p, i) => <ListItem key={i} disablePadding><ListItemText primary={p.message} /></ListItem>)}

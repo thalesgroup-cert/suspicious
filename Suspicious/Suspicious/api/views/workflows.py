@@ -195,6 +195,13 @@ class WorkflowUseView(_WorkflowView):
         return Response(status=204)
 
 
+def _recent_mail_cases(user, limit: int) -> list[int]:
+    """The newest finalised mail cases this user may analyse, newest first."""
+    recent = (scoped_case_queryset(Case.objects.select_related("fileOrMail", "nonFileIocs"), user)
+              .filter(finalized_at__isnull=False).order_by("-pk")[:limit * 4])
+    return [c.pk for c in recent if road_of(c) == "mail" and has_elevated_view(user, c)][:limit]
+
+
 class WorkflowTryView(_WorkflowView):
     """The saved draft, or the current definition, run on a past mail case. Nothing is written."""
 
@@ -206,7 +213,9 @@ class WorkflowTryView(_WorkflowView):
         case = scoped_case_queryset(cases, request.user).filter(pk=case_id).first()
         # A user on their own submission is its reporter, not its analyst. One answer for all three.
         if case is None or not has_elevated_view(request.user, case) or road_of(case) != "mail":
-            raise NotFound("Investigation not found.")
+            # the same answer for all three, with the cases this user could try instead
+            return Response({"detail": "Investigation not found.", "suggestions": _recent_mail_cases(request.user, 5)},
+                            status=404)
         definition = workflow.draft
         if definition is None and workflow.current:
             definition = workflow.current.definition
@@ -245,9 +254,7 @@ class WorkflowReplayView(_WorkflowView):
         found = editing.problems(definition)
         if found:
             raise editing.Refused("invalid", "The workflow has problems.", problems=found)
-        recent = (scoped_case_queryset(Case.objects.select_related("fileOrMail", "nonFileIocs"), request.user)
-                  .filter(finalized_at__isnull=False).order_by("-pk")[:limit * 4])
-        case_ids = [c.pk for c in recent if road_of(c) == "mail" and has_elevated_view(request.user, c)][:limit]
+        case_ids = _recent_mail_cases(request.user, limit)
         if not case_ids:
             raise editing.Refused("empty", "There is no finalised mail case to replay it on.")
         if not cache.add(replay.pending_key(request.user.pk), 1, 1800):  # expires if the worker is killed
