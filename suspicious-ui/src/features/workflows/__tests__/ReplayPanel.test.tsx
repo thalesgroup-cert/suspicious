@@ -18,6 +18,7 @@ const done = (rows: object[]) => ({ state: "done", total: rows.length, done: row
 describe("ReplayPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    sessionStorage.clear();
     vi.mocked(api.startReplay).mockResolvedValue({ job: "j1", total: 2 });
   });
 
@@ -63,6 +64,34 @@ describe("ReplayPanel", () => {
     renderWithProviders(<ReplayPanel workflowId={5} dirty={false} onSaveFirst={vi.fn()} />);
     await userEvent.click(screen.getByRole("button", { name: "Replay" }));
     expect(await screen.findByText("This case could not be run.")).toBeInTheDocument();
+  });
+
+  it("picks the replay up again after a reload", async () => {
+    vi.mocked(api.getReplay).mockResolvedValue({ state: "running", total: 2, done: 1, rows: [] });
+    const first = renderWithProviders(<ReplayPanel workflowId={5} dirty={false} onSaveFirst={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Replay" }));
+    expect(await screen.findByText("1 of 2 cases")).toBeInTheDocument();
+    first.unmount();
+    renderWithProviders(<ReplayPanel workflowId={5} dirty={false} onSaveFirst={vi.fn()} />);
+    expect(await screen.findByText("1 of 2 cases")).toBeInTheDocument();
+    expect(api.getReplay).toHaveBeenLastCalledWith(5, "j1");
+    expect(api.startReplay).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not resume the replay of another workflow", async () => {
+    sessionStorage.setItem("workflow-replay:6", "other");
+    vi.mocked(api.getReplay).mockResolvedValue({ state: "running", total: 2, done: 1, rows: [] });
+    renderWithProviders(<ReplayPanel workflowId={5} dirty={false} onSaveFirst={vi.fn()} />);
+    expect(screen.queryByRole("progressbar", { name: "Replay progress" })).not.toBeInTheDocument();
+    expect(api.getReplay).not.toHaveBeenCalled();
+  });
+
+  it("forgets a replay the server no longer has, without an error", async () => {
+    sessionStorage.setItem("workflow-replay:5", "old");
+    vi.mocked(api.getReplay).mockRejectedValue(failure(404, { detail: "Replay not found." }));
+    renderWithProviders(<ReplayPanel workflowId={5} dirty={false} onSaveFirst={vi.fn()} />);
+    await waitFor(() => expect(sessionStorage.getItem("workflow-replay:5")).toBeNull());
+    expect(screen.queryByText(/could not be read/)).not.toBeInTheDocument();
   });
 
   it("saves first when there are unsaved changes, and does not start if the save fails", async () => {

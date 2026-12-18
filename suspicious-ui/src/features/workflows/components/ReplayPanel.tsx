@@ -16,8 +16,12 @@ function refusal(error: unknown): string {
 export default function ReplayPanel({ workflowId, dirty, onSaveFirst }: Props) {
   const start = useStartReplay();
   const [count, setCount] = React.useState("50");
-  const [job, setJob] = React.useState<string | null>(null);
+  // Kept for the tab, so a reload or a closed section finds the replay again.
+  const storeKey = `workflow-replay:${workflowId}`;
+  const [job, setJob] = React.useState<string | null>(() => sessionStorage.getItem(storeKey));
   const replay = useReplay(workflowId, job);
+  const gone = replay.isError && (replay.error as { response?: { status?: number } })?.response?.status === 404;
+  React.useEffect(() => { if (gone) sessionStorage.removeItem(storeKey); }, [gone, storeKey]);
   const limit = Number(count);
   const valid = Number.isInteger(limit) && limit >= 1 && limit <= 200;
   const running = start.isPending || replay.data?.state === "running";
@@ -25,10 +29,10 @@ export default function ReplayPanel({ workflowId, dirty, onSaveFirst }: Props) {
   async function go() {
     if (dirty && !(await onSaveFirst())) return;
     setJob(null);
-    start.mutate({ id: workflowId, limit }, { onSuccess: (r) => setJob(r.job) });
+    start.mutate({ id: workflowId, limit }, { onSuccess: (r) => { sessionStorage.setItem(storeKey, r.job); setJob(r.job); } });
   }
 
-  const data = replay.data;
+  const data = gone ? undefined : replay.data;
   const changed = data?.rows.filter((r) => r.changed) ?? [];
   const changedOld = changed.filter((r) => r.reports_expired);
 
@@ -45,7 +49,7 @@ export default function ReplayPanel({ workflowId, dirty, onSaveFirst }: Props) {
         Runs the saved draft on the latest finalised mail cases you can analyse. Nothing is written: cases keep their verdicts.
       </Typography>
       {start.isError && <Alert severity="error">{refusal(start.error)}</Alert>}
-      {replay.isError && <Alert severity="error">The progress could not be read.</Alert>}
+      {replay.isError && !gone && <Alert severity="error">The progress could not be read.</Alert>}
       {data?.state === "failed" && <Alert severity="error">The replay stopped before it finished.</Alert>}
       {data && (
         <>
