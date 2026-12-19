@@ -78,15 +78,14 @@ class ArtifactJobLauncherServiceTests(TestCase):
 
         self.assertEqual(service.pending_dispatch_intents, [])
 
-    @patch("mail_feeder.job_handler.artifacts.artifacts.WatcherMonitoredDomain")
+    @patch("mail_feeder.job_handler.artifacts.artifacts.is_watcher_denied", return_value=False)
     @patch("mail_feeder.job_handler.artifacts.artifacts.DenyListDomain")
     @patch("mail_feeder.job_handler.artifacts.artifacts.WatcherLegitDomain")
     @patch("mail_feeder.job_handler.artifacts.artifacts.AllowListDomain")
-    def test_domain_not_allow_listed_queues_intent(self, m_allow, m_watcher, m_deny, m_monitored):
+    def test_domain_not_allow_listed_queues_intent(self, m_allow, m_watcher, m_deny, _watcher_denied):
         m_allow.objects.filter.return_value.exists.return_value = False
         m_watcher.objects.filter.return_value.exists.return_value = False
         m_deny.objects.filter.return_value.exists.return_value = False
-        m_monitored.objects.filter.return_value.exists.return_value = False
 
         domain = MagicMock()
         artifact = self._artifact(
