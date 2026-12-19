@@ -85,12 +85,21 @@ function freeId(def: Definition, wanted: string): string {
   return id;
 }
 
+/**
+ * A new block put on a way. The way stands for the whole path: after a check's `done`, the ways that followed it move
+ * too, and a new check passes all of its ways on. So nothing skips the new step, and it does not end the run.
+ */
 function insertAfter(def: Definition, from: { id: string; way: string }, id: string, block: Block, outWay: string) {
   const old = targetOf(def, from.id, from.way);
   let next = copy(def);
   next.blocks[id] = block;
   next = setLink(next, from.id, from.way, id);
-  return old ? setLink(next, id, outWay, old) : next;
+  if (from.way === "done" && def.blocks[from.id].type === "check") {
+    for (const way of ["no_data", "failed"]) if (targetOf(def, from.id, way) === old) next = setLink(next, from.id, way, id);
+  }
+  if (!old) return next;
+  for (const way of block.type === "check" ? CHECK_WAYS : [outWay]) next = setLink(next, id, way, old);
+  return next;
 }
 
 export function addCheck(
@@ -107,27 +116,6 @@ export function addDecision(def: Definition, from: { id: string; way: string }):
   const id = freeId(def, "decision");
   const block: Block = { type: "decision", branches: [{ way: "yes", join: "all", conditions: [] }] };
   return { def: insertAfter(def, from, id, block, OTHERWISE), id };
-}
-
-/**
- * A new block put on a line of the graph. The line stands for the whole path, so the ways that followed `done` move with
- * it, and a new check passes all of its ways on: nothing skips the new step, and it does not end the run.
- */
-export function addOnArrow(
-  def: Definition,
-  from: { id: string; way: string },
-  pick: { key: string; label: string } | "decision",
-): { def: Definition; id: string } {
-  const old = targetOf(def, from.id, from.way);
-  const added = pick === "decision" ? addDecision(def, from) : addCheck(def, pick.key, pick.label, from);
-  let next = added.def;
-  if (from.way === "done" && def.blocks[from.id].type === "check") {
-    for (const way of ["no_data", "failed"]) {
-      if (targetOf(def, from.id, way) === old) next = setLink(next, from.id, way, added.id);
-    }
-  }
-  if (pick !== "decision" && old) for (const way of ["no_data", "failed"]) next = setLink(next, added.id, way, old);
-  return { def: next, id: added.id };
 }
 
 export function removeBlock(def: Definition, id: string): Definition {

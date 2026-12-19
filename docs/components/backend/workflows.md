@@ -399,8 +399,8 @@ Not there yet: boxes you place yourself, greying of checks whose connector is of
 sends outside, a switch for the mode, and deleting a workflow.
 
 In the Graph view a check's `no_data` way is orange and `failed` is red. Their arrows are drawn only for the selected step
-when they go where `done` goes; one that goes elsewhere is always drawn. The "+" on an arrow puts a step there: the ways that followed `done` move with it, and a new check passes all
-of its ways on. The list of steps to add can be searched. "Find a step" selects a step and centres on it, and a small map shows where you are.
+when they go where `done` goes; one that goes elsewhere is always drawn. The "+" on an arrow puts a step there. However a step is added, after a check's `done` the ways that followed it
+move with it, and a new check passes all of its ways on. The list of steps to add can be searched. "Find a step" selects a step and centres on it, and a small map shows where you are.
 
 ## Reading the case section
 
