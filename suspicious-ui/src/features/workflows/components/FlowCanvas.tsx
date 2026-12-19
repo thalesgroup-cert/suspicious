@@ -1,7 +1,7 @@
 import * as React from "react";
-import { Background, Controls, ReactFlow, type Connection, type Edge, type EdgeChangeset, type Node, type NodeChangeset, type OnConnectEnd } from "@xyflow/react";
+import { Background, Controls, MiniMap, Panel, ReactFlow, type ReactFlowInstance, type Connection, type Edge, type EdgeChangeset, type Node, type NodeChangeset, type OnConnectEnd } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { Box, useTheme } from "@mui/material";
+import { Autocomplete, Box, TextField, useTheme } from "@mui/material";
 
 import type { PathStop } from "@/features/investigation/api";
 
@@ -34,9 +34,12 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
   const [edge, setEdge] = React.useState<string | null>(null);
   const [drop, setDrop] = React.useState<{ top: number; left: number; id: string; way: string } | null>(null);
   const root = React.useRef<HTMLDivElement>(null);
+  const instance = React.useRef<ReactFlowInstance<Node<BlockData>, Edge> | null>(null);
   const flow = React.useMemo(() => toFlow(definition, problems, checks, trace), [definition, problems, checks, trace]);
   const nodes: Node<BlockData>[] = React.useMemo(() => flow.nodes.map((n) => ({ ...n, selected: n.id === selected && !edge })), [flow, selected, edge]);
-  const edges: Edge[] = React.useMemo(() => flow.edges.map((e) => ({ ...e, selected: e.id === edge })), [flow, edge]);
+  const edges: Edge[] = React.useMemo(() => flow.edges.map((e) => ({
+    ...e, selected: e.id === edge, hidden: !!e.data?.quiet && e.source !== selected && e.id !== edge,
+  })), [flow, edge, selected]);
 
   const onNodesChange = (changes: NodeChangeset<Node<BlockData>>) => {
     for (const c of changes) if (c.type === "select" && c.selected) { setEdge(null); onSelect(c.id); }
@@ -62,6 +65,7 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
       <ReactFlow
         nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.1} forceColorMode={theme.palette.mode}
         nodesDraggable={false} nodesConnectable={!readOnly} deleteKeyCode={readOnly ? null : "Delete"}
+        onInit={(it) => { instance.current = it; }}
         onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onConnectEnd={onConnectEnd}
         isValidConnection={() => true /* the reason for a refusal is shown by onRefused, not hidden by the cursor */}
         // the key is heard on the whole page: only act when the focus is on the canvas or on nothing, not on a settings control
@@ -82,6 +86,18 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
       >
         <Background />
         <Controls showInteractive={false} />
+        <MiniMap pannable zoomable ariaLabel="Map of the workflow" style={{ width: 150, height: 100 }} />
+        <Panel position="top-right">
+          <Autocomplete size="small" sx={{ width: 220, bgcolor: "background.paper", borderRadius: 1 }} options={nodes} value={null}
+            blurOnSelect clearOnBlur getOptionLabel={(n) => n.data.label} getOptionKey={(n) => n.id}
+            renderInput={(params) => <TextField {...params} label="Find a step" />}
+            onChange={(_, found) => {
+              if (!found) return;
+              setEdge(null);
+              onSelect(found.id);
+              void instance.current?.fitView({ nodes: [{ id: found.id }], maxZoom: 1, duration: 300 });
+            }} />
+        </Panel>
       </ReactFlow>
       <AddMenu anchor={drop && { top: drop.top, left: drop.left }} checks={checks} full={Object.keys(definition.blocks).length >= maxBlocks}
         onClose={() => setDrop(null)}

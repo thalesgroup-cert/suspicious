@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CheckInfo } from "../api";
-import { connect, toFlow } from "../flow";
+import { WAY_COLOUR, connect, toFlow } from "../flow";
 import { addDecision, setLink, waysOf } from "../model";
 import type { Definition } from "../model";
 
@@ -110,5 +110,28 @@ describe("connect", () => {
     ["making a loop", { source: "b", sourceHandle: "failed", target: "a" }, "That would make a loop."],
   ])("refuses a connection %s", (_name, c, reason) => {
     expect(connect(def(), c)).toEqual({ refused: reason });
+  });
+});
+
+describe("toFlow, readable arrows", () => {
+  const def: Definition = {
+    blocks: { start: { type: "start" }, a: { type: "check", check: "base.lists" }, b: { type: "check", check: "base.lists" }, end: { type: "end" } },
+    links: [{ from: "start", way: "next", to: "a" }, { from: "a", way: "done", to: "b" }, { from: "a", way: "failed", to: "b" }],
+  };
+  const edge = (id: string) => toFlow(def, [], []).edges.find((e) => e.id === id)!;
+
+  it("marks the unlinked no_data and failed ways as quiet, and only those", () => {
+    expect(edge("a:no_data:end").data?.quiet).toBe(true);
+    expect(edge("b:failed:end").data?.quiet).toBe(true);
+    expect(edge("b:done:end").data?.quiet).toBeFalsy();
+    expect(edge("a:failed").data?.quiet).toBeFalsy();
+  });
+
+  it("colours an arrow by its way, and the path of a tried run wins over that colour", () => {
+    expect(edge("a:failed").style?.stroke).toBe(WAY_COLOUR.failed);
+    expect(edge("a:no_data:end").style?.stroke).toBe(WAY_COLOUR.no_data);
+    expect(edge("a:done").style?.stroke).toBeUndefined();
+    const tried = toFlow(def, [], [], [{ block: "a", way: "failed", status: "failed", points: 0, duration_ms: 1 }]);
+    expect(tried.edges.find((e) => e.id === "a:failed")!.style?.stroke).toBe("#1976d2");
   });
 });

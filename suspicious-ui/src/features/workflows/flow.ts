@@ -9,6 +9,8 @@ import { addCheck, addDecision, setLink, startId, waysOf } from "./model";
 import { stepLabel } from "./steps";
 
 const TAKEN = "#1976d2"; // the way a tried run took; readable on the light and the dark canvas
+/** Arrow and port colour of the ways that are not the usual one; readable on both canvases. */
+export const WAY_COLOUR: Record<string, string> = { no_data: "#ed6c02", failed: "#d32f2f" };
 
 export type BlockData = {
   label: string;
@@ -50,15 +52,20 @@ export function toFlow(def: Definition, problems: Problem[], checks: CheckInfo[]
     for (const way of waysOf(block)) {
       const link = def.links.find((l) => l.from === id && l.way === way);
       const taken = stops.get(id)?.way === way;
+      const colour = block.type === "check" ? WAY_COLOUR[way] : undefined;
       if (link && def.blocks[link.to]) {
         edges.push({
           id: `${id}:${way}`, source: id, sourceHandle: way, target: link.to,
-          ...(trace ? { data: { taken }, style: taken ? { stroke: TAKEN, strokeWidth: 3 } : { opacity: 0.35 } } : {}),
+          ...(trace
+            ? { data: { taken }, style: taken ? { stroke: TAKEN, strokeWidth: 3 } : { stroke: colour, opacity: 0.35 } }
+            : colour ? { style: { stroke: colour } } : {}),
         });
       } else if (end) {
         edges.push({
           id: `${id}:${way}:end`, source: id, sourceHandle: way, target: end, deletable: false,
-          data: { implicit: true, taken }, style: { strokeDasharray: "5 4", opacity: trace && !taken ? 0.25 : 0.6 },
+          // a check's unlinked no_data and failed ways all run to End: drawn only when asked for, or the arrows bury the graph
+          data: { implicit: true, taken, quiet: !!colour && !taken },
+          style: { stroke: taken ? TAKEN : colour, strokeDasharray: "5 4", opacity: trace && !taken ? 0.25 : 0.6 },
         });
       }
     }

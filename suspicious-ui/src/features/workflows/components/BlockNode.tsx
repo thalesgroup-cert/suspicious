@@ -1,7 +1,7 @@
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { Box, Chip, Typography } from "@mui/material";
 
-import type { BlockData } from "../flow";
+import { WAY_COLOUR, type BlockData } from "../flow";
 
 /** What a tried run did at this block, as one line. */
 function traceNote(data: BlockData): string | null {
@@ -37,7 +37,7 @@ export default function BlockNode({ data, selected }: NodeProps<Node<BlockData>>
         <Box key={way} sx={{ height: 22, px: 1.25, display: "flex", justifyContent: "flex-end", alignItems: "center" }}>
           <Typography variant="caption" color="text.secondary">{way}</Typography>
           <Handle type="source" id={way} position={Position.Right} aria-label={`Way ${way}`}
-            style={{ top: 40 + 22 * n + 11 }} />
+            style={{ top: 40 + 22 * n + 11, ...(data.kind === "check" && WAY_COLOUR[way] ? { background: WAY_COLOUR[way] } : {}) }} />
         </Box>
       ))}
     </Box>

@@ -187,3 +187,26 @@ describe("adding a block where a connection was dropped", () => {
     expect(placeBlock(def(), from, "decision", checks)).toEqual(addDecision(def(), from));
   });
 });
+
+describe("FlowCanvas, finding your way", () => {
+  const drawn = (id: string) => document.querySelector(`.react-flow__edge[data-id="${id}"]`);
+
+  it("draws an unlinked failed way only for the selected step", async () => {
+    renderWithProviders(<Harness initial={def()} first="a" />);
+    await arrow("a:failed:end");
+    expect(drawn("b:failed:end")).toBeNull();
+  });
+
+  it("finds a step by name and selects it", async () => {
+    renderWithProviders(<Harness initial={def()} />);
+    await userEvent.type(screen.getByRole("combobox", { name: "Find a step" }), "Head");
+    await userEvent.click(screen.getByRole("option", { name: "Headers" }));
+    expect(screen.getByTestId("selected").textContent).toBe("b");
+  });
+
+  it("shows a minimap", async () => {
+    renderWithProviders(<Harness initial={def()} />);
+    await arrow("a:done");
+    expect(document.querySelector(".react-flow__minimap")).not.toBeNull();
+  });
+});
