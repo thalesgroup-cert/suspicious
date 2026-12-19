@@ -78,3 +78,14 @@ describe("heading sizes", () => {
     }
   });
 });
+
+describe("chips", () => {
+  it("no theme recolours a chip by its position, which would override a verdict colour", () => {
+    const positional = Object.entries(themes).filter(([, theme]) => {
+      const root = theme.components?.MuiChip?.styleOverrides?.root;
+      const resolved = typeof root === "function" ? root({ theme } as never) : root;
+      return JSON.stringify(resolved ?? {}).includes("nth-of-type");
+    });
+    expect(positional.map(([name]) => name)).toEqual([]);
+  });
+});

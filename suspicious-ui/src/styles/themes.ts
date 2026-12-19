@@ -3703,11 +3703,6 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
             backgroundColor: alpha("#15803D", 0.08),
             border: `1px solid ${alpha("#15803D", 0.22)}`,
             color: "#166534",
-            "&:nth-of-type(3n+1)": {
-              backgroundColor: alpha("#5B21B6", 0.07),
-              borderColor: alpha("#5B21B6", 0.2),
-              color: "#4C1D95",
-            },
           },
         },
       },
