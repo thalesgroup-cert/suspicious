@@ -602,3 +602,24 @@ describe("WorkflowEditorPage graph view", () => {
     expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
   });
 });
+
+describe("WorkflowEditorPage export", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getMe).mockResolvedValue(mockMe as never);
+    vi.mocked(api.getBlocks).mockResolvedValue(catalog as never);
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({ shipped: true }) as never);
+    vi.mocked(api.listWorkflows).mockResolvedValue({ mode: "compare", workflows: [] } as never);
+  });
+
+  it("downloads the workflow as a file, a shipped one too", async () => {
+    const names: string[] = [];
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      names.push(this.download);
+    });
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Export" }));
+    click.mockRestore();
+    expect(names).toContain("mine.workflow.json");
+  });
+});

@@ -24,6 +24,7 @@ import ProblemsAlert from "./ProblemsAlert";
 import PublishDialog from "./PublishDialog";
 import StepList from "./StepList";
 import ReplayPanel from "./ReplayPanel";
+import { download } from "../transfer";
 import TryPanel from "./TryPanel";
 
 type Props = { detail: WorkflowDetail; catalog: BlocksCatalog };
@@ -156,6 +157,8 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
             Publish…
           </Button>
         )}
+        <Button variant="outlined" title="Downloads this workflow as a JSON file"
+          onClick={() => download(detail.name, draft.definition)}>Export</Button>
         {canRun && <Button variant="outlined" onClick={() => setRunning(true)}>Run this workflow</Button>}
       </Stack>
       {detail.shipped && (

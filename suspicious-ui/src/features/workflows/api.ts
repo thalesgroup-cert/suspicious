@@ -64,7 +64,8 @@ export function asConflict(error: unknown): Conflict | null {
 export const listWorkflows = async (): Promise<WorkflowList> => (await api.get(base)).data;
 export const getBlocks = async (): Promise<BlocksCatalog> => (await api.get(`${base}blocks/`)).data;
 export const getWorkflow = async (id: number): Promise<WorkflowDetail> => (await api.get(`${base}${id}/`)).data;
-export const createWorkflow = async (body: { name: string; copy_of: number }): Promise<WorkflowDetail> =>
+export type NewWorkflow = { name: string } & ({ copy_of: number } | { definition: Definition });
+export const createWorkflow = async (body: NewWorkflow): Promise<WorkflowDetail> =>
   (await api.post(base, body)).data;
 export const saveDraft = async (id: number, body: { definition: Definition; revision: number }) =>
   (await api.put(`${base}${id}/draft/`, body)).data as { revision: number; problems: Problem[] };

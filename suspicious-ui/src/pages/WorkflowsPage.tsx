@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Alert, Box, Button, Container, LinearProgress, Stack, Typography } from "@mui/material";
 
+import ImportDialog from "@/features/workflows/components/ImportDialog";
 import NewWorkflowDialog from "@/features/workflows/components/NewWorkflowDialog";
 import WorkflowList from "@/features/workflows/components/WorkflowList";
 import { useWorkflows } from "@/features/workflows/hooks";
@@ -13,12 +14,16 @@ const MODE_TEXT: Record<string, string> = {
 export default function WorkflowsPage() {
   const query = useWorkflows();
   const [creating, setCreating] = React.useState(false);
+  const [importing, setImporting] = React.useState(false);
 
   return (
     <Container maxWidth="lg" sx={{ py: 3 }}>
       <Stack direction="row" sx={{ mb: 1, alignItems: "center", justifyContent: "space-between" }}>
         <Typography variant="h4" component="h1">Workflows</Typography>
-        <Button variant="contained" onClick={() => setCreating(true)} disabled={!query.data}>New workflow</Button>
+        <Stack direction="row" spacing={1}>
+          <Button variant="outlined" onClick={() => setImporting(true)} disabled={!query.data}>Import</Button>
+          <Button variant="contained" onClick={() => setCreating(true)} disabled={!query.data}>New workflow</Button>
+        </Stack>
       </Stack>
       {query.data && (
         <Typography color="text.secondary" sx={{ mb: 2 }}>{MODE_TEXT[query.data.mode] ?? MODE_TEXT.off}</Typography>
@@ -29,6 +34,7 @@ export default function WorkflowsPage() {
       {query.data && (
         <NewWorkflowDialog open={creating} workflows={query.data.workflows} onClose={() => setCreating(false)} />
       )}
+      {importing && <ImportDialog open onClose={() => setImporting(false)} />}
     </Container>
   );
 }
