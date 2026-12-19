@@ -365,6 +365,22 @@ The endpoints need the `manage_workflows` permission, held by the `Admin` and `C
   than 30 days, whose analyzer reports are deleted. It needs the analyst view of the case.
 - Creating, publishing and choosing a workflow are written to the audit log (`audit.workflows`), without the definition.
 
+## Import, export and running from a script
+
+The editor's "Export" downloads the workflow as JSON (`{"format": "suspicious-workflow", "version": 1, "name", "definition"}`).
+"Import" on the list makes a new workflow from such a file; a file that would not pass Check is refused and creates nothing.
+Over the API that is `POST /api/workflows/` with `name` and `definition` in place of `copy_of`.
+
+A script can run a workflow with an API key (issued from the Django admin, for a user who holds `manage_workflows`):
+
+```bash
+curl -H "Authorization: Token $KEY" -H "Content-Type: application/json" \
+  -d '{"case_id": 42, "published": true}' https://<host>/api/workflows/<id>/try/
+```
+
+`/try-pasted/` takes `{"mail": "<the whole mail>"}` instead of a case. With `published` the published version runs, and
+without it the saved draft. Neither writes anything or changes a verdict.
+
 ## The editor page
 
 Menu entry **Workflows** (`/workflows`, `/workflows/:id`). It is shown to, and open to, users with `manage_workflows`

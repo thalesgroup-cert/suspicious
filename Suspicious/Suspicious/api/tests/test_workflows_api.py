@@ -63,6 +63,22 @@ class WorkflowApiTests(TestCase):
         listed = self.client.get(self.url("workflows")).data
         self.assertEqual([w["name"] for w in listed["workflows"] if w["running"]], ["Mine"])
 
+    def test_a_definition_is_imported_as_a_new_draft(self):
+        definition = current_version("mail").definition
+        made = self.client.post(self.url("workflows"), {"name": "Imported", "definition": definition}, format="json")
+        self.assertEqual(made.status_code, 201)
+        self.assertEqual((made.data["draft"], made.data["problems"], made.data["number"]), (definition, [], None))
+
+    def test_a_bad_import_is_refused_and_leaves_nothing_behind(self):
+        good = current_version("mail").definition
+        odd_label = {**good, "blocks": {**good["blocks"], "lists": {**good["blocks"]["lists"], "label": {"a": 1}}}}
+        before = Workflow.objects.count()
+        for body in ({"definition": {}}, {"definition": [1]}, {"definition": {"blocks": {"a": 1}, "links": []}},
+                     {"definition": odd_label}, {"definition": good, "copy_of": self.starter.pk}):
+            got = self.client.post(self.url("workflows"), {"name": "Imported", **body}, format="json")
+            self.assertEqual(got.status_code, 400, str(body)[:60])
+        self.assertEqual(Workflow.objects.count(), before)
+
     def test_wrong_input_is_a_400_or_404(self):
         for body in ({}, {"name": "x"}, {"name": "x", "copy_of": "y"}, {"name": "x", "copy_of": 999999}):
             self.assertIn(self.client.post(self.url("workflows"), body, format="json").status_code, (400, 404), body)
@@ -116,6 +132,14 @@ class TryTests(CisoSubmissionScopeBase):
         self.assertIn(got.data["level"], ("Safe", "Inconclusive", "Suspicious", "Dangerous"))
         self.assertEqual((WorkflowRun.objects.count(), WorkflowStep.objects.count(), self.in_scope.results), before)
 
+    def test_published_runs_the_published_version_and_not_the_draft(self):
+        Workflow.objects.filter(pk=self.starter.pk).update(draft={"blocks": {}, "links": []})
+        url = reverse("workflow-try", args=[self.starter.pk])
+        with mock.patch("api.views.workflows.road_of", return_value="mail"), \
+                mock.patch("api.views.workflows.from_case", return_value=from_bytes(MAIL)):
+            got = self.client.post(url, {"case_id": self.in_scope.pk, "published": True}, format="json")
+        self.assertEqual((got.status_code, got.data["version"]), (200, current_version("mail").number))
+
     def test_try_hides_missing_and_non_mail_cases_alike(self):
         for case_id, road in ((999999, "mail"), (self.in_scope.pk, "ioc")):
             with mock.patch("api.views.workflows.road_of", return_value=road):
@@ -166,6 +190,12 @@ class TryPastedTests(CisoSubmissionScopeBase):
         self.assertIn(got.data["level"], ("Safe", "Inconclusive", "Suspicious", "Dangerous"))
         self.assertTrue(got.data["path"])
         self.assertEqual((WorkflowRun.objects.count(), WorkflowStep.objects.count(), Case.objects.count()), before)
+
+    def test_published_with_nothing_published_is_a_400(self):
+        made = Workflow.objects.create(name="Unpublished", subject="mail", draft=current_version("mail").definition)
+        url = reverse("workflow-try-pasted", args=[made.pk])
+        got = self.client.post(url, {"mail": MAIL.decode(), "published": True}, format="json")
+        self.assertEqual((got.status_code, got.data["detail"]), (400, "Nothing is published yet."))
 
     def test_an_empty_or_huge_or_missing_mail_is_a_400(self):
         for body in ({}, {"mail": ""}, {"mail": "x" * 2_000_001}, {"mail": 5}):

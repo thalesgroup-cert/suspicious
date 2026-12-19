@@ -34,7 +34,13 @@ from workflows.tasks import replay_draft
 
 class CreateSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=100)
-    copy_of = serializers.IntegerField()
+    copy_of = serializers.IntegerField(required=False)
+    definition = serializers.JSONField(required=False)  # an imported file, in place of copy_of
+
+    def validate(self, data):
+        if ("copy_of" in data) == ("definition" in data):
+            raise serializers.ValidationError("Give copy_of or definition, one of the two.")
+        return data
 
 
 class DraftSerializer(serializers.Serializer):
@@ -49,6 +55,7 @@ class PublishSerializer(serializers.Serializer):
 
 class TrySerializer(serializers.Serializer):
     case_id = serializers.IntegerField(min_value=1)
+    published = serializers.BooleanField(default=False)  # the published version, not the draft
 
 
 MAX_PASTED = 2_000_000  # characters of a mail pasted to try a workflow on
@@ -60,6 +67,7 @@ class ReplaySerializer(serializers.Serializer):
 
 class TryPastedSerializer(serializers.Serializer):
     mail = serializers.CharField(max_length=MAX_PASTED, trim_whitespace=False)
+    published = serializers.BooleanField(default=False)
 
 
 TRY_BUDGET_S = 30  # a try holds a web worker
@@ -85,6 +93,17 @@ def _summary(workflow: Workflow, running: int | None) -> dict:
             "number": current.number if current else None,
             "published_by": _name(current.published_by) if current else None,
             "published_at": current.published_at if current else None}
+
+
+def _definition(workflow: Workflow, published: bool) -> dict | None:
+    """What a try runs: the saved draft, or else the current definition; the current one only when asked for."""
+    if published:
+        if not workflow.current:
+            raise editing.Refused("unpublished", "Nothing is published yet.")
+        return workflow.current.definition
+    if workflow.draft is None and workflow.current:
+        return workflow.current.definition
+    return workflow.draft
 
 
 def _detail(pk: int) -> dict:
@@ -143,8 +162,11 @@ class WorkflowListView(_WorkflowView):
     @extend_schema(request=CreateSerializer, responses={201: OpenApiTypes.OBJECT})
     def post(self, request):
         data = self.body(CreateSerializer)
-        source = get_object_or_404(Workflow, pk=data["copy_of"], subject="mail")
-        made = editing.create(data["name"], source, request.user)
+        if "definition" in data:
+            made = editing.create_from(data["name"], data["definition"], request.user)
+        else:
+            source = get_object_or_404(Workflow, pk=data["copy_of"], subject="mail")
+            made = editing.create(data["name"], source, request.user)
         self.audit("create", made.pk, None)
         return Response(_detail(made.pk), status=201)
 
@@ -216,7 +238,8 @@ class WorkflowTryView(_WorkflowView):
     @extend_schema(request=TrySerializer, responses={200: OpenApiTypes.OBJECT})
     def post(self, request, pk: int):
         workflow = self.workflow(pk)
-        case_id = self.body(TrySerializer)["case_id"]
+        data = self.body(TrySerializer)
+        case_id = data["case_id"]
         cases = Case.objects.select_related("fileOrMail", "nonFileIocs")
         case = scoped_case_queryset(cases, request.user).filter(pk=case_id).first()
         # A user on their own submission is its reporter, not its analyst. One answer for all three.
@@ -224,9 +247,7 @@ class WorkflowTryView(_WorkflowView):
             # the same answer for all three, with the cases this user could try instead
             return Response({"detail": "Investigation not found.", "suggestions": _recent_mail_cases(request.user, 5)},
                             status=404)
-        definition = workflow.draft
-        if definition is None and workflow.current:
-            definition = workflow.current.definition
+        definition = _definition(workflow, data["published"])
         found = editing.problems(definition)
         if found:
             raise editing.Refused("invalid", "The workflow has problems.", problems=found)
@@ -262,12 +283,11 @@ class WorkflowTryPastedView(_WorkflowView):
     @extend_schema(request=TryPastedSerializer, responses={200: OpenApiTypes.OBJECT})
     def post(self, request, pk: int):
         workflow = self.workflow(pk)
-        mail = self.body(TryPastedSerializer)["mail"]
+        data = self.body(TryPastedSerializer)
+        mail = data["mail"]
         if not isinstance(request.data.get("mail"), str) or not mail.strip():  # a number is not a mail, whatever DRF coerces
             raise ParseError("Paste the mail to try.")
-        definition = workflow.draft
-        if definition is None and workflow.current:
-            definition = workflow.current.definition
+        definition = _definition(workflow, data["published"])
         found = editing.problems(definition)
         if found:
             raise editing.Refused("invalid", "The workflow has problems.", problems=found)

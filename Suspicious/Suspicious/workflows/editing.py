@@ -65,16 +65,37 @@ def _moved(workflow_id: int) -> Refused:
 
 
 def create(name: str, copy_of: Workflow, user) -> Workflow:
-    name = name.strip()
-    if not 1 <= len(name) <= 100 or name.casefold().startswith(SHIPPED.strip().casefold()):
-        raise Refused("name", "A name has 1 to 100 characters and does not start with Starter.")
+    name = _checked_name(name)
     copy_of = Workflow.objects.select_related("current").get(pk=copy_of.pk)  # current may have moved since it was read
     definition = copy_of.current.definition if copy_of.current else copy_of.draft
     if definition is None:
         raise Refused("invalid", "That workflow holds nothing to copy.", problems=[])
+    return _new(name, copy_of.subject, definition, user)
+
+
+def create_from(name: str, definition, user) -> Workflow:
+    """A new mail workflow from an imported file. Unlike a draft, it must be valid: a file of any shape would be stored
+    otherwise, and the editor could not show it."""
+    name = _checked_name(name)
+    found = problems(definition)
+    if not found and any(not isinstance(b.get("label", ""), str) for b in definition["blocks"].values()):
+        found = [{"block": "", "message": "A label must be text."}]
+    if found:
+        raise Refused("invalid", "The file is not a valid workflow.", problems=found)
+    return _new(name, "mail", definition, user)
+
+
+def _checked_name(name: str) -> str:
+    name = name.strip()
+    if not 1 <= len(name) <= 100 or name.casefold().startswith(SHIPPED.strip().casefold()):
+        raise Refused("name", "A name has 1 to 100 characters and does not start with Starter.")
+    return name
+
+
+def _new(name: str, subject: str, definition: dict, user) -> Workflow:
     try:
         with transaction.atomic():
-            return Workflow.objects.create(name=name, subject=copy_of.subject, draft=definition, draft_revision=1,
+            return Workflow.objects.create(name=name, subject=subject, draft=definition, draft_revision=1,
                                            draft_by=user, draft_at=timezone.now())
     except IntegrityError:
         raise Refused("name", "A workflow of that name exists.") from None
