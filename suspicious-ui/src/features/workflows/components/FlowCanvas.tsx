@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Background, Controls, MiniMap, Panel, ReactFlow, type ReactFlowInstance, type Connection, type Edge, type EdgeChangeset, type Node, type NodeChangeset, type OnConnectEnd } from "@xyflow/react";
+import { Background, Controls, MiniMap, ReactFlow, type ReactFlowInstance, type Connection, type Edge, type EdgeChangeset, type Node, type NodeChangeset, type OnConnectEnd } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { Autocomplete, Box, TextField, useTheme } from "@mui/material";
 
@@ -61,53 +61,54 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
   };
 
   return (
-    <Box ref={root} role="region" aria-label="Workflow graph" sx={{ height: "max(520px, calc(100vh - 280px))", border: 1, borderColor: "divider", borderRadius: 1 }}>
-      <ReactFlow
-        nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.1} forceColorMode={theme.palette.mode}
-        nodesDraggable={false} nodesConnectable={!readOnly} deleteKeyCode={readOnly ? null : "Delete"}
-        onInit={(it) => { instance.current = it; }}
-        onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onConnectEnd={onConnectEnd}
-        isValidConnection={() => true /* the reason for a refusal is shown by onRefused, not hidden by the cursor */}
-        // the key is heard on the whole page: only act when the focus is on the canvas or on nothing, not on a settings control
-        onBeforeDelete={async (found) => {
-          const at = document.activeElement;
-          return !at || at === document.body || !!root.current?.contains(at) ? found : false;
-        }}
-        onDelete={({ nodes: gone, edges: cut }) => {
-          const ids = new Set(gone.map((n) => n.id));
-          for (const n of gone) edit((d) => removeBlock(d, n.id));
-          // arrows that touch a removed block went with it: only the others are links to cut
-          for (const e of cut) {
-            if (ids.has(e.source) || ids.has(e.target) || e.data?.implicit || !e.sourceHandle) continue;
-            edit((d) => setLink(d, e.source, e.sourceHandle as string, null));
-          }
-        }}
-        proOptions={{ hideAttribution: true }}
-      >
-        <Background />
-        <Controls showInteractive={false} />
-        <MiniMap pannable zoomable ariaLabel="Map of the workflow" style={{ width: 150, height: 100 }} />
-        <Panel position="top-right">
-          <Autocomplete size="small" sx={{ width: 220, bgcolor: "background.paper", borderRadius: 1 }} options={nodes} value={null}
-            blurOnSelect clearOnBlur getOptionLabel={(n) => n.data.label} getOptionKey={(n) => n.id}
-            renderInput={(params) => <TextField {...params} label="Find a step" />}
-            onChange={(_, found) => {
-              if (!found) return;
-              setEdge(null);
-              onSelect(found.id);
-              void instance.current?.fitView({ nodes: [{ id: found.id }], maxZoom: 1, duration: 300 });
-            }} />
-        </Panel>
-      </ReactFlow>
-      <AddMenu anchor={drop && { top: drop.top, left: drop.left }} checks={checks} full={Object.keys(definition.blocks).length >= maxBlocks}
-        onClose={() => setDrop(null)}
-        onPick={(pick) => {
-          if (!drop) return;
-          const added = placeBlock(definition, { id: drop.id, way: drop.way }, pick, checks);
-          edit(() => added.def);
-          onSelect(added.id);
-          setDrop(null);
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0 }}>
+      {/* above the canvas, not on it: there it would cover a step */}
+      <Autocomplete size="small" sx={{ width: 260 }} options={nodes} value={null}
+        blurOnSelect clearOnBlur getOptionLabel={(n) => n.data.label} getOptionKey={(n) => n.id}
+        renderInput={(params) => <TextField {...params} label="Find a step" />}
+        onChange={(_, found) => {
+          if (!found) return;
+          setEdge(null);
+          onSelect(found.id);
+          void instance.current?.fitView({ nodes: [{ id: found.id }], maxZoom: 1, duration: 300 });
         }} />
+      <Box ref={root} role="region" aria-label="Workflow graph" sx={{ height: "max(520px, calc(100vh - 280px))", border: 1, borderColor: "divider", borderRadius: 1 }}>
+        <ReactFlow
+          nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.1} forceColorMode={theme.palette.mode}
+          nodesDraggable={false} nodesConnectable={!readOnly} deleteKeyCode={readOnly ? null : "Delete"}
+          onInit={(it) => { instance.current = it; }}
+          onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onConnectEnd={onConnectEnd}
+          isValidConnection={() => true /* the reason for a refusal is shown by onRefused, not hidden by the cursor */}
+          // the key is heard on the whole page: only act when the focus is on the canvas or on nothing, not on a settings control
+          onBeforeDelete={async (found) => {
+            const at = document.activeElement;
+            return !at || at === document.body || !!root.current?.contains(at) ? found : false;
+          }}
+          onDelete={({ nodes: gone, edges: cut }) => {
+            const ids = new Set(gone.map((n) => n.id));
+            for (const n of gone) edit((d) => removeBlock(d, n.id));
+            // arrows that touch a removed block went with it: only the others are links to cut
+            for (const e of cut) {
+              if (ids.has(e.source) || ids.has(e.target) || e.data?.implicit || !e.sourceHandle) continue;
+              edit((d) => setLink(d, e.source, e.sourceHandle as string, null));
+            }
+          }}
+          proOptions={{ hideAttribution: true }}
+        >
+          <Background />
+          <Controls showInteractive={false} />
+          <MiniMap pannable zoomable ariaLabel="Map of the workflow" style={{ width: 150, height: 100 }} />
+        </ReactFlow>
+        <AddMenu anchor={drop && { top: drop.top, left: drop.left }} checks={checks} full={Object.keys(definition.blocks).length >= maxBlocks}
+          onClose={() => setDrop(null)}
+          onPick={(pick) => {
+            if (!drop) return;
+            const added = placeBlock(definition, { id: drop.id, way: drop.way }, pick, checks);
+            edit(() => added.def);
+            onSelect(added.id);
+            setDrop(null);
+          }} />
+      </Box>
     </Box>
   );
 }

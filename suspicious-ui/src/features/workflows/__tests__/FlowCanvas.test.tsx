@@ -204,6 +204,12 @@ describe("FlowCanvas, finding your way", () => {
     expect(screen.getByTestId("selected").textContent).toBe("b");
   });
 
+  it("keeps the search box off the canvas, where it would cover a step", async () => {
+    renderWithProviders(<Harness initial={def()} />);
+    await arrow("a:done");
+    expect(screen.getByRole("region", { name: "Workflow graph" }).contains(screen.getByRole("combobox", { name: "Find a step" }))).toBe(false);
+  });
+
   it("shows a minimap", async () => {
     renderWithProviders(<Harness initial={def()} />);
     await arrow("a:done");

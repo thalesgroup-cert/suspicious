@@ -49,22 +49,25 @@ export function toFlow(def: Definition, problems: Problem[], checks: CheckInfo[]
   }));
   const edges: Edge[] = [];
   for (const [id, block] of Object.entries(def.blocks)) {
+    const onDone = def.links.find((l) => l.from === id && l.way === "done")?.to ?? end;
     for (const way of waysOf(block)) {
       const link = def.links.find((l) => l.from === id && l.way === way);
       const taken = stops.get(id)?.way === way;
       const colour = block.type === "check" ? WAY_COLOUR[way] : undefined;
+      // a check's no_data and failed usually go where done goes: those arrows only bury the graph until asked for
+      const quiet = !!colour && !taken && (link?.to ?? end) === onDone;
       if (link && def.blocks[link.to]) {
         edges.push({
           id: `${id}:${way}`, source: id, sourceHandle: way, target: link.to,
+          data: { quiet, ...(trace ? { taken } : {}) },
           ...(trace
-            ? { data: { taken }, style: taken ? { stroke: TAKEN, strokeWidth: 3 } : { stroke: colour, opacity: 0.35 } }
+            ? { style: taken ? { stroke: TAKEN, strokeWidth: 3 } : { stroke: colour, opacity: 0.35 } }
             : colour ? { style: { stroke: colour } } : {}),
         });
       } else if (end) {
         edges.push({
           id: `${id}:${way}:end`, source: id, sourceHandle: way, target: end, deletable: false,
-          // a check's unlinked no_data and failed ways all run to End: drawn only when asked for, or the arrows bury the graph
-          data: { implicit: true, taken, quiet: !!colour && !taken },
+          data: { implicit: true, taken, quiet },
           style: { stroke: taken ? TAKEN : colour, strokeDasharray: "5 4", opacity: trace && !taken ? 0.25 : 0.6 },
         });
       }

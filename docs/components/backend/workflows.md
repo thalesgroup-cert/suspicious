@@ -398,8 +398,8 @@ Menu entry **Workflows** (`/workflows`, `/workflows/:id`). It is shown to, and o
 Not there yet: boxes you place yourself, greying of checks whose connector is off, a note of what a check
 sends outside, a switch for the mode, and deleting a workflow.
 
-In the Graph view a check's `no_data` way is orange and `failed` is red. Those two ways, while unlinked, run to End; their
-arrows are drawn only for the selected step. "Find a step" selects a step and centres on it, and a small map shows where you are.
+In the Graph view a check's `no_data` way is orange and `failed` is red. Their arrows are drawn only for the selected step
+when they go where `done` goes; one that goes elsewhere is always drawn. "Find a step" selects a step and centres on it, and a small map shows where you are.
 
 ## Reading the case section
 
