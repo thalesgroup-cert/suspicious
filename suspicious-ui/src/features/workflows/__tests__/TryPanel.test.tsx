@@ -1,3 +1,4 @@
+import * as React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -70,6 +71,23 @@ describe("TryPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "Save and try" }));
     expect(saveFirst).toHaveBeenCalledTimes(1);
     expect(api.tryWorkflow).not.toHaveBeenCalled();
+  });
+
+  it("does not call a result old when Save and try has just saved the draft", async () => {
+    vi.mocked(api.tryWorkflow).mockResolvedValue(run() as never);
+    function Saving() {
+      const [draft, setDraft] = React.useState({ dirty: true, revision: 1 });
+      return (
+        <TryPanel workflowId={5} dirty={draft.dirty} revision={draft.revision}
+          onSaveFirst={async () => { setDraft({ dirty: false, revision: 2 }); return true; }} />
+      );
+    }
+    renderWithProviders(<Saving />);
+    await userEvent.type(screen.getByLabelText("Investigation number"), "42");
+    await userEvent.click(screen.getByRole("button", { name: "Save and try" }));
+    expect(await screen.findByText(/Workflow: Suspicious/)).toBeInTheDocument();
+    expect(screen.queryByText("The draft was changed since this try.")).not.toBeInTheDocument();
+    expect(screen.getByText(/The Graph view shows the path it took/)).toBeInTheDocument();
   });
 
   it("says the result is from before once the draft has a new revision", async () => {

@@ -31,7 +31,10 @@ export default function TryPanel({ workflowId, dirty, revision, onSaveFirst, onR
   const attempt = useTry();
   const answered = attempt.data ?? null;
   const [triedAt, setTriedAt] = React.useState<number | null>(null);
-  const run = (v: TryInput) => attempt.mutate(v, { onSuccess: () => setTriedAt(revision) });
+  // read when the answer arrives: "Save and try" moves the revision after the click that started it
+  const latest = React.useRef(revision);
+  React.useEffect(() => { latest.current = revision; }, [revision]);
+  const run = (v: TryInput) => attempt.mutate(v, { onSuccess: () => setTriedAt(latest.current) });
   const [source, setSource] = React.useState<"case" | "mail">("case");
   const [mail, setMail] = React.useState("");
   React.useEffect(() => { onResult?.(answered); }, [answered, onResult]);
