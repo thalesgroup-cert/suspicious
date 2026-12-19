@@ -441,8 +441,10 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
             outline: `2px solid ${theme.palette.primary.main}`,
             outlineOffset: 2,
           },
-          // Inset, so a scrolling container cannot clip the ring on a table row.
-          '[tabindex]:not([tabindex="-1"], .MuiButtonBase-root):focus-visible': {
+          // Inset where a scrolling container would clip the ring.
+          ".MuiTab-root.Mui-focusVisible, .MuiMenuItem-root.Mui-focusVisible": { outlineOffset: -2 },
+          // :where() keeps specificity low, so a component that draws its own ring still does.
+          ':where([tabindex]:not([tabindex="-1"], .MuiButtonBase-root)):focus-visible': {
             outline: `2px solid ${theme.palette.primary.main}`,
             outlineOffset: -2,
           },
