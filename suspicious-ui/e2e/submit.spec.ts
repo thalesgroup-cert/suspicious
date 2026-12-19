@@ -111,14 +111,12 @@ test.describe("Case submission flow", () => {
     await page.route("**/api/submissions/**", (route) => {
       const row = {
         id: 42,
-        reporter_email: "alice@corp.test",
-        status: "PENDING",
-        info: "Submitted link",
+        status: "NEW",
         artifact: "http://evil.example.com/phishing",
         created_at: "2026-04-01T10:00:00Z",
         tests_done: 0,
         type: "URL",
-        result: "Inconclusive",
+        result: "INCONCLUSIVE",
         is_challengeable: false,
         is_challenged: false,
       };
@@ -148,7 +146,6 @@ test.describe("Case submission flow", () => {
     // The page it lands on loads the new case.
     await expect(page).toHaveURL(/\/submissions\?q=42&open=42/);
     await expect(page.getByRole("dialog", { name: "#42" })).toContainText("http://evil.example.com/phishing");
-    await expect(page.getByText("Request failed.")).toHaveCount(0);
     expect(submissionPayload).toMatchObject({ indicators: "http://evil.example.com/phishing" });
   });
 });

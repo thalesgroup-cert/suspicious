@@ -49,7 +49,7 @@ test.describe("Login flow", () => {
     await openLogin(page);
 
     await expect(page.getByLabel(/username/i)).toBeVisible();
-    await expect(page.locator('input[type="password"]')).toBeVisible();
+    await expect(page.getByLabel(/^password/i)).toBeVisible();
   });
 
   test("submit button is disabled when fields are empty", async ({ page }) => {

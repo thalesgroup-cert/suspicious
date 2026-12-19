@@ -21,8 +21,7 @@ const INVESTIGATIONS_LIST = {
       id: 7,
       reporter_email: "bob@corp.test",
       status: "DONE",
-      info: "Suspicious credential harvesting page",
-      artifact: "http://phish.evil.com/login",
+      info: "http://phish.evil.com/login",
       created_at: "2026-04-01T10:00:00Z",
       tests_done: 3,
       type: "URL",
@@ -44,8 +43,8 @@ const INVESTIGATION_DETAIL = {
       analyzer_name: "PhishingURLAnalyzer",
       analyzer_id: "PhishingURLAnalyzer_1_0",
       level: "malicious",
-      confidence: 0.95,
-      score: 0.95,
+      confidence: 95,
+      score: 9.5,
       category: "Phishing",
       categories: ["Phishing"],
       report_summary: {},
@@ -54,7 +53,7 @@ const INVESTIGATION_DETAIL = {
       target: null,
     },
   ],
-  case_infos: { score: 0.95, confidence: 0.95, classification: "Phishing" },
+  case_infos: { score: 7, confidence: 80, classification: "Phishing" },
 };
 
 // ---------------------------------------------------------------------------
@@ -132,11 +131,11 @@ test.describe("Case detail render (Investigation)", () => {
     await page.goto("/investigation");
 
     await page.getByText(INVESTIGATIONS_LIST.results[0].info).click();
+    await page.getByRole("tab", { name: "Analysis (1)" }).click();
+    await page.getByRole("button", { name: /PhishingURLAnalyzer/ }).click();
 
-    // The 95% confidence or score should render somewhere in the drawer
-    await expect(
-      page.getByText(/0\.95|95%|95/i).first()
-    ).toBeVisible({ timeout: 5_000 });
+    // The analyzer's own confidence: the case's is mocked as 80.
+    await expect(page.getByText("95%", { exact: true })).toBeVisible({ timeout: 5_000 });
   });
 
   test("non-elevated user cannot see the investigations list", async ({ page }) => {
@@ -144,11 +143,9 @@ test.describe("Case detail render (Investigation)", () => {
     await setupMocks(page, { meGroups: [] });
     await page.goto("/investigation");
 
-    // Should be redirected or show an access denied indicator;
-    // the investigations table should never load
-    await expect(
-      page.getByRole("heading", { name: "Investigation" })
-    ).not.toBeVisible({ timeout: 5_000 });
-    await expect(page.getByText(INVESTIGATIONS_LIST.results[0].info)).not.toBeVisible();
+    // Redirected home; wait for that before checking the list is absent.
+    await expect(page).toHaveURL("/", { timeout: 10_000 });
+    await expect(page.getByRole("heading", { name: "Investigation" })).toHaveCount(0);
+    await expect(page.getByText(INVESTIGATIONS_LIST.results[0].info)).toHaveCount(0);
   });
 });
