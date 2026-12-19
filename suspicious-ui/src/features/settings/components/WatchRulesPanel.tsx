@@ -8,7 +8,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import {
   WATCH_FIELDS, createWatchRule, deleteWatchRule, listWatchRules, testWatchRule, updateWatchRule,
-  type WatchCondition, type WatchField, type WatchRule, type WatchRuleTry,
+  type WatchCondition, type WatchField, type WatchRule, type WatchRuleInput, type WatchRuleTry,
 } from "@/features/settings/api";
 import { EmptyList } from "@/features/settings/components/cards";
 
@@ -83,11 +83,12 @@ export function WatchRulesPanel() {
   const refresh = () => qc.invalidateQueries({ queryKey: KEY });
 
   const create = useMutation({
-    mutationFn: () => createWatchRule({ name: name.trim(), ...written }),
+    mutationFn: (input: WatchRuleInput) => createWatchRule(input),
     onSuccess: () => { setName(""); setFirst(BLANK); setMore([]); setJoin("all"); trial.reset(); return refresh(); },
   });
   const trial = useMutation({ mutationFn: (input: WatchRuleTry) => testWatchRule(input) });
-  // an answer is about the rule and case it was asked for: an edit hides it
+  // a refusal and an answer are about what was sent: an edit hides them
+  const refused = create.isError && JSON.stringify({ name: name.trim(), ...written }) === JSON.stringify(create.variables);
   const current = JSON.stringify({ ...written, case_id: caseId }) === JSON.stringify(trial.variables);
   const toggle = useMutation({
     mutationFn: (r: WatchRule) => updateWatchRule(r.id, { enabled: !r.enabled }),
@@ -105,7 +106,7 @@ export function WatchRulesPanel() {
       <Stack
         component="form"
         spacing={1.25}
-        onSubmit={(e) => { e.preventDefault(); create.mutate(); }}
+        onSubmit={(e) => { e.preventDefault(); create.mutate({ name: name.trim(), ...written }); }}
         aria-label="Add a watch rule"
       >
         <ConditionInputs
@@ -150,7 +151,7 @@ export function WatchRulesPanel() {
           </Alert>
         ) : null}
         {current && trial.isError ? <Alert severity="warning" sx={{ py: 0.5 }}>{problem(trial.error, "Could not test the rule.")}</Alert> : null}
-        {create.isError ? <Alert severity="warning" sx={{ py: 0.5 }}>{problem(create.error)}</Alert> : null}
+        {refused ? <Alert severity="warning" sx={{ py: 0.5 }}>{problem(create.error)}</Alert> : null}
       </Stack>
 
       {rules.isLoading ? <CircularProgress size={18} /> : null}

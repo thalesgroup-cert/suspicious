@@ -115,6 +115,8 @@ describe("WatchRulesPanel", () => {
     await user.type(screen.getByLabelText("Pattern"), "x");
     await user.click(screen.getByRole("button", { name: "Add rule" }));
     expect(await screen.findByText(/nests a repeat/)).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Pattern"), "y"); // the refusal was about the rule as it was
+    expect(screen.queryByText(/nests a repeat/)).not.toBeInTheDocument();
   });
 
   it("switches a rule off and deletes it", async () => {

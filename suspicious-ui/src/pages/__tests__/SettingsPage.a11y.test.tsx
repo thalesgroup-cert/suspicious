@@ -26,6 +26,7 @@ vi.mock("@/features/settings/api", () => ({
   createWatchRule: vi.fn(),
   updateWatchRule: vi.fn(),
   deleteWatchRule: vi.fn(),
+  testWatchRule: vi.fn(),
   addFromFile: vi.fn(),
   fetchListHistory: vi.fn(),
   getFeederStatus: vi.fn(),
