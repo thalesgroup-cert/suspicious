@@ -87,7 +87,7 @@ def _check_step(ident: str, block: dict, material: Material, layers, late: bool)
         results = [CheckResult(SKIPPED, detail=f"the {check.layer} layer is off")]
     else:
         try:
-            results = _checked(check.run(material))
+            results = _checked(check.run(material, block) if check.takes_block else check.run(material))
         except SoftTimeLimitExceeded:
             raise
         except Exception as exc:  # noqa: BLE001 -- the class name only, as checks._guarded

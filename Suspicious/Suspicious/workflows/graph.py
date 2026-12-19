@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from . import patterns
+
 MAX_BLOCKS = 60
 TYPES = ("start", "check", "decision", "end")
 OPERATORS = ("is", "is_not", "at_least", "at_most", "contains")
@@ -234,6 +236,8 @@ def validate(definition: dict, outputs: dict[str, dict[str, str]]) -> list[Probl
             found.append(Problem(ident, f"Unknown block type {str(kind)[:40]!r}."))
         elif kind == "check" and (not isinstance(body.get("check"), str) or body["check"] not in outputs):
             found.append(Problem(ident, f"Unknown check {str(body.get('check'))[:60]!r}."))
+        elif kind == "check" and body["check"] == patterns.KEY and (why := patterns.problem(body)):
+            found.append(Problem(ident, why))
 
     links = []
     raw_links = definition.get("links")

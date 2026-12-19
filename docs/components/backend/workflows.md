@@ -122,6 +122,16 @@ part was too long and was cut") and the sender is not proven, so the run is at m
 its headers, so a named text part is still read as an attachment. `workflow_compare` counts these mails, cut header or
 cut body part, under the key `with_cut_headers` (the name is kept for existing readers).
 
+## Text pattern check
+
+`base.regex` looks for a regular expression a person wrote in one part of the mail: `subject`, `sender` (the From
+headers), `body` (the plain text and the visible text of the HTML), `headers` (the message's own header block) or `links`
+(the addresses). Upper and lower case are treated as the same. It is not part of the starter workflow.
+
+It leaves by `done` with `matched` true or false, for a decision to read; it adds no points and never quotes the mail. A
+pattern is at most 200 characters, each text is searched up to 200,000 characters with a 1 second limit, and a bad or too
+slow pattern fails the check. A block without a part or a pattern is a problem that stops publishing.
+
 ## Points
 
 A check gives facts, and a fact has points. Facts of one group count up to the group's cap.

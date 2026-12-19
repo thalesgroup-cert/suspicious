@@ -20,7 +20,7 @@ class StatusTests(TestCase):
     def test_found_nothing_is_done_not_no_data(self):
         with mails.ours():
             material = from_bytes(mails.plain())
-            results = {key: check.run(material) for key, check in CHECKS.items()}
+            results = {key: check.run(material) for key, check in CHECKS.items() if not check.takes_block}
         for key in ("base.headers", "base.conversation"):
             self.assertEqual([r.status for r in results[key]], [DONE], key)
             self.assertEqual(results[key][0].outputs["points"], 0, key)
@@ -82,14 +82,14 @@ class FindingTests(TestCase):
         for build in (mails.no_from, mails.two_from, mails.bad_charset, mails.truncated_mime):
             with self.subTest(build.__name__), mails.ours():
                 material = from_bytes(build())
-                statuses = [r.status for check in CHECKS.values() for r in check.run(material)]
+                statuses = [r.status for check in CHECKS.values() if not check.takes_block for r in check.run(material)]
                 self.assertIn(DONE, statuses)
 
     def test_no_result_carries_mail_text(self):
         secret = "Hello Sam,\nthe invoice is at"
         with mails.ours():
             material = from_bytes(mails.forged_thread())
-            for check in CHECKS.values():
+            for check in (c for c in CHECKS.values() if not c.takes_block):
                 for r in check.run(material):
                     self.assertNotIn(secret, repr(r))
                     self.assertTrue(all(len(f.note) <= 120 for f in r.facts))

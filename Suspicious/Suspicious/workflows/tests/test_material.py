@@ -25,7 +25,7 @@ def from_stored(raw=None, error=None, targets=(), proven=False):
 
 
 def run_all(material):
-    return {key: check.run(material) for key, check in CHECKS.items()}
+    return {key: check.run(material) for key, check in CHECKS.items() if not check.takes_block}
 
 
 class ReadingTests(TestCase):

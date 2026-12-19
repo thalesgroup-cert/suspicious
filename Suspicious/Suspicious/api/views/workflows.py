@@ -27,7 +27,7 @@ from workflows.compare import _rows, mode
 from workflows.material import from_bytes, from_case
 from workflows.models import Workflow, WorkflowChoice, WorkflowRun
 from workflows.runner import execute
-from workflows import replay
+from workflows import patterns, replay
 from workflows.starter import current_version
 from workflows.tasks import replay_draft
 
@@ -157,6 +157,7 @@ class WorkflowBlocksView(_WorkflowView):
                        for c in CHECKS.values()],
             "operators": graph.OPERATORS, "overs": graph.OVERS, "joins": graph.JOINS,
             "check_ways": graph.CHECK_WAYS, "max_blocks": graph.MAX_BLOCKS,
+            "regex": {"key": patterns.KEY, "fields": patterns.FIELDS, "max_pattern": patterns.MAX_PATTERN},
         })
 
 

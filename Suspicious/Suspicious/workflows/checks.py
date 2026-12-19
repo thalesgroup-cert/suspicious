@@ -29,6 +29,8 @@ from score_process.scoring.sources import SourceVerdict, source_verdict_from_rep
 from score_process.scoring.trusted_sender import authenticated_company_sender
 from settings.config import get_config
 
+from . import patterns
+
 from . import material as mat
 from .facts import (Fact, _clip, from_content, from_findings, from_link_text, from_lookalike, from_origin, from_padding,
                     from_shortener, from_signals, from_wording, total)
@@ -67,7 +69,8 @@ class Check:
     label: str
     layer: str
     outputs: dict[str, str]
-    run: Callable[[Material], list[CheckResult]]
+    run: Callable[..., list[CheckResult]]
+    takes_block: bool = False  # run(material, block): the check has settings of its own, read from its block
 
 
 def way_out(results: list[CheckResult]) -> str:
@@ -434,6 +437,7 @@ CHECKS: dict[str, Check] = {c.key: c for c in (
     _check("base.links", "Links", "base", {"points": "int"}, _links),
     _check("base.domains", "Sender and other domains", "base", {"points": "int", "lookalike": "bool"}, _domains),
     _check("base.attachments", "Attachments", "base", {"points": "int", "executable": "bool"}, _attachments, needs_msg=True),
+    Check(patterns.KEY, "Text pattern", "base", {"matched": "bool"}, patterns.run, takes_block=True),
     _check("connector.reputation", "Reputation sources", "connector", {"worst": "str", "sources": "int"}, _reputation,
            reads_mail=False),
 )}
