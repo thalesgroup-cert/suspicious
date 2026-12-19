@@ -49,7 +49,10 @@ def _build(presign: bool) -> ObjectStore:
 
     name = configured_provider_name()
     check_provider_name(name)
-    return _providers[name](get_section(f"storage.{name}"), presign)
+    try:
+        return _providers[name](get_section(f"storage.{name}"), presign)
+    except KeyError as exc:
+        raise StorageConfigError(f"storage.{name}.{exc.args[0]} is not set") from exc
 
 
 def _get(presign: bool) -> ObjectStore:

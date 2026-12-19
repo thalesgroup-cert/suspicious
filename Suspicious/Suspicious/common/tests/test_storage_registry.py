@@ -31,6 +31,11 @@ class RegistryTests(SimpleTestCase):
         sec.start()
         self.addCleanup(sec.stop)
 
+    def test_a_missing_setting_is_named(self):
+        with patch("settings.config.get_section", return_value={"endpoint": "rustfs:9000", "secret_key": "sk"}):
+            with self.assertRaisesRegex(StorageConfigError, r"storage\.s3\.access_key"):
+                get_store()
+
     def test_default_is_s3(self):
         self.assertEqual(configured_provider_name(), "s3")
 
