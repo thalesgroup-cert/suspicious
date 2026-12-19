@@ -435,6 +435,18 @@ export function AppThemeProvider({ children }: { children: React.ReactNode }) {
     <ThemeContext.Provider value={value}>
       <ThemeProvider theme={theme}>
         <CssBaseline enableColorScheme />
+        {/* MUI buttons remove the browser outline and most themes show only a faint ripple. */}
+        <GlobalStyles styles={{
+          ".MuiButtonBase-root.Mui-focusVisible, a:focus-visible": {
+            outline: `2px solid ${theme.palette.primary.main}`,
+            outlineOffset: 2,
+          },
+          // Inset, so a scrolling container cannot clip the ring on a table row.
+          '[tabindex]:not([tabindex="-1"], .MuiButtonBase-root):focus-visible': {
+            outline: `2px solid ${theme.palette.primary.main}`,
+            outlineOffset: -2,
+          },
+        }} />
         {/* MUI's motion setting (themes.ts) covers its own components; this catches the remaining CSS transitions. Keyframe animations are left alone so indeterminate progress and spinners keep moving. */}
         <GlobalStyles styles={{
           "@media (prefers-reduced-motion: reduce)": {
