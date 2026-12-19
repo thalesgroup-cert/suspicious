@@ -251,6 +251,23 @@ describe("InvestigationPage", () => {
       expect(apply).toBeDisabled(); // still no classification
     });
 
+    it("Set verdict is empty again the next time it opens", async () => {
+      const user = userEvent.setup();
+      renderInvestigation();
+      await user.click(await screen.findByRole("checkbox", { name: "Select case 7" }));
+      await user.click(await screen.findByRole("button", { name: "Set verdict…" }));
+      await chooseVerdict(user);
+      await user.click(screen.getByRole("checkbox", { name: "Email each reporter about the new verdict" }));
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      await user.click(screen.getByRole("button", { name: "Set verdict…" }));
+      expect(await screen.findByLabelText("Score (0-10)")).toHaveValue(null);
+      expect(screen.getByLabelText("Confidence (0-100)")).toHaveValue(null);
+      expect(screen.getByRole("checkbox", { name: "Email each reporter about the new verdict" })).not.toBeChecked();
+      expect(screen.getByRole("button", { name: "Apply to 1 case" })).toBeDisabled();
+    });
+
     it("Set verdict sends the selected ids and reports a skipped case", async () => {
       mockBulkVerdict.mockResolvedValue([{ case_id: 7, outcome: "failed", detail: "Investigation not found." }]);
       const user = userEvent.setup();

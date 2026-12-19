@@ -59,6 +59,16 @@ export function BulkActionBar({ ids, onClear }: Props) {
     },
   });
 
+  // The bar stays mounted, so clear the last verdict (and the email box) on every opening.
+  const openDialog = () => {
+    setClassification("");
+    setScore("");
+    setConfidence("");
+    setNotifyReporters(false);
+    verdict.reset();
+    setOpen(true);
+  };
+
   if (ids.length === 0 && !summary) return null;
   const valid = classification !== "" && inRange(score, 10) && inRange(confidence, 100);
   const outOfRange = (v: string, max: number) => v !== "" && !inRange(v, max);
@@ -77,7 +87,7 @@ export function BulkActionBar({ ids, onClear }: Props) {
       >
         <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
           {ids.length > 0 ? <Typography sx={{ fontWeight: 700 }}>{ids.length} selected</Typography> : null}
-          <Button variant="contained" disabled={busy || ids.length === 0} onClick={() => setOpen(true)}>
+          <Button variant="contained" disabled={busy || ids.length === 0} onClick={openDialog}>
             Set verdict…
           </Button>
           <Button
