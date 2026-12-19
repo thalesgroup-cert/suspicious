@@ -28,6 +28,10 @@ import TryPanel from "./TryPanel";
 
 type Props = { detail: WorkflowDetail; catalog: BlocksCatalog };
 
+/** Side by side, a column stays on screen and scrolls by itself, so a long list does not carry the settings away. */
+const COLUMN = { position: { md: "sticky" }, top: 16, alignSelf: "start", maxHeight: { md: "calc(100vh - 32px)" },
+  overflowY: { md: "auto" }, minWidth: 0 } as const;
+
 export default function WorkflowEditor({ detail, catalog }: Props) {
   const draft = useDraft(detail);
   const { enqueueSnackbar } = useSnackbar();
@@ -182,10 +186,12 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
             trace={draft.dirty ? null : (tried?.path ?? null)}
             onRefused={(reason) => enqueueSnackbar(reason, { variant: "warning" })} />
         ) : (
-          <StepList definition={draft.definition} checks={catalog.checks} selected={current ?? ""} problems={problems}
-            onSelect={setSelected} />
+          <Box sx={COLUMN}>
+            <StepList definition={draft.definition} checks={catalog.checks} selected={current ?? ""} problems={problems}
+              onSelect={setSelected} />
+          </Box>
         )}
-        <Box ref={settingsRef} sx={{ scrollMarginTop: 16 }}>
+        <Box ref={settingsRef} sx={{ ...COLUMN, scrollMarginTop: 16, pt: 1 }}>
           {current ? (
             <CheckSettings definition={draft.definition} id={current} catalog={catalog} readOnly={detail.shipped}
               edit={draft.edit} select={setSelected} />
