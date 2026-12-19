@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/utils";
@@ -719,5 +720,41 @@ describe("SubmissionsPage - drawer neighbours and challenge", () => {
     expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
     await userEvent.click(await screen.findByRole("tab", { name: /^Analysis/ }));
     expect((await groupBtn())).toBeInTheDocument(); // b.example is collapsed again
+  });
+});
+
+describe("SubmissionsPage - drawer and list", () => {
+  const first = (fixtureSubmissionsList as { results: { id: number; artifact: string }[] }).results[0];
+  const list = (status: string) => ({ ...fixtureSubmissionsList, results: [{ ...first, status }] });
+  const search = () => screen.getByPlaceholderText<HTMLInputElement>(/id, status, artifact/i);
+  beforeEach(() => {
+    vi.clearAllMocks();
+    stub(false);
+    vi.mocked(getMe).mockResolvedValue(fixtureMe);
+    vi.mocked(listSubmissions).mockResolvedValue(list("DONE") as never);
+    vi.mocked(getSubmissionDetails).mockResolvedValue({ ...first, analyzer_reports: [], case_infos: {} } as never);
+  });
+
+  it("closing the drawer keeps what was typed over ?q=", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SubmissionsPage />, { initialPath: `/submissions?q=abc&open=${first.id}` });
+    await screen.findByPlaceholderText(/id, status, artifact/i);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(search(), { target: { value: "xyz" } });
+    await user.click(within(dialog).getByRole("button", { name: /^close/i }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    // A new search swaps the page for a spinner while it loads: wait for the box to come back.
+    await waitFor(() => expect(search()).toHaveValue("xyz"));
+  });
+
+  it("reloads the open drawer when its row changes status", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.mocked(listSubmissions).mockResolvedValue(list("IN_PROGRESS") as never);
+    renderWithProviders(<SubmissionsPage />, { initialPath: "/submissions", queryClient });
+    fireEvent.click((await screen.findByText(first.artifact)).closest("tr")!);
+    await waitFor(() => expect(getSubmissionDetails).toHaveBeenCalledTimes(1));
+    vi.mocked(listSubmissions).mockResolvedValue(list("DONE") as never);
+    await queryClient.invalidateQueries({ queryKey: ["submissions"] });
+    await waitFor(() => expect(getSubmissionDetails).toHaveBeenCalledTimes(2));
   });
 });

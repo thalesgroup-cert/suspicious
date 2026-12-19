@@ -186,8 +186,11 @@ export default function SubmissionsPage() {
     typeof selectedId === "number" ? selectedId : selectedId ? Number(selectedId) : NaN;
   const hasNumericSelectedId = Number.isFinite(selectedIdNum);
 
+  // The status is in the key so an open drawer reloads when a poll moves the case on.
+  const openStatus = submissionsQuery.data?.results.find((r) => String(r.id) === String(selectedId))?.status ?? null;
+
   const detailsQuery = useQuery<SubmissionDetails>({
-    queryKey: ["submissionDetails", selectedIdNum],
+    queryKey: ["submissionDetails", selectedIdNum, openStatus],
     queryFn: async () => getSubmissionDetails(selectedIdNum),
     enabled: !!me && hasNumericSelectedId && openDrawer,
     retry: false,
@@ -247,13 +250,17 @@ export default function SubmissionsPage() {
     }
   };
 
-  const urlSyncKey = `${searchParams.get("q") ?? ""}|${searchParams.get("open") ?? ""}`;
-  const [prevUrlSyncKey, setPrevUrlSyncKey] = React.useState<string | null>(null);
-  if (urlSyncKey !== prevUrlSyncKey) {
-    setPrevUrlSyncKey(urlSyncKey);
-    const urlQ = searchParams.get("q") ?? "";
+  const urlQ = searchParams.get("q") ?? "";
+  const [prevUrlQ, setPrevUrlQ] = React.useState("");
+  if (urlQ !== prevUrlQ) {
+    setPrevUrlQ(urlQ);
     if (urlQ) setQ(urlQ);
-    const open = searchParams.get("open");
+  }
+
+  const open = searchParams.get("open") ?? "";
+  const [prevOpen, setPrevOpen] = React.useState<string | null>(null);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     // Back removes ?open=; keep the drawer in step (row clicks leave the key unchanged).
     if (!open) setOpenDrawer(false);
     if (open) {

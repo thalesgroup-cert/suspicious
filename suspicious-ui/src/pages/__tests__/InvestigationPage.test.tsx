@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders, mockMe } from "@/test/utils";
@@ -180,6 +181,10 @@ function Probe() {
       <button onClick={() => nav("/investigation")}>probe-back</button>
     </div>
   );
+}
+function Go({ to }: { to: string }) {
+  const nav = useNavigate();
+  return <button onClick={() => nav(to)}>go</button>;
 }
 const withProbe = () => <><InvestigationPage /><Probe /></>;
 
@@ -954,6 +959,43 @@ describe("InvestigationPage", () => {
     expect(screen.getByRole("button", { name: "Next case" })).toBeDisabled();
   });
 
+  describe("typed search and the drawer", () => {
+    const search = () => screen.getByPlaceholderText<HTMLInputElement>(/id, user mail/i);
+
+    it("closing the drawer keeps what was typed over ?q=", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(withProbe(), { initialPath: "/investigation?q=abc&open=7" });
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.change(search(), { target: { value: "xyz" } });
+      await user.click(within(dialog).getByRole("button", { name: /^close/i }));
+      await waitFor(() => expect(screen.getByTestId("loc")).toHaveTextContent("/investigation?q=abc"));
+      expect(search()).toHaveValue("xyz");
+    });
+
+    it("an unreadable ?open= leaves what was typed alone", async () => {
+      renderWithProviders(
+        <><InvestigationPage /><Go to="/investigation?q=abc&open=abc" /></>,
+        { initialPath: "/investigation?q=abc" },
+      );
+      await screen.findByText(mockRow.info);
+      fireEvent.change(search(), { target: { value: "xyz" } });
+      fireEvent.click(screen.getByText("go"));
+      expect(search()).toHaveValue("xyz");
+    });
+  });
+
+  it("reloads the open drawer when its row changes status", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mockGetAll.mockResolvedValue({ ...mockListResponse, results: [{ ...mockRow, status: "IN_PROGRESS" }] } as never);
+    renderWithProviders(<InvestigationPage />, { initialPath: "/investigation", queryClient });
+    await openRow(user);
+    expect(mockGetDetails).toHaveBeenCalledTimes(1);
+    mockGetAll.mockResolvedValue(mockListResponse as never);
+    await queryClient.invalidateQueries({ queryKey: ["investigation"] });
+    await waitFor(() => expect(mockGetDetails).toHaveBeenCalledTimes(2));
+  });
+
   describe("list: filters, pager, header", () => {
     // Server-side paging: the mock answers the page asked for, with the server total.
     const pageOf = (count: number) => async (p: { page: number; pageSize: number; search?: string }) => {
@@ -1017,6 +1059,16 @@ describe("InvestigationPage", () => {
       await userEvent.type(search(), "row");
       expect(await screen.findByText("…")).toBeInTheDocument();
       expect(screen.queryByText(/match/)).toBeNull();
+    });
+
+    it("the chip keeps the count while the next page loads", async () => {
+      mockGetAll.mockImplementation(((p: { page: number; pageSize: number }) =>
+        p.page ? new Promise(() => {}) : pageOf(250)(p)) as never);
+      renderInvestigation();
+      expect(await screen.findByText("250 total")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: /next page/i }));
+      await waitFor(() => expect(mockGetAll).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 })));
+      expect(screen.getByText("250 total")).toBeInTheDocument();
     });
 
     it("a filter also says match; changing only the sort keeps total", async () => {

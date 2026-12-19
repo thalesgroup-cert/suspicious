@@ -219,8 +219,14 @@ export default function InvestigationPage() {
     typeof selectedId === "number" && Number.isFinite(selectedId) ? selectedId : NaN;
   const hasNumericSelectedId = Number.isFinite(selectedIdNum);
 
+  const rows = investigationsQuery.data?.results ?? [];
+  const selectedRow = selectedId != null
+    ? rows.find((r) => String(r.id) === String(selectedId))
+    : undefined;
+
   const detailsQuery = useQuery<InvestigationDetails>({
-    queryKey: ["investigationDetails", selectedIdNum],
+    // The status is in the key so an open drawer reloads when a poll moves the case on.
+    queryKey: ["investigationDetails", selectedIdNum, selectedRow?.status ?? null],
     queryFn: () => getInvestigationDetails(selectedIdNum),
     enabled: !!me && isElevated && hasNumericSelectedId && openDrawer,
     retry: false,
@@ -289,13 +295,17 @@ export default function InvestigationPage() {
     },
   });
 
-  const urlSyncKey = `${searchParams.get("q") ?? ""}|${searchParams.get("open") ?? ""}`;
-  const [prevUrlSyncKey, setPrevUrlSyncKey] = React.useState<string | null>(null);
-  if (urlSyncKey !== prevUrlSyncKey) {
-    setPrevUrlSyncKey(urlSyncKey);
-    const urlQ = searchParams.get("q") ?? "";
+  const urlQ = searchParams.get("q") ?? "";
+  const [prevUrlQ, setPrevUrlQ] = React.useState("");
+  if (urlQ !== prevUrlQ) {
+    setPrevUrlQ(urlQ);
     if (urlQ) setQ(urlQ);
-    const open = searchParams.get("open");
+  }
+
+  const open = searchParams.get("open") ?? "";
+  const [prevOpen, setPrevOpen] = React.useState<string | null>(null);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     // Back removes ?open=; keep the drawer in step (row clicks leave the key unchanged).
     if (!open) setOpenDrawer(false);
     if (open) {
@@ -321,12 +331,11 @@ export default function InvestigationPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
 
-  const rows = investigationsQuery.data?.results ?? [];
   const total = investigationsQuery.data?.count ?? 0;
-
-  const selectedRow = selectedId != null
-    ? rows.find((r) => String(r.id) === String(selectedId))
-    : undefined;
+  // The filters behind the rows on screen: only a new filter, not a new page, makes the count stale.
+  const [shownFilterKey, setShownFilterKey] = React.useState(filterKey);
+  if (!investigationsQuery.isPlaceholderData && shownFilterKey !== filterKey) setShownFilterKey(filterKey);
+  const countPending = investigationsQuery.isPlaceholderData && shownFilterKey !== filterKey;
   // Placeholder details belong to the previous case: never let them stand in for a case missing from the page.
   const drawerRow = selectedRow || (detailsQuery.isPlaceholderData ? undefined : detailsQuery.data);
   // Drop ?open= on close so tapping the same phone ID link again re-triggers the URL sync.
@@ -395,7 +404,7 @@ export default function InvestigationPage() {
 
           <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: "wrap" }}>
             {/* While a new search loads, the count on screen belongs to the previous one: show no number rather than a wrong "match". */}
-            <Chip icon={<AssignmentTurnedInOutlined />} label={investigationsQuery.isPlaceholderData ? "…" : `${total} ${anyFilterActive ? "match" : "total"}`} variant="outlined" />
+            <Chip icon={<AssignmentTurnedInOutlined />} label={countPending ? "…" : `${total} ${anyFilterActive ? "match" : "total"}`} variant="outlined" />
           </Stack>
         </Stack>
 
