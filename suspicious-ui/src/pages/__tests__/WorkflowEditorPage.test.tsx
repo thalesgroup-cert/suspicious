@@ -682,6 +682,17 @@ describe("WorkflowEditorPage rename and delete", () => {
     expect(await screen.findByRole("button", { name: "Archive" })).toBeDisabled();
   });
 
+  it("shows Delete as a dangerous action in a theme that recolours buttons", async () => {
+    localStorage.setItem("suspicious.theme", "midnight");
+    try {
+      open();
+      const remove = await screen.findByRole("button", { name: "Delete workflow" });
+      expect(getComputedStyle(remove).color).toBe("rgb(245, 101, 101)"); // midnight's error red
+    } finally {
+      localStorage.removeItem("suspicious.theme");
+    }
+  });
+
   it("deletes after a confirmation and returns to the list", async () => {
     const user = userEvent.setup();
     vi.mocked(api.deleteWorkflow).mockResolvedValue();

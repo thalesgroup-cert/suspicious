@@ -36,7 +36,7 @@ export default function WorkflowList({ workflows }: { workflows: WorkflowSummary
               {w.shipped && <Chip size="small" label="Shipped" sx={{ ml: 1 }} />}
               {w.archived && <Chip size="small" label="Archived" sx={{ ml: 1 }} />}
               {w.description && (
-                <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{w.description}</Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: "pre-line", overflowWrap: "anywhere" }}>{w.description}</Typography>
               )}
             </TableCell>
             <TableCell>{w.number === null ? "Not published" : `Version ${w.number}`}</TableCell>
