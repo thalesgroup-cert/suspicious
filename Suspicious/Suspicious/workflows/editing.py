@@ -5,11 +5,12 @@ import hashlib
 import json
 
 from django.db import IntegrityError, transaction
+from django.db.models import ProtectedError
 from django.utils import timezone
 
 from .checks import declared_outputs
 from .graph import validate
-from .models import Workflow, WorkflowChoice, WorkflowVersion
+from .models import Workflow, WorkflowChoice, WorkflowRun, WorkflowVersion
 from .starter import SHIPPED, _publish
 
 MAX_DEFINITION = 200_000  # bytes of JSON
@@ -128,6 +129,32 @@ def publish(workflow: Workflow, revision: int, note: str, user) -> WorkflowVersi
         version = _publish(row, digest, row.draft, note=note[:200], user=user)
         Workflow.objects.filter(pk=row.pk).update(current=version)
     return version
+
+
+def rename(workflow: Workflow, name: str) -> None:
+    _editable(workflow)
+    name = _checked_name(name)
+    try:
+        with transaction.atomic():
+            Workflow.objects.filter(pk=workflow.pk).update(name=name)
+    except IntegrityError:
+        raise Refused("name", "A workflow of that name exists.") from None
+
+
+def delete(workflow: Workflow) -> None:
+    """Only a workflow nothing depends on: not the chosen one, and none whose runs are stored on cases."""
+    _editable(workflow)
+    kept = Refused("has_runs", "Cases keep results from this workflow, so it cannot be deleted.")
+    try:
+        with transaction.atomic():
+            row = Workflow.objects.select_for_update().get(pk=workflow.pk)
+            if WorkflowChoice.objects.filter(workflow=row).exists():
+                raise Refused("chosen", "This is the running workflow. Run another one first.")
+            if WorkflowRun.objects.filter(version__workflow=row).exists():
+                raise kept
+            row.delete()
+    except ProtectedError:  # a run arrived in between
+        raise kept from None
 
 
 def use(workflow: Workflow, user) -> None:

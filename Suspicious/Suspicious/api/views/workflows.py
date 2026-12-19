@@ -61,6 +61,10 @@ class TrySerializer(serializers.Serializer):
 MAX_PASTED = 2_000_000  # characters of a mail pasted to try a workflow on
 
 
+class RenameSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=100)
+
+
 class ReplaySerializer(serializers.Serializer):
     limit = serializers.IntegerField(min_value=1, max_value=replay.MAX_LIMIT, default=replay.DEFAULT_LIMIT)
 
@@ -92,7 +96,8 @@ def _summary(workflow: Workflow, running: int | None) -> dict:
             "shipped": editing.shipped(workflow), "running": workflow.pk == running,
             "number": current.number if current else None,
             "published_by": _name(current.published_by) if current else None,
-            "published_at": current.published_at if current else None}
+            "published_at": current.published_at if current else None,
+            "edited_by": _name(workflow.draft_by), "edited_at": workflow.draft_at}
 
 
 def _definition(workflow: Workflow, published: bool) -> dict | None:
@@ -156,7 +161,7 @@ class WorkflowListView(_WorkflowView):
     def get(self, request):
         current_version("mail")  # the shipped workflow is there to copy before any run made it
         running = _running_id()
-        rows = Workflow.objects.filter(subject="mail").select_related("current__published_by").order_by("name")
+        rows = Workflow.objects.filter(subject="mail").select_related("current__published_by", "draft_by").order_by("name")
         return Response({"mode": mode("mail"), "workflows": [_summary(w, running) for w in rows]})
 
     @extend_schema(request=CreateSerializer, responses={201: OpenApiTypes.OBJECT})
@@ -183,10 +188,22 @@ class WorkflowBlocksView(_WorkflowView):
         })
 
 
-@extend_schema(responses={200: OpenApiTypes.OBJECT})
 class WorkflowDetailView(_WorkflowView):
+    @extend_schema(responses={200: OpenApiTypes.OBJECT})
     def get(self, request, pk: int):
         return Response(_detail(pk))
+
+    @extend_schema(request=RenameSerializer, responses={200: OpenApiTypes.OBJECT})
+    def patch(self, request, pk: int):
+        editing.rename(self.workflow(pk), self.body(RenameSerializer)["name"])
+        self.audit("rename", pk, None)
+        return Response(_detail(pk))
+
+    @extend_schema(request=None, responses={204: None})
+    def delete(self, request, pk: int):
+        editing.delete(self.workflow(pk))
+        self.audit("delete", pk, None)
+        return Response(status=204)
 
 
 class WorkflowDraftView(_WorkflowView):

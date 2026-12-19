@@ -15,6 +15,8 @@ export type WorkflowSummary = {
   number: number | null;
   published_by: string | null;
   published_at: string | null;
+  edited_by?: string | null;
+  edited_at?: string | null;
 };
 export type WorkflowList = { mode: string; workflows: WorkflowSummary[] };
 export type Problem = { block: string; message: string };
@@ -67,6 +69,9 @@ export const getWorkflow = async (id: number): Promise<WorkflowDetail> => (await
 export type NewWorkflow = { name: string } & ({ copy_of: number } | { definition: Definition });
 export const createWorkflow = async (body: NewWorkflow): Promise<WorkflowDetail> =>
   (await api.post(base, body)).data;
+export const renameWorkflow = async (id: number, name: string): Promise<WorkflowDetail> =>
+  (await api.patch(`${base}${id}/`, { name })).data;
+export const deleteWorkflow = async (id: number) => { await api.delete(`${base}${id}/`); };
 export const saveDraft = async (id: number, body: { definition: Definition; revision: number }) =>
   (await api.put(`${base}${id}/draft/`, body)).data as { revision: number; problems: Problem[] };
 export const publish = async (id: number, body: { revision: number; note: string }) =>

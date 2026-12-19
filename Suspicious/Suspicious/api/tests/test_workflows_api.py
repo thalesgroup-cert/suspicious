@@ -43,7 +43,8 @@ class WorkflowApiTests(TestCase):
         calls = [("get", "workflows", ()), ("post", "workflows", ()), ("get", "workflow-blocks", ()),
                  ("get", "workflow-detail", (pk,)), ("put", "workflow-draft", (pk,)),
                  ("post", "workflow-publish", (pk,)), ("get", "workflow-version", (pk, 1)),
-                 ("post", "workflow-use", (pk,))]
+                 ("post", "workflow-use", (pk,)),
+                 ("patch", "workflow-detail", (pk,)), ("delete", "workflow-detail", (pk,))]
         for method, name, args in calls:
             self.assertEqual(getattr(self.client, method)(self.url(name, *args)).status_code, 403, name)
 
@@ -78,6 +79,50 @@ class WorkflowApiTests(TestCase):
             got = self.client.post(self.url("workflows"), {"name": "Imported", **body}, format="json")
             self.assertEqual(got.status_code, 400, str(body)[:60])
         self.assertEqual(Workflow.objects.count(), before)
+
+    def _mine(self, name="Mine"):
+        return self.client.post(self.url("workflows"), {"name": name, "copy_of": self.starter.pk}, format="json").data["id"]
+
+    def test_rename(self):
+        pk, _ = self._mine(), self._mine("Other")
+        with self.assertLogs("audit.workflows", "INFO"):
+            got = self.client.patch(self.url("workflow-detail", pk), {"name": "  Ours "}, format="json")
+        self.assertEqual((got.status_code, got.data["name"]), (200, "Ours"))
+        for name in ("Other", "Starter two", "", "x" * 101):
+            got = self.client.patch(self.url("workflow-detail", pk), {"name": name}, format="json")
+            self.assertEqual(got.status_code, 400, name[:20])
+        got = self.client.patch(self.url("workflow-detail", self.starter.pk), {"name": "Mine2"}, format="json")
+        self.assertEqual(got.status_code, 400)
+        self.assertEqual(Workflow.objects.get(pk=pk).name, "Ours")
+
+    def test_delete(self):
+        pk = self._mine()
+        with self.assertLogs("audit.workflows", "INFO"):
+            self.assertEqual(self.client.delete(self.url("workflow-detail", pk)).status_code, 204)
+        self.assertFalse(Workflow.objects.filter(pk=pk).exists())
+        self.assertEqual(self.client.delete(self.url("workflow-detail", self.starter.pk)).status_code, 400)
+
+    def test_the_chosen_workflow_and_one_with_runs_are_kept(self):
+        pk = self._mine()
+        self.client.post(self.url("workflow-publish", pk), {"revision": 1, "note": ""}, format="json")
+        self.client.post(self.url("workflow-use", pk))
+        chosen = self.client.delete(self.url("workflow-detail", pk))
+        self.assertEqual(chosen.status_code, 400)
+        self.assertIn("running", chosen.data["detail"])
+        self.client.post(self.url("workflow-use", self.starter.pk))
+        case = Case.objects.create(description="", reporter=_user("run_owner"))
+        WorkflowRun.objects.create(case=case, version=Workflow.objects.get(pk=pk).current, mode="compare")
+        ran = self.client.delete(self.url("workflow-detail", pk))
+        self.assertEqual(ran.status_code, 400)
+        self.assertIn("results", ran.data["detail"])
+        self.assertTrue(Workflow.objects.filter(pk=pk).exists())
+
+    def test_the_list_says_who_last_edited(self):
+        pk = self._mine()
+        rows = {w["id"]: w for w in self.client.get(self.url("workflows")).data["workflows"]}
+        self.assertEqual(rows[pk]["edited_by"], "api_cert")
+        self.assertIsNotNone(rows[pk]["edited_at"])
+        self.assertIsNone(rows[self.starter.pk]["edited_by"])
 
     def test_wrong_input_is_a_400_or_404(self):
         for body in ({}, {"name": "x"}, {"name": "x", "copy_of": "y"}, {"name": "x", "copy_of": 999999}):

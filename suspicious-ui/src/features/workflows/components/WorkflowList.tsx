@@ -14,6 +14,7 @@ export default function WorkflowList({ workflows }: { workflows: WorkflowSummary
           <TableCell>Name</TableCell>
           <TableCell>Current version</TableCell>
           <TableCell>Published</TableCell>
+          <TableCell>Last edited</TableCell>
           <TableCell />
         </TableRow>
       </TableHead>
@@ -26,6 +27,7 @@ export default function WorkflowList({ workflows }: { workflows: WorkflowSummary
             </TableCell>
             <TableCell>{w.number === null ? "Not published" : `Version ${w.number}`}</TableCell>
             <TableCell>{[w.published_by, when(w.published_at)].filter(Boolean).join(" · ")}</TableCell>
+            <TableCell>{[w.edited_by, when(w.edited_at ?? null)].filter(Boolean).join(" · ")}</TableCell>
             <TableCell>{w.running && <Chip size="small" color="success" label="Running" />}</TableCell>
           </TableRow>
         ))}

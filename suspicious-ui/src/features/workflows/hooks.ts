@@ -37,6 +37,18 @@ function useWrite<V, R>(fn: (v: V) => Promise<R>, toastErrors = true) {
 }
 
 export const useCreate = () => useWrite(api.createWorkflow, false); // the dialog shows the refusal
+export const useRename = () =>
+  useWrite((v: { id: number; name: string }) => api.renameWorkflow(v.id, v.name), false); // the dialog shows the refusal
+export function useDelete() {
+  const qc = useQueryClient();
+  const { enqueueSnackbar } = useSnackbar();
+  return useMutation({
+    mutationFn: (id: number) => api.deleteWorkflow(id),
+    // the list only: refetching the deleted workflow, still on screen, would be a 404
+    onSuccess: () => qc.invalidateQueries({ queryKey: workflowKeys.all, exact: true }),
+    onError: (e) => enqueueSnackbar(message(e), { variant: "error" }),
+  });
+}
 export const useSave = () =>
   useWrite((v: { id: number; definition: Definition; revision: number }) =>
     api.saveDraft(v.id, { definition: v.definition, revision: v.revision }));

@@ -23,6 +23,8 @@ vi.mock("@/features/workflows/api", async (original) => ({
   getVersion: vi.fn(),
   tryWorkflow: vi.fn(),
   getReplay: vi.fn(),
+  renameWorkflow: vi.fn(),
+  deleteWorkflow: vi.fn(),
 }));
 
 import { getMe } from "@/api/auth";
@@ -621,5 +623,52 @@ describe("WorkflowEditorPage export", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Export" }));
     click.mockRestore();
     expect(names).toContain("mine.workflow.json");
+  });
+});
+
+describe("WorkflowEditorPage rename and delete", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(getMe).mockResolvedValue(mockMe as never);
+    vi.mocked(api.getBlocks).mockResolvedValue(catalog as never);
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail() as never);
+    vi.mocked(api.listWorkflows).mockResolvedValue({ mode: "compare", workflows: [] } as never);
+  });
+
+  it("renames the workflow, and shows the server's reason when the name is refused", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.renameWorkflow)
+      .mockRejectedValueOnce({ response: { status: 400, data: { detail: "A workflow of that name exists." } } })
+      .mockResolvedValueOnce(detail({ name: "Ours" }) as never);
+    open();
+    await user.click(await screen.findByRole("button", { name: "Rename" }));
+    const field = screen.getByRole("textbox", { name: "New name" });
+    expect(field).toHaveValue("Mine");
+    await user.clear(field);
+    await user.type(field, "Ours");
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+    expect(await screen.findByText("A workflow of that name exists.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save name" }));
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "New name" })).not.toBeInTheDocument());
+    expect(api.renameWorkflow).toHaveBeenLastCalledWith(5, "Ours");
+  });
+
+  it("deletes after a confirmation and returns to the list", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.deleteWorkflow).mockResolvedValue();
+    open();
+    await user.click(await screen.findByRole("button", { name: "Delete workflow" }));
+    expect(api.deleteWorkflow).not.toHaveBeenCalled();
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+    expect(await screen.findByText("the list")).toBeInTheDocument();
+    expect(api.deleteWorkflow).toHaveBeenCalledWith(5);
+  });
+
+  it("offers neither on a shipped workflow", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({ shipped: true }) as never);
+    open();
+    await screen.findByRole("button", { name: "Export" });
+    expect(screen.queryByRole("button", { name: "Rename" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Delete workflow" })).not.toBeInTheDocument();
   });
 });

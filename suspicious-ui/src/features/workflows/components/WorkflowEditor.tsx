@@ -4,7 +4,7 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import RedoIcon from "@mui/icons-material/Redo";
 import UndoIcon from "@mui/icons-material/Undo";
 import { useSnackbar } from "notistack";
-import { useBlocker } from "react-router";
+import { useBlocker, useNavigate } from "react-router";
 
 import { ConfirmDialog } from "@/features/settings/components/ConfirmDialog";
 
@@ -19,6 +19,7 @@ import CheckSettings from "./CheckSettings";
 import HistoryPanel from "./HistoryPanel";
 import ConflictAlert from "./ConflictAlert";
 import FlowCanvas from "./FlowCanvas";
+import ManageWorkflow from "./ManageWorkflow";
 import NewWorkflowDialog from "./NewWorkflowDialog";
 import ProblemsAlert from "./ProblemsAlert";
 import PublishDialog from "./PublishDialog";
@@ -77,7 +78,10 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [detail.shipped, undo, redo]);
-  const blocker = useBlocker(({ currentLocation, nextLocation }) => draft.dirty && currentLocation.pathname !== nextLocation.pathname);
+  const navigate = useNavigate();
+  const deleted = React.useRef(false); // nothing is left to save once it is deleted
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    !deleted.current && draft.dirty && currentLocation.pathname !== nextLocation.pathname);
 
   async function saveDraft(check = false): Promise<boolean> {
     try {
@@ -159,6 +163,8 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
         )}
         <Button variant="outlined" title="Downloads this workflow as a JSON file"
           onClick={() => download(detail.name, draft.definition)}>Export</Button>
+        {editable && <ManageWorkflow id={detail.id} name={detail.name}
+          onDeleted={() => { deleted.current = true; navigate("/workflows"); }} />}
         {canRun && <Button variant="outlined" onClick={() => setRunning(true)}>Run this workflow</Button>}
       </Stack>
       {detail.shipped && (

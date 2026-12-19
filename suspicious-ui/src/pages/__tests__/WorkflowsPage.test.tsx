@@ -119,3 +119,15 @@ describe("WorkflowsPage list", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the workflows");
   });
 });
+
+describe("WorkflowsPage last edit", () => {
+  it("says who last edited each workflow", async () => {
+    vi.mocked(getMe).mockResolvedValue(mockMe as never);
+    vi.mocked(listWorkflows).mockResolvedValue({
+      mode: "compare", workflows: [row({ id: 2, name: "Strict links", edited_by: "bo", edited_at: "2026-12-17T09:30:00Z" })],
+    } as never);
+    renderWithProviders(app, { initialPath: "/workflows" });
+    expect(await screen.findByRole("columnheader", { name: "Last edited" })).toBeInTheDocument();
+    expect(screen.getByRole("row", { name: /Strict links/ })).toHaveTextContent(/bo · /);
+  });
+});
