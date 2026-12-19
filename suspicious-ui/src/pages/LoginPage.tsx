@@ -45,7 +45,6 @@ import {
   Background,
   BrandStamp,
   FeatureMosaic,
-  StatusPill,
 } from "@/features/login/components/decor";
 
 const MotionBox = motion(Box);
@@ -234,7 +233,6 @@ export default function LoginPage() {
         }}
       >
         <BrandStamp size="lg" />
-        <StatusPill />
       </MotionBox>
 
       {/* ── Main content ────────────────────────────────────────────── */}

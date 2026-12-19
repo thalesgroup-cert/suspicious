@@ -60,6 +60,12 @@ describe("LoginPage", () => {
     expect(screen.getByLabelText(/^password/i)).toBeInTheDocument();
   });
 
+  it("claims no system status it has not checked", async () => {
+    renderLogin();
+    await screen.findByRole("button", { name: /sign in with username and password/i });
+    expect(screen.queryByText(/all systems operational/i)).not.toBeInTheDocument();
+  });
+
   it("submit button is disabled when fields are empty", async () => {
     const user = userEvent.setup();
     renderLogin();
