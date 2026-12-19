@@ -73,6 +73,13 @@ describe("ProfilePage - Test Suite", () => {
 
   });
 
+  it("counts an admin as elevated", async () => {
+    vi.mocked(getMe).mockResolvedValue({ ...fixtureMe, groups: ["Admin"], permissions: permissionsFor(["Admin"]) });
+    renderWithProviders(<ProfilePage />, { initialPath: "/profile" });
+    expect(await screen.findByText("Elevated", {}, { timeout: 5000 })).toBeInTheDocument();
+    expect(screen.queryByText("Standard")).not.toBeInTheDocument();
+  });
+
   describe("CISO scope", () => {
     beforeEach(() => {
       vi.mocked(getMe).mockResolvedValue({

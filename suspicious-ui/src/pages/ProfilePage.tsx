@@ -598,7 +598,7 @@ export default function ProfilePage() {
   // ── Derived ───────────────────────────────────────────────────────────────
 
   const groups     = (me as any)?.groups ?? [];
-  const isElevated = groups.includes("CISO") || groups.includes("CERT");
+  const isElevated = can(me, "investigate");
   const scope      = (me as any)?.ciso_scope;
   const displayName = [me.first_name, me.last_name].filter(Boolean).join(" ") || me.username;
 
