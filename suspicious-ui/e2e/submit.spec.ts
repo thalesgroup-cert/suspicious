@@ -93,8 +93,7 @@ test.describe("Case submission flow", () => {
   test("fills artifact form and submits a URL", async ({ page }) => {
     let submissionPayload: unknown = null;
 
-    // Intercept the URL submission endpoint
-    await page.route("**/api/submit/**", async (route) => {
+    await page.route("**/api/submit/indicators/", async (route) => {
       submissionPayload = JSON.parse(route.request().postData() ?? "{}");
       await route.fulfill({
         status: 201,
@@ -102,29 +101,32 @@ test.describe("Case submission flow", () => {
         body: JSON.stringify({
           status: "success",
           accepted: true,
-          submission_type: "url",
-          result_type: "case",
           case_id: 42,
           observable_count: 1,
-          message: "Submission accepted.",
+          skipped: [],
         }),
       });
     });
-    // Also catch the investigations / ioc submit route
-    await page.route("**/api/ioc**", async (route) => {
-      submissionPayload = JSON.parse(route.request().postData() ?? "{}");
-      await route.fulfill({
-        status: 201,
-        contentType: "application/json",
-        body: JSON.stringify({
-          status: "success",
-          accepted: true,
-          submission_type: "url",
-          result_type: "case",
-          case_id: 42,
-          message: "Submission accepted.",
-        }),
-      });
+    // The list and drawer the page lands on after submitting.
+    await page.route("**/api/submissions/**", (route) => {
+      const row = {
+        id: 42,
+        reporter_email: "alice@corp.test",
+        status: "PENDING",
+        info: "Submitted link",
+        artifact: "http://evil.example.com/phishing",
+        created_at: "2026-04-01T10:00:00Z",
+        tests_done: 0,
+        type: "URL",
+        result: "Inconclusive",
+        is_challengeable: false,
+        is_challenged: false,
+      };
+      const detail = /\/submissions\/\d+\/$/.test(route.request().url());
+      const body = detail
+        ? { ...row, analyzer_reports: [], case_infos: {} }
+        : { count: 1, next: null, previous: null, results: [row] };
+      return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
     });
 
     await page.goto("/submit");
@@ -143,5 +145,10 @@ test.describe("Case submission flow", () => {
         hasText: "Submitted: 1 indicator(s), case #42",
       })
     ).toBeVisible({ timeout: 5_000 });
+    // The page it lands on loads the new case.
+    await expect(page).toHaveURL(/\/submissions\?q=42&open=42/);
+    await expect(page.getByRole("dialog", { name: "#42" })).toContainText("http://evil.example.com/phishing");
+    await expect(page.getByText("Request failed.")).toHaveCount(0);
+    expect(submissionPayload).toMatchObject({ indicators: "http://evil.example.com/phishing" });
   });
 });

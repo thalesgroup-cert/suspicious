@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { permissionsFor } from "../src/test/permissions";
 
 // ---------------------------------------------------------------------------
 // Shared fixtures
@@ -65,7 +66,7 @@ async function setupMocks(page: Page, { meGroups = ["CERT"] } = {}) {
     route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ ...ME_CERT, groups: meGroups }),
+      body: JSON.stringify({ ...ME_CERT, groups: meGroups, permissions: permissionsFor(meGroups) }),
     })
   );
 
@@ -115,13 +116,14 @@ test.describe("Case detail render (Investigation)", () => {
     await page.goto("/investigation");
 
     // Wait for the row to appear, then click it
-    const artifact = page.getByText(/phish\.evil\.com/i).first();
-    await expect(artifact).toBeVisible({ timeout: 10_000 });
-    await artifact.click();
+    const row = page.getByText(INVESTIGATIONS_LIST.results[0].info);
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    await row.click();
 
-    // The drawer should show the analyzer name
+    // The analyzer is listed under the drawer's Analysis tab
+    await page.getByRole("tab", { name: "Analysis (1)" }).click();
     await expect(
-      page.getByText(/PhishingURLAnalyzer/i)
+      page.getByText(/PhishingURLAnalyzer/i).first()
     ).toBeVisible({ timeout: 5_000 });
   });
 
@@ -129,7 +131,7 @@ test.describe("Case detail render (Investigation)", () => {
     await setupMocks(page);
     await page.goto("/investigation");
 
-    await page.getByText(/phish\.evil\.com/i).first().click();
+    await page.getByText(INVESTIGATIONS_LIST.results[0].info).click();
 
     // The 95% confidence or score should render somewhere in the drawer
     await expect(
@@ -145,7 +147,8 @@ test.describe("Case detail render (Investigation)", () => {
     // Should be redirected or show an access denied indicator;
     // the investigations table should never load
     await expect(
-      page.getByText(/phish\.evil\.com/i)
+      page.getByRole("heading", { name: "Investigation" })
     ).not.toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText(INVESTIGATIONS_LIST.results[0].info)).not.toBeVisible();
   });
 });
