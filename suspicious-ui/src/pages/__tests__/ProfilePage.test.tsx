@@ -27,7 +27,7 @@ vi.mock("@/features/home/api", () => ({
 
 
 import { getMe } from "@/api/auth";
-import { getProfile, updatePreferences, uploadAvatar } from "@/features/profile/api";
+import { getProfile, updateAppearance, updatePreferences, uploadAvatar } from "@/features/profile/api";
 import { getStyleCategories } from "@/features/profile/avatar";
 import ProfilePage from "../ProfilePage";
 import { permissionsFor } from "@/test/permissions";
@@ -78,6 +78,41 @@ describe("ProfilePage - Test Suite", () => {
     renderWithProviders(<ProfilePage />, { initialPath: "/profile" });
     expect(await screen.findByText("Elevated", {}, { timeout: 5000 })).toBeInTheDocument();
     expect(screen.queryByText("Standard")).not.toBeInTheDocument();
+  });
+
+  describe("saved theme label", () => {
+    beforeEach(() => localStorage.clear());
+    const openAppearance = async () =>
+      userEvent.click(await screen.findByText("Theme and UI style", {}, { timeout: 5000 }));
+
+    it("shows the server's theme, not an unsaved preview left in the browser", async () => {
+      localStorage.setItem("suspicious.profile.local", JSON.stringify({ theme: "cyber" }));
+      vi.mocked(getProfile).mockResolvedValue({ ...fixtureProfile, theme: "paper" });
+      // A return visit: the profile is already cached, which is when the preview took over.
+      const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+      queryClient.setQueryData(["profile"], { ...fixtureProfile, theme: "paper" });
+      renderWithProviders(<ProfilePage />, { initialPath: "/profile", queryClient });
+      await openAppearance();
+
+      expect(await screen.findByText("paper", {}, { timeout: 5000 })).toBeInTheDocument();
+      expect(screen.getByText("saved")).toBeInTheDocument();
+      expect(screen.queryByText("cyber")).not.toBeInTheDocument();
+    });
+
+    it("stays 'unsaved' when saving the appearance fails", async () => {
+      vi.mocked(updateAppearance).mockRejectedValue(new Error("down"));
+      renderWithProviders(<ProfilePage />, { initialPath: "/profile" });
+      await openAppearance();
+
+      await screen.findByText("saved", {}, { timeout: 5000 });
+      await userEvent.click(screen.getByRole("switch"));
+      await userEvent.click(screen.getAllByRole("button", { name: /^save/i })[0]);
+      await waitFor(() => expect(updateAppearance).toHaveBeenCalled());
+
+      expect(await screen.findByText(/appearance api failed/i)).toBeInTheDocument();
+      expect(screen.getByText("unsaved")).toBeInTheDocument();
+      expect(screen.queryByText("saved")).not.toBeInTheDocument();
+    });
   });
 
   describe("CISO scope", () => {
@@ -165,7 +200,7 @@ describe("ProfilePage - Test Suite", () => {
         initialPath: "/profile",
       });
       await waitFor(() => expect(getProfile).toHaveBeenCalled());
-      expect(container.textContent ?? "").not.toBe("");
+      await waitFor(() => expect(container.textContent ?? "").not.toBe(""));
     });
   });
 

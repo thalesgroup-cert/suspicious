@@ -407,9 +407,8 @@ export default function ProfilePage() {
 
   const [wantsAck,     setWantsAck]     = React.useState(false);
   const [wantsResults, setWantsResults] = React.useState(false);
-  const [pickedTheme,  setPickedTheme]  = React.useState<ThemeName>(
-    (readLocalProfile()?.theme as ThemeName) ?? ("light" as ThemeName)
-  );
+  // The server holds the saved theme; until it loads, keep what is on screen.
+  const [pickedTheme,  setPickedTheme]  = React.useState<ThemeName>(themeName);
   const [avatarStyle, setAvatarStyle] = React.useState<string>("");
   const [avatarSeed,  setAvatarSeed]  = React.useState<string>("");
   const [avatarUrl,   setAvatarUrl]   = React.useState<string | undefined>(undefined);
@@ -441,27 +440,12 @@ export default function ProfilePage() {
     if (lp) {
       if (typeof lp.wants_acknowledgement === "boolean") setWantsAck(lp.wants_acknowledgement);
       if (typeof lp.wants_results === "boolean") setWantsResults(lp.wants_results);
-      if (lp.theme) setPickedTheme(lp.theme as ThemeName);
     }
   }
 
   React.useEffect(() => {
-    const lp = readLocalProfile();
-    if (lp?.theme) {
-      const t = lp.theme as ThemeName;
-      setThemeName(t);
-      queryClient.setQueryData<UserProfile>(["profile"], (prev) => ({
-        ...(prev ?? profileQuery.data as UserProfile),
-        theme: t,
-      }));
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  React.useEffect(() => {
     if (!pickedTheme || autoSeasonal) return;
     setThemeName(pickedTheme);
-    writeLocalProfile({ theme: pickedTheme });
   }, [pickedTheme, setThemeName, autoSeasonal]);
 
   // ── Mutations ────────────────────────────────────────────────────────────
@@ -522,12 +506,6 @@ export default function ProfilePage() {
   }
 
   function saveAppearance() {
-    writeLocalProfile({ theme: pickedTheme, auto_seasonal: autoSeasonal } as any);
-    queryClient.setQueryData<UserProfile>(["profile"], (prev) => ({
-      ...(prev ?? baseProfile as UserProfile),
-      theme: pickedTheme,
-      auto_seasonal: autoSeasonal,
-    }));
     appearanceMutation.mutate({ theme: pickedTheme, auto_seasonal: autoSeasonal });
   }
 
