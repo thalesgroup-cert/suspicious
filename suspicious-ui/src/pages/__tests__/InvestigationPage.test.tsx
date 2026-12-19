@@ -230,12 +230,34 @@ describe("InvestigationPage", () => {
       expect(await screen.findByText("1 selected")).toBeInTheDocument();
     });
 
+    const chooseVerdict = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(await screen.findByRole("combobox", { name: "Classification" }));
+      await user.click(await screen.findByRole("option", { name: "DANGEROUS" }));
+      await user.type(screen.getByLabelText("Score (0-10)"), "9");
+      await user.type(screen.getByLabelText("Confidence (0-100)"), "90");
+    };
+
+    it("Set verdict starts empty and cannot be applied until all three are chosen", async () => {
+      const user = userEvent.setup();
+      renderInvestigation();
+      await user.click(await screen.findByRole("checkbox", { name: "Select case 7" }));
+      await user.click(await screen.findByRole("button", { name: "Set verdict…" }));
+      const apply = await screen.findByRole("button", { name: "Apply to 1 case" });
+      expect(screen.getByLabelText("Score (0-10)")).toHaveValue(null);
+      expect(screen.getByLabelText("Confidence (0-100)")).toHaveValue(null);
+      expect(apply).toBeDisabled();
+      await user.type(screen.getByLabelText("Score (0-10)"), "9");
+      await user.type(screen.getByLabelText("Confidence (0-100)"), "90");
+      expect(apply).toBeDisabled(); // still no classification
+    });
+
     it("Set verdict sends the selected ids and reports a skipped case", async () => {
       mockBulkVerdict.mockResolvedValue([{ case_id: 7, outcome: "failed", detail: "Investigation not found." }]);
       const user = userEvent.setup();
       renderInvestigation();
       await user.click(await screen.findByRole("checkbox", { name: "Select case 7" }));
       await user.click(await screen.findByRole("button", { name: "Set verdict…" }));
+      await chooseVerdict(user);
       await user.click(await screen.findByRole("button", { name: "Apply to 1 case" }));
       await waitFor(() => expect(mockBulkVerdict).toHaveBeenCalledWith([7], 9, 90, "DANGEROUS", false));
       expect(await screen.findByText(/Case 7: Investigation not found\./)).toBeInTheDocument();
@@ -247,6 +269,7 @@ describe("InvestigationPage", () => {
       renderInvestigation();
       await user.click(await screen.findByRole("checkbox", { name: "Select case 7" }));
       await user.click(await screen.findByRole("button", { name: "Set verdict…" }));
+      await chooseVerdict(user);
       await user.click(await screen.findByRole("checkbox", { name: "Email each reporter about the new verdict" }));
       await user.click(screen.getByRole("button", { name: "Apply to 1 case" }));
       await waitFor(() => expect(mockBulkVerdict).toHaveBeenCalledWith([7], 9, 90, "DANGEROUS", true));
