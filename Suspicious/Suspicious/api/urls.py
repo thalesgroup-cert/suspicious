@@ -11,7 +11,7 @@ from api.views.campaigns import (
     CampaignSummaryView,
 )
 from api.views.case_assistant import CaseQuestionView
-from api.views.case_report import CaseReportMarkdownView, CaseReportView
+from api.views.case_report import CaseReportMarkdownView, CaseReportOcsfView, CaseReportView
 from api.views.case_screenshot import CaseScreenshotView
 from api.views.challenge import CaseChallengeTokenView
 from api.views.comments import CaseCommentListCreateView
@@ -135,6 +135,7 @@ urlpatterns = [
     path("cases/<int:case_id>/comments/", CaseCommentListCreateView.as_view(), name="case-comments"),
     path("cases/<int:case_id>/report/", CaseReportView.as_view(), name="case-report"),
     path("cases/<int:case_id>/report.md", CaseReportMarkdownView.as_view(), name="case-report-markdown"),
+    path("cases/<int:case_id>/report.ocsf.json", CaseReportOcsfView.as_view(), name="case-report-ocsf"),
 
     path("dashboard/summary/", DashboardSummaryView.as_view(), name="dashboard-summary"),
     path("dashboard/scopes/", DashboardScopesView.as_view(), name="dashboard-scopes"),

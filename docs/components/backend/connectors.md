@@ -1,9 +1,9 @@
 # connectors
 
 Plugin framework every integration with an external system is built on. The
-twelve built-in connectors are `thehive`, `misp`, `watcher`, `smtp_notify`,
+thirteen built-in connectors are `thehive`, `misp`, `watcher`, `smtp_notify`,
 `chromadb`, `ai_narration`, `case_search`, `elastic_siem`, `xsoar`,
-`ai_model`, `case_assistant` and `cortex`. The framework provides registry, event dispatch, retry + circuit breaker, and a
+`ai_model`, `case_assistant`, `ocsf` and `cortex`. The framework provides registry, event dispatch, retry + circuit breaker, and a
 `ConnectorDelivery` audit ledger.
 
 See [`Suspicious/Suspicious/connectors/README.md`](https://github.com/thalesgroup-cert/suspicious/blob/main/Suspicious/Suspicious/connectors/README.md)
@@ -238,6 +238,31 @@ through its detection. While a model version is the shadow, `case_finalised` als
 dry run for it, and the `/api/ai-model/` endpoints (Admin and CISO read, Admin write) manage shadow,
 promotion and rollback. Setup, failures, the replay command and the runbook:
 [AI / ML Analyzers](../analyzers.md).
+
+## ocsf
+
+While enabled, `GET /api/cases/<case_id>/report.ocsf.json` returns one case as an
+[OCSF 1.9.0 Detection Finding](https://schema.ocsf.io/1.9.0/classes/detection_finding) (class 2004).
+Off by default, no config, subscribes to no event and sends nothing on its own.
+
+Whoever can open the case can fetch it. The verdict text, indicators and AI model follow the Markdown
+report's rules. A mail case also carries the subject, sender, recipients and Message-ID; all but the
+Message-ID are already visible to them in the mail preview.
+404 while the connector is disabled or for a case the caller cannot open; 409 for a case that is not
+finalised.
+
+| OCSF | Source |
+|---|---|
+| `severity_id` | Safe or allow-listed 1, Suspicious 3, Dangerous 4, anything else 0 |
+| `confidence_score` | the case's final confidence |
+| `risk_score` | final score x 10; mail and file cases only |
+| `activity_id` | 1 Create, or 2 Update when the verdict differs from the first one recorded |
+| `evidences[].email` | subject, sender, recipients, Message-ID (mail cases) |
+| `observables` | the report's indicators, and the sender address |
+| `related_analytics` | the AI model, while `ai_model` is enabled |
+| `unmapped` | Suspicious case id and verdict |
+
+Not included: campaign matches, the AI narration and YARA rule names.
 
 ## case_assistant
 

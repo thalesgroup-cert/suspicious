@@ -153,6 +153,7 @@ connectors/
 | `watcher` | Threat Intelligence | scheduled (every 300s) | off | Reconciles the allow/deny domain lists against the Watcher service — moved here from `tasp`; see `tasp/README.md` |
 | `ai_narration` | AI | `case_finalised`, `case_reassessed` | off | See below — the one connector with an extra, hardcoded data-governance allowlist on its automatic path |
 | `case_assistant` | AI | none (`POST /api/investigations/<case_id>/ask/`) | off | Answers an analyst's question about one case with Ollama or an OpenAI-compatible endpoint. The case's text, mail body included, is sent to the configured address. See [Connectors](../../../docs/components/backend/connectors.md#case_assistant) |
+| `ocsf` | SIEM | none (`GET /api/cases/<case_id>/report.ocsf.json`) | off | Serves a finalised case as an OCSF 1.9.0 Detection Finding; sends nothing on its own. See [Connectors](../../../docs/components/backend/connectors.md#ocsf) |
 | `template` | — | — | — | Not a real connector; copy this directory to start a new one |
 
 ### `ai_narration`'s automatic-path allowlist
