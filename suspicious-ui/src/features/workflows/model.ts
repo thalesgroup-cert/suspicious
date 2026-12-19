@@ -109,6 +109,27 @@ export function addDecision(def: Definition, from: { id: string; way: string }):
   return { def: insertAfter(def, from, id, block, OTHERWISE), id };
 }
 
+/**
+ * A new block put on a line of the graph. The line stands for the whole path, so the ways that followed `done` move with
+ * it, and a new check passes all of its ways on: nothing skips the new step, and it does not end the run.
+ */
+export function addOnArrow(
+  def: Definition,
+  from: { id: string; way: string },
+  pick: { key: string; label: string } | "decision",
+): { def: Definition; id: string } {
+  const old = targetOf(def, from.id, from.way);
+  const added = pick === "decision" ? addDecision(def, from) : addCheck(def, pick.key, pick.label, from);
+  let next = added.def;
+  if (from.way === "done" && def.blocks[from.id].type === "check") {
+    for (const way of ["no_data", "failed"]) {
+      if (targetOf(def, from.id, way) === old) next = setLink(next, from.id, way, added.id);
+    }
+  }
+  if (pick !== "decision" && old) for (const way of ["no_data", "failed"]) next = setLink(next, added.id, way, old);
+  return { def: next, id: added.id };
+}
+
 export function removeBlock(def: Definition, id: string): Definition {
   const block = def.blocks[id];
   if (!block || block.type === "start" || block.type === "end") return def;

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addBranch, addCheck, addDecision, earlierOutputs, order, removeBlock, removeBranch, setLink, startId, updateBranch, waysOf,
   type Definition, type Outputs } from "../model";
+import { addOnArrow, targetOf } from "../model";
 
 const base = (): Definition => ({
   blocks: { start: { type: "start" }, a: { type: "check", check: "base.lists" }, end: { type: "end" } },
@@ -106,5 +107,34 @@ describe("startId", () => {
   });
   it("is null when there is no start block", () => {
     expect(startId({ blocks: {}, links: [] })).toBeNull();
+  });
+});
+
+describe("addOnArrow", () => {
+  const line = (): Definition => ({
+    blocks: { start: { type: "start" }, a: { type: "check", check: "base.lists" }, b: { type: "check", check: "base.lists" }, end: { type: "end" } },
+    links: [{ from: "start", way: "next", to: "a" }, { from: "a", way: "done", to: "b" }, { from: "a", way: "no_data", to: "b" },
+      { from: "a", way: "failed", to: "end" }],
+  });
+  const pick = { key: "base.headers", label: "Headers", layer: "base", outputs: {} };
+
+  it("takes along the ways that went with done, and the new check passes all of its ways on", () => {
+    const { def, id } = addOnArrow(line(), { id: "a", way: "done" }, pick);
+    expect(targetOf(def, "a", "done")).toBe(id);
+    expect(targetOf(def, "a", "no_data")).toBe(id);
+    expect(targetOf(def, "a", "failed")).toBe("end"); // went elsewhere: left alone
+    for (const way of ["done", "no_data", "failed"]) expect(targetOf(def, id, way)).toBe("b");
+  });
+
+  it("moves only the way it was put on when that way is not done", () => {
+    const { def, id } = addOnArrow(line(), { id: "a", way: "failed" }, pick);
+    expect(targetOf(def, "a", "failed")).toBe(id);
+    expect(targetOf(def, "a", "done")).toBe("b");
+  });
+
+  it("puts a decision on a line, with its otherwise way going on", () => {
+    const { def, id } = addOnArrow(line(), { id: "a", way: "done" }, "decision");
+    expect(targetOf(def, "a", "no_data")).toBe(id);
+    expect(targetOf(def, id, "otherwise")).toBe("b");
   });
 });

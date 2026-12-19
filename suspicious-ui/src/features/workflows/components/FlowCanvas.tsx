@@ -8,7 +8,9 @@ import type { PathStop } from "@/features/investigation/api";
 import type { CheckInfo, Problem } from "../api";
 import { connect, placeBlock, toFlow, type BlockData } from "../flow";
 import type { Definition } from "../model";
-import { removeBlock, setLink } from "../model";
+import { stepLabel } from "../steps";
+import { addOnArrow, removeBlock, setLink } from "../model";
+import AddEdge from "./AddEdge";
 import AddMenu from "./AddMenu";
 import BlockNode from "./BlockNode";
 
@@ -27,19 +29,31 @@ type Props = {
 };
 
 const nodeTypes = { block: BlockNode };
+const edgeTypes = { add: AddEdge };
 
 /** The definition as a graph. It holds no copy: every edit goes through `edit`, and the picture is redrawn from the definition. */
 export default function FlowCanvas({ definition, checks, problems, selected, readOnly, maxBlocks, edit, onSelect, onRefused, trace }: Props) {
   const theme = useTheme();
   const [edge, setEdge] = React.useState<string | null>(null);
-  const [drop, setDrop] = React.useState<{ top: number; left: number; id: string; way: string } | null>(null);
+  const [drop, setDrop] = React.useState<{ top: number; left: number; id: string; way: string; onLine?: boolean } | null>(null);
   const root = React.useRef<HTMLDivElement>(null);
   const instance = React.useRef<ReactFlowInstance<Node<BlockData>, Edge> | null>(null);
   const flow = React.useMemo(() => toFlow(definition, problems, checks, trace), [definition, problems, checks, trace]);
   const nodes: Node<BlockData>[] = React.useMemo(() => flow.nodes.map((n) => ({ ...n, selected: n.id === selected && !edge })), [flow, selected, edge]);
-  const edges: Edge[] = React.useMemo(() => flow.edges.map((e) => ({
-    ...e, selected: e.id === edge, hidden: !!e.data?.quiet && e.source !== selected && e.id !== edge,
-  })), [flow, edge, selected]);
+  const full = Object.keys(definition.blocks).length >= maxBlocks;
+  const edges: Edge[] = React.useMemo(() => flow.edges.map((e) => {
+    const quiet = !!e.data?.quiet;
+    // no "+" on a duplicate way: it lies under the done arrow's own
+    const add = readOnly || full || quiet ? undefined : {
+      name: `Add a step between ${stepLabel(e.source, definition.blocks[e.source], checks)} and ${stepLabel(e.target, definition.blocks[e.target], checks)}`
+        + (e.sourceHandle === "done" || e.sourceHandle === "next" ? "" : ` on ${e.sourceHandle}`),
+      open: (top: number, left: number) => setDrop({ top, left, id: e.source, way: e.sourceHandle as string, onLine: true }),
+    };
+    return {
+      ...e, type: "add", data: { ...e.data, add }, selected: e.id === edge,
+      hidden: quiet && e.source !== selected && e.id !== edge,
+    };
+  }), [flow, edge, selected, readOnly, full, definition, checks]);
 
   const onNodesChange = (changes: NodeChangeset<Node<BlockData>>) => {
     for (const c of changes) if (c.type === "select" && c.selected) { setEdge(null); onSelect(c.id); }
@@ -74,7 +88,7 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
         }} />
       <Box ref={root} role="region" aria-label="Workflow graph" sx={{ height: "max(520px, calc(100vh - 280px))", border: 1, borderColor: "divider", borderRadius: 1 }}>
         <ReactFlow
-          nodes={nodes} edges={edges} nodeTypes={nodeTypes} fitView minZoom={0.1} forceColorMode={theme.palette.mode}
+          nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView minZoom={0.1} forceColorMode={theme.palette.mode}
           nodesDraggable={false} nodesConnectable={!readOnly} deleteKeyCode={readOnly ? null : "Delete"}
           onInit={(it) => { instance.current = it; }}
           onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onConnectEnd={onConnectEnd}
@@ -99,11 +113,12 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
           <Controls showInteractive={false} />
           <MiniMap pannable zoomable ariaLabel="Map of the workflow" style={{ width: 150, height: 100 }} />
         </ReactFlow>
-        <AddMenu anchor={drop && { top: drop.top, left: drop.left }} checks={checks} full={Object.keys(definition.blocks).length >= maxBlocks}
+        <AddMenu anchor={drop && { top: drop.top, left: drop.left }} checks={checks} full={full}
           onClose={() => setDrop(null)}
           onPick={(pick) => {
             if (!drop) return;
-            const added = placeBlock(definition, { id: drop.id, way: drop.way }, pick, checks);
+            const from = { id: drop.id, way: drop.way };
+            const added = drop.onLine ? addOnArrow(definition, from, pick) : placeBlock(definition, from, pick, checks);
             edit(() => added.def);
             onSelect(added.id);
             setDrop(null);

@@ -1,10 +1,11 @@
 import * as React from "react";
-import { Button, ListSubheader, Menu, MenuItem, Stack, TextField } from "@mui/material";
+import { Button, Stack, TextField } from "@mui/material";
 
 import type { CheckInfo } from "../api";
 import type { Definition } from "../model";
 import { targetOf, waysOf } from "../model";
 import { stepLabel } from "../steps";
+import AddMenu from "./AddMenu";
 
 type Props = {
   definition: Definition;
@@ -19,11 +20,10 @@ type Props = {
 
 /** Where each way out of a step goes, and a way to put a new check on it. A way with no target ends the run. */
 export default function WaysEditor({ definition, id, checks, readOnly, full, onGoTo, onAddCheck, onAddDecision }: Props) {
-  const [menu, setMenu] = React.useState<{ anchor: HTMLElement; way: string } | null>(null);
+  const [menu, setMenu] = React.useState<{ top: number; left: number; way: string } | null>(null);
   const block = definition.blocks[id];
   const endId = Object.keys(definition.blocks).find((b) => definition.blocks[b].type === "end");
   const targets = Object.keys(definition.blocks).filter((b) => b !== id && definition.blocks[b].type !== "start" && b !== endId);
-  const layers = [...new Set(checks.map((c) => c.layer))];
 
   return (
     <Stack spacing={2}>
@@ -38,7 +38,10 @@ export default function WaysEditor({ definition, id, checks, readOnly, full, onG
               {targets.map((b) => <option key={b} value={b}>{stepLabel(b, definition.blocks[b], checks)}</option>)}
             </TextField>
             {!readOnly && (
-              <Button size="small" disabled={full} onClick={(e) => setMenu({ anchor: e.currentTarget, way })}>
+              <Button size="small" disabled={full} onClick={(e) => {
+                const at = e.currentTarget.getBoundingClientRect();
+                setMenu({ top: at.bottom, left: at.left, way });
+              }}>
                 {`Add a check after ${way}`}
               </Button>
             )}
@@ -50,14 +53,8 @@ export default function WaysEditor({ definition, id, checks, readOnly, full, onG
           </Stack>
         );
       })}
-      <Menu open={!!menu} anchorEl={menu?.anchor} onClose={() => setMenu(null)}>
-        {layers.flatMap((layer) => [
-          <ListSubheader key={`h-${layer}`}>{layer}</ListSubheader>,
-          ...checks.filter((c) => c.layer === layer).map((c) => (
-            <MenuItem key={c.key} onClick={() => { if (menu) onAddCheck(menu.way, c); setMenu(null); }}>{c.label}</MenuItem>
-          )),
-        ])}
-      </Menu>
+      <AddMenu anchor={menu} checks={checks} full={full} decision={false} onClose={() => setMenu(null)}
+        onPick={(pick) => { if (menu && pick !== "decision") onAddCheck(menu.way, pick); setMenu(null); }} />
     </Stack>
   );
 }

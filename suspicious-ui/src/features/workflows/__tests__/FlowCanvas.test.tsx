@@ -216,3 +216,36 @@ describe("FlowCanvas, finding your way", () => {
     expect(document.querySelector(".react-flow__minimap")).not.toBeNull();
   });
 });
+
+describe("FlowCanvas, adding on a line", () => {
+  const plus = (name: string) => screen.queryByRole("button", { name });
+
+  it("has a + on a line, and adds the picked step there", async () => {
+    let now = def();
+    renderWithProviders(<Harness initial={def()} spy={(d) => { now = d; }} />);
+    await arrow("a:done");
+    fireEvent.click(await screen.findByRole("button", { name: "Add a step between Lists and Headers" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Lists" }));
+    const added = now.links.find((l) => l.from === "a" && l.way === "done")!.to;
+    expect(added).not.toBe("b");
+    expect(now.links.find((l) => l.from === added && l.way === "failed")?.to).toBe("b");
+  });
+
+  it("has no + on a read-only workflow", async () => {
+    renderWithProviders(<Harness initial={def()} readOnly />);
+    await arrow("a:done");
+    expect(plus("Add a step between Lists and Headers")).toBeNull();
+  });
+});
+
+describe("AddMenu search", () => {
+  it("narrows the list by what is typed, and Enter takes the first match", async () => {
+    const onPick = vi.fn();
+    renderWithProviders(<AddMenu anchor={{ top: 50, left: 50 }} checks={checks} full={false} onPick={onPick} onClose={() => undefined} />);
+    await userEvent.type(screen.getByRole("textbox", { name: "Search steps" }), "head");
+    expect(screen.queryByRole("menuitem", { name: "Lists" })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: "Decision" })).toBeNull();
+    await userEvent.keyboard("{Enter}");
+    expect(onPick).toHaveBeenCalledWith(checks[1]);
+  });
+});
