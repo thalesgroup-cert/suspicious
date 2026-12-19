@@ -60,6 +60,7 @@ import {
   type InvestigationStatus,
   type InvestigationType,
 } from "@/features/investigation/api";
+import { useReloadOnStatusChange } from "@/shared/hooks/useReloadOnStatusChange";
 import { useDebounced } from "@/shared/hooks/useDebounced";
 import { CalmStatusChip } from "@/features/submissions/components/CalmStatusChip";
 import { EmptyState } from "@/shared/components/EmptyState";
@@ -225,8 +226,7 @@ export default function InvestigationPage() {
     : undefined;
 
   const detailsQuery = useQuery<InvestigationDetails>({
-    // The status is in the key so an open drawer reloads when a poll moves the case on.
-    queryKey: ["investigationDetails", selectedIdNum, selectedRow?.status ?? null],
+    queryKey: ["investigationDetails", selectedIdNum],
     queryFn: () => getInvestigationDetails(selectedIdNum),
     enabled: !!me && isElevated && hasNumericSelectedId && openDrawer,
     retry: false,
@@ -234,6 +234,8 @@ export default function InvestigationPage() {
     gcTime: 10 * 60_000,
     placeholderData: (prev) => prev,
   });
+
+  useReloadOnStatusChange("investigationDetails", selectedIdNum, selectedRow?.status);
 
   const editMutation = useMutation({
     mutationFn: async (payload: {

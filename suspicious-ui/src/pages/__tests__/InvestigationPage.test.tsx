@@ -996,6 +996,37 @@ describe("InvestigationPage", () => {
     await waitFor(() => expect(mockGetDetails).toHaveBeenCalledTimes(2));
   });
 
+  it("a status change reloads quietly: what is on screen stays while it loads", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mockGetAll.mockResolvedValue({ ...mockListResponse, results: [{ ...mockRow, status: "IN_PROGRESS" }] } as never);
+    renderWithProviders(<InvestigationPage />, { initialPath: "/investigation", queryClient });
+    await openRow(user);
+    await showRaw(user);
+    await screen.findByText(/PhishingURLAnalyzer/i);
+    mockGetDetails.mockImplementation((() => new Promise(() => {})) as never);
+    mockGetAll.mockResolvedValue(mockListResponse as never);
+    await queryClient.invalidateQueries({ queryKey: ["investigation"] });
+    await waitFor(() => expect(mockGetDetails).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(/PhishingURLAnalyzer/i)).toBeInTheDocument();
+  });
+
+  it("the open case leaving the list keeps the drawer as it is", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithProviders(<InvestigationPage />, { initialPath: "/investigation", queryClient });
+    await openRow(user);
+    await showRaw(user);
+    await screen.findByText(/PhishingURLAnalyzer/i);
+    mockGetDetails.mockImplementation((() => new Promise(() => {})) as never);
+    mockGetAll.mockResolvedValue({ ...mockListResponse, count: 0, results: [] } as never);
+    await queryClient.invalidateQueries({ queryKey: ["investigation"] });
+    await screen.findByText("No cases yet");
+    expect(screen.getByRole("heading", { level: 2, name: "#7", hidden: true })).toBeInTheDocument();
+    expect(screen.queryByText("Select a row.")).not.toBeInTheDocument();
+    expect(mockGetDetails).toHaveBeenCalledTimes(1);
+  });
+
   describe("list: filters, pager, header", () => {
     // Server-side paging: the mock answers the page asked for, with the server total.
     const pageOf = (count: number) => async (p: { page: number; pageSize: number; search?: string }) => {

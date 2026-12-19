@@ -58,6 +58,7 @@ import {
   type SubmissionStatus,
   type SubmissionType,
 } from "@/features/submissions/api";
+import { useReloadOnStatusChange } from "@/shared/hooks/useReloadOnStatusChange";
 import { useDebounced } from "@/shared/hooks/useDebounced";
 import { CalmStatusChip } from "@/features/submissions/components/CalmStatusChip";
 import { ResultChip } from "@/shared/components/ResultChip";
@@ -186,11 +187,14 @@ export default function SubmissionsPage() {
     typeof selectedId === "number" ? selectedId : selectedId ? Number(selectedId) : NaN;
   const hasNumericSelectedId = Number.isFinite(selectedIdNum);
 
-  // The status is in the key so an open drawer reloads when a poll moves the case on.
-  const openStatus = submissionsQuery.data?.results.find((r) => String(r.id) === String(selectedId))?.status ?? null;
+  useReloadOnStatusChange(
+    "submissionDetails",
+    selectedIdNum,
+    submissionsQuery.data?.results.find((r) => String(r.id) === String(selectedId))?.status ?? undefined,
+  );
 
   const detailsQuery = useQuery<SubmissionDetails>({
-    queryKey: ["submissionDetails", selectedIdNum, openStatus],
+    queryKey: ["submissionDetails", selectedIdNum],
     queryFn: async () => getSubmissionDetails(selectedIdNum),
     enabled: !!me && hasNumericSelectedId && openDrawer,
     retry: false,
