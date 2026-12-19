@@ -29,6 +29,7 @@ export default function ImportDialog({ open, onClose }: Props) {
     create.reset();
     setFile(null);
     setUnreadable(null);
+    setName("");
     if (!chosen) return;
     try {
       const found = readFile(await chosen.text());

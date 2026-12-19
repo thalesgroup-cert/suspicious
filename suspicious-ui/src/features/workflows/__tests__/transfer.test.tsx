@@ -51,6 +51,14 @@ describe("ImportDialog", () => {
     expect(screen.getByRole("button", { name: "Import" })).toBeDisabled();
   });
 
+  it("drops the name of the file before when the next one cannot be read", async () => {
+    renderWithProviders(<ImportDialog open onClose={() => undefined} />);
+    await upload(toFile("Mine", definition));
+    await waitFor(() => expect(screen.getByLabelText(/^Name/)).toHaveValue("Mine"));
+    await upload("nonsense");
+    await waitFor(() => expect(screen.getByLabelText(/^Name/)).toHaveValue(""));
+  });
+
   it("shows the server's reasons for refusing it", async () => {
     vi.mocked(api.createWorkflow).mockRejectedValue(Object.assign(new Error("x"), {
       response: { status: 400, data: { detail: "The file is not a valid workflow.", problems: [{ block: "a", message: "Unknown check 'x'." }] } },
