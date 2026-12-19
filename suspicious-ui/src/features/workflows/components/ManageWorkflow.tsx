@@ -23,7 +23,7 @@ export default function ManageWorkflow({ id, name, onDeleted }: { id: number; na
           <DialogTitle component="div">Rename this workflow</DialogTitle>
           <DialogContent>
             <TextField autoFocus fullWidth margin="dense" label="New name" value={renaming ?? ""}
-              onChange={(e) => setRenaming(e.target.value)} slotProps={{ htmlInput: { maxLength: 100 } }} />
+              onChange={(e) => { setRenaming(e.target.value); if (rename.isError) rename.reset(); }} slotProps={{ htmlInput: { maxLength: 100 } }} />
             {rename.isError && <Alert severity="warning">{refusal ?? "Could not rename it."}</Alert>}
           </DialogContent>
           <DialogActions>

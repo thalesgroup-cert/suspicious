@@ -648,6 +648,9 @@ describe("WorkflowEditorPage rename and delete", () => {
     await user.type(field, "Ours");
     await user.click(screen.getByRole("button", { name: "Save name" }));
     expect(await screen.findByText("A workflow of that name exists.")).toBeInTheDocument();
+    await user.type(field, "!"); // the refusal was about the name as it was
+    expect(screen.queryByText("A workflow of that name exists.")).not.toBeInTheDocument();
+    await user.type(field, "{Backspace}");
     await user.click(screen.getByRole("button", { name: "Save name" }));
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "New name" })).not.toBeInTheDocument());
     expect(api.renameWorkflow).toHaveBeenLastCalledWith(5, "Ours");
