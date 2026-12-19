@@ -7,6 +7,10 @@ import { stepLabel } from "../steps";
 import DecisionSettings from "./DecisionSettings";
 import WaysEditor from "./WaysEditor";
 
+const PARTS: Record<string, string> = {
+  subject: "Subject", sender: "Sender", body: "Body text", headers: "Headers", links: "Links",
+};
+
 type Props = {
   definition: Definition;
   id: string;
@@ -41,6 +45,20 @@ export default function CheckSettings({ definition, id, catalog, readOnly, edit,
               </optgroup>
             ))}
           </TextField>
+          {block.check === catalog.regex?.key && (
+            <>
+              <TextField size="small" select label="Search in" value={block.field ?? ""} disabled={readOnly}
+                onChange={(e) => edit((d) => updateBlock(d, id, { field: e.target.value || undefined }))}
+                slotProps={{ select: { native: true }, inputLabel: { shrink: true } }}>
+                <option value="">Pick a part of the mail</option>
+                {catalog.regex.fields.map((part) => <option key={part} value={part}>{PARTS[part] ?? part}</option>)}
+              </TextField>
+              <TextField size="small" label="Pattern" value={block.pattern ?? ""} disabled={readOnly}
+                helperText="A regular expression. Upper and lower case are treated as the same."
+                slotProps={{ htmlInput: { maxLength: catalog.regex.max_pattern, spellCheck: false } }}
+                onChange={(e) => edit((d) => updateBlock(d, id, { pattern: e.target.value }), `pattern:${id}`)} />
+            </>
+          )}
           <FormControlLabel label="Required" disabled={readOnly}
             control={<Switch checked={!!block.required}
               onChange={(e) => edit((d) => updateBlock(d, id, { required: e.target.checked }))} />} />

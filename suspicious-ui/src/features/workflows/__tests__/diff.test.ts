@@ -59,3 +59,11 @@ describe("diff", () => {
     expect(diff(before, after).changed).toEqual([{ id: "d", what: ["branches"] }]);
   });
 });
+
+describe("diff, text pattern", () => {
+  it("names a changed pattern and part of the mail", () => {
+    const def = (field: string, pattern: string) =>
+      ({ blocks: { a: { type: "check" as const, check: "base.regex", field, pattern } }, links: [] });
+    expect(diff(def("subject", "a"), def("body", "b")).changed).toEqual([{ id: "a", what: ["field", "pattern"] }]);
+  });
+});

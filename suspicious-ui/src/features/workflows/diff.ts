@@ -23,6 +23,8 @@ function fields(a: Block, b: Block): string[] {
   const out: string[] = [];
   if (a.type !== b.type) out.push("type");
   if (!same("check")) out.push("check");
+  if (!same("field")) out.push("field");
+  if (!same("pattern")) out.push("pattern");
   if (!!x.required !== !!y.required) out.push("required");
   if (!same("label")) out.push("label");
   if (!same("branches")) out.push("branches");

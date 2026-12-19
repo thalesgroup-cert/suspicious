@@ -36,6 +36,8 @@ export type BlocksCatalog = {
   joins: string[];
   check_ways: string[];
   max_blocks: number;
+  /** The check that has settings of its own: a pattern searched in one part of the mail. */
+  regex?: { key: string; fields: string[]; max_pattern: number };
 };
 export type VersionDefinition = VersionInfo & { definition: Definition };
 export type TryResult = WorkflowRun & { reports_expired: boolean };

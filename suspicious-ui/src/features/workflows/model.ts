@@ -16,7 +16,7 @@ export type Branch = { way: string; join: "all" | "any"; conditions: Condition[]
 export type Block =
   | { type: "start" }
   | { type: "end" }
-  | { type: "check"; check: string; label?: string; required?: boolean }
+  | { type: "check"; check: string; label?: string; required?: boolean; field?: string; pattern?: string }
   | { type: "decision"; label?: string; branches: Branch[] };
 
 export type Link = { from: string; way: string; to: string };
