@@ -3,32 +3,47 @@ import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, TextF
 
 import { ConfirmDialog } from "@/features/settings/components/ConfirmDialog";
 
-import { useDelete, useRename } from "../hooks";
+import type { WorkflowSummary } from "../api";
+import { useDelete, useUpdate } from "../hooks";
 
-/** Rename and delete, for a workflow that is not shipped. */
-export default function ManageWorkflow({ id, name, onDeleted }: { id: number; name: string; onDeleted(): void }) {
-  const [renaming, setRenaming] = React.useState<string | null>(null);
+/** Name, description, archive and delete, for a workflow that is not shipped. */
+export default function ManageWorkflow({ workflow, onDeleted }: { workflow: WorkflowSummary; onDeleted(): void }) {
+  const { id, name, description = "", archived, running } = workflow;
+  const [editing, setEditing] = React.useState<{ name: string; description: string } | null>(null);
   const [deleting, setDeleting] = React.useState(false);
-  const rename = useRename();
+  const save = useUpdate(false);
+  const archive = useUpdate();
   const remove = useDelete();
-  const close = () => { setRenaming(null); rename.reset(); };
-  const refusal = (rename.error as { response?: { data?: { detail?: string } } } | null)?.response?.data?.detail;
+  const close = () => { setEditing(null); save.reset(); };
+  const type = (change: Partial<{ name: string; description: string }>) => {
+    setEditing((cur) => cur && { ...cur, ...change });
+    if (save.isError) save.reset(); // the refusal was about what was sent
+  };
+  const refusal = (save.error as { response?: { data?: { detail?: string } } } | null)?.response?.data?.detail;
 
   return (
     <>
-      <Button onClick={() => setRenaming(name)}>Rename</Button>
+      <Button onClick={() => setEditing({ name, description })}>Edit details</Button>
+      {/* span: a disabled button shows no title of its own */}
+      <span title={running ? "Run another workflow first" : undefined}>
+        <Button disabled={running || archive.isPending} onClick={() => archive.mutate({ id, changes: { archived: !archived } })}>
+          {archived ? "Unarchive" : "Archive"}
+        </Button>
+      </span>
       <Button color="error" aria-label="Delete workflow" onClick={() => setDeleting(true)}>Delete</Button>
-      <Dialog open={renaming !== null} onClose={close} fullWidth maxWidth="xs" aria-label="Rename this workflow">
-        <form onSubmit={(e) => { e.preventDefault(); rename.mutate({ id, name: renaming ?? "" }, { onSuccess: close }); }}>
-          <DialogTitle component="div">Rename this workflow</DialogTitle>
+      <Dialog open={editing !== null} onClose={close} fullWidth maxWidth="sm" aria-label="Edit details">
+        <form onSubmit={(e) => { e.preventDefault(); if (editing) save.mutate({ id, changes: editing }, { onSuccess: close }); }}>
+          <DialogTitle component="div">Edit details</DialogTitle>
           <DialogContent>
-            <TextField autoFocus fullWidth margin="dense" label="New name" value={renaming ?? ""}
-              onChange={(e) => { setRenaming(e.target.value); if (rename.isError) rename.reset(); }} slotProps={{ htmlInput: { maxLength: 100 } }} />
-            {rename.isError && <Alert severity="warning">{refusal ?? "Could not rename it."}</Alert>}
+            <TextField autoFocus fullWidth margin="dense" label="Workflow name" value={editing?.name ?? ""}
+              onChange={(e) => type({ name: e.target.value })} slotProps={{ htmlInput: { maxLength: 100 } }} />
+            <TextField fullWidth multiline minRows={2} margin="dense" label="Description" value={editing?.description ?? ""}
+              onChange={(e) => type({ description: e.target.value })} slotProps={{ htmlInput: { maxLength: 500 } }} />
+            {save.isError && <Alert severity="warning">{refusal ?? "Could not save the details."}</Alert>}
           </DialogContent>
           <DialogActions>
             <Button onClick={close}>Cancel</Button>
-            <Button type="submit" variant="contained" disabled={!renaming?.trim() || rename.isPending}>Save name</Button>
+            <Button type="submit" variant="contained" disabled={!editing?.name.trim() || save.isPending}>Save details</Button>
           </DialogActions>
         </form>
       </Dialog>

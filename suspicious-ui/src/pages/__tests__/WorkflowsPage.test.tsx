@@ -131,3 +131,26 @@ describe("WorkflowsPage last edit", () => {
     expect(screen.getByRole("row", { name: /Strict links/ })).toHaveTextContent(/bo · /);
   });
 });
+
+describe("WorkflowsPage description and archive", () => {
+  it("shows descriptions and keeps archived workflows out of the way", async () => {
+    const user = userEvent.setup();
+    vi.mocked(getMe).mockResolvedValue(mockMe as never);
+    vi.mocked(listWorkflows).mockResolvedValue({
+      mode: "compare",
+      workflows: [
+        row({ id: 2, name: "Strict links", description: "Stricter on links", archived: false }),
+        row({ id: 3, name: "Old idea", description: "", archived: true }),
+      ],
+    } as never);
+    renderWithProviders(app, { initialPath: "/workflows" });
+    expect(await screen.findByText("Stricter on links")).toBeInTheDocument();
+    expect(screen.queryByText("Old idea")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "New workflow" }));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).queryByRole("option", { name: "Old idea" })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    await user.click(await screen.findByRole("checkbox", { name: "Show archived (1)" }));
+    expect(screen.getByRole("row", { name: /Old idea/ })).toHaveTextContent("Archived");
+  });
+});

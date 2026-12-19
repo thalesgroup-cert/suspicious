@@ -117,6 +117,40 @@ class WorkflowApiTests(TestCase):
         self.assertIn("results", ran.data["detail"])
         self.assertTrue(Workflow.objects.filter(pk=pk).exists())
 
+    def _patch(self, pk, **body):
+        return self.client.patch(self.url("workflow-detail", pk), body, format="json")
+
+    def _row(self, pk):
+        return next(w for w in self.client.get(self.url("workflows")).data["workflows"] if w["id"] == pk)
+
+    def test_a_description_is_saved_and_listed(self):
+        pk = self._mine()
+        self.assertEqual(self._row(pk)["description"], "")
+        with self.assertLogs("audit.workflows", "INFO"):
+            got = self._patch(pk, description="  Stricter on links ")
+        self.assertEqual((got.status_code, got.data["name"], got.data["description"]), (200, "Mine", "Stricter on links"))
+        self.assertEqual(self._row(pk)["description"], "Stricter on links")
+        self.assertEqual(self._patch(pk, description="").data["description"], "")
+        for body in ({"description": "x" * 501}, {}, {"name": "Ours", "description": "x" * 501}):
+            self.assertEqual(self._patch(pk, **body).status_code, 400, str(body)[:30])
+        self.assertEqual(self._row(pk)["name"], "Mine")  # nothing of a refused change is kept
+        self.assertEqual(self._patch(self.starter.pk, description="x").status_code, 400)
+
+    def test_an_archived_workflow_is_marked_and_cannot_be_run(self):
+        pk = self._mine()
+        self.client.post(self.url("workflow-publish", pk), {"revision": 1, "note": ""}, format="json")
+        self.assertFalse(self._row(pk)["archived"])
+        with self.assertLogs("audit.workflows", "INFO"):
+            self.assertTrue(self._patch(pk, archived=True).data["archived"])
+        self.assertTrue(self._row(pk)["archived"])
+        refused = self.client.post(self.url("workflow-use", pk))
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn("Unarchive", refused.data["detail"])
+        self.assertFalse(self._patch(pk, archived=False).data["archived"])
+        self.assertEqual(self.client.post(self.url("workflow-use", pk)).status_code, 204)
+        self.assertEqual(self._patch(pk, archived=True).status_code, 400)  # it is the one that runs
+        self.assertEqual(self._patch(self.starter.pk, archived=True).status_code, 400)
+
     def test_the_list_says_who_last_edited(self):
         pk = self._mine()
         rows = {w["id"]: w for w in self.client.get(self.url("workflows")).data["workflows"]}

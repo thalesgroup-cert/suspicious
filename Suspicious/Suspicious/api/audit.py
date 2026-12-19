@@ -49,7 +49,8 @@ workflow_audit_logger = logging.getLogger("audit.workflows")
 
 def log_workflow_change(*, user, action, workflow_id, version, ip):
     """One line per workflow created, renamed, deleted, published or chosen
-    (action: create | rename | delete | publish | use). Never the definition."""
+    (action: create | rename | describe |
+    archive | unarchive | delete | publish | use). Never the definition."""
     workflow_audit_logger.info(
         "WORKFLOW_CHANGE",
         extra={"username": user.username, "action": action, "workflow_id": workflow_id, "version": version,

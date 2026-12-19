@@ -347,7 +347,7 @@ The endpoints need the `manage_workflows` permission, held by the `Admin` and `C
 | `POST workflows/` `{name, copy_of}` | A copy of a workflow, as a draft |
 | `GET workflows/blocks/` | The checks a block can name, their outputs, and what a decision can compare |
 | `GET workflows/<id>/` | The draft, its revision and the published versions |
-| `PATCH workflows/<id>/` `{name}` | Renames it |
+| `PATCH workflows/<id>/` `{name, description, archived}` | Changes any of the three |
 | `DELETE workflows/<id>/` | Deletes it with its draft and versions |
 | `PUT workflows/<id>/draft/` `{definition, revision}` | Saves the draft and lists its problems |
 | `POST workflows/<id>/publish/` `{revision, note}` | The draft as the current version |
@@ -355,9 +355,11 @@ The endpoints need the `manage_workflows` permission, held by the `Admin` and `C
 | `POST workflows/<id>/use/` | Makes this the workflow compare mode runs |
 | `POST workflows/<id>/try/` `{case_id}` | Runs the draft on a past mail case |
 
-- The shipped workflow is copied, never edited, renamed or deleted. It can be chosen again at any time.
+- The shipped workflow is copied, never edited, renamed, archived or deleted. It can be chosen again at any time.
 - The chosen workflow cannot be deleted until another one is chosen. One whose runs are still stored on cases cannot be
-  deleted until those runs expire (`workflows.retention_days`).
+  deleted until those runs expire (`workflows.retention_days`); archive it instead.
+- An archived workflow is left out of the list unless "Show archived" is ticked, and cannot be chosen. The chosen one
+  cannot be archived. Its draft and versions stay, and unarchiving brings it back.
 - A save names the revision it started from. When the draft has moved, it is refused (409) and says who changed it.
 - A draft with problems is saved but cannot be published. A definition is at most 200,000 bytes and 60 blocks.
 - Published versions never change. Publishing a definition published before makes that version current again.
@@ -367,7 +369,7 @@ The endpoints need the `manage_workflows` permission, held by the `Admin` and `C
   is never Safe (`SAFE_NEEDS` in `workflows/runner.py`).
 - `try` writes nothing, starts no analyzer and uses the stored reports only. `reports_expired` is true for a case older
   than 30 days, whose analyzer reports are deleted. It needs the analyst view of the case.
-- Creating, renaming, deleting, publishing and choosing a workflow are written to the audit log (`audit.workflows`), without the definition.
+- Creating, renaming, describing, archiving, deleting, publishing and choosing a workflow are written to the audit log (`audit.workflows`), without the definition.
 
 ## Import, export and running from a script
 
@@ -392,7 +394,8 @@ Menu entry **Workflows** (`/workflows`, `/workflows/:id`). It is shown to, and o
 
 - **List.** Every workflow, which one runs, and its published version. "New workflow" copies an existing one under a
   new name, and "Last edited" says who saved each draft last.
-- **Rename, Delete.** In the editor header of a workflow that is not shipped. Delete asks first.
+- **Edit details, Archive, Delete.** In the editor header of a workflow that is not shipped: its name and a description
+  of up to 500 characters, hiding it from the list, and removing it. Delete asks first.
 - **Editor.** The steps in flow order on the left, the settings of the selected step on the right. A check has a label,
   a check to run and a Required switch. A decision has branches, each with a name, "all" or "any" and conditions
   (an output of an earlier check, an operator that fits its type, a value, and `over` for checks that give several
@@ -417,7 +420,7 @@ Menu entry **Workflows** (`/workflows`, `/workflows/:id`). It is shown to, and o
   need them ran without; the page says that too.
 
 Not there yet: boxes you place yourself, greying of checks whose connector is off, a note of what a check
-sends outside, a switch for the mode, a description, and archiving a workflow.
+sends outside, and a switch for the mode.
 
 In the Graph view a check's `no_data` way is orange and `failed` is red. Their arrows are drawn only for the selected step
 when they go where `done` goes; one that goes elsewhere is always drawn. The "+" on an arrow puts a step there. However a step is added, after a check's `done` the ways that followed it

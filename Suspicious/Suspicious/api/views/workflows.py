@@ -61,8 +61,15 @@ class TrySerializer(serializers.Serializer):
 MAX_PASTED = 2_000_000  # characters of a mail pasted to try a workflow on
 
 
-class RenameSerializer(serializers.Serializer):
-    name = serializers.CharField(max_length=100)
+class UpdateSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=100, required=False)
+    description = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    archived = serializers.BooleanField(required=False)
+
+    def validate(self, attrs):
+        if not attrs:
+            raise serializers.ValidationError("Nothing to change.")
+        return attrs
 
 
 class ReplaySerializer(serializers.Serializer):
@@ -93,7 +100,7 @@ def _running_id() -> int | None:
 def _summary(workflow: Workflow, running: int | None) -> dict:
     current = workflow.current
     return {"id": workflow.pk, "name": workflow.name, "subject": workflow.subject,
-            "shipped": editing.shipped(workflow), "running": workflow.pk == running,
+            "shipped": editing.shipped(workflow), "description": workflow.description, "archived": workflow.archived, "running": workflow.pk == running,
             "number": current.number if current else None,
             "published_by": _name(current.published_by) if current else None,
             "published_at": current.published_at if current else None,
@@ -193,10 +200,13 @@ class WorkflowDetailView(_WorkflowView):
     def get(self, request, pk: int):
         return Response(_detail(pk))
 
-    @extend_schema(request=RenameSerializer, responses={200: OpenApiTypes.OBJECT})
+    @extend_schema(request=UpdateSerializer, responses={200: OpenApiTypes.OBJECT})
     def patch(self, request, pk: int):
-        editing.rename(self.workflow(pk), self.body(RenameSerializer)["name"])
-        self.audit("rename", pk, None)
+        workflow, changes = self.workflow(pk), self.body(UpdateSerializer)
+        editing.update(workflow, changes)
+        for key, value in changes.items():
+            action = {"name": "rename", "description": "describe"}.get(key, "archive" if value else "unarchive")
+            self.audit(action, pk, None)
         return Response(_detail(pk))
 
     @extend_schema(request=None, responses={204: None})

@@ -37,8 +37,9 @@ function useWrite<V, R>(fn: (v: V) => Promise<R>, toastErrors = true) {
 }
 
 export const useCreate = () => useWrite(api.createWorkflow, false); // the dialog shows the refusal
-export const useRename = () =>
-  useWrite((v: { id: number; name: string }) => api.renameWorkflow(v.id, v.name), false); // the dialog shows the refusal
+/** `toast` false: the caller shows the refusal itself. */
+export const useUpdate = (toast = true) =>
+  useWrite((v: { id: number; changes: api.WorkflowChanges }) => api.updateWorkflow(v.id, v.changes), toast);
 export function useDelete() {
   const qc = useQueryClient();
   const { enqueueSnackbar } = useSnackbar();

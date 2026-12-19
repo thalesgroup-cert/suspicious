@@ -23,7 +23,7 @@ vi.mock("@/features/workflows/api", async (original) => ({
   getVersion: vi.fn(),
   tryWorkflow: vi.fn(),
   getReplay: vi.fn(),
-  renameWorkflow: vi.fn(),
+  updateWorkflow: vi.fn(),
   deleteWorkflow: vi.fn(),
 }));
 
@@ -635,25 +635,51 @@ describe("WorkflowEditorPage rename and delete", () => {
     vi.mocked(api.listWorkflows).mockResolvedValue({ mode: "compare", workflows: [] } as never);
   });
 
-  it("renames the workflow, and shows the server's reason when the name is refused", async () => {
+  it("edits the name and description, and shows the server's reason when refused", async () => {
     const user = userEvent.setup();
-    vi.mocked(api.renameWorkflow)
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({ description: "old words" }) as never);
+    vi.mocked(api.updateWorkflow)
       .mockRejectedValueOnce({ response: { status: 400, data: { detail: "A workflow of that name exists." } } })
       .mockResolvedValueOnce(detail({ name: "Ours" }) as never);
     open();
-    await user.click(await screen.findByRole("button", { name: "Rename" }));
-    const field = screen.getByRole("textbox", { name: "New name" });
+    expect(await screen.findByText("old words")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Edit details" }));
+    const field = screen.getByRole("textbox", { name: "Workflow name" });
     expect(field).toHaveValue("Mine");
     await user.clear(field);
     await user.type(field, "Ours");
-    await user.click(screen.getByRole("button", { name: "Save name" }));
+    const words = screen.getByRole("textbox", { name: "Description" });
+    await user.clear(words);
+    await user.type(words, "new words");
+    await user.click(screen.getByRole("button", { name: "Save details" }));
     expect(await screen.findByText("A workflow of that name exists.")).toBeInTheDocument();
     await user.type(field, "!"); // the refusal was about the name as it was
     expect(screen.queryByText("A workflow of that name exists.")).not.toBeInTheDocument();
     await user.type(field, "{Backspace}");
-    await user.click(screen.getByRole("button", { name: "Save name" }));
-    await waitFor(() => expect(screen.queryByRole("textbox", { name: "New name" })).not.toBeInTheDocument());
-    expect(api.renameWorkflow).toHaveBeenLastCalledWith(5, "Ours");
+    await user.click(screen.getByRole("button", { name: "Save details" }));
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Workflow name" })).not.toBeInTheDocument());
+    expect(api.updateWorkflow).toHaveBeenLastCalledWith(5, { name: "Ours", description: "new words" });
+  });
+
+  it("archives a workflow and brings it back", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.getWorkflow)
+      .mockResolvedValueOnce(detail({ number: 1 }) as never)
+      .mockResolvedValue(detail({ number: 1, archived: true }) as never);
+    vi.mocked(api.updateWorkflow).mockResolvedValue(detail() as never);
+    open();
+    await user.click(await screen.findByRole("button", { name: "Archive" }));
+    expect(api.updateWorkflow).toHaveBeenCalledWith(5, { archived: true });
+    expect(await screen.findByText("Archived")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Run this workflow" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Unarchive" }));
+    expect(api.updateWorkflow).toHaveBeenLastCalledWith(5, { archived: false });
+  });
+
+  it("does not offer to archive the workflow that runs", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({ number: 1, running: true }) as never);
+    open();
+    expect(await screen.findByRole("button", { name: "Archive" })).toBeDisabled();
   });
 
   it("deletes after a confirmation and returns to the list", async () => {
@@ -667,11 +693,12 @@ describe("WorkflowEditorPage rename and delete", () => {
     expect(api.deleteWorkflow).toHaveBeenCalledWith(5);
   });
 
-  it("offers neither on a shipped workflow", async () => {
+  it("offers none of this on a shipped workflow", async () => {
     vi.mocked(api.getWorkflow).mockResolvedValue(detail({ shipped: true }) as never);
     open();
     await screen.findByRole("button", { name: "Export" });
-    expect(screen.queryByRole("button", { name: "Rename" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit details" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Archive" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Delete workflow" })).not.toBeInTheDocument();
   });
 });

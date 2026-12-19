@@ -1,4 +1,7 @@
-import { Chip, Link as MuiLink, Table, TableBody, TableCell, TableHead, TableRow } from "@mui/material";
+import * as React from "react";
+import {
+  Checkbox, Chip, FormControlLabel, Link as MuiLink, Table, TableBody, TableCell, TableHead, TableRow, Typography,
+} from "@mui/material";
 import { Link } from "react-router";
 
 import type { WorkflowSummary } from "../api";
@@ -7,7 +10,14 @@ const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() :
 
 /** Names are typed by CERT users: plain text only. */
 export default function WorkflowList({ workflows }: { workflows: WorkflowSummary[] }) {
+  const [showArchived, setShowArchived] = React.useState(false);
+  const archived = workflows.filter((w) => w.archived).length;
   return (
+    <>
+    {archived > 0 && (
+      <FormControlLabel label={`Show archived (${archived})`}
+        control={<Checkbox size="small" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} />} />
+    )}
     <Table size="small" aria-label="Workflows">
       <TableHead>
         <TableRow>
@@ -19,11 +29,15 @@ export default function WorkflowList({ workflows }: { workflows: WorkflowSummary
         </TableRow>
       </TableHead>
       <TableBody>
-        {workflows.map((w) => (
+        {workflows.filter((w) => showArchived || !w.archived).map((w) => (
           <TableRow key={w.id} hover>
             <TableCell component="th" scope="row">
               <MuiLink component={Link} to={`/workflows/${w.id}`}>{w.name}</MuiLink>
               {w.shipped && <Chip size="small" label="Shipped" sx={{ ml: 1 }} />}
+              {w.archived && <Chip size="small" label="Archived" sx={{ ml: 1 }} />}
+              {w.description && (
+                <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{w.description}</Typography>
+              )}
             </TableCell>
             <TableCell>{w.number === null ? "Not published" : `Version ${w.number}`}</TableCell>
             <TableCell>{[w.published_by, when(w.published_at)].filter(Boolean).join(" · ")}</TableCell>
@@ -33,5 +47,6 @@ export default function WorkflowList({ workflows }: { workflows: WorkflowSummary
         ))}
       </TableBody>
     </Table>
+    </>
   );
 }

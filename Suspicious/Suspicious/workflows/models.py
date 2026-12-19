@@ -12,6 +12,9 @@ class Workflow(models.Model):
     name = models.CharField(max_length=100, unique=True)
     subject = models.CharField(max_length=10, choices=Subject.choices)
     current = models.ForeignKey("WorkflowVersion", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    # db_default: a process still running the previous release can insert a row during a rolling deploy
+    description = models.CharField(max_length=500, blank=True, default="", db_default="")
+    archived = models.BooleanField(default=False, db_default=False)  # hidden from the list, cannot be chosen
     draft = models.JSONField(null=True, blank=True)
     draft_revision = models.PositiveIntegerField(default=0)  # a save names the revision it started from
     draft_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,

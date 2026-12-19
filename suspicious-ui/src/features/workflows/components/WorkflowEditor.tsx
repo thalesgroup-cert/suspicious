@@ -136,7 +136,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
 
   const label = (id: string) => stepLabel(id, draft.definition.blocks[id], catalog.checks);
   const editable = !detail.shipped;
-  const canRun = detail.number !== null && !detail.running;
+  const canRun = detail.number !== null && !detail.running && !detail.archived;
 
   return (
     <Stack spacing={2}>
@@ -144,6 +144,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
         <Typography variant="h4" component="h1" sx={{ mr: 1 }}>{detail.name}</Typography>
         {detail.shipped && <Chip label="Shipped" />}
         {detail.running && <Chip color="success" label="Running" />}
+        {detail.archived && <Chip label="Archived" />}
         {save.isPending ? <Chip color="info" label="Saving…" />
           : draft.dirty ? <Chip color="warning" label="Unsaved changes" />
             : editable && <Chip variant="outlined" label="All changes saved" />}
@@ -163,10 +164,13 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
         )}
         <Button variant="outlined" title="Downloads this workflow as a JSON file"
           onClick={() => download(detail.name, draft.definition)}>Export</Button>
-        {editable && <ManageWorkflow id={detail.id} name={detail.name}
+        {editable && <ManageWorkflow workflow={detail}
           onDeleted={() => { deleted.current = true; navigate("/workflows"); }} />}
         {canRun && <Button variant="outlined" onClick={() => setRunning(true)}>Run this workflow</Button>}
       </Stack>
+      {detail.description && (
+        <Typography color="text.secondary" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{detail.description}</Typography>
+      )}
       {detail.shipped && (
         <Alert severity="info" action={<Button color="inherit" onClick={() => setCopying(true)}>Copy to edit</Button>}>
           A shipped workflow is read only. Copy it to change it.

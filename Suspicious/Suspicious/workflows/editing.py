@@ -131,12 +131,18 @@ def publish(workflow: Workflow, revision: int, note: str, user) -> WorkflowVersi
     return version
 
 
-def rename(workflow: Workflow, name: str) -> None:
+def update(workflow: Workflow, changes: dict) -> None:
+    """Change the name, the description or whether it is archived: all of ``changes`` or none."""
     _editable(workflow)
-    name = _checked_name(name)
+    changes = dict(changes)
+    if "name" in changes:
+        changes["name"] = _checked_name(changes["name"])
     try:
         with transaction.atomic():
-            Workflow.objects.filter(pk=workflow.pk).update(name=name)
+            Workflow.objects.select_for_update().get(pk=workflow.pk)  # `use` takes the same lock
+            if changes.get("archived") and WorkflowChoice.objects.filter(workflow=workflow).exists():
+                raise Refused("chosen", "This is the running workflow. Run another one first.")
+            Workflow.objects.filter(pk=workflow.pk).update(**changes)
     except IntegrityError:
         raise Refused("name", "A workflow of that name exists.") from None
 
@@ -144,7 +150,7 @@ def rename(workflow: Workflow, name: str) -> None:
 def delete(workflow: Workflow) -> None:
     """Only a workflow nothing depends on: not the chosen one, and none whose runs are stored on cases."""
     _editable(workflow)
-    kept = Refused("has_runs", "Cases keep results from this workflow, so it cannot be deleted.")
+    kept = Refused("has_runs", "Cases keep results from this workflow, so it cannot be deleted. Archive it instead.")
     try:
         with transaction.atomic():
             row = Workflow.objects.select_for_update().get(pk=workflow.pk)
@@ -159,8 +165,11 @@ def delete(workflow: Workflow) -> None:
 
 def use(workflow: Workflow, user) -> None:
     """Make this workflow the one its subject runs. A shipped one can be chosen again."""
+    with transaction.atomic():
+        row = Workflow.objects.select_for_update().get(pk=workflow.pk)
+        if row.current_id is None:
+            raise Refused("invalid", "Publish the workflow before choosing it.", problems=[])
+        if row.archived:
+            raise Refused("archived", "Unarchive the workflow before choosing it.")
+        WorkflowChoice.objects.update_or_create(subject=row.subject, defaults={"workflow": row, "chosen_by": user})
     workflow.refresh_from_db(fields=["current"])
-    if workflow.current_id is None:
-        raise Refused("invalid", "Publish the workflow before choosing it.", problems=[])
-    WorkflowChoice.objects.update_or_create(subject=workflow.subject,
-                                            defaults={"workflow": workflow, "chosen_by": user})

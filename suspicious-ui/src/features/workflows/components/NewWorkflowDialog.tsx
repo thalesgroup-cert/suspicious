@@ -12,7 +12,8 @@ function reason(error: unknown): string {
   return typeof data?.detail === "string" ? data.detail : "The workflow could not be created.";
 }
 
-export default function NewWorkflowDialog({ open, workflows, defaultCopyId, onClose }: Props) {
+export default function NewWorkflowDialog({ open, workflows: all, defaultCopyId, onClose }: Props) {
+  const workflows = all.filter((w) => !w.archived || w.id === defaultCopyId);
   const navigate = useNavigate();
   const create = useCreate();
   const fallback = defaultCopyId ?? (workflows.find((w) => w.running) ?? workflows[0])?.id;
