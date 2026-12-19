@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from connectors.contrib.pattern_watch.matcher import validate_rule
+from connectors.contrib.pattern_watch.matcher import clean_conditions, validate_rule
 from settings.models import EmailFeederState, ListChangeLog, WatchRule
 from profiles.models import CISOProfile
 from cortex_job.models import Analyzer
@@ -119,9 +119,13 @@ class WatchRuleSerializer(serializers.ModelSerializer):
     added_by = serializers.CharField(source="user.username", read_only=True, default=None)
     created_at = serializers.DateTimeField(source="creation_date", read_only=True)
 
+    hit_count = serializers.IntegerField(read_only=True, default=0)  # annotated by the views
+    last_hit = serializers.DateTimeField(read_only=True, default=None)
+
     class Meta:
         model = WatchRule
-        fields = ["id", "name", "pattern", "is_regex", "fields", "enabled", "added_by", "created_at"]
+        fields = ["id", "name", "pattern", "is_regex", "fields", "conditions", "enabled", "added_by", "created_at",
+                  "hit_count", "last_hit"]
 
     def validate(self, attrs):
         inst = self.instance
@@ -131,4 +135,32 @@ class WatchRuleSerializer(serializers.ModelSerializer):
         problem = validate_rule(pattern, is_regex, fields)
         if problem:
             raise serializers.ValidationError({"pattern": problem})
+        if "conditions" in attrs:
+            problem, attrs["conditions"] = clean_conditions(attrs["conditions"])
+            if problem:
+                raise serializers.ValidationError({"conditions": problem})
+        return attrs
+
+
+class WatchRuleTrySerializer(serializers.Serializer):
+    """A rule as written in the form, to run on one past case."""
+
+    pattern = serializers.CharField(trim_whitespace=False)
+    is_regex = serializers.BooleanField(default=False)
+    fields_ = serializers.ListField(child=serializers.CharField(), default=list)
+    conditions = serializers.JSONField(default=dict)
+    case_id = serializers.IntegerField(min_value=1)
+
+    def get_fields(self):
+        declared = super().get_fields()
+        declared["fields"] = declared.pop("fields_")  # "fields" is taken on the class
+        return declared
+
+    def validate(self, attrs):
+        problem = validate_rule(attrs["pattern"], attrs["is_regex"], attrs["fields"])
+        if problem:
+            raise serializers.ValidationError({"pattern": problem})
+        problem, attrs["conditions"] = clean_conditions(attrs["conditions"])
+        if problem:
+            raise serializers.ValidationError({"conditions": problem})
         return attrs

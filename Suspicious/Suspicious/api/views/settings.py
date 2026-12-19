@@ -1,15 +1,20 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Count, Max, Q
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from api.permissions.settings import IsAdminOrCERT
+from api.permissions.submissions import has_elevated_view
 from api.serializers.settings import (
     WatchRuleSerializer,
+    WatchRuleTrySerializer,
     AnalyzerSettingsSerializer,
     AnalyzerUpdateSerializer,
     CISOUserSerializer,
@@ -20,8 +25,11 @@ from api.serializers.settings import (
     SettingsListItemPatchSerializer,
 )
 from api.utils.settings_service import SettingsListSectionService
+from case_handler.models import Case
+from connectors.contrib.pattern_watch.matcher import case_texts, match_rule
 from cortex_job.models import Analyzer, AnalyzerReport
 from profiles.models import CISOProfile
+from profiles.profiles_utils.scope import scoped_case_queryset
 from settings.models import EmailFeederState, WatchRule
 
 
@@ -239,17 +247,38 @@ class AnalyzerSettingsDetailView(generics.UpdateAPIView):
         return Response(AnalyzerSettingsSerializer(analyzer).data)
 
 
+def _rules_with_hits():
+    return WatchRule.objects.select_related("user").annotate(hit_count=Count("hits"), last_hit=Max("hits__created_at"))
+
+
 class WatchRuleListView(generics.ListCreateAPIView):
     """GET, POST /api/settings/watch-rules/ (Admin and CERT). Every change lands in the list history."""
 
     permission_classes = [IsAdminOrCERT]
     serializer_class = WatchRuleSerializer
     pagination_class = SettingsPagination
-    queryset = WatchRule.objects.select_related("user").order_by("-creation_date")
+    queryset = _rules_with_hits().order_by("-creation_date")
 
     def perform_create(self, serializer):
         rule = serializer.save(user=self.request.user)
         SettingsListSectionService._log("watch_rules", "added", [rule.name], self.request.user)
+
+
+class WatchRuleTryView(APIView):
+    """POST /api/settings/watch-rules/test/: would this rule hit that case? Nothing is written."""
+
+    permission_classes = [IsAdminOrCERT]
+
+    def post(self, request):
+        data = WatchRuleTrySerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        rule = data.validated_data
+        case = scoped_case_queryset(Case.objects.all(), request.user).filter(pk=rule.pop("case_id")).first()
+        # a user on their own submission is its reporter, not its analyst: same answer as no such case
+        if case is None or not has_elevated_view(request.user, case):
+            return Response({"detail": "Investigation not found."}, status=404)
+        field, excerpt = match_rule(SimpleNamespace(name="(test)", **rule), case_texts(case)) or (None, None)
+        return Response({"matched": field is not None, "field": field, "excerpt": excerpt})
 
 
 class WatchRuleDetailView(generics.RetrieveUpdateDestroyAPIView):
@@ -257,7 +286,7 @@ class WatchRuleDetailView(generics.RetrieveUpdateDestroyAPIView):
 
     permission_classes = [IsAdminOrCERT]
     serializer_class = WatchRuleSerializer
-    queryset = WatchRule.objects.select_related("user")
+    queryset = _rules_with_hits()
     http_method_names = ["get", "patch", "delete", "head", "options"]
 
     def perform_update(self, serializer):

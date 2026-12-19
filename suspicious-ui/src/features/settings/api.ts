@@ -232,6 +232,10 @@ export async function addFromFile(
 export const WATCH_FIELDS = ["subject", "body", "sender", "url", "attachment"] as const;
 export type WatchField = (typeof WATCH_FIELDS)[number];
 
+export type WatchCondition = { pattern: string; is_regex: boolean; fields: WatchField[] };
+/** The patterns a rule has besides its first one; {} = none. */
+export type WatchConditions = { join?: "all" | "any"; more?: WatchCondition[] };
+
 export type WatchRule = {
   id: number;
   name: string;
@@ -239,12 +243,21 @@ export type WatchRule = {
   is_regex: boolean;
   /** Empty means every field. */
   fields: WatchField[];
+  conditions: WatchConditions;
   enabled: boolean;
   added_by: string | null;
   created_at: string;
+  hit_count: number;
+  last_hit: string | null;
 };
 
-export type WatchRuleInput = Pick<WatchRule, "name" | "pattern" | "is_regex" | "fields">;
+export type WatchRuleInput = WatchCondition & { name: string; conditions?: WatchConditions };
+export type WatchRuleTry = Omit<WatchRuleInput, "name"> & { case_id: number };
+export type WatchRuleTryResult = { matched: boolean; field: WatchField | null; excerpt: string | null };
+
+export async function testWatchRule(input: WatchRuleTry): Promise<WatchRuleTryResult> {
+  return (await api.post("/settings/watch-rules/test/", input)).data;
+}
 
 export async function listWatchRules(): Promise<WatchRule[]> {
   return fetchAllPages("/settings/watch-rules/") as Promise<WatchRule[]>;

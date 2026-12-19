@@ -60,6 +60,7 @@ from api.views.settings import (
     SettingsListView,
     WatchRuleDetailView,
     WatchRuleListView,
+    WatchRuleTryView,
 )
 from api.views.blocklist import BlocklistView
 from api.views.submit import (
@@ -166,6 +167,7 @@ urlpatterns = [
     path("settings/consistency-review/", ConsistencyReviewListView.as_view(), name="settings-consistency-review"),
     path("settings/consistency-review/<int:case_id>/", ConsistencyReviewMarkView.as_view(), name="settings-consistency-review-mark"),
     path("settings/watch-rules/", WatchRuleListView.as_view(), name="settings-watch-rules"),
+    path("settings/watch-rules/test/", WatchRuleTryView.as_view(), name="settings-watch-rule-test"),
     path("settings/watch-rules/<int:pk>/", WatchRuleDetailView.as_view(), name="settings-watch-rule"),
     path("blocklist/<str:kind>/", BlocklistView.as_view(), name="blocklist"),
     path("settings/list/<str:section>/", SettingsListView.as_view(), name="settings-list"),

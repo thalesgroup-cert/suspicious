@@ -11,6 +11,7 @@ from settings.models import WATCH_FIELDS
 
 MAX_TEXT = 100_000  # characters matched per text; a long mail body is cut, not skipped
 MAX_PATTERN = 500
+MAX_CONDITIONS = 10  # the rule's own pattern included
 SEARCH_TIMEOUT = 0.5  # seconds per search; a pattern that backtracks past it counts as no match
 log = logging.getLogger(__name__)
 # A group holding a quantifier that is itself quantified, e.g. (a+)+ or (.*)*: the classic catastrophic backtracking shape.
@@ -37,6 +38,29 @@ def validate_rule(pattern: str, is_regex: bool, fields) -> str | None:
     return None
 
 
+def clean_conditions(value) -> tuple[str | None, dict]:
+    """(reason, {}) when the extra conditions of a rule cannot be saved, else (None, the stored shape).
+    The shape is {"join": "all"|"any", "more": [{pattern, is_regex, fields}]}, or {} for a single-pattern rule."""
+    if value == {}:
+        return None, {}
+    if not isinstance(value, dict) or value.get("join") not in ("all", "any") or not isinstance(value.get("more"), list):
+        return 'Expected {"join": "all" or "any", "more": [conditions]}.', {}
+    if len(value["more"]) >= MAX_CONDITIONS:
+        return f"A rule has at most {MAX_CONDITIONS} conditions.", {}
+    more = []
+    for number, c in enumerate(value["more"], start=2):
+        if not isinstance(c, dict):
+            return f"Condition {number} is not an object.", {}
+        pattern, is_regex, fields = c.get("pattern", ""), c.get("is_regex", False), c.get("fields", [])
+        if not isinstance(pattern, str) or not isinstance(is_regex, bool) or not isinstance(fields, list):
+            return f"Condition {number} needs a text pattern, a true or false is_regex and a list of fields.", {}
+        problem = validate_rule(pattern, is_regex, fields)
+        if problem:
+            return f"Condition {number}: {problem}", {}
+        more.append({"pattern": pattern, "is_regex": is_regex, "fields": fields})
+    return None, ({"join": value["join"], "more": more} if more else {})
+
+
 def _compile(pattern: str, is_regex: bool):
     return regex.compile(pattern if is_regex else regex.escape(pattern), regex.IGNORECASE)
 
@@ -47,15 +71,32 @@ def _excerpt(text: str, m: regex.Match) -> str:
 
 
 def match_rule(rule, texts: dict[str, list[str]]) -> tuple[str, str] | None:
-    """(field, excerpt) of the first match of ``rule`` in ``texts`` ({field: [text, ...]}), or None."""
-    rx = _compile(rule.pattern, rule.is_regex)
-    for field in (rule.fields or WATCH_FIELDS):
+    """(field, excerpt) if ``rule`` holds on ``texts`` ({field: [text, ...]}), else None. With "all" every
+    condition must match and the first one's match is returned; with "any" the first that matches is."""
+    name = getattr(rule, "name", "?")
+    grouped = getattr(rule, "conditions", None) or {}
+    conditions = [(rule.pattern, rule.is_regex, rule.fields)]
+    conditions += [(c["pattern"], c["is_regex"], c["fields"]) for c in grouped.get("more", ())]
+    found = (_first_match(name, *condition, texts) for condition in conditions)  # lazy: stops as soon as it can
+    if grouped.get("join") != "all":
+        return next((hit for hit in found if hit), None)
+    first = None
+    for hit in found:
+        if hit is None:
+            return None
+        first = first or hit
+    return first
+
+
+def _first_match(name, pattern, is_regex, fields, texts) -> tuple[str, str] | None:
+    rx = _compile(pattern, is_regex)
+    for field in (fields or WATCH_FIELDS):
         for text in texts.get(field, ()):
             text = (text or "")[:MAX_TEXT]
             try:
                 m = rx.search(text, timeout=SEARCH_TIMEOUT)
             except TimeoutError:
-                log.warning("watch rule %r timed out on a %s text and was skipped", getattr(rule, "name", "?"), field)
+                log.warning("watch rule %r timed out on a %s text and was skipped", name, field)
                 continue
             if m:
                 return field, _excerpt(text, m)

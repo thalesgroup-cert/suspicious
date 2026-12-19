@@ -31,7 +31,7 @@ All additive (new tables and columns, choices, nothing rewritten):
 | `connectors` | 0004 | `ConsistencyReview`: the marks of the mail consistency review list (empty at creation) |
 | `mail_feeder` | 0023, 0024 | links that go elsewhere, hidden content flags |
 | `profiles` | 0016 to 0018 | declares the role permissions (no table); `migrate` then creates the `Admin`, `CERT` and `CISO` groups if missing and grants them their permissions. The permissions are not read until the checks are switched; 0017 adds `read_blocklist` and the `BlocklistReader` group, 0018 `grant_all_scope`. Move blocklist pollers to `create_service_token blocklist` when convenient: their Admin or CERT tokens keep working |
-| `settings` | 0015 to 0017 | include-subdomains on allow-lists, pattern watch, stored secrets |
+| `settings` | 0015 to 0018 | include-subdomains on allow-lists, pattern watch (and its grouped conditions), stored secrets |
 
 ## What changes as soon as it is deployed
 
