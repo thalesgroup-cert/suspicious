@@ -30,9 +30,7 @@ export default function ManageWorkflow({ workflow, onDeleted }: { workflow: Work
           {archived ? "Unarchive" : "Archive"}
         </Button>
       </span>
-      {/* sx, not only color: some themes recolour every text button */}
-      <Button color="error" aria-label="Delete workflow" sx={{ color: "error.main", borderColor: "error.main" }}
-        onClick={() => setDeleting(true)}>Delete</Button>
+      <Button color="error" aria-label="Delete workflow" onClick={() => setDeleting(true)}>Delete</Button>
       <Dialog open={editing !== null} onClose={close} fullWidth maxWidth="sm" aria-label="Edit details">
         <form onSubmit={(e) => { e.preventDefault(); if (editing) save.mutate({ id, changes: editing }, { onSuccess: close }); }}>
           <DialogTitle component="div">Edit details</DialogTitle>

@@ -4997,3 +4997,23 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
     },
   }),
 };
+
+// Many themes colour their buttons without looking at `color`, which repainted color="error" ones
+// (Delete, Discard, Remove) like any other. For those, drop the theme's colours and keep its shape.
+const PAINT = ["color", "backgroundColor", "backgroundImage", "border", "borderColor", "boxShadow", "&:hover"];
+
+for (const theme of Object.values(themes)) {
+  const button = theme.components?.MuiButton;
+  if (!button?.styleOverrides) continue;
+  const overrides: Record<string, unknown> = { ...button.styleOverrides };
+  for (const slot of ["root", "text", "outlined"]) {
+    const style = overrides[slot];
+    if (!style) continue;
+    overrides[slot] = (props: { ownerState: { color?: string } }) => {
+      const own = typeof style === "function" ? style(props) : style;
+      if (props.ownerState.color !== "error") return own;
+      return Object.fromEntries(Object.entries(own as object).filter(([key]) => !PAINT.includes(key)));
+    };
+  }
+  theme.components = { ...theme.components, MuiButton: { ...button, styleOverrides: overrides } };
+}
