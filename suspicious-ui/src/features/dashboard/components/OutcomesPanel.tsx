@@ -33,7 +33,7 @@ export default function OutcomesPanel(props: { outcomes: Outcomes; inProgress: n
       : { backgroundColor: onCard(result[k].main, theme.palette, 3) };
 
   return (
-    <SoftCard title="Outcomes" caption={`${plural(finished, "case")} with a verdict`}>
+    <SoftCard title="Outcomes" caption={plural(finished, "finished case")}>
       {finished === 0 ? (
         <Typography variant="body2" color="text.secondary">
           {other > 0 ? "No cases with an outcome yet" : "No finished cases yet"}
@@ -42,7 +42,7 @@ export default function OutcomesPanel(props: { outcomes: Outcomes; inProgress: n
         <>
           <Box
             role="img"
-            aria-label={`Outcomes of ${plural(finished, "case")} with a verdict: ${ROWS.map(([, l], i) => `${l} ${counts[i]}`).join(", ")}`}
+            aria-label={`Outcomes of ${plural(finished, "finished case")}: ${ROWS.map(([, l], i) => `${l} ${counts[i]}`).join(", ")}`}
             sx={{ display: "flex", gap: "2px", height: 12, borderRadius: 1, overflow: "hidden", mb: 2 }}
           >
             {ROWS.map(([k], i) =>
