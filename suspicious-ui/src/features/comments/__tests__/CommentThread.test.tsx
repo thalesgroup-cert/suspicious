@@ -17,6 +17,13 @@ describe("CommentThread", () => {
     expect(screen.getByText("a@example.com")).toBeInTheDocument();
   });
 
+  it("titles the thread with a heading", () => {
+    renderWithProviders(
+      <CommentThread title="Your comments" comments={[]} isLoading={false} onAdd={vi.fn()} isAdding={false} />
+    );
+    expect(screen.getByRole("heading", { name: "Your comments", level: 3 })).toBeInTheDocument();
+  });
+
   it("shows empty state when there are no comments", () => {
     renderWithProviders(
       <CommentThread title="Your comments" comments={[]} isLoading={false} onAdd={vi.fn()} isAdding={false} />

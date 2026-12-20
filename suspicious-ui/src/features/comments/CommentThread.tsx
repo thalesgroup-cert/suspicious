@@ -34,7 +34,7 @@ export function CommentThread({ title, comments, isLoading, onAdd, isAdding }: C
 
   return (
     <Box sx={{ px: 2.25, py: 2 }}>
-      <Typography sx={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "text.disabled", mb: 0.75 }}>
+      <Typography component="h3" sx={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", color: "text.disabled", mb: 0.75 }}>
         {title}
       </Typography>
 
