@@ -277,7 +277,7 @@ export default function AppLayout() {
         aria-label="Primary navigation"
         sx={{ flex: 1, overflowY: "auto", overflowX: "hidden", py: 1.5, px: 0.5 }}
       >
-        <Stack spacing={isSlim ? 0.5 : 1.5}>
+        <Stack spacing={1.5}>
           <NavSection
             label="Primary"
             items={primaryItems}
@@ -316,7 +316,7 @@ export default function AppLayout() {
           }}
         />
       
-        <Stack spacing={0.75} sx={{ alignItems: isSlim ? "center" : "stretch" }}>
+        <Stack spacing={0.75} useFlexGap sx={{ alignItems: isSlim ? "center" : "stretch" }}>
           <Box data-tour="user-card" sx={{ width: isSlim ? "auto" : "100%" }}>
             <UserCard
               slim={isSlim}
