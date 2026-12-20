@@ -15,6 +15,7 @@ import { order, startId } from "../model";
 import type { Definition } from "../model";
 import { stepLabel } from "../steps";
 import { useDraft } from "../useDraft";
+import { useThemeMode } from "@/styles/ThemeStore";
 import CheckSettings from "./CheckSettings";
 import HistoryPanel from "./HistoryPanel";
 import ConflictAlert from "./ConflictAlert";
@@ -36,6 +37,9 @@ const COLUMN = { position: { md: "sticky" }, top: 16, alignSelf: "start", maxHei
 
 export default function WorkflowEditor({ detail, catalog }: Props) {
   const draft = useDraft(detail);
+  // Over a moving backdrop (Lure) the columns need their own solid ground to be read.
+  const solid = useThemeMode().capabilities.effects.hasGlyphSmokeEffect;
+  const column = solid ? { ...COLUMN, bgcolor: "background.paper", borderRadius: 2, px: 1 } : COLUMN;
   const { enqueueSnackbar } = useSnackbar();
   const list = useWorkflows();
   const save = useSave();
@@ -199,12 +203,12 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
             trace={draft.dirty ? null : (tried?.path ?? null)}
             onRefused={(reason) => enqueueSnackbar(reason, { variant: "warning" })} />
         ) : (
-          <Box sx={COLUMN}>
+          <Box sx={column}>
             <StepList definition={draft.definition} checks={catalog.checks} selected={current ?? ""} problems={problems}
               onSelect={setSelected} />
           </Box>
         )}
-        <Box ref={settingsRef} sx={{ ...COLUMN, scrollMarginTop: 16, pt: 1 }}>
+        <Box ref={settingsRef} sx={{ ...column, scrollMarginTop: 16, pt: 1 }}>
           {current ? (
             <CheckSettings definition={draft.definition} id={current} catalog={catalog} readOnly={detail.shipped}
               edit={draft.edit} select={setSelected} />

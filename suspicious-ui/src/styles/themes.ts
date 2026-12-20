@@ -145,14 +145,17 @@ const base: ThemeOptions = {
     MuiChip: {
       defaultProps: { size: "small" },
       styleOverrides: {
-        root: ({ theme }) => ({
+        root: ({ theme, ownerState }) => ({
           borderRadius: 10,
           fontWeight: 600,
           height: 24,
-          backgroundColor:
-            theme.palette.mode === "dark" ? alpha("#FFFFFF", 0.06) : alpha("#0B1220", 0.05),
-          border:
-            edge(theme, theme.palette.mode === "dark" ? 0.12 : 0.1),
+          // Only the plain chip is painted: a coloured one keeps its own fill, or its label is unreadable.
+          ...(ownerState.color === "default" && {
+            backgroundColor:
+              theme.palette.mode === "dark" ? alpha("#FFFFFF", 0.06) : alpha("#0B1220", 0.05),
+            border:
+              edge(theme, theme.palette.mode === "dark" ? 0.12 : 0.1),
+          }),
         }),
       },
     },
@@ -1961,13 +1964,16 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
       },
       MuiChip: {
         styleOverrides: {
-          root: {
+          root: ({ ownerState }) => ({
             borderRadius: 999,
             fontWeight: 700,
-            backgroundImage: `linear-gradient(135deg, ${alpha("#F03D2F", 0.12)}, ${alpha("#FF8C00", 0.1)})`,
-            border: `1px solid ${alpha("#F03D2F", 0.22)}`,
-            color: "#C4200F",
-          },
+            // As in the base: a coloured chip keeps its own fill and label.
+            ...(ownerState.color === "default" && {
+              backgroundImage: `linear-gradient(135deg, ${alpha("#F03D2F", 0.12)}, ${alpha("#FF8C00", 0.1)})`,
+              border: `1px solid ${alpha("#F03D2F", 0.22)}`,
+              color: "#C4200F",
+            }),
+          }),
         },
       },
       MuiTableCell: {

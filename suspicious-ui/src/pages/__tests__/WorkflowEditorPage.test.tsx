@@ -77,6 +77,22 @@ describe("WorkflowEditorPage steps", () => {
     vi.mocked(api.listWorkflows).mockResolvedValue({ mode: "compare", workflows: [] } as never);
   });
 
+  it("puts a solid panel behind step names and settings over Lure's moving backdrop", async () => {
+    localStorage.setItem("suspicious.theme", "lure");
+    try {
+      open();
+      const list = await screen.findByRole("list", { name: "Steps" });
+      const opaque = (el: Element | null): boolean =>
+        !!el && el !== document.body &&
+        (/^rgb\(/.test(getComputedStyle(el).backgroundColor) || opaque(el.parentElement));
+      expect(opaque(list)).toBe(true);
+      await userEvent.click(within(list).getByRole("button", { name: /Lists/ }));
+      expect(opaque(await screen.findByRole("textbox", { name: "Label" }))).toBe(true);
+    } finally {
+      localStorage.removeItem("suspicious.theme");
+    }
+  });
+
   it("lists the steps in flow order by label", async () => {
     open();
     expect(await stepNames()).toEqual(["Start", "Lists", "End"]);
