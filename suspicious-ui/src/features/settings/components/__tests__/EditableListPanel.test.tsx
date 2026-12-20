@@ -536,4 +536,19 @@ describe("EditableListPanel value validation", () => {
     await user.click(screen.getByRole("button", { name: /^add$/i }));
     await waitFor(() => expect(mockAdd).toHaveBeenCalledWith("domains_allow", ["anything", "goes"]));
   });
+
+  it("asks before a file type is allow-listed, naming what it skips", async () => {
+    const user = userEvent.setup();
+    mockList.mockResolvedValue([]);
+    mockAdd.mockResolvedValue({ created: [".iso"] } as never);
+    renderWithProviders(<EditableListPanel section="filetypes_allow" title="Filetypes allowlist" placeholder="Add types" />);
+    await user.type(screen.getByPlaceholderText("Add types"), ".iso");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    const dialog = await screen.findByRole("dialog", { name: "Skip analysis for a file type" });
+    expect(dialog).toHaveTextContent(".iso");
+    expect(dialog).toHaveTextContent(/every file of this type/i);
+    expect(mockAdd).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Skip analysis" }));
+    await waitFor(() => expect(mockAdd).toHaveBeenCalledWith("filetypes_allow", [".iso"]));
+  });
 });

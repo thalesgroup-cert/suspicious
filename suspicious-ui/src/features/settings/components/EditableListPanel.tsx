@@ -345,6 +345,8 @@ export function EditableListPanel({
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
   // Count captured when the dialog opens so its text does not change while it fades out.
   const [confirmBulk, setConfirmBulk] = React.useState<number | null>(null);
+  // An allow-listed file type switches analysis off for every such file, so it is confirmed first.
+  const [pendingType, setPendingType] = React.useState<{ label: string; add: () => void } | null>(null);
   const [bulkRunning, setBulkRunning] = React.useState(false);
   const [bulkStatus, setBulkStatus] = React.useState<string | null>(null);
   // Snackbar keys already being undone: a fast double click must not re-add twice.
@@ -452,6 +454,9 @@ export function EditableListPanel({
     onError: () => enqueueSnackbar("Failed to import file.", { variant: "error" }),
   });
 
+  const addAfterConfirm = (label: string, add: () => void) =>
+    section === "filetypes_allow" ? setPendingType({ label, add }) : add();
+
   const items = React.useMemo(() => listQuery.data ?? [], [listQuery.data]);
   const filtered = React.useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -529,7 +534,7 @@ export function EditableListPanel({
       <AddBar
         title={title}
         placeholder={placeholder}
-        onAdd={(values) => addMutation.mutate(values)}
+        onAdd={(values) => addAfterConfirm(values.join(", "), () => addMutation.mutate(values))}
         loading={addMutation.isPending}
         validate={validate}
         valueLabel={valueLabel}
@@ -573,7 +578,7 @@ export function EditableListPanel({
             accept={fileAccept}
             onChange={(e) => {
               const f = e.target.files?.[0];
-              if (f) importMutation.mutate(f);
+              if (f) addAfterConfirm(`the types in ${f.name}`, () => importMutation.mutate(f));
               e.currentTarget.value = "";
             }}
           />
@@ -640,6 +645,14 @@ export function EditableListPanel({
       )}
 
       <ListHistory section={section} />
+
+      <ConfirmDialog
+        open={pendingType !== null} destructive
+        title="Skip analysis for a file type" confirmLabel="Skip analysis"
+        body={`Allow-list ${pendingType?.label ?? ""}? Every file of this type will be treated as safe and skip analysis, whatever it contains.`}
+        onCancel={() => setPendingType(null)}
+        onConfirm={() => { pendingType?.add(); setPendingType(null); }}
+      />
 
       <ConfirmDialog
         open={confirmBulk !== null}
