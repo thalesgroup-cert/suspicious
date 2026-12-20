@@ -348,6 +348,9 @@ export function InvestigationOverview({
                   ))}
                 </Select>
               </FormControl>
+              <Typography variant="body2" color="text.secondary">
+                Saving replaces the current verdict and clears its explanation. The search index and SIEM are updated, and the reporter may be emailed.
+              </Typography>
               <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap>
                 <Button variant="contained" startIcon={editMutation.isPending ? <CircularProgress size={13} color="inherit" /> : <SaveOutlined />}
                   disabled={!canSave}

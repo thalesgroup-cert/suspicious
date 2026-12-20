@@ -392,6 +392,7 @@ describe("InvestigationDrawer - overview", () => {
   it("the override panel sits after the reporter's context and before the artifact", () => {
     const d = details({ challenge_proposed_result: "Safe", reporter_note: "n" });
     renderWithProviders(<InvestigationDrawer {...props({ detailsQuery: loaded(d), editMode: true, editScore: "6", editConfidence: "70", editClassification: "SUSPICIOUS" })} />);
+    expect(screen.getByText(/replaces the current verdict and clears its explanation/i)).toHaveTextContent(/search index and SIEM are updated, and the reporter may be emailed/i);
     const h = headings();
     expect(h.indexOf("Verdict override")).toBe(h.indexOf("Reporter's context") + 1);
     expect(h.indexOf("Artifact")).toBe(h.indexOf("Verdict override") + 1);
