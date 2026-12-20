@@ -64,8 +64,6 @@ import {
 import {
   apiErrorText,
   initials,
-  readLocalProfile,
-  writeLocalProfile,
 } from "@/features/profile/utils";
 import { can } from "@/api/permissions";
 
@@ -421,25 +419,19 @@ export default function ProfilePage() {
   if (profileData !== prevProfileData) {
     setPrevProfileData(profileData);
     if (profileData) {
-      setWantsAck(!!profileData.wants_acknowledgement);
-      setWantsResults(!!profileData.wants_results);
-      const t = (profileData.theme as ThemeName) ?? ("light" as ThemeName);
-      setPickedTheme(t);
-      setAutoSeasonal(!!profileData.auto_seasonal);
-      setAvatarStyle(profileData.avatar?.style ?? "");
-      setAvatarSeed(profileData.avatar?.seed ?? "");
-      setAvatarUrl(profileData.avatar?.url ?? undefined);
-      setAvatarOptions(profileData.avatar?.options ?? {});
-    }
-  }
-
-  const [localHydrated, setLocalHydrated] = React.useState(false);
-  if (!localHydrated) {
-    setLocalHydrated(true);
-    const lp = readLocalProfile();
-    if (lp) {
-      if (typeof lp.wants_acknowledgement === "boolean") setWantsAck(lp.wants_acknowledgement);
-      if (typeof lp.wants_results === "boolean") setWantsResults(lp.wants_results);
+      // Only what changed on the server is copied, so a save in one section keeps the unsaved choices of the others.
+      const prev = prevProfileData;
+      const changed = (key: keyof UserProfile) => !prev || prev[key] !== profileData[key];
+      if (changed("wants_acknowledgement")) setWantsAck(!!profileData.wants_acknowledgement);
+      if (changed("wants_results")) setWantsResults(!!profileData.wants_results);
+      if (changed("theme")) setPickedTheme((profileData.theme as ThemeName) ?? ("light" as ThemeName));
+      if (changed("auto_seasonal")) setAutoSeasonal(!!profileData.auto_seasonal);
+      if (changed("avatar")) {
+        setAvatarStyle(profileData.avatar?.style ?? "");
+        setAvatarSeed(profileData.avatar?.seed ?? "");
+        setAvatarUrl(profileData.avatar?.url ?? undefined);
+        setAvatarOptions(profileData.avatar?.options ?? {});
+      }
     }
   }
 
@@ -491,12 +483,6 @@ export default function ProfilePage() {
   // ── Save / reset ─────────────────────────────────────────────────────────
 
   function savePreferences() {
-    writeLocalProfile({ wants_acknowledgement: wantsAck, wants_results: wantsResults });
-    queryClient.setQueryData<UserProfile>(["profile"], (prev) => ({
-      ...(prev ?? baseProfile as UserProfile),
-      wants_acknowledgement: wantsAck,
-      wants_results: wantsResults,
-    }));
     prefMutation.mutate({ wants_acknowledgement: wantsAck, wants_results: wantsResults });
   }
 
@@ -521,10 +507,6 @@ export default function ProfilePage() {
       avatarStyle && avatarSeed
         ? { style: avatarStyle, seed: avatarSeed, ...(hasOptions ? { options: avatarOptions } : {}) }
         : {};
-    queryClient.setQueryData<UserProfile>(["profile"], (prev) => ({
-      ...(prev ?? baseProfile as UserProfile),
-      avatar: avatar as UserProfile["avatar"],
-    }));
     appearanceMutation.mutate({ avatar: avatar as any });
   }
 

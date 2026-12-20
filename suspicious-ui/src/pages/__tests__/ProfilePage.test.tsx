@@ -80,6 +80,37 @@ describe("ProfilePage - Test Suite", () => {
     expect(screen.queryByText("Standard")).not.toBeInTheDocument();
   });
 
+  describe("a failed save", () => {
+    it("leaves preferences marked unsaved and keeps the choice", async () => {
+      localStorage.clear();
+      vi.mocked(updatePreferences).mockRejectedValue(new Error("down"));
+      renderWithProviders(<ProfilePage />, { initialPath: "/profile" });
+      await waitFor(() => expect(screen.getAllByRole("switch")[0]).toBeChecked(), { timeout: 5000 });
+      await userEvent.click(screen.getAllByRole("switch")[0]);
+      await userEvent.click(screen.getAllByRole("button", { name: /^save/i })[0]);
+
+      expect(await screen.findByText(/preferences api failed/i)).toBeInTheDocument();
+      expect(screen.getAllByRole("switch")[0]).not.toBeChecked();
+      expect(screen.getByText("Unsaved preference changes")).toBeInTheDocument();
+    });
+
+    it("keeps an unsaved theme preview when preferences are saved", async () => {
+      localStorage.clear();
+      vi.mocked(updatePreferences).mockResolvedValue({ ...fixtureProfile, wants_results: false });
+      renderWithProviders(<ProfilePage />, { initialPath: "/profile" });
+      await userEvent.click(await screen.findByText("Theme and UI style", {}, { timeout: 5000 }));
+      await userEvent.click(screen.getByRole("switch"));
+      await userEvent.click(screen.getByText("Notifications and feedback"));
+      await userEvent.click(screen.getAllByRole("switch")[1]);
+      await userEvent.click(screen.getAllByRole("button", { name: /^save/i })[0]);
+      await screen.findByText("Preferences saved.");
+
+      await userEvent.click(screen.getByText("Theme and UI style"));
+      expect(screen.getByRole("switch")).toBeChecked();
+      expect(screen.getByText("unsaved")).toBeInTheDocument();
+    });
+  });
+
   describe("saved theme label", () => {
     beforeEach(() => localStorage.clear());
     const openAppearance = async () =>
