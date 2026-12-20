@@ -1,4 +1,5 @@
 import * as React from "react";
+import { readableOnTint } from "@/shared/lib/contrast";
 import {
   Alert,
   Box,
@@ -97,7 +98,7 @@ function ToggleRow({
       <Box sx={{
         width: 40, height: 40, borderRadius: 2.5,
         display: "grid", placeItems: "center", flexShrink: 0,
-        background: checked ? alpha(color, 0.12) : alpha(theme.palette.action.hover, 0.5),
+        background: checked ? alpha(color, 0.12) : theme.palette.action.hover,
         border: `1px solid ${checked ? alpha(color, 0.28) : alpha(theme.palette.divider, isDark ? 0.14 : 0.5)}`,
         transition: "all .2s ease",
         "& svg": { fontSize: 20, color: checked ? color : theme.palette.text.secondary, transition: "color .2s ease" },
@@ -118,7 +119,7 @@ function ToggleRow({
           label={checked ? "On" : "Off"}
           sx={{
             fontWeight: 900, fontSize: 11, height: 22,
-            bgcolor: checked ? alpha(color, 0.12) : alpha(theme.palette.action.hover, 0.6),
+            bgcolor: checked ? alpha(color, 0.12) : "action.hover",
             color: checked ? color : "text.secondary",
             border: `1px solid ${checked ? alpha(color, 0.3) : alpha(theme.palette.divider, 0.4)}`,
             transition: "all .2s ease",
@@ -319,7 +320,8 @@ function AppearancePanel({
               icon={<DoneOutlined sx={{ fontSize: "12px !important" }} />}
               label="saved"
               sx={{
-                height: 20, bgcolor: alpha(statusColors.done.main, 0.1), color: statusColors.done.main,
+                height: 20, bgcolor: alpha(statusColors.done.main, 0.1),
+                color: readableOnTint(statusColors.done.main, statusColors.done.main, 0.1, [theme.palette.background.paper, theme.palette.background.default]),
                 border: `1px solid ${alpha(statusColors.done.main, 0.25)}`,
                 fontWeight: 800, "& .MuiChip-label": { px: 0.75, fontSize: 11 },
               }}

@@ -760,9 +760,9 @@ export default function InvestigationPage() {
                         <Chip label={r.type} size="small" variant="outlined" sx={{ fontSize: 11 }} />
                       </TableCell>
 
-                      <TableCell sx={{ maxWidth: 280 }}>
+                      <TableCell sx={{ minWidth: 200, maxWidth: 280 }}>
                         <Stack direction="row" spacing={0.5} sx={{ alignItems: "center", minWidth: 0 }} >
-                          <Typography variant="body2" noWrap title={r.reporter_email || undefined} sx={{ minWidth: 0 }}>
+                          <Typography variant="body2" title={r.reporter_email || undefined} sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
                             {r.reporter_email ?? "—"}
                           </Typography>
                           {r.reporter_email ? (

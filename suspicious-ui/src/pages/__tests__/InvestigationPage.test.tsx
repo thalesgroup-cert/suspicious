@@ -1,3 +1,4 @@
+import { page } from "@vitest/browser/context";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
@@ -1414,5 +1415,23 @@ describe("InvestigationPage", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(/failed to challenge/i);
       expect(screen.getByRole("dialog", { name: /challenge/i })).toBeInTheDocument();
     });
+  });
+});
+
+describe("InvestigationPage reporter column", () => {
+  it("shows a long address whole in the Cyber theme", async () => {
+    localStorage.setItem("suspicious.theme", "cyber");
+    await page.viewport(1400, 900);
+    try {
+      const reporter = "firstname.lastname-reporting@subsidiary.example.test";
+      vi.mocked(getMe).mockResolvedValue(mockMe as never);
+      vi.mocked(getAllInvestigations).mockResolvedValue({ ...mockListResponse, results: [{ ...mockRow, reporter_email: reporter }] } as never);
+      renderWithProviders(<InvestigationPage />, { initialPath: "/investigation" });
+      const cell = await screen.findByText(reporter, {}, { timeout: 5000 });
+      expect(cell.scrollWidth).toBeLessThanOrEqual(cell.clientWidth);
+    } finally {
+      localStorage.removeItem("suspicious.theme");
+      await page.viewport(414, 896);
+    }
   });
 });

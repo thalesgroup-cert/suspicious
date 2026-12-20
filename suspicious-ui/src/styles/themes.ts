@@ -304,7 +304,7 @@ function mkLight(opts: {
       success: { main: opts.success ?? "#067647" },
       warning: { main: opts.warning ?? "#B54708" },
       error: { main: opts.error ?? "#D92D20" },
-      text: { primary: textPrimary, secondary: alpha(textPrimary, 0.7) },
+      text: { primary: textPrimary, secondary: alpha(textPrimary, 0.7), disabled: alpha(textPrimary, 0.64) },
     },
     components: {
       ...base.components,
@@ -1572,6 +1572,8 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
             outline: "3px solid #FFD600 !important",
             outlineOffset: "2px !important",
           },
+          // Switches and checkboxes focus a hidden input: the ring has to go on the control around it.
+          ".MuiButtonBase-root.Mui-focusVisible": { outline: "3px solid #FFD600 !important" },
           "*, *::before, *::after": { outlineColor: "#FFD600 !important" },
           "::selection": { backgroundColor: "#FFD600", color: "#000000" },
           "@media (forced-colors: active)": {
@@ -2901,7 +2903,7 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
       info:      { main: "#37D6C7" },
       success:   { main: "#2DE39A" },
       warning:   { main: "#F2C94C" },
-      error:     { main: "#E1061B" },
+      error:     { main: "#FF6B6B" }, // not the primary red: Delete must not look like a primary action
       text: { primary: "#EDEDED", secondary: alpha("#EDEDED", 0.7) },
     },
     components: {

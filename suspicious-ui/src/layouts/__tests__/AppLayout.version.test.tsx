@@ -1,3 +1,4 @@
+import { themes } from "@/styles/themes";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { screen } from "@testing-library/react";
 import { renderWithProviders } from "@/test/utils";
@@ -35,6 +36,16 @@ describe("AppLayout version", () => {
     const label = await screen.findByTestId("app-version", undefined, { timeout: 5000 });
     expect(label.getAttribute("title")).toBe("Suspicious v1.10.0");
     expect(label.textContent).toMatch(/1\.10\.0/);
+  });
+
+  it("is not drawn in the disabled colour, which is too faint to read", async () => {
+    vi.mocked(getMe).mockResolvedValue({ ...fixtureMe, version: "dev" });
+    renderWithProviders(<AppLayout />);
+    const label = await screen.findByTestId("app-version", undefined, { timeout: 5000 });
+    const probe = document.body.appendChild(document.createElement("i"));
+    probe.style.color = themes.light.palette.text.secondary;
+    expect(getComputedStyle(label).color).toBe(getComputedStyle(probe).color);
+    probe.remove();
   });
 
   it("shows nothing when the server sends no version", async () => {
