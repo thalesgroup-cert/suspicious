@@ -19,6 +19,7 @@ const conn = (name: string, enabled: boolean, ok: boolean | null) => ({
   name,
   enabled,
   last_health_ok: ok,
+  status: enabled ? "connected" : "disabled",
 });
 
 describe("StatusStrip", () => {
@@ -27,7 +28,7 @@ describe("StatusStrip", () => {
     vi.mocked(getFeederStatus).mockResolvedValue({ enabled: true });
     vi.mocked(getFeederHealth).mockResolvedValue({ online: true, last_successful_poll: null, emails_processed_total: 0, errors_total: 0, stale_seconds: 0, stale: false, checked_at: 0, error: null });
     vi.mocked(listConnectors).mockResolvedValue({
-      connectors: [conn("a", true, true), conn("b", true, false), conn("c", false, null)],
+      connectors: [conn("a", true, true), conn("b", true, false), conn("c", false, null), conn("d", false, false)],
       load_errors: {},
     } as never);
     vi.mocked(listAnalyzers).mockResolvedValue([
@@ -40,10 +41,10 @@ describe("StatusStrip", () => {
   it("renders the three facts, each linking to its section", async () => {
     renderWithProviders(<StatusStrip />);
     expect(await screen.findByText("Enabled")).toBeInTheDocument();
-    expect(await screen.findByText("2 of 3 enabled, 1 unhealthy")).toBeInTheDocument();
+    expect(await screen.findByText("2 of 4 enabled, 1 unhealthy")).toBeInTheDocument();
     expect(await screen.findByText("2 of 3 active")).toBeInTheDocument();
     const hrefs = screen.getAllByRole("link").map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["/settings/email_feeder", "/settings/connectors", "/settings/scoring"]);
+    expect(hrefs).toEqual(["/settings/email_feeder", "/settings/connectors?status=unhealthy", "/settings/scoring"]);
   });
 
   it("says disabled when the feeder is disabled", async () => {

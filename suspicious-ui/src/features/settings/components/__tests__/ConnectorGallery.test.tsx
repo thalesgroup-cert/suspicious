@@ -353,4 +353,14 @@ describe("selected status chip", () => {
     const fill = flatten(getComputedStyle(chip).backgroundColor, themes[name].palette.background.paper);
     expect(contrastRatio(flatten(getComputedStyle(chip).color, fill), fill)).toBeGreaterThanOrEqual(4.5);
   });
+
+  it("opens on the filter named in the address", () => {
+    renderWithProviders(
+      <ConnectorGallery connectors={[make("misp"), make("thehive", { last_health_ok: false })]}
+        loadErrors={{}} loading={false} error={false} onRetry={() => {}} onConfigure={() => {}} />,
+      { initialPath: "/settings/connectors?status=unhealthy" },
+    );
+    expect(screen.getAllByText("thehive").length).toBeGreaterThan(0);
+    expect(screen.queryByText("misp")).not.toBeInTheDocument();
+  });
 });

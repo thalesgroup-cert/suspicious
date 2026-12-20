@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { Alert, Box, Button, Chip, FormControlLabel, InputAdornment, Skeleton, Stack, Switch, TextField, Typography } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
 import SearchOutlined from "@mui/icons-material/SearchOutlined";
@@ -74,7 +75,10 @@ export function ConnectorGallery({
   const fill = flatten(text.primary, background.paper);
   const pill = { fill, label: contrastRatio(fill, common.white) >= contrastRatio(fill, common.black) ? common.white : common.black };
   const [q, setQ] = useState("");
-  const [status, setStatus] = useState<StatusFilter>("all");
+  const [params] = useSearchParams();
+  const [status, setStatus] = useState<StatusFilter>(
+    () => CHIPS.find((c) => c.value === params.get("status"))?.value ?? "all",
+  );
   const [grouped, setGrouped] = useState(false);
   // Test results live here, above the filter, so they survive a tile being filtered out or regrouped.
   const [results, setResults] = useState<Record<string, TestResult | null>>({});

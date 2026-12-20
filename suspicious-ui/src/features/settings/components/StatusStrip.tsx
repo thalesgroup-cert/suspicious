@@ -6,6 +6,7 @@ import { Link } from "react-router";
 
 import { getFeederStatus, listAnalyzers } from "@/features/settings/api";
 import { listConnectors } from "@/features/settings/components/connectors";
+import { statusCounts } from "@/features/settings/connectorFilter";
 import type { SectionKey } from "@/features/settings/components/sections";
 import { feederHealthStatus, useFeederHealth } from "@/features/settings/useFeederHealth";
 import { StatusLabel } from "@/features/settings/components/StatusLabel";
@@ -18,7 +19,7 @@ function Cell({
   value,
   extra,
 }: {
-  to: SectionKey;
+  to: SectionKey | `${SectionKey}?${string}`;
   label: string;
   loading: boolean;
   failed: boolean;
@@ -65,7 +66,8 @@ export function StatusStrip() {
   const analyzers = useQuery({ queryKey: ["settings", "scoring"], queryFn: listAnalyzers, retry: false });
 
   const list = connectors.data?.connectors ?? [];
-  const unhealthy = list.filter((c) => c.last_health_ok === false).length;
+  // Counted as the gallery counts, so the number and the filter it opens agree.
+  const { unhealthy } = statusCounts(list);
   const enabled = list.filter((c) => c.enabled).length;
   const all = analyzers.data ?? [];
 
@@ -80,7 +82,7 @@ export function StatusStrip() {
         extra={<StatusLabel size="small" tone={healthStatus.tone} label={healthStatus.label} />}
       />
       <Cell
-        to="connectors"
+        to={unhealthy ? "connectors?status=unhealthy" : "connectors"}
         label="Connectors"
         loading={connectors.isPending}
         failed={connectors.isError}
