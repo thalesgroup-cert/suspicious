@@ -127,6 +127,10 @@ describe("WatchRulesPanel", () => {
     await user.click(await screen.findByRole("switch", { name: "Enable Falcon" }));
     await waitFor(() => expect(updateWatchRule).toHaveBeenCalledWith(1, { enabled: false }));
     await user.click(screen.getByRole("button", { name: "Delete Falcon" }));
+    const dialog = await screen.findByRole("dialog", { name: "Delete rule" });
+    expect(dialog).toHaveTextContent("Falcon");
+    expect(deleteWatchRule).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Delete rule" }));
     await waitFor(() => expect(deleteWatchRule).toHaveBeenCalled());
   });
 });

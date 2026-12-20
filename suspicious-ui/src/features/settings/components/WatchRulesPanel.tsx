@@ -10,6 +10,7 @@ import {
   WATCH_FIELDS, createWatchRule, deleteWatchRule, listWatchRules, testWatchRule, updateWatchRule,
   type WatchCondition, type WatchField, type WatchRule, type WatchRuleInput, type WatchRuleTry,
 } from "@/features/settings/api";
+import { ConfirmDialog } from "@/features/settings/components/ConfirmDialog";
 import { EmptyList } from "@/features/settings/components/cards";
 
 const KEY = ["settings", "watch-rules"];
@@ -74,6 +75,7 @@ export function WatchRulesPanel() {
   const [more, setMore] = React.useState<WatchCondition[]>([]);
   const [join, setJoin] = React.useState<"all" | "any">("all");
   const [caseNumber, setCaseNumber] = React.useState("");
+  const [deleting, setDeleting] = React.useState<WatchRule | null>(null);
 
   const written = { ...first, ...(more.length ? { conditions: { join, more } } : {}) };
   const complete = [first, ...more].every((c) => c.pattern.trim());
@@ -189,13 +191,20 @@ export function WatchRulesPanel() {
             </Typography>
             <IconButton
               size="small" title="Delete" aria-label={`Delete ${r.name}`}
-              disabled={remove.isPending} onClick={() => remove.mutate(r)} sx={{ color: "error.main" }}
+              disabled={remove.isPending} onClick={() => setDeleting(r)} sx={{ color: "error.main" }}
             >
               <DeleteOutlined sx={{ fontSize: 16 }} />
             </IconButton>
           </Stack>
         ))}
       </Box>
+
+      <ConfirmDialog
+        open={deleting !== null} destructive title="Delete rule" confirmLabel="Delete rule"
+        body={`Delete the watch rule "${deleting?.name ?? ""}"? This cannot be undone.`}
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => { if (deleting) remove.mutate(deleting); setDeleting(null); }}
+      />
     </Stack>
   );
 }
