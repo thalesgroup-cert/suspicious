@@ -75,7 +75,9 @@ export function WatchRulesPanel() {
   const [more, setMore] = React.useState<WatchCondition[]>([]);
   const [join, setJoin] = React.useState<"all" | "any">("all");
   const [caseNumber, setCaseNumber] = React.useState("");
+  // The rule stays after the dialog closes, so its name does not blank out during the fade.
   const [deleting, setDeleting] = React.useState<WatchRule | null>(null);
+  const [asking, setAsking] = React.useState(false);
 
   const written = { ...first, ...(more.length ? { conditions: { join, more } } : {}) };
   const complete = [first, ...more].every((c) => c.pattern.trim());
@@ -191,7 +193,7 @@ export function WatchRulesPanel() {
             </Typography>
             <IconButton
               size="small" title="Delete" aria-label={`Delete ${r.name}`}
-              disabled={remove.isPending} onClick={() => setDeleting(r)} sx={{ color: "error.main" }}
+              disabled={remove.isPending} onClick={() => { setDeleting(r); setAsking(true); }} sx={{ color: "error.main" }}
             >
               <DeleteOutlined sx={{ fontSize: 16 }} />
             </IconButton>
@@ -200,10 +202,10 @@ export function WatchRulesPanel() {
       </Box>
 
       <ConfirmDialog
-        open={deleting !== null} destructive title="Delete rule" confirmLabel="Delete rule"
+        open={asking} destructive title="Delete rule" confirmLabel="Delete rule"
         body={`Delete the watch rule "${deleting?.name ?? ""}"? This cannot be undone.`}
-        onCancel={() => setDeleting(null)}
-        onConfirm={() => { if (deleting) remove.mutate(deleting); setDeleting(null); }}
+        onCancel={() => setAsking(false)}
+        onConfirm={() => { if (asking && deleting) remove.mutate(deleting); setAsking(false); }}
       />
     </Stack>
   );

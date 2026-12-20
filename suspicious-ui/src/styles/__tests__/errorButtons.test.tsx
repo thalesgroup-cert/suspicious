@@ -27,4 +27,33 @@ describe("error buttons", () => {
     });
     expect(wrong).toEqual([]);
   });
+
+  it("are the same size as the buttons beside them", () => {
+    const wrong = Object.entries(themes).flatMap(([name, theme]) => {
+      const { unmount } = render(
+        <ThemeProvider theme={theme}>
+          {(["text", "outlined", "contained"] as const).flatMap((variant) => [
+            // Some themes give only the primary filled button a border of its own, so compare with another.
+            <Button key={variant} variant={variant} color="success">same {variant}</Button>,
+            <Button key={`${variant} error`} variant={variant} color="error">bad  {variant}</Button>,
+          ])}
+        </ThemeProvider>,
+      );
+      const bad = ["text", "outlined", "contained"].filter((v) => {
+        const height = (start: string) => screen.getByRole("button", { name: new RegExp(`^${start} +${v}$`) }).offsetHeight;
+        return height("same") !== height("bad");
+      }).map((v) => `${name} ${v}`);
+      unmount();
+      return bad;
+    });
+    expect(wrong).toEqual([]);
+  });
+
+  it("keep what a theme does on hover besides colour", () => {
+    const style = themes.high_contrast.components?.MuiButton?.styleOverrides?.text as (p: unknown) => Record<string, unknown>;
+    const own = style({ ownerState: {} })["&:hover"] as Record<string, unknown>;
+    expect(own.textDecoration).toBeDefined();
+    const forError = style({ ownerState: { color: "error" } })["&:hover"] as Record<string, unknown>;
+    expect(forError.textDecoration).toBe(own.textDecoration);
+  });
 });

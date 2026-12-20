@@ -5000,7 +5000,17 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
 
 // Many themes colour their buttons without looking at `color`, which repainted color="error" ones
 // (Delete, Discard, Remove) like any other. For those, drop the theme's colours and keep its shape.
-const PAINT = ["color", "backgroundColor", "backgroundImage", "border", "borderColor", "boxShadow", "&:hover"];
+const PAINT = ["color", "backgroundColor", "backgroundImage", "borderColor", "boxShadow"];
+
+function unpaint(style: object, edge: string): object {
+  return Object.fromEntries(Object.entries(style).flatMap(([key, value]): [string, unknown][] => {
+    if (PAINT.includes(key)) return [];
+    if (key === "&:hover") return [[key, unpaint(value as object, edge)]];
+    // The border gives the button its size, so it stays and only changes colour.
+    if (key === "border") return [[key, value], ["borderColor", edge]];
+    return [[key, value]];
+  }));
+}
 
 for (const theme of Object.values(themes)) {
   const button = theme.components?.MuiButton;
@@ -5009,10 +5019,10 @@ for (const theme of Object.values(themes)) {
   for (const slot of ["root", "text", "outlined"]) {
     const style = overrides[slot];
     if (!style) continue;
-    overrides[slot] = (props: { ownerState: { color?: string } }) => {
+    overrides[slot] = (props: { ownerState: { color?: string; variant?: string } }) => {
       const own = typeof style === "function" ? style(props) : style;
       if (props.ownerState.color !== "error") return own;
-      return Object.fromEntries(Object.entries(own as object).filter(([key]) => !PAINT.includes(key)));
+      return unpaint(own as object, props.ownerState.variant === "contained" ? "transparent" : "currentColor");
     };
   }
   theme.components = { ...theme.components, MuiButton: { ...button, styleOverrides: overrides } };
