@@ -3786,11 +3786,11 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
   summer: mkLight({
     bg: "#FFFBEA",
     paper: "#FFFFFF",
-    primary: "#D97706",
+    primary: "#B45309",
     secondary: "#DC2626",
     info: "#0369A1",
     success: "#15803D",
-    warning: "#D97706",
+    warning: "#B45309",
     error: "#DC2626",
     text: "#1A1000",
     components: {

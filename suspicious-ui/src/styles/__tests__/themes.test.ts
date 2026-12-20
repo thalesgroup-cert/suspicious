@@ -2,6 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { themes, edge, type ThemeName } from "@/styles/themes";
 import { createTheme, alpha } from "@mui/material/styles";
+import { contrastRatio } from "@/shared/lib/contrast";
 
 const FIRST_FAMILY: Partial<Record<ThemeName, string>> = {
   light: "Inter Variable",
@@ -87,5 +88,15 @@ describe("chips", () => {
       return JSON.stringify(resolved ?? {}).includes("nth-of-type");
     });
     expect(positional.map(([name]) => name)).toEqual([]);
+  });
+});
+
+describe("summer orange", () => {
+  it("is readable as text on the page and on cards", () => {
+    const { primary, warning, background } = themes.summer.palette;
+    for (const colour of [primary.main, warning.main]) {
+      expect(contrastRatio(colour, background.paper)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(colour, background.default)).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });
