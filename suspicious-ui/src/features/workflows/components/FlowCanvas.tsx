@@ -6,6 +6,8 @@ import { Autocomplete, Box, TextField, useTheme } from "@mui/material";
 import type { PathStop } from "@/features/investigation/api";
 
 import type { CheckInfo, Problem } from "../api";
+import { graphColours } from "../graphColours";
+import { ensureContrast } from "@/shared/lib/contrast";
 import { connect, placeBlock, toFlow, type BlockData } from "../flow";
 import type { Definition } from "../model";
 import { stepLabel } from "../steps";
@@ -34,6 +36,7 @@ const edgeTypes = { add: AddEdge };
 /** The definition as a graph. It holds no copy: every edit goes through `edit`, and the picture is redrawn from the definition. */
 export default function FlowCanvas({ definition, checks, problems, selected, readOnly, maxBlocks, edit, onSelect, onRefused, trace }: Props) {
   const theme = useTheme();
+  const colours = graphColours(theme);
   const [edge, setEdge] = React.useState<string | null>(null);
   const [drop, setDrop] = React.useState<{ top: number; left: number; id: string; way: string } | null>(null);
   const root = React.useRef<HTMLDivElement>(null);
@@ -51,9 +54,11 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
     };
     return {
       ...e, type: "add", data: { ...e.data, add }, selected: e.id === edge,
+      // the route colours are fixed; lift them off a canvas they would sink into
+      ...(e.style?.stroke ? { style: { ...e.style, stroke: ensureContrast(e.style.stroke, colours.canvas, 3) } } : {}),
       hidden: quiet && e.source !== selected && e.id !== edge,
     };
-  }), [flow, edge, selected, readOnly, full, definition, checks]);
+  }), [flow, edge, selected, readOnly, full, definition, checks, colours.canvas]);
 
   const onNodesChange = (changes: NodeChangeset<Node<BlockData>>) => {
     for (const c of changes) if (c.type === "select" && c.selected) { setEdge(null); onSelect(c.id); }
@@ -86,7 +91,12 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
           onSelect(found.id);
           void instance.current?.fitView({ nodes: [{ id: found.id }], maxZoom: 1, duration: 300 });
         }} />
-      <Box ref={root} role="region" aria-label="Workflow graph" sx={{ height: "max(520px, calc(100vh - 280px))", border: 1, borderColor: "divider", borderRadius: 1 }}>
+      <Box ref={root} role="region" aria-label="Workflow graph" sx={{ height: "max(520px, calc(100vh - 280px))", border: 1, borderColor: "divider", borderRadius: 1,
+        "& .react-flow": {
+          "--xy-background-color": colours.canvas, "--xy-edge-stroke": colours.line,
+          "--xy-minimap-background-color": colours.map, "--xy-minimap-node-background-color": colours.box,
+        },
+      }}>
         <ReactFlow
           nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView minZoom={0.1} forceColorMode={theme.palette.mode}
           nodesDraggable={false} nodesConnectable={!readOnly} deleteKeyCode={readOnly ? null : "Delete"}
