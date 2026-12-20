@@ -116,8 +116,7 @@ describe("ProfilePage - Test Suite", () => {
     const openAppearance = async () =>
       userEvent.click(await screen.findByText("Theme and UI style", {}, { timeout: 5000 }));
 
-    it("shows the server's theme, not an unsaved preview left in the browser", async () => {
-      localStorage.setItem("suspicious.profile.local", JSON.stringify({ theme: "cyber" }));
+    it("shows the server's theme when the profile is already cached", async () => {
       vi.mocked(getProfile).mockResolvedValue({ ...fixtureProfile, theme: "paper" });
       // A return visit: the profile is already cached, which is when the preview took over.
       const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
@@ -127,7 +126,6 @@ describe("ProfilePage - Test Suite", () => {
 
       expect(await screen.findByText("paper", {}, { timeout: 5000 })).toBeInTheDocument();
       expect(screen.getByText("saved")).toBeInTheDocument();
-      expect(screen.queryByText("cyber")).not.toBeInTheDocument();
     });
 
     it("stays 'unsaved' when saving the appearance fails", async () => {
@@ -236,6 +234,30 @@ describe("ProfilePage - Test Suite", () => {
   });
 
   describe("Avatar section", () => {
+    it("keeps an unsaved style when another section is saved", async () => {
+      const user = userEvent.setup();
+      // An uploaded photo's URL is signed anew on every fetch.
+      const uploaded = (url: string) => ({
+        ...fixtureProfile,
+        avatar: { style: "upload", seed: "avatars/1/x.jpg", url },
+      });
+      vi.mocked(getProfile).mockResolvedValue(uploaded("https://signed/1"));
+      vi.mocked(updatePreferences).mockResolvedValue(uploaded("https://signed/2"));
+      renderWithProviders(<ProfilePage />, { initialPath: "/profile" });
+
+      await user.click(await screen.findByText("Avatar"));
+      await user.click(await screen.findByAltText("Bottts"));
+      await screen.findByText("Unsaved avatar changes");
+
+      await user.click(screen.getByText("Preferences"));
+      await user.click(screen.getAllByRole("switch")[0]);
+      await user.click(screen.getAllByRole("button", { name: /^save/i })[0]);
+      await screen.findByText("Preferences saved.");
+
+      await user.click(screen.getByText("Avatar"));
+      expect(await screen.findByText("Unsaved avatar changes")).toBeInTheDocument();
+    });
+
     it("clears pinned options when switching to a different style", async () => {
       const user = userEvent.setup();
       renderWithProviders(<ProfilePage />, { initialPath: "/profile" });

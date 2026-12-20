@@ -75,10 +75,16 @@ export function ConnectorGallery({
   const fill = flatten(text.primary, background.paper);
   const pill = { fill, label: contrastRatio(fill, common.white) >= contrastRatio(fill, common.black) ? common.white : common.black };
   const [q, setQ] = useState("");
-  const [params] = useSearchParams();
-  const [status, setStatus] = useState<StatusFilter>(
-    () => CHIPS.find((c) => c.value === params.get("status"))?.value ?? "all",
-  );
+  // The filter lives in the address, so a link to it also works while the gallery is already open.
+  const [params, setParams] = useSearchParams();
+  const status: StatusFilter = CHIPS.find((c) => c.value === params.get("status"))?.value ?? "all";
+  const setStatus = (value: StatusFilter) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (value === "all") next.delete("status");
+      else next.set("status", value);
+      return next;
+    }, { replace: true });
   const [grouped, setGrouped] = useState(false);
   // Test results live here, above the filter, so they survive a tile being filtered out or regrouped.
   const [results, setResults] = useState<Record<string, TestResult | null>>({});

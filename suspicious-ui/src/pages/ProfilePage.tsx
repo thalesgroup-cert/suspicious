@@ -426,10 +426,13 @@ export default function ProfilePage() {
       if (changed("wants_results")) setWantsResults(!!profileData.wants_results);
       if (changed("theme")) setPickedTheme((profileData.theme as ThemeName) ?? ("light" as ThemeName));
       if (changed("auto_seasonal")) setAutoSeasonal(!!profileData.auto_seasonal);
-      if (changed("avatar")) {
+      // An uploaded photo's URL is signed anew on every fetch, so it is not part of the choice.
+      setAvatarUrl(profileData.avatar?.url ?? undefined);
+      const choice = ({ avatar }: UserProfile) =>
+        JSON.stringify([avatar?.style ?? "", avatar?.seed ?? "", avatar?.options ?? {}]);
+      if (!prev || choice(prev) !== choice(profileData)) {
         setAvatarStyle(profileData.avatar?.style ?? "");
         setAvatarSeed(profileData.avatar?.seed ?? "");
-        setAvatarUrl(profileData.avatar?.url ?? undefined);
         setAvatarOptions(profileData.avatar?.options ?? {});
       }
     }

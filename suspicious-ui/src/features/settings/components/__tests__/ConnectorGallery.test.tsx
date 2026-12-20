@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { Link, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "@vitest/browser/context";
 
@@ -362,5 +363,31 @@ describe("selected status chip", () => {
     );
     expect(screen.getAllByText("thehive").length).toBeGreaterThan(0);
     expect(screen.queryByText("misp")).not.toBeInTheDocument();
+  });
+
+  it("follows the address while mounted, and clearing the filter clears it", async () => {
+    function Probe() {
+      return (
+        <>
+          <Link to="?status=unhealthy">go</Link>
+          <output data-testid="search">{useLocation().search}</output>
+        </>
+      );
+    }
+    renderWithProviders(
+      <>
+        <Probe />
+        <ConnectorGallery connectors={[make("misp"), make("thehive", { last_health_ok: false })]}
+          loadErrors={{}} loading={false} error={false} onRetry={() => {}} onConfigure={() => {}} />
+      </>,
+      { initialPath: "/settings/connectors" },
+    );
+    expect(screen.getByRole("heading", { name: "misp" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("link", { name: "go" }));
+    expect(screen.queryByRole("heading", { name: "misp" })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /^All\s*2$/ }));
+    expect(screen.getByRole("heading", { name: "misp" })).toBeInTheDocument();
+    expect(screen.getByTestId("search").textContent).toBe("");
   });
 });

@@ -549,6 +549,8 @@ describe("EditableListPanel value validation", () => {
     expect(dialog).toHaveTextContent(/every file of this type/i);
     expect(mockAdd).not.toHaveBeenCalled();
     await user.click(screen.getByRole("button", { name: "Skip analysis" }));
+    // Still fading out: its text must not empty itself.
+    expect(dialog).toHaveTextContent(".iso");
     await waitFor(() => expect(mockAdd).toHaveBeenCalledWith("filetypes_allow", [".iso"]));
   });
 });
