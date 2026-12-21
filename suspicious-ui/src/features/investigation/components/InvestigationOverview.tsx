@@ -24,6 +24,7 @@ import { WatcherPreview } from "@/features/submissions/components/WatcherPreview
 import { VerdictExplanation } from "@/features/investigation/VerdictExplanation";
 import { ThreatBadge } from "@/features/investigation/ThreatBadge";
 import { AnalysisHealthBanner } from "@/features/investigation/AnalysisHealthBanner";
+import { plainWords } from "@/features/submissions/utils";
 import { pickClassification, pickConfidence, pickScore } from "@/features/investigation/utils";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
 import MailPreview from "@/shared/components/MailPreview";
@@ -287,10 +288,10 @@ export function InvestigationOverview({
           ) : (
             <Stack direction="row" useFlexGap spacing={0.75} sx={{ flexWrap: "wrap" }}>
               {[
-                classAi || null,
-                `score ${scoreAi ?? "—"}`,
-                `conf ${confAi ?? "—"}%`,
-                ci.category_ai ? `cat ${ci.category_ai}` : null,
+                classAi ? plainWords(String(classAi)) : null,
+                `Score ${scoreAi ?? "—"}`,
+                `Confidence ${confAi ?? "—"}%`,
+                ci.category_ai ? plainWords(String(ci.category_ai)) : null,
               ].filter((l): l is string => !!l).map((label) => (
                 <Chip key={label} size="small" label={label} variant="outlined" sx={{ typography: "caption" }} />
               ))}

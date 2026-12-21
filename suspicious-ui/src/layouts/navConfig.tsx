@@ -28,7 +28,7 @@ export const WORKSPACE_NAV: NavItemConfig[] = [
 
 export const ACCOUNT_NAV: NavItemConfig[] = [
   { to: "/profile",  label: "Profile",  icon: <PersonOutlined /> },
-  { to: "/settings", label: "Settings", icon: <SettingsOutlined />, elevatedOnly: true },
+  { to: "/settings", label: "Settings", icon: <SettingsOutlined />, requiresPermission: "manage_settings" },
   { to: "/about",    label: "About",    icon: <InfoOutlined /> },
 ];
 

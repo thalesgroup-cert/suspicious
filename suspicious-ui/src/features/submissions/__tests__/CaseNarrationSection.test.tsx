@@ -30,3 +30,8 @@ test("model text is shown as text, never as markup", () => {
   expect(container.querySelector("a")).toBeNull();
   expect(screen.getByText(hostile)).toBeInTheDocument();
 });
+
+test("shows the model's markdown markers as plain words", () => {
+  const { container } = render(<CaseNarrationSection narration={{ ...narration, text: "## Verdict\n**Dangerous** mail.\n- asks for payment" }} />);
+  expect(container.textContent).toContain("Verdict\nDangerous mail.\n• asks for payment");
+});

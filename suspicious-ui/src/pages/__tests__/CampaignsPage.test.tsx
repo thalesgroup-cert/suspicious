@@ -67,7 +67,7 @@ describe("CampaignsPage", () => {
     it("has the title and subtitle, and no decorative Live chip", async () => {
       renderWithProviders(<CampaignsPage />, { initialPath: "/campaigns" });
       expect(await screen.findByRole("heading", { level: 1, name: "Campaigns" }, T)).toBeInTheDocument();
-      expect(screen.getByText("Organisation-wide, from the message store.")).toBeInTheDocument();
+      expect(screen.getByText("Organization-wide, from the message store.")).toBeInTheDocument();
       expect(screen.getByText(/messages sharing the same source references \(inferred\)/)).toBeInTheDocument();
       expect(screen.queryByText("Live")).not.toBeInTheDocument();
     });

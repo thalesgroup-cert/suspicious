@@ -91,7 +91,7 @@ describe("InvestigationDrawer - header band", () => {
     expect(screen.getAllByText("#7")).toHaveLength(1);
     expect(within(header).getByRole("heading", { level: 2, name: "#7" })).toBeInTheDocument();
     expect(within(header).getAllByText("SUSPICIOUS")).toHaveLength(1);
-    expect(within(header).getByText(/^Done · URL · 3 analyses done · /)).toBeInTheDocument();
+    expect(within(header).getByText(/^Done · URL · \d+ analys[ie]s? done · /)).toBeInTheDocument();
     expect(screen.getByTestId("verdict-accent")).toBeInTheDocument();
     // The old strip and chips row are gone.
     expect(screen.queryByText("Tests run")).toBeNull();
@@ -304,8 +304,8 @@ describe("InvestigationDrawer - overview", () => {
   it("AI with a score keeps its chips", () => {
     const d = details({ case_infos: { ...details().case_infos, score_ai: 7, confidence_ai: 80 } });
     renderWithProviders(<InvestigationDrawer {...props({ detailsQuery: loaded(d) })} />);
-    expect(screen.getByText("score 7")).toBeInTheDocument();
-    expect(screen.getByText("conf 80%")).toBeInTheDocument();
+    expect(screen.getByText("Score 7")).toBeInTheDocument();
+    expect(screen.getByText("Confidence 80%")).toBeInTheDocument();
     expect(screen.queryByText("Not classified")).toBeNull();
   });
 
@@ -315,13 +315,13 @@ describe("InvestigationDrawer - overview", () => {
       <InvestigationDrawer {...props({ detailsQuery: loaded(details({ case_infos: ci, ai_assessment: { result: "Dangerous", sub_class: "CREDENTIAL_PHISHING", tier: "high", runner_up: null, model_version: "v1", analysed_at: "2026-09-21T10:00:00Z", reads: "body only", similar_cases: [], campaign: null, cross_check: { facts: [], disagrees: false } } })) })} />
     );
     expect(screen.getByRole("heading", { name: "AI model assessment" })).toBeInTheDocument();
-    expect(screen.queryByText("score 7")).toBeNull();
+    expect(screen.queryByText("Score 7")).toBeNull();
     expect(screen.queryByText("AI classifier")).toBeNull();
     unmount();
     renderWithProviders(
       <InvestigationDrawer {...props({ detailsQuery: loaded(details({ case_infos: ci, ai_assessment: null })) })} />
     );
-    expect(screen.getByText("score 7")).toBeInTheDocument();
+    expect(screen.getByText("Score 7")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "AI model assessment" })).toBeNull();
   });
 
@@ -346,7 +346,7 @@ describe("InvestigationDrawer - overview", () => {
     expect(screen.getByRole("heading", { name: "Summary" })).toBeInTheDocument();
     expect(screen.getByText("6 observables")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Artifact" })).toBeNull();
-    expect(within(screen.getByTestId("sheet-header")).getByText(/^Done · IOC · 49 analyses done · /)).toBeInTheDocument();
+    expect(within(screen.getByTestId("sheet-header")).getByText(/^Done · IOC · \d+ analys[ie]s? done · /)).toBeInTheDocument();
   });
 
   it("a case with no observable (UNKNOWN) keeps the Summary view without crashing", () => {

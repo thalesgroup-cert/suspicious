@@ -19,7 +19,7 @@ const offenders = (re: RegExp) =>
 describe("one word for one thing", () => {
   it("uses American spelling for the words that were mixed", () => {
     // `analysed_at` is the backend's field name and stays.
-    expect(offenders(/\b(?:[Aa]nalysed(?!_at)|[Aa]uthorised|recognis\w*|coloured|Colours? (?:by|cover)|finalised|labelled (?:mails?|members?))\b/)).toEqual([]);
+    expect(offenders(/\b(?:[Aa]nalysed(?!_at)|[Aa]uthorised|recognis\w*|[Oo]rganis\w*|coloured|Colours? (?:by|cover)|finalised|labelled (?:mails?|members?))\b/)).toEqual([]);
   });
 
   it("calls the case thread Comments in both drawers", () => {

@@ -23,6 +23,16 @@ import { getRiskTone } from "@/shared/lib/scoreUtils";
 
 // Submissions-specific helpers
 
+/** The model writes markdown; we never render it as markup, so drop the markers and keep the words. */
+export const stripMarkdown = (t: string) =>
+  t.replace(/\*\*|__|`/g, "").replace(/^#{1,6}\s+/gm, "").replace(/^\s*[-*]\s+/gm, "• ");
+
+/** "Classic_phishing" or "DANGEROUS" in plain words: "Classic phishing", "Dangerous". */
+export function plainWords(raw: string) {
+  const t = raw.replace(/_/g, " ").trim().toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
 export function prettyResult(result?: SubmissionResult) {
   switch (result) {
     case "SAFE": return "Safe";
@@ -32,7 +42,7 @@ export function prettyResult(result?: SubmissionResult) {
     case "FAILURE": return "Failure";
     case "SUSPICIOUS": return "Suspicious";
     case "DANGEROUS": return "Dangerous";
-    default: return result || "Unknown";
+    default: return result ? plainWords(result) : "Unknown";
   }
 }
 

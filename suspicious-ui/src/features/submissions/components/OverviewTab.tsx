@@ -2,7 +2,7 @@ import * as React from "react";
 import { Box, Button, Chip, Stack, Typography } from "@mui/material";
 import type { AiAssessment, CaseNarration, SubmissionAnalyzerReport, SubmissionCaseInfos, SubmissionResult, SubmissionRow } from "@/features/submissions/api";
 import { adviceFor } from "@/features/submissions/advice";
-import { prettyResult, reportSucceeded, riskPalette } from "@/features/submissions/utils";
+import { plainWords, prettyResult, reportSucceeded, riskPalette } from "@/features/submissions/utils";
 import { RiskChip } from "@/features/submissions/components/AnalyzerReportCard";
 import { AiAssessmentSection } from "@/features/submissions/components/AiAssessmentSection";
 import { CaseNarrationSection } from "@/features/submissions/components/CaseNarrationSection";
@@ -153,10 +153,10 @@ export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyz
                 ) : (
                   <Stack direction="row" useFlexGap spacing={0.75} sx={{ flexWrap: "wrap" }}>
                     {[
-                      ci.classification_ai ? String(ci.classification_ai) : null,
-                      `score ${ci.score_ai ?? "—"}`,
-                      `conf ${ci.confidence_ai ?? "—"}%`,
-                      ci.category_ai ? `cat ${ci.category_ai}` : null,
+                      ci.classification_ai ? plainWords(String(ci.classification_ai)) : null,
+                      `Score ${ci.score_ai ?? "—"}`,
+                      `Confidence ${ci.confidence_ai ?? "—"}%`,
+                      ci.category_ai ? plainWords(String(ci.category_ai)) : null,
                     ].filter((l): l is string => !!l).map((label) => (
                       <Chip key={label} size="small" label={label} variant="outlined" sx={{ typography: "caption" }} />
                     ))}

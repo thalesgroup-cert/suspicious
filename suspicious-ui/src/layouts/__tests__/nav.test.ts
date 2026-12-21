@@ -43,3 +43,13 @@ describe("getPageTitle", () => {
     expect(getPageTitle("/", items)).toBe("Home");
   });
 });
+
+import { ACCOUNT_NAV } from "@/layouts/navConfig";
+
+describe("account nav", () => {
+  it("shows Settings only to someone who may manage settings (a CISO may not)", () => {
+    const labels = (can: boolean) => filterItems(ACCOUNT_NAV, true, (p) => can && p === "manage_settings").map((i) => i.label);
+    expect(labels(false)).not.toContain("Settings");
+    expect(labels(true)).toContain("Settings");
+  });
+});

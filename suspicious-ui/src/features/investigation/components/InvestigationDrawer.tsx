@@ -153,6 +153,8 @@ export function InvestigationDrawer({
 
   const rawJson = JSON.stringify(detailsQuery.data?.raw ?? detailsQuery.data, null, 2);
 
+  // Same number as the Analysis tab once it is loaded; the stored counter lags.
+  const doneCount = drawerRow?.tests_done == null ? null : detailsQuery.data ? analyzerReports.length : drawerRow.tests_done;
   const tabLabel = (t: TabKey) =>
     t === "overview" ? "Overview"
     : t === "analysis" ? (detailsQuery.data ? `Analysis (${analyzerReports.length})` : "Analysis")
@@ -218,7 +220,7 @@ export function InvestigationDrawer({
 
               {/* Row 2: Edit verdict sits beside the verdict it changes. Phones: when the buttons drop below the chip they start at the content edge. */}
               <Stack direction="row" useFlexGap sx={{ mt: 1.25, alignItems: "center", flexWrap: "wrap", gap: 1 }}>
-                <ResultChip result={drawerRow.result} minWidth={BADGE_W} size="medium" behind={[flatten(headerTint(theme), theme.palette.background.paper)]} />
+                <ResultChip result={drawerRow.result} status={drawerRow.status} minWidth={BADGE_W} size="medium" behind={[flatten(headerTint(theme), theme.palette.background.paper)]} />
                 <Stack direction="row" spacing={1} sx={{ alignItems: "center", ml: isPhone ? 0 : "auto" }}>
                   <PrimaryActions key={caseId} id={caseId} detailsReady={detailsReady} canEdit={canEdit} onEdit={startEdit} onChallenge={onChallenge} compact={isPhone} />
                 </Stack>
@@ -228,7 +230,7 @@ export function InvestigationDrawer({
                   humanStatus(drawerRow.status),
                   // Analysts read the raw type ("IOC", "MAIL"); only the typeless UNKNOWN gets a word.
                   caseType === "UNKNOWN" ? "Indicators" : drawerRow.type,
-                  drawerRow.tests_done == null ? null : analysesDone(drawerRow.tests_done),
+                  doneCount == null ? null : analysesDone(doneCount),
                   fmtDate(drawerRow.created_at),
                 ].filter(Boolean).join(" · ")}
               </Typography>

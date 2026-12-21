@@ -118,6 +118,8 @@ export function SubmissionDrawer({
     if (s === "prev" && prevId == null) nextBtn.current?.focus();
     if (s === "next" && nextId == null) prevBtn.current?.focus();
   }, [selectedRow?.id, prevId, nextId]);
+  // Same number as the Analysis tab once it is loaded; the stored counter lags.
+  const doneCount = selectedRow?.tests_done == null ? null : detailsQuery.data ? analyzerReports.length : selectedRow.tests_done;
   const tabLabel = (t: TabKey) =>
     t === "overview" ? "Overview"
     : t === "analysis" ? (detailsQuery.data ? `Analysis (${analyzerReports.length})` : "Analysis")
@@ -176,13 +178,13 @@ export function SubmissionDrawer({
               </Stack>
 
               <Box sx={{ mt: 1.25 }}>
-                <ResultChip result={selectedRow.result} minWidth={BADGE_W} size="medium" behind={[flatten(headerTint(theme), theme.palette.background.paper)]} />
+                <ResultChip result={selectedRow.result} status={selectedRow.status} minWidth={BADGE_W} size="medium" behind={[flatten(headerTint(theme), theme.palette.background.paper)]} />
               </Box>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                 {[
                   humanStatus(selectedRow.status),
                   typeLabel,
-                  selectedRow.tests_done == null ? null : analysesDone(selectedRow.tests_done),
+                  doneCount == null ? null : analysesDone(doneCount),
                   fmtDate(selectedRow.created_at),
                 ].filter(Boolean).join(" · ")}
               </Typography>

@@ -168,3 +168,16 @@ describe("groupReportsByArtifact", () => {
     expect(g.value).toBe("—");
   });
 });
+
+import { plainWords, stripMarkdown } from "@/features/submissions/utils";
+
+describe("plain words", () => {
+  it("turns a raw category or verdict into words", () => {
+    expect(plainWords("Classic_phishing")).toBe("Classic phishing");
+    expect(plainWords("DANGEROUS")).toBe("Dangerous");
+    expect(prettyResult("Classic_phishing" as never)).toBe("Classic phishing");
+  });
+  it("drops markdown markers", () => {
+    expect(stripMarkdown("**a** `b` __c__")).toBe("a b c");
+  });
+});

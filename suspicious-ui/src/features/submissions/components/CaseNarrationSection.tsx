@@ -1,5 +1,6 @@
 import { Typography } from "@mui/material";
 import type { CaseNarration } from "@/features/submissions/api";
+import { stripMarkdown } from "@/features/submissions/utils";
 import { Section } from "@/shared/components/SheetSection";
 import { fmtDateTime } from "@/shared/lib/scoreUtils";
 
@@ -15,7 +16,7 @@ export function CaseNarrationSection({ narration, plain = false }: { narration?:
           : `AI-written summary, checked against the verdict, not reviewed by an analyst · model ${narration.model || "unknown"}${Number.isNaN(when) ? "" : ` · generated ${fmtDateTime(narration.generated_at)}`}`}
       </Typography>
       <Typography variant="body2" sx={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", maxHeight: 320, overflow: "auto" }}>
-        {narration.text}
+        {stripMarkdown(narration.text)}
       </Typography>
     </Section>
   );

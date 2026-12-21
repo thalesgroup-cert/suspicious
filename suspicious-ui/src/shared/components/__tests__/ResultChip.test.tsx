@@ -73,3 +73,14 @@ describe("ResultChip text contrast", () => {
     expect(hue(c)).toBe(hue("rgb(56,189,248)"));
   });
 });
+
+describe("ResultChip while analyzing", () => {
+  it("draws no verdict for the INCONCLUSIVE default of a case still in progress", () => {
+    const { container, rerender } = render(<ResultChip result="INCONCLUSIVE" status="IN_PROGRESS" />);
+    expect(container.querySelector(".MuiChip-root")).toBeNull();
+    rerender(<ResultChip result="INCONCLUSIVE" status="DONE" />);
+    expect(container.querySelector(".MuiChip-root")).not.toBeNull();
+    rerender(<ResultChip result="DANGEROUS" status="IN_PROGRESS" />);
+    expect(container.querySelector(".MuiChip-root")).not.toBeNull();
+  });
+});

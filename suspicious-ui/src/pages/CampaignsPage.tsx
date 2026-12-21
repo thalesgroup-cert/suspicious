@@ -128,7 +128,7 @@ export default function CampaignsPage() {
               Campaigns
             </Typography>
             <Typography variant="subtitle2" color="text.secondary" component="p">
-              Organisation-wide, from the message store.
+              Organization-wide, from the message store.
             </Typography>
             <Typography variant="caption" color="text.secondary" component="p">
               Campaign = messages sharing the same source references (inferred).

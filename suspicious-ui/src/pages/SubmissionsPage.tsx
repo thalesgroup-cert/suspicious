@@ -596,42 +596,42 @@ export default function SubmissionsPage() {
               <Table sx={{ minWidth: 1020 }}>
                 <TableHead>
                   <TableRow>
-                    <TableCell sx={{ fontWeight: 950, width: 140 }}>
+                    <TableCell sortDirection={sortField === "id" ? sortDir : false} sx={{ fontWeight: 950, width: 140 }}>
                       <TableSortLabel
                         active={sortField === "id"}
                         direction={sortField === "id" ? sortDir : "desc"}
                         onClick={() => handleColumnSort("id")}
                       >ID</TableSortLabel>
                     </TableCell>
-                    <TableCell sx={{ fontWeight: 950 }}>
+                    <TableCell sortDirection={sortField === "result" ? sortDir : false} sx={{ fontWeight: 950 }}>
                       <TableSortLabel
                         active={sortField === "result"}
                         direction={sortField === "result" ? sortDir : "desc"}
                         onClick={() => handleColumnSort("result")}
                       >Result</TableSortLabel>
                     </TableCell>
-                    <TableCell sx={{ fontWeight: 950, width: 120 }}>
+                    <TableCell sortDirection={sortField === "status" ? sortDir : false} sx={{ fontWeight: 950, width: 120 }}>
                       <TableSortLabel
                         active={sortField === "status"}
                         direction={sortField === "status" ? sortDir : "desc"}
                         onClick={() => handleColumnSort("status")}
                       >Status</TableSortLabel>
                     </TableCell>
-                    <TableCell sx={{ fontWeight: 950 }}>
+                    <TableCell sortDirection={sortField === "artifact" ? sortDir : false} sx={{ fontWeight: 950 }}>
                       <TableSortLabel
                         active={sortField === "artifact"}
                         direction={sortField === "artifact" ? sortDir : "asc"}
                         onClick={() => handleColumnSort("artifact")}
                       >Artifact</TableSortLabel>
                     </TableCell>
-                    <TableCell sx={{ fontWeight: 950, width: 130 }}>
+                    <TableCell sortDirection={sortField === "created_at" ? sortDir : false} sx={{ fontWeight: 950, width: 130 }}>
                       <TableSortLabel
                         active={sortField === "created_at"}
                         direction={sortField === "created_at" ? sortDir : "desc"}
                         onClick={() => handleColumnSort("created_at")}
                       >Date</TableSortLabel>
                     </TableCell>
-                    <TableCell sx={{ fontWeight: 950, width: 80 }}>
+                    <TableCell sortDirection={sortField === "type" ? sortDir : false} sx={{ fontWeight: 950, width: 80 }}>
                       <TableSortLabel
                         active={sortField === "type"}
                         direction={sortField === "type" ? sortDir : "asc"}
@@ -680,7 +680,7 @@ export default function SubmissionsPage() {
                         </TableCell>
 
                         <TableCell>
-                          <ResultChip result={r.result} minWidth={BADGE_W} />
+                          <ResultChip result={r.result} status={r.status} minWidth={BADGE_W} />
                         </TableCell>
 
                         <TableCell>
@@ -773,6 +773,7 @@ export default function SubmissionsPage() {
 
       <ChallengeDialog
         caseId={challengeId}
+        current={rows.find((r) => Number(r.id) === challengeId)?.result}
         onClose={() => setChallengeId(null)}
         onSubmit={(request) => challengeMutation.mutate(request)}
         pending={challengeMutation.isPending}

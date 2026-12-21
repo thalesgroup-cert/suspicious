@@ -108,7 +108,7 @@ describe("SubmissionsPage - Test Suite", () => {
       vi.mocked(listSubmissions).mockResolvedValue({
         ...fixtureSubmissionsList,
         results: [
-          { ...fixtureSubmissionsList.results[0], is_challengeable: true },
+          { ...fixtureSubmissionsList.results[0], result: "SAFE", status: "DONE", is_challengeable: true },
           fixtureSubmissionsList.results[1],
         ],
       } as never);
@@ -342,6 +342,14 @@ describe("SubmissionsPage - calmer rows", () => {
     expect(screen.queryByText("Not available")).toBeNull();
   });
 
+  it("marks the sorted column with aria-sort so a screen reader hears the order", async () => {
+    vi.mocked(listSubmissions).mockResolvedValue(fixtureSubmissionsList as never);
+    renderWithProviders(<SubmissionsPage />, { initialPath: "/submissions" });
+    await screen.findByRole("table");
+    const sorted = screen.getAllByRole("columnheader").filter((h) => h.getAttribute("aria-sort") === "descending");
+    expect(sorted).toHaveLength(1);
+  });
+
   it("shows the Challenge column and button when a row is eligible", async () => {
     vi.mocked(listSubmissions).mockResolvedValue(rowsWith([{ is_challengeable: true }]) as never);
     renderWithProviders(<SubmissionsPage />, { initialPath: "/submissions" });
@@ -513,8 +521,8 @@ describe("SubmissionsPage - honest detail drawer", () => {
   it("shows the AI caption and chip with only score_ai", async () => {
     await open(3, [], "DONE", { ...AI, score_ai: 7 });
     expect(screen.getByText("AI classifier")).toBeInTheDocument();
-    expect(screen.getByText("score 7")).toBeInTheDocument();
-    expect(parseFloat(getComputedStyle(screen.getByText("score 7")).fontSize)).toBeGreaterThanOrEqual(12);
+    expect(screen.getByText("Score 7")).toBeInTheDocument();
+    expect(parseFloat(getComputedStyle(screen.getByText("Score 7")).fontSize)).toBeGreaterThanOrEqual(12);
   });
 });
 

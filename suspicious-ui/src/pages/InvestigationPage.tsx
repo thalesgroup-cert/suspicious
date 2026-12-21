@@ -653,21 +653,21 @@ export default function InvestigationPage() {
                         />
                       </TableCell>
                     ) : null}
-                    <TableCell sx={{ fontWeight: 700, width: 140 }}>
+                    <TableCell sortDirection={sortField === "id" ? sortDir : false} sx={{ fontWeight: 700, width: 140 }}>
                       <TableSortLabel
                         active={sortField === "id"}
                         direction={sortField === "id" ? sortDir : "desc"}
                         onClick={() => handleColumnSort("id")}
                       >ID</TableSortLabel>
                     </TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>
+                    <TableCell sortDirection={sortField === "result" ? sortDir : false} sx={{ fontWeight: 700 }}>
                       <TableSortLabel
                         active={sortField === "result"}
                         direction={sortField === "result" ? sortDir : "desc"}
                         onClick={() => handleColumnSort("result")}
                       >Result</TableSortLabel>
                     </TableCell>
-                    <TableCell sx={{ fontWeight: 700, width: 130 }}>
+                    <TableCell sortDirection={sortField === "status" ? sortDir : false} sx={{ fontWeight: 700, width: 130 }}>
                       <TableSortLabel
                         active={sortField === "status"}
                         direction={sortField === "status" ? sortDir : "desc"}
@@ -675,7 +675,7 @@ export default function InvestigationPage() {
                       >Status</TableSortLabel>
                     </TableCell>
                     <TableCell sx={{ fontWeight: 700 }}>Artifact</TableCell>
-                    <TableCell sx={{ fontWeight: 700, width: 130 }}>
+                    <TableCell sortDirection={sortField === "creation_date" ? sortDir : false} sx={{ fontWeight: 700, width: 130 }}>
                       <TableSortLabel
                         active={sortField === "creation_date"}
                         direction={sortField === "creation_date" ? sortDir : "desc"}
@@ -741,7 +741,7 @@ export default function InvestigationPage() {
                       </TableCell>
 
                       <TableCell>
-                        <ResultChip result={r.result} minWidth={BADGE_W} />
+                        <ResultChip result={r.result} status={r.status} minWidth={BADGE_W} />
                       </TableCell>
 
                       <TableCell>
@@ -845,6 +845,7 @@ export default function InvestigationPage() {
 
       <ChallengeDialog
         caseId={challengeId}
+        current={rows.find((r) => Number(r.id) === challengeId)?.result}
         onClose={() => setChallengeId(null)}
         onSubmit={(request) => challengeMutation.mutate(request)}
         pending={challengeMutation.isPending}

@@ -217,7 +217,7 @@ export default function LoginPage() {
         py: { xs: 3, sm: 4 },
       }}
     >
-      <h1 style={srOnly}>Sign in to {COMPANY_NAME} Suspicious</h1>
+      <h1 style={srOnly}>Sign in to Suspicious</h1>
 
       <Background />
 
