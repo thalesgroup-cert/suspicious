@@ -13,6 +13,7 @@ KEY = "base.regex"
 FIELDS = ("subject", "sender", "body", "headers", "links")
 MAX_PATTERN = 200  # characters
 MAX_TEXT = 200_000  # characters of each text that are searched
+MAX_EXCERPT = 80  # characters of the matched text a try shows
 TIMEOUT_S = 1.0  # for each text searched
 _FLAGS = regex.IGNORECASE | regex.MULTILINE
 
@@ -60,9 +61,13 @@ def run(m, block: dict):
     if problem(block):
         return [CheckResult(FAILED, detail="the pattern is not valid")]
     try:
-        found = any(regex.search(block["pattern"], t, _FLAGS, timeout=TIMEOUT_S) for t in texts(m, block["field"]))
+        hit = next((h for t in texts(m, block["field"]) if (h := regex.search(block["pattern"], t, _FLAGS, timeout=TIMEOUT_S))), None)
     except TimeoutError:
         return [CheckResult(FAILED, detail="the pattern took too long")]
-    results = [CheckResult(DONE, outputs={"matched": found}, detail="found" if found else "not found")]
+    found = hit is not None
+    detail = "found" if found else "not found"
+    if hit and m.show_matches and (shown := "".join(c for c in hit.group(0) if c.isprintable())):
+        detail = f'found: "{shown[:MAX_EXCERPT]}{"…" if len(shown) > MAX_EXCERPT else ""}"'
+    results = [CheckResult(DONE, outputs={"matched": found}, detail=detail)]
     # what it read of the mail was cut: not a clean answer
     return results + [CheckResult(FAILED, detail=mat.HEADERS_CUT)] if m.headers_cut else results

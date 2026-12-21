@@ -126,3 +126,43 @@ class InARun(TestCase):
         with mails.ours():
             record = execute(definition("subject", "(unclosed"), material())
         self.assertEqual(record.verdict.rule, "invalid-workflow")
+
+
+class WhatMatched(TestCase):
+    """A try may show the text a pattern found; a stored run never does."""
+
+    def detail(self, pattern, show, field="body"):
+        return patterns.run(replace(material(), show_matches=show), block(field, pattern))[0].detail
+
+    def test_a_run_says_only_found(self):
+        self.assertEqual(self.detail(r"invoice \d+", False), "found")
+
+    def test_a_try_shows_the_matched_text(self):
+        self.assertEqual(self.detail(r"invoice \d+", True), 'found: "invoice 8841"')
+
+    def test_the_shown_text_is_cut_and_printable(self):
+        shown = self.detail(r"(?s)Hello.*now", True)
+        self.assertLessEqual(len(shown), len('found: ""') + patterns.MAX_EXCERPT + 1)
+        self.assertTrue(shown.endswith('…"'))
+        self.assertNotIn("\n", shown)
+
+    def test_nothing_found_or_an_empty_match_shows_no_text(self):
+        self.assertEqual(self.detail(r"wire transfer", True), "not found")
+        self.assertEqual(self.detail(r"(?=invoice)", True), "found")
+
+    def test_the_text_is_not_logged(self):
+        import logging
+        seen = []
+        handler = logging.Handler()
+        handler.emit = lambda record: seen.append(record.getMessage())
+        root = logging.getLogger()
+        root.addHandler(handler)
+        level = root.level
+        root.setLevel(logging.DEBUG)
+        try:
+            self.detail(r"invoice \d+", True)
+        finally:
+            root.removeHandler(handler)
+            root.setLevel(level)
+        self.assertEqual([m for m in seen if "8841" in m], [])
+

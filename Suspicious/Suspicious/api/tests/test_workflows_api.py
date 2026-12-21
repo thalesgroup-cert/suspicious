@@ -271,6 +271,18 @@ class TryPastedTests(CisoSubmissionScopeBase):
         self.assertTrue(got.data["path"])
         self.assertEqual((WorkflowRun.objects.count(), WorkflowStep.objects.count(), Case.objects.count()), before)
 
+    def test_a_try_shows_what_a_text_pattern_matched_and_stores_none_of_it(self):
+        definition = {
+            "blocks": {"start": {"type": "start"}, "re": {"type": "check", "check": "base.regex", "field": "body", "pattern": "hello"},
+                       "end": {"type": "end"}},
+            "links": [{"from": "start", "way": "next", "to": "re"}, {"from": "re", "way": "done", "to": "end"}],
+        }
+        made = Workflow.objects.create(name="Pattern", subject="mail", draft=definition)
+        got = self.client.post(reverse("workflow-try-pasted", args=[made.pk]), {"mail": MAIL.decode()}, format="json")
+        details = [i["detail"] for step in got.data["steps"] for i in step["items"]]
+        self.assertIn('found: "hello"', details)
+        self.assertEqual(WorkflowRun.objects.count() + WorkflowStep.objects.count(), 0)
+
     def test_published_with_nothing_published_is_a_400(self):
         made = Workflow.objects.create(name="Unpublished", subject="mail", draft=current_version("mail").definition)
         url = reverse("workflow-try-pasted", args=[made.pk])

@@ -1,6 +1,8 @@
 """The workflow editor: list, copy, save drafts, publish, choose the running one. The rules are in workflows.editing."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 from django.core.cache import cache
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -289,7 +291,8 @@ def _tried(user, workflow: Workflow, definition: dict, material, today: str | No
     if not cache.add(pending, 1, TRY_BUDGET_S * 4):  # expires if the worker is killed
         return Response({"detail": "Your previous try is still running."}, status=429)
     try:
-        record = execute(definition, material(), budget_s=TRY_BUDGET_S)
+        # only a try names what a text pattern found: it writes nothing, and the text is in this answer alone
+        record = execute(definition, replace(material(), show_matches=True), budget_s=TRY_BUDGET_S)
     finally:
         cache.delete(pending)
     verdict, current = record.verdict, workflow.current

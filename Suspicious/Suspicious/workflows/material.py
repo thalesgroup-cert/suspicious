@@ -103,6 +103,7 @@ class Material:
     earlier_error: str = ""
     headers_cut: bool = False  # a header or a body part was cut to its cap: what reads the message cannot give a clean answer
     headers_padded: bool = False  # the header block was over MAX_HEADER_BLOCK, which is itself a fact
+    show_matches: bool = False  # a try only: a text pattern names what it found. A stored run never sets it
 
 
 def label(text, kind: str = "") -> str:
