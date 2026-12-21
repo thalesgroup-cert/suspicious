@@ -231,6 +231,7 @@ describe("PointTable", () => {
     renderWithProviders(<PointTable points={pts} />);
     expect(screen.getByText("Showing 200 of 250")).toBeInTheDocument();
     expect(screen.getAllByRole("row")).toHaveLength(201);
+    expect(screen.getByRole("button", { name: "Show 50 more" })).toBeInTheDocument();
 
     const pc1 = screen.getByRole("columnheader", { name: /PC1/ });
     await user.click(within(pc1).getByRole("button"));
@@ -239,6 +240,15 @@ describe("PointTable", () => {
     expect(pc1).toHaveAttribute("aria-sort", "descending");
     const firstRow = screen.getAllByRole("row")[1];
     expect(within(firstRow).getByRole("link", { name: "249" })).toHaveAttribute("href", "/investigation?open=249");
+  });
+
+  it("shows 200 more at a time until every message is reachable", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<PointTable points={pts} />);
+    await user.click(screen.getByRole("button", { name: "Show 50 more" }));
+    expect(screen.getAllByRole("row")).toHaveLength(251);
+    expect(screen.queryByRole("button", { name: /more/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Showing/)).not.toBeInTheDocument();
   });
 });
 

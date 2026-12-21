@@ -184,6 +184,18 @@ describe("CampaignsPage", () => {
       expect(screen.queryByRole("region", { name: "Messages" })).not.toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Messages per day" })).not.toBeInTheDocument();
     });
+
+    it("keeps the embedding map under the empty message: it does not depend on the period", async () => {
+      vi.mocked(getCampaignSummary).mockResolvedValue({
+        ...fixtureCampaignSummary, messages: 0, dangerous: 0, dangerous_share: null, peak_day: null,
+        mix: { SAFE: 0, UNWANTED: 0, SUSPICIOUS: 0, DANGEROUS: 0 }, unclassified: 0, campaigns: [],
+        active_campaigns: 0, largest_campaign: null,
+      });
+      renderWithProviders(<CampaignsPage />, { initialPath: "/campaigns" });
+      await screen.findByText("No messages in this period.", {}, T);
+      expect(await screen.findByText("Embedding map", {}, T)).toBeInTheDocument();
+      expect(await screen.findByTestId("map3d", {}, T)).toBeInTheDocument();
+    });
   });
 
   describe("a selection when the review lists are not available", () => {
