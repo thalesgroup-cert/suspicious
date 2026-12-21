@@ -1,4 +1,5 @@
 import { createTheme, alpha, type Theme, type ThemeOptions } from "@mui/material/styles";
+import { ensureContrast } from "@/shared/lib/contrast";
 
 // Font stacks
 
@@ -1912,7 +1913,7 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
           outlined: {
             borderRadius: 999,
             border: `1.5px solid ${alpha("#F03D2F", 0.5)}`,
-            color: "#F03D2F",
+            color: "#C4200F", // coral itself is 3.9:1 on white
             "&:hover": {
               backgroundColor: alpha("#F03D2F", 0.07),
               borderColor: "#F03D2F",
@@ -1921,7 +1922,7 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
           },
           text: {
             borderRadius: 999,
-            color: "#F03D2F",
+            color: "#C4200F",
             "&:hover": {
               backgroundColor: alpha("#F03D2F", 0.08),
             },
@@ -1966,10 +1967,13 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
       },
       MuiChip: {
         styleOverrides: {
-          root: ({ ownerState }) => ({
+          root: ({ ownerState, theme }) => ({
             borderRadius: 999,
             fontWeight: 700,
-            // As in the base: a coloured chip keeps its own fill and label.
+            // As in the base: a coloured chip keeps its own fill. An outlined one keeps its colour for the label, lifted to read on the page.
+            ...(ownerState.variant === "outlined" && ownerState.color && ownerState.color !== "default" && {
+              color: ensureContrast(theme.palette[ownerState.color].main, theme.palette.background.paper),
+            }),
             ...(ownerState.color === "default" && {
               backgroundImage: `linear-gradient(135deg, ${alpha("#F03D2F", 0.12)}, ${alpha("#FF8C00", 0.1)})`,
               border: `1px solid ${alpha("#F03D2F", 0.22)}`,
@@ -3232,7 +3236,7 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
           {
             props: { variant: "outlined", severity: "error" },
             style: {
-              borderColor: alpha("#E1061B", 0.6),
+              borderColor: alpha("#FF6B6B", 0.6),
               color: "#FF4050",
             },
           },
@@ -3923,7 +3927,7 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
             props: { variant: "outlined", color: "primary" },
             style: {
               borderColor: alpha("#D97706", 0.55),
-              color: "#D97706",
+              color: "#B45309",
               "&:hover": {
                 borderColor: "#D97706",
                 backgroundColor: alpha("#D97706", 0.07),
