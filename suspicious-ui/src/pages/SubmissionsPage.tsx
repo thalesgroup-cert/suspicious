@@ -349,10 +349,10 @@ export default function SubmissionsPage() {
   // ── Early returns (AFTER all hooks) ─────────────────────────────────────
 
   // the spinner is for the first load only: a later search keeps the page, and the search box its focus
-  const firstLoad = React.useRef(true);
-  if (submissionsQuery.isSuccess && !submissionsQuery.isPlaceholderData) firstLoad.current = false;
+  const [loadedOnce, setLoadedOnce] = React.useState(false);
+  if (!loadedOnce && submissionsQuery.isSuccess && !submissionsQuery.isPlaceholderData) setLoadedOnce(true);
   const submissionsLoading =
-    firstLoad.current && submissionsQuery.isFetching && submissionsQuery.data?.results.length === 0;
+    !loadedOnce && submissionsQuery.isFetching && submissionsQuery.data?.results.length === 0;
 
   if (meQuery.isLoading || submissionsLoading) {
     return (
