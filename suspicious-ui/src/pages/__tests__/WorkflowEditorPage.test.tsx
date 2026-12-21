@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
+import { page } from "@vitest/browser/context";
 import { renderWithProviders, mockMe } from "@/test/utils";
 
 vi.mock("@/api/auth", () => ({
@@ -90,6 +91,24 @@ describe("WorkflowEditorPage steps", () => {
       expect(opaque(await screen.findByRole("textbox", { name: "Label" }))).toBe(true);
     } finally {
       localStorage.removeItem("suspicious.theme");
+    }
+  });
+
+  it("gives the graph the window below the header, and links back to the list", async () => {
+    await page.viewport(1400, 900);
+    try {
+      open();
+      await userEvent.click(await screen.findByRole("button", { name: "Graph" }));
+      const region = await screen.findByRole("region", { name: "Workflow graph" });
+      await waitFor(() => {
+        const { top, bottom } = region.getBoundingClientRect();
+        expect(bottom).toBeLessThanOrEqual(window.innerHeight);
+        expect(bottom).toBeGreaterThanOrEqual(window.innerHeight - 24);
+        expect(top).toBeLessThan(window.innerHeight / 2);
+      });
+      expect(screen.getByRole("link", { name: "All workflows" })).toHaveAttribute("href", "/workflows");
+    } finally {
+      await page.viewport(414, 896);
     }
   });
 

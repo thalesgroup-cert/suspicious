@@ -52,6 +52,14 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
   const [edge, setEdge] = React.useState<string | null>(null);
   const [drop, setDrop] = React.useState<{ top: number; left: number; id: string; way: string } | null>(null);
   const root = React.useRef<HTMLDivElement>(null);
+  // The canvas runs from where it starts to the bottom of the window, however much sits above it.
+  const [top, setTop] = React.useState<number | null>(null);
+  React.useLayoutEffect(() => {
+    const measure = () => { if (root.current) setTop(root.current.getBoundingClientRect().top + window.scrollY); };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [problems.length]);
   const instance = React.useRef<ReactFlowInstance<Node<BlockData>, Edge> | null>(null);
   const flow = React.useMemo(() => toFlow(definition, problems, checks, trace), [definition, problems, checks, trace]);
   const nodes: Node<BlockData>[] = React.useMemo(() => flow.nodes.map((n) => ({ ...n, selected: n.id === selected && !edge })), [flow, selected, edge]);
@@ -103,7 +111,7 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
           onSelect(found.id);
           void instance.current?.fitView({ nodes: [{ id: found.id }], maxZoom: 1, duration: 300 });
         }} />
-      <Box ref={root} role="region" aria-label="Workflow graph" sx={{ height: "max(520px, calc(100vh - 280px))", border: 1, borderColor: "divider", borderRadius: 1,
+      <Box ref={root} role="region" aria-label="Workflow graph" sx={{ height: top === null ? "max(520px, calc(100vh - 280px))" : `max(420px, calc(100vh - ${Math.round(top)}px - 12px))`, border: 1, borderColor: "divider", borderRadius: 1,
         "& .react-flow": {
           "--xy-background-color": colours.canvas, "--xy-edge-stroke": colours.line,
           "--xy-minimap-background-color": colours.map, "--xy-minimap-node-background-color": colours.box,

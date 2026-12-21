@@ -1,10 +1,10 @@
 import * as React from "react";
-import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, IconButton, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
+import { Accordion, AccordionDetails, AccordionSummary, Alert, Box, Button, Chip, IconButton, Link as MuiLink, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import RedoIcon from "@mui/icons-material/Redo";
 import UndoIcon from "@mui/icons-material/Undo";
 import { useSnackbar } from "notistack";
-import { useBlocker, useNavigate } from "react-router";
+import { Link as RouterLink, useBlocker, useNavigate } from "react-router";
 
 import { ConfirmDialog } from "@/features/settings/components/ConfirmDialog";
 
@@ -144,6 +144,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
 
   return (
     <Stack spacing={2}>
+      <MuiLink component={RouterLink} to="/workflows" underline="hover" sx={{ alignSelf: "flex-start" }}>All workflows</MuiLink>
       <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }}>
         <Typography variant="h4" component="h1" sx={{ mr: 1 }}>{detail.name}</Typography>
         {detail.shipped && <Chip label="Shipped" />}
