@@ -10,6 +10,7 @@ import {
 } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
 import { useResultColors } from "@/styles/colorStore";
+import { ensureContrast } from "@/shared/lib/contrast";
 import {
   ArrowForwardOutlined,
   CheckCircleOutlined,
@@ -60,7 +61,7 @@ export function SeverityCard(props: {
           <Stack direction="row" spacing={1.25} sx={{ alignItems: "center" }} >
             <IconBadge icon={cfg.icon} size={40} color={tone} />
             <Box>
-              <Typography sx={{ color: tone, fontWeight: 950, fontSize: 15 }}>
+              <Typography sx={{ color: ensureContrast(tone, theme.palette.background.paper), fontWeight: 950, fontSize: 15 }}>
                 {props.title}
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ fontSize: 12 }}>

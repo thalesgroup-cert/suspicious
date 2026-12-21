@@ -19,7 +19,7 @@ const versionName = (id: string) => (id === "v0" ? "v0 (the original model)" : i
 
 function warnings(v: VersionRow): string[] {
   const out: string[] = [];
-  if (v.purity.warning) out.push(`Low purity: ${pct(v.purity.purity ?? 0)} of ${v.purity.labelled} labelled members are Dangerous, below the ${MIN_PURITY_PCT}% threshold.`);
+  if (v.purity.warning) out.push(`Low purity: ${pct(v.purity.purity ?? 0)} of ${v.purity.labelled} labeled members are Dangerous, below the ${MIN_PURITY_PCT}% threshold.`);
   if (v.age_warning) out.push(`Created more than ${AGE_WARNING_DAYS} days ago.`);
   return out;
 }
@@ -84,7 +84,7 @@ export function VersionsTab() {
                       <TableCell colSpan={7}>
                         <Typography variant="body2">
                           Called {v.stats.dangerous} Dangerous · started {v.stats.created} campaigns and joined {v.stats.joined} · raised {v.stats.alerts} alerts ·
-                          campaign purity {v.purity.purity === null ? "not known (no labelled members)" : `${pct(v.purity.purity)} of ${v.purity.labelled} labelled members`}
+                          campaign purity {v.purity.purity === null ? "not known (no labeled members)" : `${pct(v.purity.purity)} of ${v.purity.labelled} labeled members`}
                         </Typography>
                       </TableCell>
                     </TableRow>

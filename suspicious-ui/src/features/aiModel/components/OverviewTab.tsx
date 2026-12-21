@@ -98,7 +98,7 @@ export function OverviewTab({ onSeeCandidate, onSeeShadow, onSeeLedger }: Props)
       <Box>
         <Typography variant="subtitle2" component="h4">Training data</Typography>
         <Typography variant="body2">
-          {s.ledger.trainable} labelled mails ready to train on
+          {s.ledger.trainable} labeled mails ready to train on
           {s.ledger.flagged ? `, ${s.ledger.flagged} flagged for your attention` : ", none flagged"}.{" "}
           {onSeeLedger && <Button size="small" onClick={onSeeLedger}>See the labels</Button>}
         </Typography>

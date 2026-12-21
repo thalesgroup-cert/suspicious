@@ -251,9 +251,9 @@ export default function EmbeddingMap3D({ points, explainedVariance, campaigns, m
     <Box>
       <Stack direction="row" useFlexGap spacing={1} sx={{ mb: 1, alignItems: "center", flexWrap: "wrap" }}>
         <Typography variant="caption" color="text.secondary" aria-hidden>
-          Colour by
+          Color by
         </Typography>
-        <ToggleButtonGroup size="small" exclusive aria-label="Colour by" value={mode} onChange={(_, v: ColourMode | null) => v && setMode(v)}>
+        <ToggleButtonGroup size="small" exclusive aria-label="Color by" value={mode} onChange={(_, v: ColourMode | null) => v && setMode(v)}>
           <ToggleButton value="category">Category</ToggleButton>
           <ToggleButton value="campaign">Campaign</ToggleButton>
           <ToggleButton value="age">Age</ToggleButton>

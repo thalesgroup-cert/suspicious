@@ -35,7 +35,7 @@ export function RetrainButton({ jobRunning, job, onSeeCandidate }: { jobRunning:
       <ConfirmDialog
         open={open}
         title="Start a retrain?"
-        body="This trains a new candidate from the labelled mail. It does not change the active model."
+        body="This trains a new candidate from the labeled mail. It does not change the active model."
         confirmLabel="Start retrain"
         onCancel={() => setOpen(false)}
         onConfirm={() => {

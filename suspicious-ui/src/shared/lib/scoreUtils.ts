@@ -150,7 +150,7 @@ export function prettySummary(summary: unknown) {
 
 const DATE_FORMAT = { year: "numeric", month: "short", day: "2-digit" } as const;
 
-/** The one date format of the app ("22 Jun 2026" in the reader's locale); an em dash for a missing or invalid value. */
+/** The one date format of the app (day, short month, year, in the reader's locale; campaign charts keep a compact UTC "12 Oct" for their day buckets); an em dash for a missing or invalid value. */
 export function fmtDate(iso?: string | null) {
   const d = new Date(iso ?? "");
   return iso && !Number.isNaN(d.getTime()) ? d.toLocaleDateString(undefined, DATE_FORMAT) : "—";

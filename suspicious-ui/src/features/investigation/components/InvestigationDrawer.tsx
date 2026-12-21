@@ -245,7 +245,7 @@ export function InvestigationDrawer({
                   const c = tabLabelColors(theme);
                   return {
                     mt: 1, minHeight: 40, borderBottom: 0,
-                    // Phones: no 90px tab minimum, narrower padding, and no theme capitals or tracking (they widened "Comments" past 390px), so all four labels fit.
+                    // Phones: no 90px tab minimum, narrower padding, and no theme capitals or tracking (they widened the longest tab label past 390px), so all four labels fit.
                     "& .MuiTab-root": {
                       minHeight: 40, minWidth: { xs: 0, sm: 90 }, color: c.unselected, textShadow: "none",
                       px: 1.5,

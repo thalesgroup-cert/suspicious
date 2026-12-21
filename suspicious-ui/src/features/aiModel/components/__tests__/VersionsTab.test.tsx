@@ -47,7 +47,7 @@ describe("VersionsTab", () => {
     const r = within(screen.getByRole("rowheader", { name: "v3" }).closest("tr")!);
     expect(r.getByText("100")).toBeInTheDocument();
     await userEvent.click(r.getByRole("button", { name: "Details of v3" }));
-    expect(await screen.findByText(/campaign purity 95% of 40 labelled members/)).toBeInTheDocument();
+    expect(await screen.findByText(/campaign purity 95% of 40 labeled members/)).toBeInTheDocument();
     const bad = within(screen.getByRole("rowheader", { name: "v2" }).closest("tr")!);
     expect(bad.getByText(/Low purity/)).toBeInTheDocument();
     expect(bad.getByText(/Created more than 60 days ago/)).toBeInTheDocument();
@@ -57,7 +57,7 @@ describe("VersionsTab", () => {
   it("shows a purity just under the threshold without rounding up", async () => {
     vi.mocked(api.getVersions).mockResolvedValue(page([row("v2", "discarded", { purity: { labelled: 200, dangerous: 159, purity: 0.795, warning: true } })]));
     renderTab();
-    expect(await screen.findByText(/79\.5% of 200 labelled members.*80% threshold/)).toBeInTheDocument();
+    expect(await screen.findByText(/79\.5% of 200 labeled members.*80% threshold/)).toBeInTheDocument();
   });
 
   it("offers Rollback only on the previous row and names both versions", async () => {

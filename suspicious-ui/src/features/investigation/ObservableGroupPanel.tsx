@@ -62,7 +62,7 @@ export function ObservableGroupPanel({ group }: { group: ObservableGroup }) {
 
   return (
     <Box component="section" sx={{ px: 2.25, pt: 2, pb: 1 }}>
-      {/* Same heading pattern as the Analysis section below, so the tab reads as two labelled sections. */}
+      {/* Same heading pattern as the Analysis section below, so the tab reads as two labeled sections. */}
       <Box sx={{ mb: 1 }}>
         <Heading title="Observables" count={`${group.observables.length} observable${group.observables.length === 1 ? "" : "s"}`} />
       </Box>

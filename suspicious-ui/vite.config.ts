@@ -7,14 +7,22 @@ export default defineConfig({
   plugins: [
     react(),
     {
-      // The 3D map's libraries must stay out of the chunk every page loads: fail the build if one lands in "vendor".
-      name: "three-stays-out-of-vendor",
+      // The 3D map's libraries must load only with the lazy map: fail the build if any chunk the entry loads
+      // statically (vendor, or one it imports) holds a three.js module.
+      name: "three-stays-out-of-the-entry",
       generateBundle(_options, bundle) {
-        for (const chunk of Object.values(bundle)) {
-          if (chunk.type === "chunk" && chunk.name === "vendor" && Object.keys(chunk.modules).some((m) => /[\\/]node_modules[\\/](three|@react-three)[\\/]/.test(m))) {
-            this.error(`A three.js module landed in the "vendor" chunk (${chunk.fileName}); widen manualChunks in vite.config.ts.`);
+        const heavy = /[\\/]node_modules[\\/](three|@react-three)[\\/]/;
+        const seen = new Set<string>();
+        const walk = (file: string) => {
+          const chunk = bundle[file];
+          if (seen.has(file) || chunk?.type !== "chunk") return;
+          seen.add(file);
+          if (Object.keys(chunk.modules).some((m) => heavy.test(m))) {
+            this.error(`A three.js module is in ${file}, which the entry loads on every page; widen manualChunks in vite.config.ts.`);
           }
-        }
+          chunk.imports.forEach(walk);
+        };
+        for (const chunk of Object.values(bundle)) if (chunk.type === "chunk" && chunk.isEntry) walk(chunk.fileName);
       },
     },
     boneyardPlugin({

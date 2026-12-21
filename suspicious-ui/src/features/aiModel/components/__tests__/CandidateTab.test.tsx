@@ -59,7 +59,7 @@ describe("CandidateTab", () => {
 
   it("shows rows, excluded rows, trigger and date", async () => {
     renderTab([cand()]);
-    expect(await screen.findByText(/from 1200 labelled mails/)).toBeInTheDocument();
+    expect(await screen.findByText(/from 1200 labeled mails/)).toBeInTheDocument();
     expect(screen.getByText(/30 left out/)).toBeInTheDocument();
     expect(screen.getByText(/Trained by hand/)).toBeInTheDocument();
     expect(screen.getByText(fmtDate("2026-11-01T00:00:00Z"))).toBeInTheDocument();

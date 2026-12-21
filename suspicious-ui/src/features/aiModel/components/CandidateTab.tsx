@@ -44,7 +44,7 @@ export function CandidateTab({ onSeeOverview }: { onSeeOverview?(): void }) {
         <Typography variant="h6" component="h3">New model {c.version_id}</Typography>
         <Typography variant="body2" color="text.secondary">
           Trained {triggerName(c.trigger).toLowerCase()} on <time dateTime={c.created_at}>{fmtDate(c.created_at)}</time>
-          {" "}from {c.rows ?? "an unknown number of"} labelled mails ({c.excluded_rows ?? 0} left out).
+          {" "}from {c.rows ?? "an unknown number of"} labeled mails ({c.excluded_rows ?? 0} left out).
         </Typography>
         <Alert severity={c.eligible ? "success" : "warning"} sx={{ mt: 1 }}>
           {c.eligible

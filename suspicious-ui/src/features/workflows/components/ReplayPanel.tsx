@@ -12,7 +12,7 @@ function refusal(error: unknown): string {
   return typeof data?.detail === "string" ? data.detail : "The replay could not start.";
 }
 
-/** Run the saved draft over the latest finalised mail cases and set its verdicts beside today's. Nothing is written. */
+/** Run the saved draft over the latest finalized mail cases and set its verdicts beside today's. Nothing is written. */
 export default function ReplayPanel({ workflowId, dirty, revision = 0, onSaveFirst }: Props) {
   const start = useStartReplay();
   const [count, setCount] = React.useState("50");
@@ -63,7 +63,7 @@ export default function ReplayPanel({ workflowId, dirty, revision = 0, onSaveFir
         </Button>
       </Stack>
       <Typography variant="body2" color="text.secondary">
-        Runs the saved draft on the latest finalised mail cases you can analyse. Nothing is written: cases keep their verdicts.
+        Runs the saved draft on the latest finalized mail cases you can analyse. Nothing is written: cases keep their verdicts.
       </Typography>
       {start.isError && <Alert severity="error">{refusal(start.error)}</Alert>}
       {replay.isError && !gone && <Alert severity="error">The progress could not be read.</Alert>}

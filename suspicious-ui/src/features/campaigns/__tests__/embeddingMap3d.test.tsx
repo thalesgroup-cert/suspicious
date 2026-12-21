@@ -184,11 +184,11 @@ describe("EmbeddingMap3D: date range", () => {
 });
 
 describe("EmbeddingMap3D: colour modes", () => {
-  const mode = (name: string) => within(screen.getByRole("group", { name: "Colour by" })).getByRole("button", { name });
+  const mode = (name: string) => within(screen.getByRole("group", { name: "Color by" })).getByRole("button", { name });
 
   it("offers Category, Campaign and Age, Category first and pressed", () => {
     renderMap();
-    const buttons = within(screen.getByRole("group", { name: "Colour by" })).getAllByRole("button");
+    const buttons = within(screen.getByRole("group", { name: "Color by" })).getAllByRole("button");
     expect(buttons.map((b) => b.textContent)).toEqual(["Category", "Campaign", "Age"]);
     expect(mode("Category")).toHaveAttribute("aria-pressed", "true");
     expect(mode("Campaign")).toHaveAttribute("aria-pressed", "false");
@@ -208,14 +208,14 @@ describe("EmbeddingMap3D: colour modes", () => {
     expect(items[0]).toHaveTextContent("12 messages, 2 colored in the map");
     expect(items[1]).toHaveTextContent("newsletter.example");
     expect(items[2]).toHaveTextContent("Not in a listed campaign");
-    expect(screen.getByText(/Colours cover the case ids the summary lists, up to 7 per campaign/)).toBeInTheDocument();
+    expect(screen.getByText(/Colors cover the case ids the summary lists, up to 7 per campaign/)).toBeInTheDocument();
   });
 
   it("Campaign: names no case-id limit when the summary did not say one", async () => {
     const user = userEvent.setup();
     renderMap();
     await user.click(mode("Campaign"));
-    expect(screen.getByText(/Colours cover the case ids the summary lists; other messages are grey/)).toBeInTheDocument();
+    expect(screen.getByText(/Colors cover the case ids the summary lists; other messages are grey/)).toBeInTheDocument();
   });
 
   it("Campaign: two campaigns with the same shown name both get a row, without a duplicate-key warning", async () => {

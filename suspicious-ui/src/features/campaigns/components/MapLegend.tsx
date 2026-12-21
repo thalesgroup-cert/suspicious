@@ -36,7 +36,7 @@ export function CampaignLegend({ campaigns, colours, neutral, inMap, maxCaseIds 
         </Stack>
       </Box>
       <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>
-        Colours cover the case ids the summary lists{maxCaseIds > 0 ? `, up to ${maxCaseIds} per campaign` : ""}; other messages are grey. A campaign is messages sharing the same source references (inferred).
+        Colors cover the case ids the summary lists{maxCaseIds > 0 ? `, up to ${maxCaseIds} per campaign` : ""}; other messages are grey. A campaign is messages sharing the same source references (inferred).
       </Typography>
     </>
   );
