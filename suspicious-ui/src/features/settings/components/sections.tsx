@@ -62,7 +62,7 @@ export function isSectionVisible(s: SectionMeta, permissions: readonly string[],
  * scored Dangerous, and they are never shared to MISP.
  */
 const LIST_PURPOSE: Partial<Record<SectionKey, string>> = {
-  domains_allow: "URLs on these domains are treated as safe and skip analysis.",
+  domains_allow: "URLs on these domains are treated as safe and skip analysis. A deny, Watcher or campaign domain wins over an allow entry.",
   domains_deny: "A domain on this list is marked dangerous when it appears in a submitted email.",
   emails_files_allow: "Files with these hashes are treated as safe and skip analysis.",
   filetypes_allow: "Every file of a listed type is treated as safe and skips analysis, whatever it contains.",

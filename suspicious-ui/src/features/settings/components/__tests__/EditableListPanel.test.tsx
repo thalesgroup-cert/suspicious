@@ -74,7 +74,7 @@ describe("EditableListPanel", () => {
       <EditableListPanel section="domains_allow" title="Domains allowlist" placeholder="Add domains" />
     );
 
-    expect(await screen.findByText("No entries yet. Paste values above or import a file.")).toBeInTheDocument();
+    expect(await screen.findByText("No entries yet in Domains allowlist. Paste values above or import a file.")).toBeInTheDocument();
   });
 
   it("parses multi-value input and submits it through addItems", async () => {
@@ -332,7 +332,7 @@ describe("EditableListPanel", () => {
       await user.click(screen.getByRole("button", { name: "Delete 3" }));
       await user.click(await screen.findByRole("button", { name: "Delete" }));
 
-      await screen.findByText("No entries yet. Paste values above or import a file.");
+      await screen.findByText("No entries yet in Domains denylist. Paste values above or import a file.");
       expect(screen.getAllByText("3 of 3 deleted")).toHaveLength(1);
       // The closing dialog keeps the page aria-hidden for a moment, so wait for the region to be reachable.
       expect(await screen.findByRole("status")).toHaveTextContent("3 of 3 deleted");

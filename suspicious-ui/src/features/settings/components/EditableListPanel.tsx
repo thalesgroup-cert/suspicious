@@ -615,7 +615,7 @@ export function EditableListPanel({
       ) : listQuery.isError ? (
         <Alert severity="error">Failed to load list.</Alert>
       ) : filtered.length === 0 ? (
-        <EmptyList message={filter ? `No entries matching "${filter}"` : "No entries yet. Paste values above or import a file."} />
+        <EmptyList message={filter ? `No entries matching "${filter}"` : `No entries yet in ${title}. Paste values above or import a file.`} />
       ) : (
         <Box sx={{ border: 1, borderColor: "divider", borderRadius: 2, overflow: "hidden" }}>
           <BulkToolbar
