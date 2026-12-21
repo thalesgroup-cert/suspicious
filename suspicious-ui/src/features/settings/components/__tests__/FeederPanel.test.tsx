@@ -26,6 +26,21 @@ describe("FeederPanel", () => {
     vi.mocked(setFeederStatus).mockResolvedValue({ enabled: false } as never);
   });
 
+  it("shows the feeder's IMAP and object-store checks, and measures the last poll on the server's clock", async () => {
+    const polled = Math.floor(Date.now() / 1000) - 3600; // the browser clock runs an hour ahead of the server
+    vi.mocked(getFeederStatus).mockResolvedValue({ enabled: true } as never);
+    vi.mocked(getFeederHealth).mockResolvedValue({
+      online: true, last_successful_poll: polled, emails_processed_total: 5, errors_total: 0,
+      stale_seconds: 60, stale: false, checked_at: polled + 60, error: null,
+      checks: { imap: { ok: false, configured: 2, healthy: 1, last_ok: {} }, minio: { ok: true } },
+    } as never);
+    renderWithProviders(<FeederPanel />);
+    expect(await screen.findByText("1/2 stale")).toBeInTheDocument();
+    expect(screen.getByText("IMAP")).toBeInTheDocument();
+    expect(screen.getByText("Object store")).toBeInTheDocument();
+    expect(screen.getByText("1 min ago")).toBeInTheDocument();
+  });
+
   it("shows an error with Retry, not Disabled, when the status cannot be loaded", async () => {
     const user = userEvent.setup();
     vi.mocked(getFeederStatus).mockRejectedValueOnce(new Error("boom"));
@@ -186,7 +201,7 @@ describe("FeederPanel", () => {
 
     it("lists last poll as relative text in a time element with the exact time, plus the counts", async () => {
       const ts = Math.floor(Date.now() / 1000) - 300;
-      vi.mocked(getFeederHealth).mockResolvedValue(health({ last_successful_poll: ts }));
+      vi.mocked(getFeederHealth).mockResolvedValue(health({ last_successful_poll: ts, checked_at: Math.floor(Date.now() / 1000) }));
       renderWithProviders(<FeederPanel />);
       await screen.findByText("Online");
       const time = valueOf("Last poll").querySelector("time")!;

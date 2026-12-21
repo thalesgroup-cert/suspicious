@@ -57,12 +57,16 @@ export function FeederPanel() {
       key: "Last poll",
       value: (
         <time dateTime={d.toISOString()} title={d.toLocaleString()}>
-          {relativeTime(d.toISOString(), new Date())}
+          {/* the server's clock, not the browser's: a skewed browser clock must not age the poll */}
+          {relativeTime(d.toISOString(), health?.checked_at ? new Date(health.checked_at * 1000) : new Date())}
         </time>
       ),
     });
   }
   if (health?.online) {
+    const { imap, minio } = health.checks ?? {};
+    if (imap) facts.push({ key: "IMAP", value: imap.ok ? `${imap.healthy}/${imap.configured} OK` : `${imap.healthy}/${imap.configured} stale` });
+    if (minio) facts.push({ key: "Object store", value: minio.ok ? "OK" : "stale" });
     if (typeof health.emails_processed_total === "number") facts.push({ key: "Emails processed", value: health.emails_processed_total });
     if (typeof health.errors_total === "number") facts.push({ key: "Errors", value: health.errors_total });
   }
