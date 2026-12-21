@@ -162,4 +162,22 @@ describe("ReplayPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "Replay" }));
     expect(await screen.findByText("The replay stopped before it finished.")).toBeInTheDocument();
   });
+
+  it("marks the table once the draft has been saved again", async () => {
+    vi.mocked(api.getReplay).mockResolvedValue(done([{ case_id: 11, today: "Safe", level: "Safe", points: 0, changed: false }]) as never);
+    const view = renderWithProviders(<ReplayPanel workflowId={5} dirty={false} revision={1} onSaveFirst={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Replay" }));
+    await screen.findByRole("table", { name: "Verdicts of the draft on past cases" });
+    expect(screen.queryByText(/saved again since this replay/)).not.toBeInTheDocument();
+    view.rerender(<ReplayPanel workflowId={5} dirty={false} revision={2} onSaveFirst={vi.fn()} />);
+    expect(await screen.findByText("The draft was saved again since this replay.")).toBeInTheDocument();
+  });
+
+  it("shows the count of the replay it picked up after a reload", async () => {
+    sessionStorage.setItem("workflow-replay:5", "j1");
+    vi.mocked(api.getReplay).mockResolvedValue(done([1, 2, 3].map((n) => ({ case_id: n, today: "Safe", level: "Safe", points: 0 }))) as never);
+    renderWithProviders(<ReplayPanel workflowId={5} dirty={false} revision={1} onSaveFirst={vi.fn()} />);
+    await screen.findByRole("table", { name: "Verdicts of the draft on past cases" });
+    expect(screen.getByLabelText("Number of recent cases")).toHaveValue(3);
+  });
 });

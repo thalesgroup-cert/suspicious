@@ -5,7 +5,7 @@ import {
 
 import { useReplay, useStartReplay } from "../hooks";
 
-type Props = { workflowId: number; dirty: boolean; onSaveFirst: () => Promise<boolean> };
+type Props = { workflowId: number; dirty: boolean; revision?: number; onSaveFirst: () => Promise<boolean> };
 
 function refusal(error: unknown): string {
   const data = (error as { response?: { data?: { detail?: unknown } } })?.response?.data;
@@ -13,7 +13,7 @@ function refusal(error: unknown): string {
 }
 
 /** Run the saved draft over the latest finalised mail cases and set its verdicts beside today's. Nothing is written. */
-export default function ReplayPanel({ workflowId, dirty, onSaveFirst }: Props) {
+export default function ReplayPanel({ workflowId, dirty, revision = 0, onSaveFirst }: Props) {
   const start = useStartReplay();
   const [count, setCount] = React.useState("50");
   // Kept for the tab, so a reload or a closed section finds the replay again.
@@ -25,6 +25,17 @@ export default function ReplayPanel({ workflowId, dirty, onSaveFirst }: Props) {
   const earlierRun = useReplay(workflowId, before);
   const gone = replay.isError && (replay.error as { response?: { status?: number } })?.response?.status === 404;
   React.useEffect(() => { if (gone) sessionStorage.removeItem(storeKey); }, [gone, storeKey]);
+  // The count follows the replay on screen the first time one arrives, so a reloaded table and its field agree.
+  const synced = React.useRef(false);
+  React.useEffect(() => {
+    if (synced.current || !replay.data?.total) return;
+    synced.current = true;
+    setCount(String(replay.data.total));
+  }, [replay.data?.total]);
+  // read when the replay starts: "Save and replay" moves the revision after the click
+  const latest = React.useRef(revision);
+  React.useEffect(() => { latest.current = revision; }, [revision]);
+  const [ranAt, setRanAt] = React.useState<number | null>(null);
   const limit = Number(count);
   const valid = Number.isInteger(limit) && limit >= 1 && limit <= 200;
   const running = start.isPending || replay.data?.state === "running";
@@ -32,7 +43,7 @@ export default function ReplayPanel({ workflowId, dirty, onSaveFirst }: Props) {
   async function go() {
     if (dirty && !(await onSaveFirst())) return;
     if (replay.data?.state === "done") setBefore(job);
-    start.mutate({ id: workflowId, limit }, { onSuccess: (r) => { sessionStorage.setItem(storeKey, r.job); setJob(r.job); } });
+    start.mutate({ id: workflowId, limit }, { onSuccess: (r) => { sessionStorage.setItem(storeKey, r.job); setJob(r.job); setRanAt(latest.current); } });
   }
 
   const data = gone ? undefined : replay.data;
@@ -66,6 +77,7 @@ export default function ReplayPanel({ workflowId, dirty, onSaveFirst }: Props) {
       {shown && shown.rows.length > 0 && (
         <>
           {dirty && <Alert severity="info">These results are from the draft before your changes.</Alert>}
+          {!dirty && ranAt !== null && ranAt !== revision && <Alert severity="info">The draft was saved again since this replay.</Alert>}
           {earlier && <Alert severity="info">These results are from the replay before this one.</Alert>}
           <Typography variant="subtitle2">
             {`${changed.length} of ${shown.rows.length} cases changed${changedOld.length ? `, ${changedOld.length} of them with deleted reports` : ""}`}

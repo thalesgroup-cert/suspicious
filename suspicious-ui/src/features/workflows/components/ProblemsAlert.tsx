@@ -10,7 +10,9 @@ export default function ProblemsAlert({ problems, stale = false, label, onSelect
   return (
     <Alert severity="error">
       {`${problems.length} ${problems.length === 1 ? "problem" : "problems"} to fix before publishing`}
-      {stale && <Typography variant="body2">Found at the last Check. Your edits since then are not checked yet.</Typography>}
+      {stale
+        ? <Typography variant="body2">Found at the last Check. Your edits since then are not checked yet.</Typography>
+        : <Typography variant="body2">The draft is saved as it is. It cannot be published until these are fixed.</Typography>}
       <List dense disablePadding aria-label="Problems" sx={{ maxHeight: 240, overflowY: "auto" }}>
         {problems.map((p, i) => (
           <ListItem key={i} disablePadding>

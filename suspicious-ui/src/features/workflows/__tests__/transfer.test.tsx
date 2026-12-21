@@ -68,4 +68,16 @@ describe("ImportDialog", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Import" }));
     expect(await screen.findByText("Unknown check 'x'.")).toBeInTheDocument();
   });
+
+  it("drops the refusal once the name is changed", async () => {
+    vi.mocked(api.createWorkflow).mockRejectedValue(Object.assign(new Error("x"), {
+      response: { status: 400, data: { detail: "That name is taken.", problems: [] } },
+    }));
+    renderWithProviders(<ImportDialog open onClose={() => undefined} />);
+    await upload(toFile("Mine", definition));
+    await userEvent.click(await screen.findByRole("button", { name: "Import" }));
+    expect(await screen.findByText("That name is taken.")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText(/^Name/), "2");
+    expect(screen.queryByText("That name is taken.")).not.toBeInTheDocument();
+  });
 });

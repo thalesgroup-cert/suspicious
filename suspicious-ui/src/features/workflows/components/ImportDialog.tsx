@@ -65,7 +65,7 @@ export default function ImportDialog({ open, onClose }: Props) {
         )}
         <input type="file" accept=".json,application/json" aria-label="Workflow file"
           onChange={(e) => void read(e.target.files?.[0])} />
-        <TextField label="Name" value={name} onChange={(e) => setName(e.target.value)} required
+        <TextField label="Name" value={name} onChange={(e) => { setName(e.target.value); if (create.isError) create.reset(); }} required
           slotProps={{ htmlInput: { maxLength: 100 } }} />
       </DialogContent>
       <DialogActions>

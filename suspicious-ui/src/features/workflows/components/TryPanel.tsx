@@ -43,6 +43,10 @@ export default function TryPanel({ workflowId, dirty, revision, onSaveFirst, onR
   const valid = source === "mail" ? mail.trim().length > 0 && mail.length <= 2_000_000 : Number.isInteger(caseId) && caseId > 0;
   const input = (): TryInput => (source === "mail" ? { id: workflowId, mail } : { id: workflowId, caseId });
   const failed = attempt.isError ? refusal(attempt.error) : null;
+  // a refusal belongs to the draft it came from
+  const { reset } = attempt;
+  const refused = attempt.isError;
+  React.useEffect(() => { if (refused) reset(); }, [revision]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Stack spacing={1.5}>

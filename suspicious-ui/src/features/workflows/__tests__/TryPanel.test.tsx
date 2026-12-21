@@ -204,4 +204,13 @@ describe("TryPanel", () => {
     await userEvent.type(screen.getByLabelText("Investigation number"), "0");
     expect(screen.getByRole("button", { name: "Try" })).toBeDisabled();
   });
+
+  it("drops an old refusal once the draft is saved again", async () => {
+    vi.mocked(api.tryWorkflow).mockRejectedValue(failure(404, { detail: "Investigation not found." }));
+    const view = renderWithProviders(<TryPanel workflowId={5} dirty={false} revision={1} onSaveFirst={vi.fn()} />);
+    await tryCase();
+    expect(await screen.findByText("Investigation not found.")).toBeInTheDocument();
+    view.rerender(<TryPanel workflowId={5} dirty={false} revision={2} onSaveFirst={vi.fn()} />);
+    await waitFor(() => expect(screen.queryByText("Investigation not found.")).not.toBeInTheDocument());
+  });
 });
