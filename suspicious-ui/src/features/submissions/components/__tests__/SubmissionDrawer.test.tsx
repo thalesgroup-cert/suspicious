@@ -221,6 +221,27 @@ describe("SubmissionDrawer - overview", () => {
     expect(screen.getByText("A short summary.")).toBeInTheDocument();
   });
 
+  it("a reporter's Overview leads with what to do and shows no score, analyzer or classifier detail", async () => {
+    const p = multi({ elevated: false });
+    (p.details as never as { data: Record<string, unknown> }).data.narration =
+      { text: "The link leads to a fake sign-in page.", model: "example-model", generated_at: "2026-12-01T10:00:00Z" };
+    renderWithProviders(<SubmissionDrawer {...p} />);
+    expect(await screen.findByRole("heading", { name: "What to do" })).toBeInTheDocument();
+    expect(screen.getByText(/do not click links or open attachments/i)).toBeInTheDocument();
+    expect(screen.getByText("The link leads to a fake sign-in page.")).toBeInTheDocument();
+    expect(screen.queryByText("Score")).toBeNull();
+    expect(screen.queryByText("Confidence")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Highest-risk results" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Sources" })).toBeNull();
+    expect(screen.queryByText("AI classifier")).toBeNull();
+  });
+
+  it("an analyst's Overview keeps the scores and has no reporter advice", async () => {
+    renderWithProviders(<SubmissionDrawer {...multi({ elevated: true })} />);
+    expect(await screen.findByText("Score")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "What to do" })).toBeNull();
+  });
+
   it("an ai_assessment renders without case_infos", async () => {
     const p = multi();
     const data = (p.details as never as { data: Record<string, unknown> }).data;

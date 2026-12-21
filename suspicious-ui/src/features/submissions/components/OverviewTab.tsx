@@ -1,6 +1,7 @@
 import * as React from "react";
 import { Box, Button, Chip, Stack, Typography } from "@mui/material";
 import type { AiAssessment, CaseNarration, SubmissionAnalyzerReport, SubmissionCaseInfos, SubmissionResult, SubmissionRow } from "@/features/submissions/api";
+import { adviceFor } from "@/features/submissions/advice";
 import { prettyResult, reportSucceeded, riskPalette } from "@/features/submissions/utils";
 import { RiskChip } from "@/features/submissions/components/AnalyzerReportCard";
 import { AiAssessmentSection } from "@/features/submissions/components/AiAssessmentSection";
@@ -26,9 +27,11 @@ type OverviewTabProps = {
   onSeeAll: () => void;
   /** Opens the Watcher tab; the preview is left out without it. */
   onOpenWatcher?: () => void;
+  /** A reporter sees what to do and the plain summary, not scores, analyzers or classifier detail. */
+  reporterView?: boolean;
 };
 
-export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyzersRan, verdictHex, aiAssessment, narration, onSeeAll, onOpenWatcher }: OverviewTabProps) {
+export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyzersRan, verdictHex, aiAssessment, narration, onSeeAll, onOpenWatcher, reporterView }: OverviewTabProps) {
   // Highest-risk successful analyzers above "Low risk": a failed run carries no verdict signal.
   const topRisks = React.useMemo(
     () =>
@@ -43,6 +46,22 @@ export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyz
   // Nothing ran, so nothing was computed: the API's 0 is a default, not a measurement.
   const score = noAnalyzersRan ? null : ci?.score;
   const confidence = noAnalyzersRan ? null : ci?.confidence;
+
+  if (reporterView) {
+    return (
+      <Stack>
+        <Section title="What to do">
+          <Typography variant="body2">{adviceFor(row.result)}</Typography>
+        </Section>
+        <CaseNarrationSection narration={narration} />
+        {row.mail_preview_url ? (
+          <Section title="Email preview">
+            <MailPreview url={row.mail_preview_url} variant="full" alt={`Preview of email for case ${row.id}`} />
+          </Section>
+        ) : null}
+      </Stack>
+    );
+  }
 
   return (
     <Stack>
