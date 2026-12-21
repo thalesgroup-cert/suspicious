@@ -70,6 +70,9 @@ export default function LoginPage() {
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
   const reduce = useReducedMotion();
+  // A logo that fails to load is dropped rather than left as a broken image.
+  const [logoFailed, setLogoFailed] = React.useState(false);
+  React.useEffect(() => { document.title = "Sign in · Suspicious"; }, []);
   const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
 
   const [username, setUsername]         = React.useState("");
@@ -778,7 +781,7 @@ export default function LoginPage() {
                 Get Help
               </Link>
             </Typography>
-            {(COMPANY_LOGO_BASE64 || COMPANY_LOGO_URL) && (
+            {(COMPANY_LOGO_BASE64 || COMPANY_LOGO_URL) && !logoFailed && (
               <Box
                 component="a"
                 href={COMPANY_LINK}
@@ -802,6 +805,7 @@ export default function LoginPage() {
                   component="img"
                   src={COMPANY_LOGO_BASE64 || COMPANY_LOGO_URL}
                   alt={COMPANY_NAME}
+                  onError={() => setLogoFailed(true)}
                   sx={{
                     height: 20,
                     width: "auto",

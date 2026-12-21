@@ -7,6 +7,7 @@ import {
   Divider,
   Drawer,
   IconButton,
+  Link,
   Stack,
   Toolbar,
   Tooltip,
@@ -147,6 +148,8 @@ export default function AppLayout() {
   );
 
   const pageTitle = getPageTitle(location.pathname, allItems);
+  React.useEffect(() => { document.title = `${pageTitle} · Suspicious`; }, [pageTitle]);
+  const mainRef = React.useRef<HTMLElement>(null);
 
   const isSlim = isDesktop && !pinned && !hovered;
   const drawerW = isDesktop ? (isSlim ? DRAWER_SLIM : DRAWER_WIDE) : DRAWER_WIDE;
@@ -350,6 +353,17 @@ export default function AppLayout() {
   return (
     <HelpTourProvider>
     <Box sx={{ display: "flex", minHeight: "100vh", background: shellBg }}>
+      <Link
+        href="#main-content"
+        onClick={(e) => { e.preventDefault(); mainRef.current?.focus(); }}
+        sx={{
+          position: "absolute", left: 8, top: -48, zIndex: 2000, px: 2, py: 1, borderRadius: 1,
+          bgcolor: "background.paper", color: "text.primary", border: 1, borderColor: "divider",
+          "&:focus": { top: 8 },
+        }}
+      >
+        Skip to main content
+      </Link>
 
       {/* ── Mobile top AppBar ─────────────────────────────────────────── */}
       <AppBar
@@ -468,7 +482,11 @@ export default function AppLayout() {
       {/* ── Main content ──────────────────────────────────────────────── */}
       <Box
         component="main"
+        id="main-content"
+        ref={mainRef}
+        tabIndex={-1}
         sx={{
+          outline: "none",
           flexGrow: 1,
           minWidth: 0,
           width: { md: `calc(100% - ${drawerW}px)` },

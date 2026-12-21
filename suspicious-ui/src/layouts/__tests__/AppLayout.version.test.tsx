@@ -54,4 +54,22 @@ describe("AppLayout version", () => {
     await screen.findByRole("button", { name: "Logout" }, { timeout: 5000 });
     expect(screen.queryByTestId("app-version")).toBeNull();
   });
+
+  it("sets the browser title from the page", async () => {
+    vi.mocked(getMe).mockResolvedValue({ ...fixtureMe, version: "v1.10.0" });
+    renderWithProviders(<AppLayout />, { initialPath: "/submissions" });
+    await screen.findByTestId("app-version", undefined, { timeout: 5000 });
+    expect(document.title).toBe("My submissions · Suspicious");
+  });
+
+  it("starts with a skip link that moves focus to the main content", async () => {
+    vi.mocked(getMe).mockResolvedValue({ ...fixtureMe, version: "v1.10.0" });
+    renderWithProviders(<AppLayout />, { initialPath: "/dashboard" });
+    await screen.findByTestId("app-version", undefined, { timeout: 5000 });
+    const skip = screen.getByRole("link", { name: "Skip to main content" });
+    const first = document.querySelector<HTMLElement>("a[href], button, [tabindex='0']");
+    expect(first).toBe(skip);
+    skip.click();
+    expect(screen.getByRole("main")).toHaveFocus();
+  });
 });
