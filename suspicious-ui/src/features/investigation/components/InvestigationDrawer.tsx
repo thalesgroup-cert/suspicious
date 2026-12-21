@@ -23,6 +23,8 @@ import { ResultChip, useResultHex } from "@/shared/components/ResultChip";
 import { SheetAccent, SheetHeader, StepButton, headerTint } from "@/shared/components/SheetHeader";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
 import { Heading } from "@/features/submissions/components/AnalyzerGroups";
+import { useAnalysisOpen } from "@/features/submissions/analysisOpen";
+import { analysesDone } from "@/features/submissions/utils";
 import { flatten } from "@/shared/lib/contrast";
 import { humanStatus } from "@/shared/lib/scoreUtils";
 import { InvestigationAnalysisTab } from "@/features/investigation/components/InvestigationAnalysisTab";
@@ -97,6 +99,7 @@ export function InvestigationDrawer({
     () => (rawDetailsQuery.isPlaceholderData ? ({ ...rawDetailsQuery, data: undefined, isLoading: true } as unknown as typeof rawDetailsQuery) : rawDetailsQuery),
     [rawDetailsQuery],
   );
+  const analysisOpen = useAnalysisOpen(drawerRow?.id, open);
   const detailsReady = !!detailsQuery.data && !detailsQuery.isPlaceholderData && !detailsQuery.isError;
   const analyzerReports = React.useMemo(
     () => detailsQuery.data?.analyzer_reports ?? [],
@@ -226,7 +229,7 @@ export function InvestigationDrawer({
                   humanStatus(drawerRow.status),
                   // Analysts read the raw type ("IOC", "MAIL"); only the typeless UNKNOWN gets a word.
                   caseType === "UNKNOWN" ? "Indicators" : drawerRow.type,
-                  drawerRow.tests_done == null ? null : `${drawerRow.tests_done} test${drawerRow.tests_done === 1 ? "" : "s"}`,
+                  drawerRow.tests_done == null ? null : analysesDone(drawerRow.tests_done),
                   fmtDate(drawerRow.created_at),
                 ].filter(Boolean).join(" · ")}
               </Typography>
@@ -300,6 +303,8 @@ export function InvestigationDrawer({
                 {/* Keyed by case: another case starts from the default expansion (the drawer unmounts on close). */}
                 <InvestigationAnalysisTab
                   key={drawerRow.id}
+                  openState={analysisOpen.openState}
+                  onOpenState={analysisOpen.onOpenState}
                   reports={analyzerReports}
                   observableGroup={observableGroup}
                   isLoading={detailsQuery.isLoading}

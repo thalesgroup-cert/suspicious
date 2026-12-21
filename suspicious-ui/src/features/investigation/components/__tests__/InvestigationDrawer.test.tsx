@@ -91,7 +91,7 @@ describe("InvestigationDrawer - header band", () => {
     expect(screen.getAllByText("#7")).toHaveLength(1);
     expect(within(header).getByRole("heading", { level: 2, name: "#7" })).toBeInTheDocument();
     expect(within(header).getAllByText("SUSPICIOUS")).toHaveLength(1);
-    expect(within(header).getByText(/^Done · URL · 3 tests · /)).toBeInTheDocument();
+    expect(within(header).getByText(/^Done · URL · 3 analyses done · /)).toBeInTheDocument();
     expect(screen.getByTestId("verdict-accent")).toBeInTheDocument();
     // The old strip and chips row are gone.
     expect(screen.queryByText("Tests run")).toBeNull();
@@ -346,7 +346,7 @@ describe("InvestigationDrawer - overview", () => {
     expect(screen.getByRole("heading", { name: "Summary" })).toBeInTheDocument();
     expect(screen.getByText("6 observables")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Artifact" })).toBeNull();
-    expect(within(screen.getByTestId("sheet-header")).getByText(/^Done · IOC · 49 tests · /)).toBeInTheDocument();
+    expect(within(screen.getByTestId("sheet-header")).getByText(/^Done · IOC · 49 analyses done · /)).toBeInTheDocument();
   });
 
   it("a case with no observable (UNKNOWN) keeps the Summary view without crashing", () => {

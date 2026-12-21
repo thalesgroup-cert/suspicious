@@ -1,4 +1,5 @@
 import * as React from "react";
+import { NONE_OPEN, type AnalysisOpen } from "@/features/submissions/analysisOpen";
 import { Alert, Box, Chip, CircularProgress, Collapse, IconButton, Stack, Tooltip, Typography } from "@mui/material";
 import { ExpandMoreOutlined, UnfoldLess, UnfoldMore } from "@mui/icons-material";
 import { AnalyzerReportCard, type AnalyzerReportRow } from "@/features/submissions/components/AnalyzerReportCard";
@@ -28,7 +29,7 @@ export function Heading({ title, count }: { title: string; count?: string }) {
  * The analyzer groups (heading, states, groups, rows). Shared by the Submissions and Investigation drawers.
  * Expansion state lives here: each drawer keys its tab by case and unmounts it on close, which resets it.
  */
-export function AnalyzerGroups<R extends AnalyzerReportRow>({ reports, isLoading, isError, extraDetails, listLabel = "Observables" }: {
+export function AnalyzerGroups<R extends AnalyzerReportRow>({ reports, isLoading, isError, extraDetails, listLabel = "Observables", openState, onOpenState }: {
   reports: R[];
   isLoading: boolean;
   isError: boolean;
@@ -36,6 +37,9 @@ export function AnalyzerGroups<R extends AnalyzerReportRow>({ reports, isLoading
   extraDetails?: (report: R) => React.ReactNode;
   /** Accessible name of the group list; Investigation renames it so it does not repeat its "Observables" heading. */
   listLabel?: string;
+  /** Expansion held by the caller; without it the component keeps its own. */
+  openState?: AnalysisOpen;
+  onOpenState?: (next: AnalysisOpen) => void;
 }) {
   // Worst risk first: the reporter lands on the dangerous finding. A run with no result has no risk (-1).
   const groups = React.useMemo(
@@ -59,9 +63,16 @@ export function AnalyzerGroups<R extends AnalyzerReportRow>({ reports, isLoading
         .sort((a, b) => b.rank - a.rank || a.label.localeCompare(b.label)),
     [reports]
   );
-  const [openGroups, setOpenGroups] = React.useState<Record<string, boolean>>({});
+  const [own, setOwn] = React.useState<AnalysisOpen>(NONE_OPEN);
+  const state = openState ?? own;
+  const setState = onOpenState ?? setOwn;
+  const openGroups = state.groups;
+  const openRows = state.rows;
+  const setOpenGroups = (update: Record<string, boolean> | ((prev: Record<string, boolean>) => Record<string, boolean>)) =>
+    setState({ ...state, groups: typeof update === "function" ? update(state.groups) : update });
+  const setOpenRows = (update: (prev: Record<number, boolean>) => Record<number, boolean>) =>
+    setState({ ...state, rows: update(state.rows) });
   const idBase = React.useId();
-  const [openRows, setOpenRows] = React.useState<Record<number, boolean>>({});
   const isOpen = (key: string) => openGroups[key] ?? key === groups[0]?.key;
   const setAll = (open: boolean) => setOpenGroups(Object.fromEntries(groups.map((g) => [g.key, open])));
 

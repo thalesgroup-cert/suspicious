@@ -19,13 +19,14 @@ import { ResultChip, useResultHex } from "@/shared/components/ResultChip";
 import { SheetAccent, SheetHeader, StepButton, headerTint } from "@/shared/components/SheetHeader";
 import { flatten } from "@/shared/lib/contrast";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
+import { useAnalysisOpen } from "@/features/submissions/analysisOpen";
 import { AnalysisTab } from "@/features/submissions/components/AnalysisTab";
 import { DrawerActions } from "@/features/submissions/components/DrawerActions";
 import { OverviewTab } from "@/features/submissions/components/OverviewTab";
 import { WatcherFindings } from "@/features/submissions/components/WatcherFindings";
 import { useWatcherTab } from "@/features/submissions/useAboutDomains";
 import { CommentThread } from "@/features/comments/CommentThread";
-import { fmtDate, groupReportsByArtifact } from "@/features/submissions/utils";
+import { analysesDone, fmtDate, groupReportsByArtifact } from "@/features/submissions/utils";
 import { humanStatus } from "@/shared/lib/scoreUtils";
 import { tabLabelColors } from "@/features/submissions/tabColors";
 
@@ -85,6 +86,7 @@ export function SubmissionDrawer({
     [detailsQuery.data]
   );
   const ci = detailsQuery.data?.case_infos;
+  const analysisOpen = useAnalysisOpen(selectedRow?.id, open);
   // Only claim "nothing ran" for a finished case; NEW/IN_PROGRESS also have 0 tests while analyzers run.
   const noAnalyzersRan =
     !!selectedRow && String(selectedRow.status).toUpperCase() === "DONE" && selectedRow.tests_done === 0 && analyzerReports.length === 0;
@@ -181,7 +183,7 @@ export function SubmissionDrawer({
                 {[
                   humanStatus(selectedRow.status),
                   typeLabel,
-                  selectedRow.tests_done == null ? null : `${selectedRow.tests_done} test${selectedRow.tests_done === 1 ? "" : "s"}`,
+                  selectedRow.tests_done == null ? null : analysesDone(selectedRow.tests_done),
                   fmtDate(selectedRow.created_at),
                 ].filter(Boolean).join(" · ")}
               </Typography>
@@ -238,6 +240,8 @@ export function SubmissionDrawer({
               <Panel value="analysis" tab={tab}>
                 <AnalysisTab
                   key={selectedRow.id}
+                  openState={analysisOpen.openState}
+                  onOpenState={analysisOpen.onOpenState}
                   submissionId={selectedIdNum}
                   reports={analyzerReports}
                   urlArtifacts={urlArtifacts}

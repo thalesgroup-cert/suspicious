@@ -82,7 +82,7 @@ describe("SubmissionDrawer - header band", () => {
     expect(within(header).getByRole("heading", { level: 2, name: "#18" })).toBeInTheDocument();
     expect(within(header).getAllByText("DANGEROUS")).toHaveLength(1);
     expect(within(header).queryByText(/unknown/i)).toBeNull();
-    expect(within(header).getByText(/^Done · Indicators · 49 tests · /)).toBeInTheDocument();
+    expect(within(header).getByText(/^Done · Indicators · 49 analyses done · /)).toBeInTheDocument();
   });
 
   it("an email with several report groups stays an Email, not Indicators", async () => {
@@ -92,7 +92,7 @@ describe("SubmissionDrawer - header band", () => {
       details: { data: { ...mailRow, analyzer_reports: [rep(1, "A", 1, "x"), rep(2, "B", 1, "y")], case_infos: ci() }, isLoading: false, isError: false } as never,
     })} />);
     const header = await screen.findByTestId("sheet-header");
-    expect(within(header).getByText(/^Done · Email · 49 tests · /)).toBeInTheDocument();
+    expect(within(header).getByText(/^Done · Email · 49 analyses done · /)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Summary" })).toBeNull();
   });
 
@@ -289,7 +289,7 @@ describe("SubmissionDrawer - fix round 1", () => {
   ] as const)("a %s case with two report groups keeps its type, Artifact title and copy", async (type, label, artifact, groups) => {
     renderWithProviders(<SubmissionDrawer {...single(type, artifact, groups as never)} />);
     const header = await screen.findByTestId("sheet-header");
-    expect(within(header).getByText(new RegExp(`^Done · ${label} · 49 tests · `))).toBeInTheDocument();
+    expect(within(header).getByText(new RegExp(`^Done · ${label} · 49 analyses done · `))).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Artifact" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy artifact" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Summary" })).toBeNull();
@@ -321,7 +321,7 @@ describe("SubmissionDrawer - fix round 1", () => {
     renderWithProviders(<SubmissionDrawer {...base({ row: r as never, details: { data: undefined, isLoading: true, isError: false } as never })} />);
     const header = await screen.findByTestId("sheet-header");
     expect(within(header).getByText(/^Done · Indicators · [A-Z]/)).toBeInTheDocument();
-    expect(within(header).queryByText(/tests?/)).toBeNull();
+    expect(within(header).queryByText(/analys[ie]s? done/)).toBeNull();
     expect(screen.queryByText(/observables?$/)).toBeNull();
   });
 
@@ -410,6 +410,24 @@ describe("SubmissionDrawer - analysis tab", () => {
     await userEvent.click(row("HashHigh"));
     expect(await screen.findByText(/High confidence/)).toBeInTheDocument();
     expect(row("HashHigh")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps an expanded analysis when the tab is left and come back to", async () => {
+    renderWithProviders(<SubmissionDrawer {...three()} />);
+    await toAnalysis();
+    await userEvent.click(row("HashHigh"));
+    expect(await screen.findByText(/High confidence/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    await userEvent.click(screen.getByRole("tab", { name: /^Analysis/ }));
+    expect(row("HashHigh")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("counts analyses in plain words: one analysis, several analyses", async () => {
+    const { unmount } = renderWithProviders(<SubmissionDrawer {...base({ row: { ...multiRow, tests_done: 1 } as never })} />);
+    expect(await within(await screen.findByTestId("sheet-header")).findByText(/ · 1 analysis done · /)).toBeInTheDocument();
+    unmount();
+    renderWithProviders(<SubmissionDrawer {...base({ row: { ...multiRow, tests_done: 3 } as never })} />);
+    expect(await within(await screen.findByTestId("sheet-header")).findByText(/ · 3 analyses done · /)).toBeInTheDocument();
   });
 
   it("expand all and collapse all icon buttons", async () => {

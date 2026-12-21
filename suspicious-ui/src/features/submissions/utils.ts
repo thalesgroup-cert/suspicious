@@ -97,3 +97,6 @@ export const RESULT_OPTIONS: Array<SubmissionResult | "ALL"> = [
   "ALL", "DANGEROUS", "SUSPICIOUS", "INCONCLUSIVE", "SAFE",
   "FAILURE", "UNCHALLENGED", "ALLOW_LISTED", "UNKNOWN",
 ];
+
+/** "1 analysis done", "3 analyses done": the count of finished analyzer runs, in plain words. */
+export const analysesDone = (n: number) => `${n} ${n === 1 ? "analysis" : "analyses"} done`;

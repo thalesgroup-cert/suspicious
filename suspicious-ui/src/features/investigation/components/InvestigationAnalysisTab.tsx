@@ -7,6 +7,7 @@ import { ObservableGroupPanel } from "@/features/investigation/ObservableGroupPa
 import { AnalyzerEnrichment } from "@/features/investigation/AnalyzerEnrichment";
 import { parseEnrichment } from "@/features/investigation/enrichment";
 import { AnalyzerGroups } from "@/features/submissions/components/AnalyzerGroups";
+import type { AnalysisOpen } from "@/features/submissions/analysisOpen";
 
 type Report = InvestigationDetails["analyzer_reports"][number];
 
@@ -28,17 +29,19 @@ function enrichmentDetails(report: Report) {
 }
 
 /** Rendered with key = case id by the drawer, so its expansion state starts fresh for every case and on reopen. */
-export function InvestigationAnalysisTab({ reports, observableGroup, isLoading, isError }: {
+export function InvestigationAnalysisTab({ reports, observableGroup, isLoading, isError, openState, onOpenState }: {
   reports: Report[];
   observableGroup?: ObservableGroup;
   isLoading: boolean;
   isError: boolean;
+  openState?: AnalysisOpen;
+  onOpenState?: (next: AnalysisOpen) => void;
 }) {
   return (
     <>
       {/* IOC-group cases: the per-observable view first (what each indicator is), then the analyzer runs behind it. */}
       {observableGroup ? <ObservableGroupPanel group={observableGroup} /> : null}
-      <AnalyzerGroups reports={reports} isLoading={isLoading} isError={isError} extraDetails={enrichmentDetails} listLabel="Analyzed items" />
+      <AnalyzerGroups reports={reports} isLoading={isLoading} isError={isError} extraDetails={enrichmentDetails} listLabel="Analyzed items" openState={openState} onOpenState={onOpenState} />
     </>
   );
 }
