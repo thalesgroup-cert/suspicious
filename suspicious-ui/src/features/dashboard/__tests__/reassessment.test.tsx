@@ -21,7 +21,7 @@ const found = {
 describe("ReassessmentPanel", () => {
   it("shows how many cases were looked at again, would change and were raised", () => {
     renderWithProviders(<ReassessmentPanel reassessment={found} />, { routePath: "/", initialPath: "/" });
-    expect(within(screen.getByRole("region", { name: "Analysed again" })).getByText("12")).toBeInTheDocument();
+    expect(within(screen.getByRole("region", { name: "Analyzed again" })).getByText("12")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Found a different verdict" })).getByText("3")).toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Verdict raised" })).getByText("2")).toBeInTheDocument();
   });

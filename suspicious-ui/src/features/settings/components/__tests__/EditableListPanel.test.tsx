@@ -14,6 +14,7 @@ vi.mock("@/features/settings/api", () => ({
 
 import { addItems, listItems, removeItem, setIncludeSubdomains } from "@/features/settings/api";
 import { EditableListPanel } from "@/features/settings/components/EditableListPanel";
+import { fmtDate, fmtDateTime } from "@/shared/lib/scoreUtils";
 
 const mockList = vi.mocked(listItems);
 const mockAdd = vi.mocked(addItems);
@@ -400,11 +401,11 @@ describe("EditableListPanel", () => {
         <EditableListPanel section="domains_allow" title="Domains allowlist" placeholder="Add domains" />
       );
       await screen.findByText("dated.com");
-      expect(screen.getByText(`Added ${new Date(iso).toLocaleDateString()}`)).toBeInTheDocument();
+      expect(screen.getByText(`Added ${fmtDate(iso)}`)).toBeInTheDocument();
       expect(screen.getAllByText(/^Added /)).toHaveLength(1);
       const time = document.querySelector("time")!;
       expect(time).toHaveAttribute("datetime", iso);
-      expect(time).toHaveAttribute("title", new Date(iso).toLocaleString());
+      expect(time).toHaveAttribute("title", fmtDateTime(iso));
     });
 
     it("renders nothing for an invalid created_at instead of Invalid Date", async () => {

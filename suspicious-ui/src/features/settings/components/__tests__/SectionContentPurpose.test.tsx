@@ -24,13 +24,13 @@ describe("list purpose sentence", () => {
     const section = SECTIONS.find((s) => s.key === "campaign_domains_allow")!;
     renderWithProviders(<SectionContent section={section} />);
     expect(
-      await screen.findByText("Authorised phishing simulations: still scored Dangerous, never shared to MISP."),
+      await screen.findByText("Authorized phishing simulations: still scored Dangerous, never shared to MISP."),
     ).toBeInTheDocument();
   });
 
   it("words the campaign domains subtitle as the same simulation purpose, not as a general allow-list", () => {
     const section = SECTIONS.find((s) => s.key === "campaign_domains_allow")!;
-    expect(section.subtitle).toBe("Domains of authorised phishing simulations.");
+    expect(section.subtitle).toBe("Domains of authorized phishing simulations.");
   });
 
   for (const [key, sentence] of Object.entries(PURPOSES)) {
@@ -38,7 +38,7 @@ describe("list purpose sentence", () => {
       const section = SECTIONS.find((s) => s.key === key)!;
       renderWithProviders(<SectionContent section={section} />);
       expect(await screen.findByText(sentence)).toBeInTheDocument();
-      expect(screen.queryByText(/Authorised phishing simulations/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Authorized phishing simulations/)).not.toBeInTheDocument();
       // The page already renders the h2; the panel must not add a second one.
       expect(screen.queryAllByRole("heading", { level: 2 })).toHaveLength(0);
     });

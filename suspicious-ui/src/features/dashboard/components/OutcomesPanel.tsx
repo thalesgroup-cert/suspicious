@@ -94,7 +94,7 @@ export default function OutcomesPanel(props: { outcomes: Outcomes; inProgress: n
       ) : null}
       <Typography variant="body2">In progress: {inProgress.toLocaleString()}</Typography>
       <Typography variant="caption" color="text.secondary">
-        Reported in this period and still being analysed; not counted in the outcomes.
+        Reported in this period and still being analyzed; not counted in the outcomes.
       </Typography>
     </SoftCard>
   );

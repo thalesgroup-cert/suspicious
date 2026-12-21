@@ -202,7 +202,7 @@ describe("SubmitPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("submit is disabled until a recognised indicator is entered", async () => {
+  it("submit is disabled until a recognized indicator is entered", async () => {
     const user = userEvent.setup();
     await renderIndicators();
 
@@ -413,15 +413,15 @@ describe("SubmitPage", () => {
       await user.paste("not a thing  mail.example.org 999.1.1.1");
       expect(await screen.findByText("1 will be submitted · 2 skipped")).toBeInTheDocument();
       expect(screen.getAllByText("skipped").length).toBe(2);
-      expect(screen.queryByText("unrecognised")).not.toBeInTheDocument();
+      expect(screen.queryByText("unrecognized")).not.toBeInTheDocument();
       expect(screen.queryByText(/indicator\(s\)/)).not.toBeInTheDocument();
     });
 
-    it("explains when nothing is recognisable", async () => {
+    it("explains when nothing is recognizable", async () => {
       const { user, field } = await open();
       await user.click(field);
       await user.paste("just words");
-      expect(await screen.findByText("Nothing recognisable yet. Add a URL, domain, IP or hash.")).toBeInTheDocument();
+      expect(await screen.findByText("Nothing recognizable yet. Add a URL, domain, IP or hash.")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
     });
 
@@ -453,14 +453,14 @@ describe("SubmitPage", () => {
       expect(screen.getByRole("button", { name: "Submit" })).not.toHaveAttribute("aria-describedby");
       await user.click(field);
       await user.paste("just words");
-      await waitFor(() => expect(status).toHaveTextContent("Nothing recognisable yet"));
+      await waitFor(() => expect(status).toHaveTextContent("Nothing recognizable yet"));
     });
 
     it("links the disabled Submit to the summary", async () => {
       const { user, field } = await open();
       await user.click(field);
       await user.paste("just words");
-      const status = await screen.findByText(/Nothing recognisable/);
+      const status = await screen.findByText(/Nothing recognizable/);
       expect(screen.getByRole("button", { name: "Submit" })).toHaveAttribute("aria-describedby", status.id);
     });
 

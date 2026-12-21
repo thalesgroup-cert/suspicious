@@ -32,7 +32,7 @@ export const PROVIDER_SWITCH: Record<string, ProviderSwitchSpec> = {
     fallback: "ollama",
     manual: {
       label: "Manual-run providers (OpenAI, Anthropic, Gemini)",
-      note: "These keys are used only by manual runs (manage.py test_ai_narration), not when a case is finalised.",
+      note: "These keys are used only by manual runs (manage.py test_ai_narration), not when a case is finalized.",
       fields: ["openai_api_key", "openai_model", "anthropic_api_key", "anthropic_model", "gemini_api_key", "gemini_model"],
     },
   },

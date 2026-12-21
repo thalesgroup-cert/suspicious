@@ -157,7 +157,7 @@ export function InvestigationDrawer({
     t === "overview" ? "Overview"
     : t === "analysis" ? (detailsQuery.data ? `Analysis (${analyzerReports.length})` : "Analysis")
     : t === "watcher" ? `Watcher (${watcher.count})`
-    : t === "discussion" ? (commentsQuery.data ? `Discussion (${commentsQuery.data.length})` : "Discussion")
+    : t === "discussion" ? (commentsQuery.data ? `Comments (${commentsQuery.data.length})` : "Comments")
     : "Raw";
 
   // Edit verdict: back to Overview, seed the form from the saved values (as the old Edit button did); the Score field autofocuses.
@@ -245,7 +245,7 @@ export function InvestigationDrawer({
                   const c = tabLabelColors(theme);
                   return {
                     mt: 1, minHeight: 40, borderBottom: 0,
-                    // Phones: no 90px tab minimum, narrower padding, and no theme capitals or tracking (they widened "Discussion" past 390px), so all four labels fit.
+                    // Phones: no 90px tab minimum, narrower padding, and no theme capitals or tracking (they widened "Comments" past 390px), so all four labels fit.
                     "& .MuiTab-root": {
                       minHeight: 40, minWidth: { xs: 0, sm: 90 }, color: c.unselected, textShadow: "none",
                       px: 1.5,

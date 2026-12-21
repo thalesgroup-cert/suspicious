@@ -14,6 +14,7 @@ import { InnerCard } from "@/features/settings/components/cards";
 import { ConfirmDialog } from "@/features/settings/components/ConfirmDialog";
 import { readableOnTint } from "@/shared/lib/contrast";
 import { useResultColors } from "@/styles/colorStore";
+import { fmtDateTime } from "@/shared/lib/scoreUtils";
 
 export function FeederPanel() {
   const qc = useQueryClient();
@@ -58,7 +59,7 @@ export function FeederPanel() {
     facts.push({
       key: "Last poll",
       value: (
-        <time dateTime={d.toISOString()} title={d.toLocaleString()}>
+        <time dateTime={d.toISOString()} title={fmtDateTime(d.toISOString())}>
           {/* the server's clock, not the browser's: a skewed browser clock must not age the poll */}
           {relativeTime(d.toISOString(), health?.checked_at ? new Date(health.checked_at * 1000) : new Date())}
         </time>

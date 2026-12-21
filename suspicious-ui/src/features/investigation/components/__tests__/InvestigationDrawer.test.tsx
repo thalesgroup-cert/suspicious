@@ -108,7 +108,7 @@ describe("InvestigationDrawer - header band", () => {
   it("tabs with counts, linked to their panel, reset to Overview for another case", async () => {
     const { rerender } = renderWithProviders(<InvestigationDrawer {...props({ commentsQuery: { data: [{ id: 1 }, { id: 2 }], isLoading: false } as never })} />);
     expect(screen.getByRole("tablist", { name: "Investigation sections" })).toBeInTheDocument();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Overview", "Analysis (1)", "Discussion (2)", "Raw"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Overview", "Analysis (1)", "Comments (2)", "Raw"]);
     const overview = screen.getByRole("tab", { name: "Overview" });
     const panel = screen.getByRole("tabpanel");
     expect(overview).toHaveAttribute("aria-controls", panel.id);
@@ -125,7 +125,7 @@ describe("InvestigationDrawer - header band", () => {
       detailsQuery: { data: undefined, isLoading: true, isError: false, isFetching: true, isPlaceholderData: false } as never,
       commentsQuery: { data: undefined, isLoading: true } as never,
     })} />);
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Overview", "Analysis", "Discussion", "Raw"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Overview", "Analysis", "Comments", "Raw"]);
   });
 
   it("previous and next are disabled off the page and navigate within it", async () => {
@@ -553,10 +553,10 @@ describe("InvestigationDrawer - analysis tab", () => {
 });
 
 describe("InvestigationDrawer - discussion and raw tabs", () => {
-  it("Discussion shows the thread with the count in the tab label", async () => {
+  it("Comments shows the thread with the count in the tab label", async () => {
     const comments = [{ id: 1, body: "Looks like a credential lure.", author_email: "elena@x.test", created_at: "2026-01-01T00:00:00Z" }];
     renderWithProviders(<InvestigationDrawer {...props({ commentsQuery: { data: comments, isLoading: false } as never })} />);
-    await userEvent.click(screen.getByRole("tab", { name: "Discussion (1)" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Comments (1)" }));
     expect(screen.getByText("Looks like a credential lure.")).toBeInTheDocument();
   });
 
@@ -586,7 +586,7 @@ describe("InvestigationDrawer - accessibility", () => {
 
   it("every button in the drawer has a name, on every tab", async () => {
     renderWithProviders(<InvestigationDrawer {...props()} />);
-    for (const t of ["Overview", /^Analysis/, /^Discussion/, "Raw"]) {
+    for (const t of ["Overview", /^Analysis/, /^Comments/, "Raw"]) {
       await userEvent.click(screen.getByRole("tab", { name: t }));
       for (const b of within(screen.getByRole("dialog")).getAllByRole("button")) {
         expect(b).toHaveAccessibleName();

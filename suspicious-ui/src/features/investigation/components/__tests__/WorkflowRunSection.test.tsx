@@ -4,6 +4,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { createTestQueryClient, renderWithProviders } from "@/test/utils";
 import { getWorkflowRun, type WorkflowItem, type WorkflowRun, type WorkflowStep } from "@/features/investigation/api";
 import { WorkflowRunSection } from "../WorkflowRunSection";
+import { fmtDateTime } from "@/shared/lib/scoreUtils";
 
 vi.mock("@/features/investigation/api", () => ({ getWorkflowRun: vi.fn() }));
 const get = vi.mocked(getWorkflowRun);
@@ -28,7 +29,7 @@ describe("WorkflowRunSection", () => {
     renderWithProviders(<WorkflowRunSection caseId={7} />);
     expect(await screen.findByRole("heading", { name: "Workflow comparison" })).toBeInTheDocument();
     expect(screen.getByText("At the time of the run: Suspicious")).toBeInTheDocument();
-    expect(screen.getByText(new Date("2026-12-14T10:00:00Z").toLocaleString(), { exact: false })).toBeInTheDocument();
+    expect(screen.getByText(fmtDateTime("2026-12-14T10:00:00Z"), { exact: false })).toBeInTheDocument();
     expect(screen.queryByText(/^Today/)).toBeNull();
     expect(screen.queryByText(/^Not reached/)).toBeNull();
     expect(screen.getByText("Workflow: Dangerous, 16 points")).toBeInTheDocument();

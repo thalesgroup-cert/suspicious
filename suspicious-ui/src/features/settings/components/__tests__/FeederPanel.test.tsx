@@ -15,6 +15,7 @@ import { contrastRatio } from "@/shared/lib/contrast";
 import { themes } from "@/styles/themes";
 import { useColorStore } from "@/styles/colorStore";
 import { FeederPanel } from "@/features/settings/components/FeederPanel";
+import { fmtDateTime } from "@/shared/lib/scoreUtils";
 
 describe("FeederPanel", () => {
   beforeEach(() => {
@@ -225,7 +226,7 @@ describe("FeederPanel", () => {
       const time = valueOf("Last poll").querySelector("time")!;
       expect(time).toHaveTextContent("5 min ago");
       expect(time.getAttribute("datetime")).toBe(new Date(ts * 1000).toISOString());
-      expect(time.getAttribute("title")).toBe(new Date(ts * 1000).toLocaleString());
+      expect(time.getAttribute("title")).toBe(fmtDateTime(new Date(ts * 1000).toISOString()));
       expect(valueOf("Emails processed")).toHaveTextContent("42");
       expect(valueOf("Errors")).toHaveTextContent("3");
       expect(fact("Reason")).toBeNull();

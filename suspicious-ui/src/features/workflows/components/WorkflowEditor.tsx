@@ -240,7 +240,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
       )}
       <PublishDialog open={publishing} busy={publish.isPending} onClose={() => setPublishing(false)} onPublish={publishDraft} />
       <ConfirmDialog open={running} title="Run this workflow?"
-        body="Compare mode will run this one on finalised mails, in place of the workflow that runs now. It runs the published version, not the draft on screen."
+        body="Compare mode will run this one on finalized mails, in place of the workflow that runs now. It runs the published version, not the draft on screen."
         confirmLabel="Run this one" onCancel={() => setRunning(false)}
         onConfirm={async () => { try { await choose.mutateAsync(detail.id); } catch { /* the toast shows it */ } setRunning(false); }} />
       <ConfirmDialog open={loading !== null} title="Discard unsaved changes?"

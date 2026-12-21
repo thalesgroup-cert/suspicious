@@ -5,6 +5,7 @@ import { getWorkflowRun, type WorkflowItem, type WorkflowRun, type WorkflowStatu
 import { Section } from "@/shared/components/SheetSection";
 import { humanStatus } from "@/shared/lib/scoreUtils";
 import { monoStack } from "@/styles/themes";
+import { fmtDateTime } from "@/shared/lib/scoreUtils";
 
 const DECIDED_BY: Record<string, string> = {
   "deny-listed": "on a deny list",
@@ -125,7 +126,7 @@ export function WorkflowRunView({ run }: { run: WorkflowRun }) {
     <Stack spacing={1.25}>
       <Box>
         <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
-          {`${run.workflow}, ${run.version === null ? "saved draft" : `version ${run.version}`} · ${seconds} · finished ${new Date(run.finished_at).toLocaleString()}`}
+          {`${run.workflow}, ${run.version === null ? "saved draft" : `version ${run.version}`} · ${seconds} · finished ${fmtDateTime(run.finished_at)}`}
         </Typography>
         <Stack direction="row" useFlexGap spacing={2.5} sx={{ flexWrap: "wrap" }}>
           <Typography variant="body2">{`At the time of the run: ${run.today ? humanStatus(run.today) : "no verdict"}`}</Typography>

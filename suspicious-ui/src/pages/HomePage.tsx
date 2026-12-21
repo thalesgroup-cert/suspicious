@@ -57,14 +57,13 @@ import {
 } from "@/features/home/api";
 import { RecentSubmissionsList } from "@/shared/components/RecentSubmissionsList";
 import {
-  DANGER_COLORS,
   DANGER_ORDER,
-  fmtDate,
   short,
   sum,
   type DangerLabel,
 } from "@/features/home/utils";
 import { can } from "@/api/permissions";
+import { fmtDate } from "@/shared/lib/scoreUtils";
 
 // Types
 
@@ -335,9 +334,9 @@ export default function HomePage() {
               ) : !donut.length ? (
                 <Box sx={{ minHeight: 120, flexGrow: 1 }}>
                   {(userItems ?? 0) > 0 ? (
-                    <EmptyState title="No verdicts yet this month" hint="Verdicts appear here once your submissions are analysed." />
+                    <EmptyState title="No verdicts yet this month" hint="Verdicts appear here once your submissions are analyzed." />
                   ) : (
-                    <EmptyState title="No submissions this month" hint="Verdicts appear here once something is analysed this month." />
+                    <EmptyState title="No submissions this month" hint="Verdicts appear here once something is analyzed this month." />
                   )}
                 </Box>
               ) : (

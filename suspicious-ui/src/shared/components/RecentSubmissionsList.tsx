@@ -5,7 +5,8 @@ import { StatusChip } from "@/shared/components/StatusChip";
 import { CalmStatusChip } from "@/features/submissions/components/CalmStatusChip";
 import { ResultChip } from "@/shared/components/ResultChip";
 import type { SubmissionRow } from "@/features/home/api";
-import { fmtDate, short } from "@/features/home/utils";
+import { short } from "@/features/home/utils";
+import { fmtDate } from "@/shared/lib/scoreUtils";
 
 /** Phone layout: verdict next to the ID, artifact on one line, meta below. */
 export function RecentSubmissionsList<R extends SubmissionRow>({

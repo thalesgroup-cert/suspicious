@@ -721,7 +721,7 @@ describe("InvestigationPage", () => {
     const row = screen.getByText(/phish\.evil\.com|reporter@corp/i).closest("tr") ??
                 screen.getByText(/phish\.evil\.com|reporter@corp/i);
     await user.click(row);
-    await user.click(await screen.findByRole("tab", { name: "Discussion (1)" }));
+    await user.click(await screen.findByRole("tab", { name: "Comments (1)" }));
 
     await waitFor(() => {
       expect(screen.getByText("please check")).toBeInTheDocument();

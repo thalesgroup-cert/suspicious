@@ -181,7 +181,7 @@ export default function SubmitPage() {
       );
       enqueueSnackbar(
         `Added ${res.found} indicator(s) from file${
-          res.skipped.length ? `, ${res.skipped.length} token(s) not recognised` : ""
+          res.skipped.length ? `, ${res.skipped.length} token(s) not recognized` : ""
         }. Review below, then submit.`,
         { variant: "success" },
       );
@@ -216,7 +216,7 @@ export default function SubmitPage() {
       );
       if (res.skipped.length) {
         enqueueSnackbar(
-          `${res.skipped.length} line(s) not recognised and skipped`,
+          `${res.skipped.length} line(s) not recognized and skipped`,
           { variant: "warning" }
         );
       }
@@ -242,7 +242,7 @@ export default function SubmitPage() {
   const maxIndicators = configQuery.data?.maxIndicators ?? 100;
   const overLimit = validCount > maxIndicators;
   const hasUrl = indicatorsPreview.some((p) => p.type === "url");
-  // "skipped" counts groups of consecutive unrecognised words, not single words.
+  // "skipped" counts groups of consecutive unrecognized words, not single words.
 
   const loadingOpen =
     fileMutation.isPending ||
@@ -588,7 +588,7 @@ export default function SubmitPage() {
                         : overLimit
                           ? `${validCount} indicators; the limit is ${maxIndicators}.`
                           : validCount === 0
-                            ? "Nothing recognisable yet. Add a URL, domain, IP or hash."
+                            ? "Nothing recognizable yet. Add a URL, domain, IP or hash."
                             : `${validCount} ${hasUrl ? "found" : "will be submitted"}${skippedCount ? ` · ${skippedCount} skipped` : ""}`}
                     </Typography>
                     {indicatorsText.trim() && hasUrl && !overLimit && validCount > 0 ? (

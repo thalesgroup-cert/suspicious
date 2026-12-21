@@ -7,6 +7,7 @@ import { useAiModelCandidates, useAiModelStatus, useDiscard, useShadowStart } fr
 import { checkName, refusalMessage, triggerName } from "../labels";
 import { failedNames } from "./gateFormat";
 import { GateTable } from "./GateTable";
+import { fmtDate } from "@/shared/lib/scoreUtils";
 
 export function CandidateTab({ onSeeOverview }: { onSeeOverview?(): void }) {
   const list = useAiModelCandidates();
@@ -42,7 +43,7 @@ export function CandidateTab({ onSeeOverview }: { onSeeOverview?(): void }) {
       <Box>
         <Typography variant="h6" component="h3">New model {c.version_id}</Typography>
         <Typography variant="body2" color="text.secondary">
-          Trained {triggerName(c.trigger).toLowerCase()} on <time dateTime={c.created_at}>{new Date(c.created_at).toLocaleDateString()}</time>
+          Trained {triggerName(c.trigger).toLowerCase()} on <time dateTime={c.created_at}>{fmtDate(c.created_at)}</time>
           {" "}from {c.rows ?? "an unknown number of"} labelled mails ({c.excluded_rows ?? 0} left out).
         </Typography>
         <Alert severity={c.eligible ? "success" : "warning"} sx={{ mt: 1 }}>

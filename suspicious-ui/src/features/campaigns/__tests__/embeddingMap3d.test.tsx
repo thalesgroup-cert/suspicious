@@ -205,7 +205,7 @@ describe("EmbeddingMap3D: colour modes", () => {
     const items = within(legend).getAllByRole("listitem");
     expect(items[0]).toHaveTextContent("invoice-relay.example, cdn-pay.example, login-portal.example");
     // both of its listed case ids (3 and 4) are in the sample: "coloured", not "in the campaign"
-    expect(items[0]).toHaveTextContent("12 messages, 2 coloured in the map");
+    expect(items[0]).toHaveTextContent("12 messages, 2 colored in the map");
     expect(items[1]).toHaveTextContent("newsletter.example");
     expect(items[2]).toHaveTextContent("Not in a listed campaign");
     expect(screen.getByText(/Colours cover the case ids the summary lists, up to 7 per campaign/)).toBeInTheDocument();

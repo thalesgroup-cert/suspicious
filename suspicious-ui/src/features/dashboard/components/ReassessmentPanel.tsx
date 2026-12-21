@@ -10,13 +10,13 @@ const LABELS: Record<string, string> = { SAFE: "Safe", INCONCLUSIVE: "Inconclusi
 const label = (v: string) => LABELS[v.toUpperCase()] ?? (v || "?");
 
 /**
- * Cases analysed again after they were finalised (living verdict): how many, how many would change, and the
+ * Cases analyzed again after they were finalised (living verdict): how many, how many would change, and the
  * ones whose verdict was raised. Shown only once the feature has looked at a case.
  */
 export default function ReassessmentPanel({ reassessment: r }: { reassessment: Reassessment }) {
   return (
     <Box sx={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 2, height: "100%" }}>
-      <Kpi title="Analysed again" value={r.rechecked}>
+      <Kpi title="Analyzed again" value={r.rechecked}>
         <Line>{plural(r.rechecked, "case")} looked at again after the first verdict</Line>
       </Kpi>
 

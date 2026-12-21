@@ -12,6 +12,7 @@ import {
 } from "@/features/settings/api";
 import { ConfirmDialog } from "@/features/settings/components/ConfirmDialog";
 import { EmptyList } from "@/features/settings/components/cards";
+import { fmtDate } from "@/shared/lib/scoreUtils";
 
 const KEY = ["settings", "watch-rules"];
 const MAX_CONDITIONS = 10;
@@ -185,7 +186,7 @@ export function WatchRulesPanel() {
                 </Typography>
               ))}
               <Typography variant="caption" color="text.secondary">
-                {r.hit_count ? `${r.hit_count} ${r.hit_count === 1 ? "hit" : "hits"}, last ${new Date(r.last_hit!).toLocaleDateString()}` : "no hits yet"}
+                {r.hit_count ? `${r.hit_count} ${r.hit_count === 1 ? "hit" : "hits"}, last ${fmtDate(r.last_hit)}` : "no hits yet"}
               </Typography>
             </Box>
             <Typography variant="caption" color="text.secondary">

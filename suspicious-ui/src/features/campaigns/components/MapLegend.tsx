@@ -25,7 +25,7 @@ export function CampaignLegend({ campaigns, colours, neutral, inMap, maxCaseIds 
             <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
               {c.name}
               <Typography component="span" variant="caption" color="text.secondary">
-                {` · ${c.messages.toLocaleString()} messages, ${inMap[i]} coloured in the map`}
+                {` · ${c.messages.toLocaleString()} messages, ${inMap[i]} colored in the map`}
               </Typography>
             </Typography>
           </Stack>

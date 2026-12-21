@@ -7,13 +7,14 @@ import type { VersionRow } from "../api";
 import { useAiModelStatus, useAiModelVersions, useRollback } from "../hooks";
 import { refusalMessage, statusName, triggerName } from "../labels";
 import { PAGE, Pager } from "./Pager";
+import { fmtDate } from "@/shared/lib/scoreUtils";
 
 // Mirror stats.AGE_WARNING_DAYS and stats.MIN_PURITY in ai_model/stats.py.
 const MIN_PURITY_PCT = 80;
 const AGE_WARNING_DAYS = 60;
 // Floor to one decimal so a value just under the threshold never reads as the threshold.
 const pct = (p: number) => `${Math.floor(p * 1000) / 10}%`;
-const day = (iso: string) => new Date(iso).toLocaleDateString();
+const day = fmtDate;
 const versionName = (id: string) => (id === "v0" ? "v0 (the original model)" : id);
 
 function warnings(v: VersionRow): string[] {

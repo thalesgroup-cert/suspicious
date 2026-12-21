@@ -16,6 +16,7 @@ import { BulkReviewDialog } from "./BulkReviewDialog";
 import { ReadinessCard } from "./ReadinessCard";
 import { ReviewQueue } from "./ReviewQueue";
 import { ReviewDialog } from "./ReviewDialog";
+import { fmtDate } from "@/shared/lib/scoreUtils";
 
 const DAY = 86_400_000;
 
@@ -122,7 +123,7 @@ export function ShadowTab({ onSeeCandidate }: { onSeeCandidate(): void }) {
         {d.recheck && (
           <Typography variant="body2">
             Last recheck: {d.recheck.passed === true ? "Passed" : d.recheck.passed === false ? "Failed" : "no result yet"}
-            {d.recheck.finished_at ? ` on ${new Date(d.recheck.finished_at).toLocaleDateString()}` : ""}
+            {d.recheck.finished_at ? ` on ${fmtDate(d.recheck.finished_at)}` : ""}
           </Typography>
         )}
         {jobRunning && <Typography variant="body2">A training job is running (a recheck takes a few minutes). The result shows here when it ends.</Typography>}

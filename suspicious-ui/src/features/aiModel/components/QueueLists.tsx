@@ -4,8 +4,9 @@ import { Link as RouterLink } from "react-router";
 
 import { useAiModelQueue } from "../hooks";
 import { PAGE, Pager } from "./Pager";
+import { fmtDate } from "@/shared/lib/scoreUtils";
 
-const day = (iso: string) => new Date(iso).toLocaleDateString();
+const day = fmtDate;
 
 // Ids, classes and dates only: the queue never shows anything about the mail itself.
 export function QueueLists() {

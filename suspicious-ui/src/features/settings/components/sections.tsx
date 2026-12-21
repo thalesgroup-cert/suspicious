@@ -57,7 +57,7 @@ export function isSectionVisible(s: SectionMeta, permissions: readonly string[],
 
 /**
  * One sentence per list on what it does, taken from the backend: allow_list.py and case_handler.py
- * (allowlists skip analysis), artifacts.py (denylist marks a domain dangerous). Campaign domains are authorised
+ * (allowlists skip analysis), artifacts.py (denylist marks a domain dangerous). Campaign domains are authorized
  * phishing simulations: they are also unioned into the deny-listed set (case_score_calculation.py), so they are still
  * scored Dangerous, and they are never shared to MISP.
  */
@@ -67,7 +67,7 @@ const LIST_PURPOSE: Partial<Record<SectionKey, string>> = {
   emails_files_allow: "Files with these hashes are treated as safe and skip analysis.",
   filetypes_allow: "Every file of a listed type is treated as safe and skips analysis, whatever it contains.",
   ips_allow: "IP addresses on this list are treated as safe and skip analysis.",
-  campaign_domains_allow: "Authorised phishing simulations: still scored Dangerous, never shared to MISP.",
+  campaign_domains_allow: "Authorized phishing simulations: still scored Dangerous, never shared to MISP.",
 };
 
 export function SectionContent({ section }: { section: SectionMeta }) {
@@ -134,7 +134,7 @@ export const SECTIONS: SectionMeta[] = [
     key: "campaign_domains_allow",
     group: "lists",
     title: "Campaign domains",
-    subtitle: "Domains of authorised phishing simulations.",
+    subtitle: "Domains of authorized phishing simulations.",
     icon: <CampaignOutlined />,
     kind: "list",
   },

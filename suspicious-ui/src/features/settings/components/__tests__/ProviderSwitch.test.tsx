@@ -174,7 +174,7 @@ describe("manual-run providers", () => {
     await open();
     await userEvent.click(screen.getByRole("button", { name: DISCLOSURE }));
     expect(screen.getByRole("button", { name: DISCLOSURE })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("These keys are used only by manual runs (manage.py test_ai_narration), not when a case is finalised.")).toBeVisible();
+    expect(screen.getByText("These keys are used only by manual runs (manage.py test_ai_narration), not when a case is finalized.")).toBeVisible();
     for (const label of ["OpenAI API Key", "OpenAI Model", "Anthropic API Key", "Anthropic Model", "Gemini API Key", "Gemini Model"]) {
       expect(screen.getByLabelText(label)).toBeInTheDocument();
     }

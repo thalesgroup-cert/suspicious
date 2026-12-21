@@ -15,7 +15,7 @@ describe("adviceFor", () => {
     ["SAFE", /no threat/i],
     ["ALLOW_LISTED", /no threat/i],
     ["INCONCLUSIVE", /could not decide/i],
-    ["FAILURE", /could not be analysed/i],
+    ["FAILURE", /could not be analyzed/i],
   ])("a finished %s case gets its own advice", (result, text) => {
     const advice = adviceFor(result, "DONE");
     expect(advice).toMatch(text);

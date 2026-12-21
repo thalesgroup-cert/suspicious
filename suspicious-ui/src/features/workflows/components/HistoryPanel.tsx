@@ -9,6 +9,7 @@ import { diff } from "../diff";
 import { useVersion } from "../hooks";
 import type { Definition } from "../model";
 import { workflowKeys } from "../queryKeys";
+import { fmtDateTime } from "@/shared/lib/scoreUtils";
 
 type Props = {
   id: number;
@@ -66,7 +67,7 @@ export default function HistoryPanel({ id, versions, currentNumber, onLoad }: Pr
             <Button size="small" aria-label={`Load version ${v.number} into draft`} onClick={() => load(v.number)}>Load into draft</Button>
           }>
             <ListItemText primary={`Version ${v.number}${v.note ? `: ${v.note}` : ""}`}
-              secondary={`${v.published_by ?? "unknown"}, ${new Date(v.published_at).toLocaleString()}`} />
+              secondary={`${v.published_by ?? "unknown"}, ${fmtDateTime(v.published_at)}`} />
           </ListItem>
         ))}
       </List>

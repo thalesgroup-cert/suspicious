@@ -34,6 +34,7 @@ import { CaseQuestionSection } from "./CaseQuestionSection";
 import { WorkflowRunSection } from "./WorkflowRunSection";
 import { humanStatus, normalizeScore } from "@/shared/lib/scoreUtils";
 import { monoStack } from "@/styles/themes";
+import { fmtDateTime } from "@/shared/lib/scoreUtils";
 
 export const classificationOptions = [
   "SAFE", "INCONCLUSIVE", "UNCHALLENGED", "ALLOW_LISTED",
@@ -193,7 +194,7 @@ export function InvestigationOverview({
             </Box>
             {d?.is_reviewed ? (
               <Typography variant="body2" color="text.secondary">
-                {`Reviewed by ${String(ci?.reviewed_by || "an analyst")}${ci?.reviewed_at ? ` on ${new Date(String(ci.reviewed_at)).toLocaleString()}` : ""}.`}
+                {`Reviewed by ${String(ci?.reviewed_by || "an analyst")}${ci?.reviewed_at ? ` on ${fmtDateTime(String(ci.reviewed_at))}` : ""}.`}
               </Typography>
             ) : null}
             {noAnalyzersRan ? (

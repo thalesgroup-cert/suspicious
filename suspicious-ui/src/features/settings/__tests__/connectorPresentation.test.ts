@@ -39,7 +39,7 @@ describe("PROVIDER_SWITCH", () => {
     ]);
     expect(spec.fallback).toBe("ollama");
     expect(spec.manual.label).toBe("Manual-run providers (OpenAI, Anthropic, Gemini)");
-    expect(spec.manual.note).toBe("These keys are used only by manual runs (manage.py test_ai_narration), not when a case is finalised.");
+    expect(spec.manual.note).toBe("These keys are used only by manual runs (manage.py test_ai_narration), not when a case is finalized.");
   });
 });
 

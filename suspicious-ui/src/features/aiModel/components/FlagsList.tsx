@@ -6,6 +6,7 @@ import { RESOLVE_NOTE_MAX } from "../constants";
 import { useAiModelFlags, useResolveFlag } from "../hooks";
 import { flagReasonText, refusalMessage, sourceName } from "../labels";
 import { PAGE, Pager } from "./Pager";
+import { fmtDate } from "@/shared/lib/scoreUtils";
 
 type Pending = { row: FlagRow; keep: boolean };
 
@@ -62,7 +63,7 @@ export function FlagsList() {
                   <TableCell>{r.label_class}</TableCell>
                   <TableCell>{sourceName(r.source)}</TableCell>
                   <TableCell>{flagReasonText(r.flag_reason)}</TableCell>
-                  <TableCell>{new Date(r.observed_at).toLocaleDateString()}</TableCell>
+                  <TableCell>{fmtDate(r.observed_at)}</TableCell>
                   <TableCell>
                     <Button size="small" disabled={resolve.isPending} aria-label={`Keep label for case ${r.case_id}`} onClick={() => ask({ row: r, keep: true })}>Keep label</Button>
                     <Button size="small" color="error" disabled={resolve.isPending} aria-label={`Drop label for case ${r.case_id}`} onClick={() => ask({ row: r, keep: false })}>Drop label</Button>

@@ -5,8 +5,9 @@ import {
 import { Link } from "react-router";
 
 import type { WorkflowSummary } from "../api";
+import { fmtDate } from "@/shared/lib/scoreUtils";
 
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString() : "");
+const when = (iso: string | null) => (iso ? fmtDate(iso) : "");
 
 /** Names are typed by CERT users: plain text only. */
 export default function WorkflowList({ workflows }: { workflows: WorkflowSummary[] }) {

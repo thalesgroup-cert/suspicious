@@ -111,7 +111,7 @@ describe("HomePage - Test Suite", () => {
       mockSummary({ user_items: 0, everyone_items: 182 }, ZERO);
       renderWithProviders(<HomePage />, { initialPath: "/" });
       await screen.findByText("No submissions this month");
-      expect(screen.getByText("Verdicts appear here once something is analysed this month.")).toBeInTheDocument();
+      expect(screen.getByText("Verdicts appear here once something is analyzed this month.")).toBeInTheDocument();
       expect(screen.queryByText("Dangerous")).toBeNull();
       expect(errors).not.toHaveBeenCalled();
       errors.mockRestore();
@@ -121,7 +121,7 @@ describe("HomePage - Test Suite", () => {
       mockSummary({ user_items: 60, everyone_items: 182 }, ZERO);
       renderWithProviders(<HomePage />, { initialPath: "/" });
       await screen.findByText("No verdicts yet this month");
-      expect(screen.getByText("Verdicts appear here once your submissions are analysed.")).toBeInTheDocument();
+      expect(screen.getByText("Verdicts appear here once your submissions are analyzed.")).toBeInTheDocument();
       expect(screen.queryByText("No submissions this month")).toBeNull();
     });
 
