@@ -155,9 +155,15 @@ export default function CampaignsPage() {
               {(s) => <CampaignKpis summary={s} />}
             </PanelState>
 
+            <SoftCard title="Campaigns in this period">
+              <PanelState query={summaryQuery} what="the campaigns" height={160}>
+                {(s) => <CampaignTable campaigns={s.campaigns} onSelectCases={showInMap} />}
+              </PanelState>
+            </SoftCard>
+
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "2fr 1fr" }, gap: 2 }}>
               <Box ref={mapRef} sx={{ minWidth: 0, scrollMarginTop: 96 }}>
-                <SoftCard title="Embedding map">
+                <SoftCard title="Embedding map" caption="A sample of the whole store: the period does not change it.">
                   <PanelState query={pcaQuery} what="the embedding map" height={360}>
                     {(pca) => (
                       <EmbeddingMap
@@ -205,12 +211,6 @@ export default function CampaignsPage() {
                 </PanelState>
               </SoftCard>
             </Box>
-
-            <SoftCard title="Campaigns in this period">
-              <PanelState query={summaryQuery} what="the campaigns" height={160}>
-                {(s) => <CampaignTable campaigns={s.campaigns} onSelectCases={showInMap} />}
-              </PanelState>
-            </SoftCard>
           </Stack>
         )}
       </Container>

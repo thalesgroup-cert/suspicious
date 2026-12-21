@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Alert, Box, Button, Skeleton, TableCell, TableSortLabel } from "@mui/material";
+import { Alert, Box, Button, Skeleton, TableCell, TableSortLabel, Typography } from "@mui/material";
 import type { SortDir } from "@/features/campaigns/utils";
 
 /**
@@ -31,6 +31,9 @@ export function PanelState<T>(props: {
     return (
       <Box role="status" aria-label={`Loading ${what}`}>
         <Skeleton variant="rounded" height={height} />
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          Loading {what}
+        </Typography>
       </Box>
     );
   }

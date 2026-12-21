@@ -292,6 +292,20 @@ describe("CampaignsPage", () => {
       scroll.mockRestore();
     });
 
+    it("puts the campaign table before the map", async () => {
+      renderWithProviders(<CampaignsPage />, { initialPath: "/campaigns" });
+      const table = await screen.findByText("Campaigns in this period", {}, T);
+      const map = await screen.findByText("Embedding map", {}, T);
+      expect(table.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("shows the map slot as loading, and says up front that it ignores the period", async () => {
+      vi.mocked(getPca).mockReturnValue(new Promise(() => {}) as never);
+      renderWithProviders(<CampaignsPage />, { initialPath: "/campaigns" });
+      expect(await screen.findByText("Loading the embedding map", {}, T)).toBeInTheDocument();
+      expect(screen.getByText("A sample of the whole store: the period does not change it.")).toBeInTheDocument();
+    });
+
     it("explains the variance of the three plotted components and what the sample is", async () => {
       vi.mocked(getPca).mockResolvedValue({ ...fixturePca, explained_variance: [0.25, 0.1, 0.05] });
       renderWithProviders(<CampaignsPage />, { initialPath: "/campaigns" });
