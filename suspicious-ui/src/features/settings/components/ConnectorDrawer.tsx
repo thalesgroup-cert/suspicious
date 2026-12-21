@@ -63,6 +63,8 @@ export function ConnectorDrawer({
   const titleId = `${ids}-title`;
   const hintId = `${ids}-hint`;
   const testHintId = `${ids}-test-hint`;
+  // Groups whose optional settings the user opened: held here, above the tab panels, so switching tabs keeps them open.
+  const [showOptional, setShowOptional] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState<Record<string, unknown> | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -260,6 +262,8 @@ export function ConnectorDrawer({
                         config={config}
                         saved={saved}
                         errors={fieldErrors}
+                        showOptional={showOptional}
+                        onShowOptional={(group, open) => setShowOptional((o) => ({ ...o, [group]: open }))}
                         onChange={(field, value) => {
                           const next = structuredClone(config);
                           dottedSet(next, field.key, value);

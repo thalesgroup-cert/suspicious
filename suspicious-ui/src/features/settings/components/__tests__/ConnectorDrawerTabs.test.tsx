@@ -292,6 +292,27 @@ describe("configuration", () => {
     expect(screen.getByLabelText("Timeout")).toBeInTheDocument();
   });
 
+  it("keeps the optional settings open when the tab is left and come back to", async () => {
+    renderDetail("configuration", MIXED);
+    await userEvent.click(await screen.findByRole("button", { name: "Show optional settings (2)" }));
+    expect(screen.getByLabelText("Timeout")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Configuration" }));
+    expect(await screen.findByLabelText("Timeout")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hide optional settings (2)" })).toBeInTheDocument();
+  });
+
+  it("says when the circuit breaker has paused calls to the connector", async () => {
+    renderDetail("overview", { ...CONNECTOR, breaker: "open" });
+    expect(await screen.findByText("Circuit open: calls are paused")).toBeInTheDocument();
+  });
+
+  it("shows no circuit line while the breaker is closed or unknown", async () => {
+    renderDetail("overview", { ...CONNECTOR, breaker: "closed" });
+    await screen.findByText("Health");
+    expect(screen.queryByText(/Circuit/)).not.toBeInTheDocument();
+  });
+
   it("keeps a required-field error visible while optional fields are collapsed", async () => {
     const { putConnectorConfig } = await import("../connectors");
     vi.mocked(putConnectorConfig).mockRejectedValueOnce({ response: { data: { errors: { url: "is required" } } } });

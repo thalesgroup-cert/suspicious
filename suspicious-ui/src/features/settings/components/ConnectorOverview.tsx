@@ -48,6 +48,12 @@ export function ConnectorOverview({ connector }: { connector: Connector }) {
         </Box>
       ),
     },
+    ...(connector.breaker === "open" || connector.breaker === "half-open"
+      ? [{
+          key: "Circuit",
+          value: connector.breaker === "open" ? "Circuit open: calls are paused" : "Circuit half-open: testing one call",
+        }]
+      : []),
     { key: "Events", value: connector.events.length ? connector.events.join(", ") : "None" },
     {
       key: "Schedules",

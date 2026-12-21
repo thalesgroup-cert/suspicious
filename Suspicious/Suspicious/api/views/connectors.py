@@ -21,6 +21,7 @@ from api.serializers.connectors import (
     ConnectorDeliverySerializer,
     ConnectorSerializer,
 )
+from common.http_client import breaker_state
 from connectors.base import URL_ERROR, PROVIDER_KIND_ANALYSIS, HealthStatus, _dotted_get, url_errors
 from connectors.delivery import get_state
 from connectors.models import ConnectorDelivery, ConnectorState
@@ -105,6 +106,7 @@ def _serialize_connector(name: str) -> dict:
         "last_health_ok": state.last_health_ok,
         "last_health_detail": state.last_health_detail,
         "last_health_at": state.last_health_at,
+        "breaker": breaker_state(name)["state"],
     }
 
 
