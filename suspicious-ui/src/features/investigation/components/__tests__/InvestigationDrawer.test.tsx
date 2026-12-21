@@ -85,6 +85,14 @@ describe("InvestigationDrawer", () => {
 });
 
 describe("InvestigationDrawer - header band", () => {
+  it("the header count is the Analysis tab count when every run has ended", async () => {
+    renderWithProviders(<InvestigationDrawer {...props()} />);
+    const tab = await screen.findByRole("tab", { name: /^Analysis \(\d+\)/ });
+    const n = /\((\d+)\)/.exec(tab.textContent ?? "")![1];
+    const word = n === "1" ? "analysis" : "analyses";
+    expect(within(screen.getByTestId("sheet-header")).getByText(new RegExp(` · ${n} ${word} done · `))).toBeInTheDocument();
+  });
+
   it("ID once as the h2, one verdict chip, a quiet meta line", async () => {
     renderWithProviders(<InvestigationDrawer {...props()} />);
     const header = await screen.findByTestId("sheet-header");

@@ -108,5 +108,9 @@ export const RESULT_OPTIONS: Array<SubmissionResult | "ALL"> = [
   "FAILURE", "UNCHALLENGED", "ALLOW_LISTED", "UNKNOWN",
 ];
 
+/** Reports whose run has ended: a started or queued run is not "done". */
+export const finishedCount = (reports: Array<{ status?: string | null }>) =>
+  reports.filter((r) => { const s = String(r.status ?? "").toLowerCase(); return s !== "inprogress" && s !== "waiting"; }).length;
+
 /** "1 analysis done", "3 analyses done": the count of finished analyzer runs, in plain words. */
 export const analysesDone = (n: number) => `${n} ${n === 1 ? "analysis" : "analyses"} done`;

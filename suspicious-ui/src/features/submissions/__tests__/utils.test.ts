@@ -171,6 +171,16 @@ describe("groupReportsByArtifact", () => {
 
 import { plainWords, stripMarkdown } from "@/features/submissions/utils";
 
+import { analysesDone, finishedCount } from "@/features/submissions/utils";
+
+describe("analysis count", () => {
+  it("counts only runs that ended, in plain words", () => {
+    expect(finishedCount([{ status: "Success" }, { status: "InProgress" }, { status: "Waiting" }, { status: "Failure" }])).toBe(2);
+    expect(analysesDone(1)).toBe("1 analysis done");
+    expect(analysesDone(3)).toBe("3 analyses done");
+  });
+});
+
 describe("plain words", () => {
   it("turns a raw category or verdict into words", () => {
     expect(plainWords("Classic_phishing")).toBe("Classic phishing");

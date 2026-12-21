@@ -24,7 +24,7 @@ import { SheetAccent, SheetHeader, StepButton, headerTint } from "@/shared/compo
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
 import { Heading } from "@/shared/components/SheetSection";
 import { useAnalysisOpen } from "@/features/submissions/analysisOpen";
-import { analysesDone } from "@/features/submissions/utils";
+import { analysesDone, finishedCount } from "@/features/submissions/utils";
 import { flatten } from "@/shared/lib/contrast";
 import { humanStatus } from "@/shared/lib/scoreUtils";
 import { InvestigationAnalysisTab } from "@/features/investigation/components/InvestigationAnalysisTab";
@@ -154,7 +154,7 @@ export function InvestigationDrawer({
   const rawJson = JSON.stringify(detailsQuery.data?.raw ?? detailsQuery.data, null, 2);
 
   // Same number as the Analysis tab once it is loaded; the stored counter lags.
-  const doneCount = drawerRow?.tests_done == null ? null : detailsQuery.data ? analyzerReports.length : drawerRow.tests_done;
+  const doneCount = drawerRow?.tests_done == null ? null : detailsReady ? finishedCount(analyzerReports) : drawerRow.tests_done;
   const tabLabel = (t: TabKey) =>
     t === "overview" ? "Overview"
     : t === "analysis" ? (detailsQuery.data ? `Analysis (${analyzerReports.length})` : "Analysis")

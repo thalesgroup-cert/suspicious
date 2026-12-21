@@ -1,3 +1,4 @@
+import { plainWords } from "@/features/submissions/utils";
 import { Alert, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import type { AiAssessment } from "../api";
 import { relativeTime } from "@/features/settings/connectorConfig";
@@ -16,11 +17,6 @@ const LABEL_ORDER = ["Dangerous", "Unwanted", "Safe"];
 const labelLine = (labels: Record<string, number>) =>
   LABEL_ORDER.filter((c) => labels[c] > 0).map((c) => `${labels[c]} ${c}`).join(", ");
 
-const humanise = (s: string) => {
-  const t = s.toLowerCase().replace(/_/g, " ");
-  return t.charAt(0).toUpperCase() + t.slice(1);
-};
-
 // Similarity is a raw number server-side; never print it, only the rows.
 export function AiAssessmentSection({ assessment: a }: { assessment: AiAssessment }) {
   return (
@@ -28,7 +24,7 @@ export function AiAssessmentSection({ assessment: a }: { assessment: AiAssessmen
     <Stack spacing={1}>
       <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap>
         <Typography variant="subtitle2">{a.result}</Typography>
-        {a.sub_class && <Chip size="small" variant="outlined" label={humanise(a.sub_class)} />}
+        {a.sub_class && <Chip size="small" variant="outlined" label={plainWords(a.sub_class)} />}
         {a.tier ? (
           <Chip size="small" label={TIER_LABEL[a.tier]} />
         ) : (

@@ -63,7 +63,7 @@ export function ChallengeDialog({ caseId, current, onClose, onSubmit, pending, e
           What should the verdict be?
         </Typography>
         <ToggleButtonGroup value={verdict} exclusive onChange={(_, v) => v && setVerdict(v)} size="small">
-          {(["Safe", "Dangerous"] as const).filter((v) => v.toLowerCase() !== current?.toLowerCase()).map((v) => (
+          {(["Safe", "Dangerous"] as const).filter((v) => v.toLowerCase() !== (current === "ALLOW_LISTED" ? "safe" : current?.toLowerCase())).map((v) => (
             <ToggleButton key={v} value={v}>{v}</ToggleButton>
           ))}
         </ToggleButtonGroup>

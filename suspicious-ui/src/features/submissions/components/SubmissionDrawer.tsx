@@ -26,7 +26,7 @@ import { OverviewTab } from "@/features/submissions/components/OverviewTab";
 import { WatcherFindings } from "@/features/submissions/components/WatcherFindings";
 import { useWatcherTab } from "@/features/submissions/useAboutDomains";
 import { CommentThread } from "@/features/comments/CommentThread";
-import { analysesDone, fmtDate, groupReportsByArtifact } from "@/features/submissions/utils";
+import { analysesDone, finishedCount, fmtDate, groupReportsByArtifact } from "@/features/submissions/utils";
 import { humanStatus } from "@/shared/lib/scoreUtils";
 import { tabLabelColors } from "@/features/submissions/tabColors";
 
@@ -119,7 +119,7 @@ export function SubmissionDrawer({
     if (s === "next" && nextId == null) prevBtn.current?.focus();
   }, [selectedRow?.id, prevId, nextId]);
   // Same number as the Analysis tab once it is loaded; the stored counter lags.
-  const doneCount = selectedRow?.tests_done == null ? null : detailsQuery.data ? analyzerReports.length : selectedRow.tests_done;
+  const doneCount = selectedRow?.tests_done == null ? null : detailsQuery.data && !detailsQuery.isPlaceholderData ? finishedCount(analyzerReports) : selectedRow.tests_done;
   const tabLabel = (t: TabKey) =>
     t === "overview" ? "Overview"
     : t === "analysis" ? (detailsQuery.data ? `Analysis (${analyzerReports.length})` : "Analysis")

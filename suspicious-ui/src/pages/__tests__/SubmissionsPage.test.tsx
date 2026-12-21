@@ -122,6 +122,7 @@ describe("SubmissionsPage - Test Suite", () => {
       const confirmButton = await screen.findByRole("button", { name: /confirm/i });
       expect(confirmButton).toBeDisabled();
 
+      expect(screen.queryByRole("button", { name: "Safe" })).toBeNull(); // the verdict it already has
       const dangerousToggle = await screen.findByRole("button", { name: /dangerous/i });
       await user.click(dangerousToggle);
 

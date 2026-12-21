@@ -731,7 +731,7 @@ export default function HomePage() {
                           </TableCell>
 
                           <TableCell>
-                            <ResultChip result={r.result as any} minWidth={BADGE_W} />
+                            <ResultChip result={r.result as any} status={r.status} minWidth={BADGE_W} />
                           </TableCell>
                         </TableRow>
                       ))}

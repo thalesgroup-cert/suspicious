@@ -47,7 +47,7 @@ export function RecentSubmissionsList<R extends SubmissionRow>({
             >
               {r.id}
             </Button>
-            <ResultChip result={r.result as any} minWidth={96} />
+            <ResultChip result={r.result as any} status={r.status} minWidth={96} />
           </Stack>
           <Typography noWrap title={r.artifact ?? ""} sx={{ minWidth: 0, mt: 0.75 }}>
             {short(r.artifact, 64) || "—"}

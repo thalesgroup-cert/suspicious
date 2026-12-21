@@ -283,7 +283,7 @@ export function AnalyzerReportCard({
 
               <Typography color="text.secondary" variant="body2">Categories</Typography>
               <Typography variant="body2">
-                {report.categories?.length ? report.categories.join(", ") : "None listed"}
+                {report.categories?.length ? report.categories.map(plainWords).join(", ") : "None listed"}
               </Typography>
 
               <Typography color="text.secondary" variant="body2">Result</Typography>
