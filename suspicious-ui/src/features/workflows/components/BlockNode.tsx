@@ -2,6 +2,7 @@ import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { Box, Chip, Typography } from "@mui/material";
 
 import { WAY_COLOUR, type BlockData } from "../flow";
+import KindIcon from "./KindIcon";
 
 /** What a tried run did at this block, as one line. */
 function traceNote(data: BlockData): string | null {
@@ -14,7 +15,7 @@ function traceNote(data: BlockData): string | null {
 
 /** One block: its label as plain text, a target handle on the left, one source handle on the right for each way out. */
 export default function BlockNode({ data, selected }: NodeProps<Node<BlockData>>) {
-  const note = traceNote(data);
+  const note = traceNote(data) ?? data.description ?? null;
   return (
     <Box
       sx={{
@@ -25,6 +26,7 @@ export default function BlockNode({ data, selected }: NodeProps<Node<BlockData>>
     >
       {data.kind !== "start" && <Handle type="target" position={Position.Left} aria-label="Incoming" />}
       <Box sx={{ px: 1.25, height: 40, display: "flex", alignItems: "center", gap: 0.75 }}>
+        <KindIcon kind={data.kind} />
         <Box sx={{ flexGrow: 1, minWidth: 0 }}>
           <Typography variant="body2" title={data.label} sx={{ fontWeight: 650, overflowWrap: "anywhere" }} noWrap>{data.label}</Typography>
           {/* inside the fixed-height header: the handles of the ways are placed from its height */}

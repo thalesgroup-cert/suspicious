@@ -18,6 +18,8 @@ export type BlockData = {
   ways: string[];
   problems: number;
   required: boolean;
+  /** What a check looks at, in one line. */
+  description?: string;
   /** What a tried run did here; undefined when no run is shown. */
   trace?: PathStop | null;
   skipped?: boolean;
@@ -44,6 +46,7 @@ export function toFlow(def: Definition, problems: Problem[], checks: CheckInfo[]
       ways: waysOf(block),
       problems: problems.filter((p) => p.block === id).length,
       required: block.type === "check" && !!block.required,
+      ...(block.type === "check" ? { description: checks.find((c) => c.key === block.check)?.description } : {}),
       ...(trace ? { trace: stops.get(id) ?? null, skipped: !stops.has(id) } : {}),
     },
   }));

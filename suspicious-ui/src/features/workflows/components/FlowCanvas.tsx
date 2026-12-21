@@ -9,6 +9,7 @@ import type { CheckInfo, Problem } from "../api";
 import { graphColours } from "../graphColours";
 import { ensureContrast } from "@/shared/lib/contrast";
 import { connect, placeBlock, toFlow, type BlockData } from "../flow";
+import { COLUMN_WIDTH } from "../layout";
 import type { Definition } from "../model";
 import { stepLabel } from "../steps";
 import { removeBlock, setLink } from "../model";
@@ -31,6 +32,17 @@ type Props = {
 };
 
 const nodeTypes = { block: BlockNode };
+
+/** Below this the box text is too small to read. */
+const READABLE_ZOOM = 0.6;
+
+/** Fit the whole workflow when it stays readable; otherwise open at Start and the steps after it, to be panned from there. */
+async function fitReadably(it: ReactFlowInstance<Node<BlockData>, Edge>, nodes: Node<BlockData>[]) {
+  await it.fitView({ minZoom: READABLE_ZOOM, maxZoom: 1 });
+  if (it.getZoom() > READABLE_ZOOM + 0.001) return;
+  const first = nodes.filter((n) => n.position.x <= 2 * COLUMN_WIDTH).map((n) => ({ id: n.id }));
+  await it.fitView({ nodes: first, minZoom: READABLE_ZOOM, maxZoom: 1 });
+}
 const edgeTypes = { add: AddEdge };
 
 /** The definition as a graph. It holds no copy: every edit goes through `edit`, and the picture is redrawn from the definition. */
@@ -98,9 +110,9 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
         },
       }}>
         <ReactFlow
-          nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} fitView minZoom={0.1} forceColorMode={theme.palette.mode}
+          nodes={nodes} edges={edges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} minZoom={0.1} forceColorMode={theme.palette.mode}
           nodesDraggable={false} nodesConnectable={!readOnly} deleteKeyCode={readOnly ? null : "Delete"}
-          onInit={(it) => { instance.current = it; }}
+          onInit={(it) => { instance.current = it; void fitReadably(it, flow.nodes); }}
           onNodesChange={onNodesChange} onEdgesChange={onEdgesChange} onConnect={onConnect} onConnectEnd={onConnectEnd}
           isValidConnection={() => true /* the reason for a refusal is shown by onRefused, not hidden by the cursor */}
           // the key is heard on the whole page: only act when the focus is on the canvas or on nothing, not on a settings control

@@ -4,6 +4,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 // d3-drag (inside the library) reads event.view, which user-event does not set on mouse events: click with fireEvent.
+import { page } from "@vitest/browser/context";
 import { renderWithProviders } from "@/test/utils";
 
 import type { CheckInfo } from "../api";
@@ -14,7 +15,7 @@ import type { Definition } from "../model";
 import { addCheck, addDecision, removeBlock } from "../model";
 
 const checks: CheckInfo[] = [
-  { key: "base.lists", label: "Lists", layer: "base", outputs: { deny_listed: "bool" } },
+  { key: "base.lists", label: "Lists", layer: "base", outputs: { deny_listed: "bool" }, description: "Is the sender on one of your lists?" },
   { key: "base.headers", label: "Headers", layer: "base", outputs: { spf_fail: "bool" } },
 ];
 const def = (): Definition => ({
@@ -50,10 +51,11 @@ const arrow = async (id: string) =>
   });
 
 describe("FlowCanvas", () => {
-  it("fits a long workflow into the canvas: every box is inside it, and it can be zoomed out further", async () => {
+  it("fits a workflow into the canvas when it stays readable: every box is inside it", async () => {
+    await page.viewport(1400, 900);
     let long = def();
     let at = { id: "b", way: "done" };
-    for (let n = 0; n < 6; n++) {
+    for (let n = 0; n < 3; n++) {
       const next = addCheck(long, "base.lists", "Lists", at);
       long = next.def;
       at = { id: next.id, way: "done" };
@@ -71,6 +73,38 @@ describe("FlowCanvas", () => {
         expect(b.bottom).toBeLessThanOrEqual(view.bottom + 2);
       }
     });
+    await page.viewport(414, 896);
+  });
+
+  const scaleOf = (region: HTMLElement) =>
+    Number(/scale\(([\d.]+)\)/.exec(region.querySelector<HTMLElement>(".react-flow__viewport")?.style.transform ?? "")?.[1] ?? 0);
+
+  it("never starts below a readable zoom: a long workflow opens at its Start instead", async () => {
+    await page.viewport(1400, 900);
+    let long = def();
+    let at = { id: "b", way: "done" };
+    for (let n = 0; n < 12; n++) {
+      const next = addCheck(long, "base.lists", "Lists", at);
+      long = next.def;
+      at = { id: next.id, way: "done" };
+    }
+    renderWithProviders(<Harness initial={long} />);
+    const region = await screen.findByRole("region", { name: "Workflow graph" });
+    await waitFor(() => {
+      expect(scaleOf(region)).toBeGreaterThanOrEqual(0.6);
+      const start = [...region.querySelectorAll(".react-flow__node")].find((n) => n.getAttribute("data-id") === "start")!;
+      const view = region.getBoundingClientRect();
+      expect(start.getBoundingClientRect().left).toBeGreaterThanOrEqual(view.left - 2);
+    });
+    await page.viewport(414, 896);
+  });
+
+  it("shows what each box is: an icon for its kind and what a check looks at", async () => {
+    renderWithProviders(<Harness initial={def()} />);
+    const region = await screen.findByRole("region", { name: "Workflow graph" });
+    expect(await screen.findByText("Is the sender on one of your lists?")).toBeInTheDocument();
+    expect(region.querySelectorAll('[data-testid="FactCheckOutlinedIcon"]').length).toBe(2);
+    expect(region.querySelector('[data-testid="PlayArrowOutlinedIcon"]')).not.toBeNull();
   });
 
   it("names the region and shows each box by its label, with its problem count", async () => {
