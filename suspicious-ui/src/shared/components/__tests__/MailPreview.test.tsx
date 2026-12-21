@@ -19,6 +19,13 @@ describe("MailPreview", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows a thumbnail's load button alone, with no empty preview box", () => {
+    const { container } = render(<MailPreview url="/api/cases/42/mail-preview.png" variant="thumbnail" />);
+    const button = screen.getByRole("button", { name: /load preview/i });
+    expect(container.getBoundingClientRect().height).toBeLessThan(60);
+    expect(button.getBoundingClientRect().height).toBeLessThan(60);
+  });
+
   it("does not fetch the image until 'Load preview' is clicked", () => {
     render(
       <MailPreview

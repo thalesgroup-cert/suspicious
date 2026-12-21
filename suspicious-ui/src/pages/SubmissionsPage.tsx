@@ -171,7 +171,8 @@ export default function SubmissionsPage() {
       listSubmissions({ mine: true, ordering: backendOrdering, page: 1, page_size: 100, search: qDebounced || undefined }),
     enabled: !!me,
     retry: false,
-    placeholderData: { count: 0, next: null, previous: null, results: [] },
+    // the rows already on screen stay up while a new search loads
+    placeholderData: (prev) => prev ?? { count: 0, next: null, previous: null, results: [] },
     refetchInterval: (query) => {
       const rows = (query.state.data as PaginatedSubmissionsResponse | undefined)?.results ?? [];
       const shouldPoll = rows.some((r) => {
@@ -347,8 +348,11 @@ export default function SubmissionsPage() {
 
   // ── Early returns (AFTER all hooks) ─────────────────────────────────────
 
+  // the spinner is for the first load only: a later search keeps the page, and the search box its focus
+  const firstLoad = React.useRef(true);
+  if (submissionsQuery.isSuccess && !submissionsQuery.isPlaceholderData) firstLoad.current = false;
   const submissionsLoading =
-    submissionsQuery.isFetching && submissionsQuery.data?.results.length === 0;
+    firstLoad.current && submissionsQuery.isFetching && submissionsQuery.data?.results.length === 0;
 
   if (meQuery.isLoading || submissionsLoading) {
     return (

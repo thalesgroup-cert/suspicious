@@ -558,14 +558,18 @@ describe("SubmissionsPage - header count honesty", () => {
     expect(await screen.findByText("340 match")).toBeInTheDocument();
   });
 
-  // The empty placeholder puts the page on its spinner, so no count (old or 0) is ever labelled match while a search loads.
-  it("while a new search loads, no count is shown as match", async () => {
+  // The page stays up while a search loads: the search box keeps focus and no count is labelled match.
+  it("while a new search loads, the search box keeps focus and no count is shown as match", async () => {
     vi.mocked(listSubmissions).mockImplementation(((p: { search?: string }) =>
       p.search ? new Promise(() => {}) : Promise.resolve(list(340))) as never);
     renderWithProviders(<SubmissionsPage />, { initialPath: "/submissions" });
     await screen.findByText("340 total");
-    await userEvent.type(screen.getByPlaceholderText(/id, status, artifact/i), "row");
-    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    const box = screen.getByPlaceholderText(/id, status, artifact/i);
+    await userEvent.type(box, "row");
+    await waitFor(() => expect(screen.queryByText("340 total")).toBeNull()); // the new search is under way
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.getByPlaceholderText(/id, status, artifact/i)).toBe(box);
+    expect(box).toHaveFocus();
     expect(screen.queryByText(/match/)).toBeNull();
   });
 
@@ -743,7 +747,6 @@ describe("SubmissionsPage - drawer and list", () => {
     fireEvent.change(search(), { target: { value: "xyz" } });
     await user.click(within(dialog).getByRole("button", { name: /^close/i }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    // A new search swaps the page for a spinner while it loads: wait for the box to come back.
     await waitFor(() => expect(search()).toHaveValue("xyz"));
   });
 
