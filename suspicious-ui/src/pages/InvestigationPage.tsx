@@ -384,13 +384,13 @@ export default function InvestigationPage() {
     ? "1px solid rgba(255,255,255,.10)"
     : `1px solid ${alpha(theme.palette.divider, 0.6)}`;
 
+  // pb: room under the last row for the fixed bulk bar once a row is picked
   return (
     <Skeleton
       name="investigation-page"
       loading={investigationsQuery.isPending || meQuery.isPending}
       animate="shimmer"
     >
-    // room under the last row for the fixed bulk bar once a row is picked
     <Box data-testid="investigation-page" sx={{ p: { xs: 2, md: 3 }, pb: selected.size > 0 ? { xs: 14, md: 12 } : undefined }}>
       <Stack
         direction={{ xs: "column", md: "row" }}

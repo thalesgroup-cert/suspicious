@@ -89,6 +89,15 @@ describe("the drawer follows the URL", () => {
     expect(within(dialog).getByRole("tab", { name: "Configuration" })).toHaveAttribute("aria-selected", "true");
   });
 
+  it("Configure on another connector opens it on Configuration, not on the tab the last one was left on", async () => {
+    const { router } = setup("?connector=misp&tab=deliveries");
+    await drawer("MISP");
+    await userEvent.click(screen.getByRole("button", { name: "Configure chromadb", hidden: true }));
+    const dialog = await drawer("ChromaDB");
+    expect(new URLSearchParams(router!.state.location.search).get("tab")).toBe("configuration");
+    expect(within(dialog).getByRole("tab", { name: "Configuration" })).toHaveAttribute("aria-selected", "true");
+  });
+
   it.each(["button", "escape", "backdrop"])("closing by %s removes the connector and the tab from the URL, keeping the rest", async (how) => {
     const { router } = setup("?connector=misp&tab=overview&x=1");
     const dialog = await drawer("MISP");

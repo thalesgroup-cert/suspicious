@@ -47,13 +47,40 @@ export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyz
   const score = noAnalyzersRan ? null : ci?.score;
   const confidence = noAnalyzersRan ? null : ci?.confidence;
 
+  // what the submission is: shown to everyone, so a reporter can tell which one the advice is about
+  const subject = (
+    <>
+    {multi ? (
+      <Section title="Summary">
+        <Typography variant="body2">{row.artifact || "—"}</Typography>
+        {observableCount > 0 ? (
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+            {observableCount} observable{observableCount !== 1 ? "s" : ""}
+          </Typography>
+        ) : null}
+      </Section>
+    ) : (
+      <Section title={String(row.type).toUpperCase() === "MAIL" ? "Subject" : "Artifact"}>
+        <Stack direction="row" spacing={0.5}
+          sx={{ alignItems: "flex-start", p: 1.25, borderRadius: 1, bgcolor: "action.hover", border: 1, borderColor: "divider" }}>
+          <Typography variant="body2" sx={{ flex: 1, minWidth: 0, fontFamily: monoStack, wordBreak: "break-all" }}>
+            {row.artifact || "—"}
+          </Typography>
+          {row.artifact ? <CopyIconButton text={row.artifact} title="Copy artifact" /> : null}
+        </Stack>
+      </Section>
+    )}
+    </>
+  );
+
   if (reporterView) {
     return (
       <Stack>
         <Section title="What to do">
-          <Typography variant="body2">{adviceFor(row.result)}</Typography>
+          <Typography variant="body2">{adviceFor(row.result, row.status)}</Typography>
         </Section>
-        <CaseNarrationSection narration={narration} />
+        <CaseNarrationSection narration={narration} plain />
+        {subject}
         {row.mail_preview_url ? (
           <Section title="Email preview">
             <MailPreview url={row.mail_preview_url} variant="full" alt={`Preview of email for case ${row.id}`} />
@@ -145,26 +172,7 @@ export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyz
 
       {aiAssessment ? <AiAssessmentSection assessment={aiAssessment} /> : null}
 
-      {multi ? (
-        <Section title="Summary">
-          <Typography variant="body2">{row.artifact || "—"}</Typography>
-          {observableCount > 0 ? (
-            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
-              {observableCount} observable{observableCount !== 1 ? "s" : ""}
-            </Typography>
-          ) : null}
-        </Section>
-      ) : (
-        <Section title={String(row.type).toUpperCase() === "MAIL" ? "Subject" : "Artifact"}>
-          <Stack direction="row" spacing={0.5}
-            sx={{ alignItems: "flex-start", p: 1.25, borderRadius: 1, bgcolor: "action.hover", border: 1, borderColor: "divider" }}>
-            <Typography variant="body2" sx={{ flex: 1, minWidth: 0, fontFamily: monoStack, wordBreak: "break-all" }}>
-              {row.artifact || "—"}
-            </Typography>
-            {row.artifact ? <CopyIconButton text={row.artifact} title="Copy artifact" /> : null}
-          </Stack>
-        </Section>
-      )}
+      {subject}
 
       {row.mail_preview_url ? (
         <Section title="Email preview">

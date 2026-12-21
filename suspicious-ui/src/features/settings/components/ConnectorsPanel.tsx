@@ -40,7 +40,7 @@ export function ConnectorsPanel() {
       next.delete("tab");
     } else {
       next.set("connector", name);
-      if (!next.has("tab")) next.set("tab", "configuration");
+      next.set("tab", "configuration");
     }
     // replace: opening or closing a drawer is not a page the Back button should walk through.
     setParams(next, { replace: true });

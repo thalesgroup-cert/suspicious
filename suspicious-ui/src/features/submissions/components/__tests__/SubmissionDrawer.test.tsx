@@ -229,6 +229,8 @@ describe("SubmissionDrawer - overview", () => {
     expect(await screen.findByRole("heading", { name: "What to do" })).toBeInTheDocument();
     expect(screen.getByText(/do not click links or open attachments/i)).toBeInTheDocument();
     expect(screen.getByText("The link leads to a fake sign-in page.")).toBeInTheDocument();
+    expect(screen.queryByText(/model example-model/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Summary" })).toBeInTheDocument(); // what the submission is
     expect(screen.queryByText("Score")).toBeNull();
     expect(screen.queryByText("Confidence")).toBeNull();
     expect(screen.queryByRole("heading", { name: "Highest-risk results" })).toBeNull();

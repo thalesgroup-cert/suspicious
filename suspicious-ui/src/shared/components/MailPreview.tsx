@@ -68,7 +68,7 @@ export default function MailPreview({
   if (isThumb && status === "idle") {
     return (
       <Tooltip title="Load preview">
-        <IconButton size="small" onClick={() => setStatus("loading")} aria-label="Load preview">
+        <IconButton size="small" onClick={(e) => { e.stopPropagation(); setStatus("loading"); }} aria-label="Load preview">
           <VisibilityRoundedIcon fontSize="small" />
         </IconButton>
       </Tooltip>

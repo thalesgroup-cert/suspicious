@@ -26,6 +26,13 @@ describe("MailPreview", () => {
     expect(button.getBoundingClientRect().height).toBeLessThan(60);
   });
 
+  it("loading a thumbnail does not also trigger the row it sits in", () => {
+    const onRow = vi.fn();
+    render(<div onClick={onRow}><MailPreview url="/api/cases/42/mail-preview.png" variant="thumbnail" /></div>);
+    fireEvent.click(screen.getByRole("button", { name: /load preview/i }));
+    expect(onRow).not.toHaveBeenCalled();
+  });
+
   it("does not fetch the image until 'Load preview' is clicked", () => {
     render(
       <MailPreview

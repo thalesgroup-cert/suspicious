@@ -55,27 +55,25 @@ test.describe("Case submission flow", () => {
 
     const group = page.getByRole("group", { name: "Submission type" });
     await expect(group.getByRole("button", { name: /^Indicators/ })).toBeVisible();
-    await expect(group.getByRole("button", { name: /^File/ })).toBeVisible();
+    await expect(group.getByRole("button", { name: /^Report an email/ })).toBeVisible();
   });
 
-  test("indicators mode is the default", async ({ page }) => {
+  test("report an email is the default", async ({ page }) => {
     await page.goto("/submit");
-    await expect(page.getByRole("button", { name: /^Indicators/ })).toHaveAttribute("aria-pressed", "true");
-    await expect(page.getByRole("textbox").first()).toBeVisible();
-    await expect(page.getByText("Drag and drop or click to browse")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Report an email/ })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText("Drag and drop or click to browse")).toBeVisible();
   });
 
   test("switching to file mode shows a drop zone", async ({ page }) => {
     await page.goto("/submit");
-    await page.getByRole("button", { name: /^File/ }).click();
+    await page.getByRole("button", { name: /^Indicators/ }).click();
+    await page.getByRole("button", { name: /^Report an email/ }).click();
     await expect(page.getByText("Drag and drop or click to browse")).toBeVisible();
   });
 
   test("switching to artifact mode shows text input", async ({ page }) => {
     await page.goto("/submit");
 
-    // Indicators is the default; switch away and back to exercise the toggle
-    await page.getByRole("button", { name: /^File/ }).click();
     await page.getByRole("button", { name: /^Indicators/ }).click();
 
     // A text input should appear
@@ -85,8 +83,9 @@ test.describe("Case submission flow", () => {
 
   test("submit button disabled when artifact input is empty", async ({ page }) => {
     await page.goto("/submit");
+    await page.getByRole("button", { name: /^Indicators/ }).click();
 
-    const submitBtn = page.getByRole("button", { name: /submit|analyze|send/i });
+    const submitBtn = page.getByRole("button", { name: "Submit", exact: true });
     await expect(submitBtn).toBeDisabled();
   });
 
@@ -128,12 +127,13 @@ test.describe("Case submission flow", () => {
     });
 
     await page.goto("/submit");
+    await page.getByRole("button", { name: /^Indicators/ }).click();
 
     const input = page.getByRole("textbox").first();
     await expect(input).toBeVisible();
     await input.fill("http://evil.example.com/phishing");
 
-    const submitBtn = page.getByRole("button", { name: /submit|analyze|send/i });
+    const submitBtn = page.getByRole("button", { name: "Submit", exact: true });
     await expect(submitBtn).not.toBeDisabled();
     await submitBtn.click();
 
