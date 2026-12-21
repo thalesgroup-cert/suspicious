@@ -282,4 +282,23 @@ describe("AddMenu search", () => {
     await userEvent.keyboard("{Enter}");
     expect(onPick).toHaveBeenCalledWith(checks[1]);
   });
+
+  it("keeps the canvas to the bottom of the window when something appears above it", async () => {
+    await page.viewport(1400, 900);
+    function Above() {
+      const [pad, setPad] = React.useState(0);
+      return (
+        <>
+          <div style={{ height: 100 + pad }} />
+          <button onClick={() => setPad(80)}>grow</button>
+          <Harness initial={def()} />
+        </>
+      );
+    }
+    renderWithProviders(<Above />);
+    const region = await screen.findByRole("region", { name: "Workflow graph" });
+    await userEvent.click(screen.getByRole("button", { name: "grow" }));
+    await waitFor(() => expect(region.getBoundingClientRect().bottom).toBeLessThanOrEqual(window.innerHeight));
+    await page.viewport(414, 896);
+  });
 });

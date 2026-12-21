@@ -211,7 +211,7 @@ export default function WorkflowEditor({ detail, catalog }: Props) {
         )}
         <Box ref={settingsRef} sx={{ ...column, scrollMarginTop: 16, pt: 1 }}>
           {current ? (
-            <CheckSettings definition={draft.definition} id={current} catalog={catalog} readOnly={detail.shipped}
+            <CheckSettings key={current} definition={draft.definition} id={current} catalog={catalog} readOnly={detail.shipped}
               edit={draft.edit} select={setSelected} />
           ) : <Typography>This workflow has no steps.</Typography>}
         </Box>

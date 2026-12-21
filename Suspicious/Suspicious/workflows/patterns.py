@@ -66,7 +66,8 @@ def run(m, block: dict):
         return [CheckResult(FAILED, detail="the pattern took too long")]
     found = hit is not None
     detail = "found" if found else "not found"
-    if hit and m.show_matches and (shown := "".join(c for c in hit.group(0) if c.isprintable())):
+    # not a link: its query can carry a token, which the run leaves out of an item label on purpose
+    if hit and m.show_matches and block["field"] != "links" and (shown := "".join(c for c in hit.group(0) if c.isprintable())):
         detail = f'found: "{shown[:MAX_EXCERPT]}{"…" if len(shown) > MAX_EXCERPT else ""}"'
     results = [CheckResult(DONE, outputs={"matched": found}, detail=detail)]
     # what it read of the mail was cut: not a clean answer

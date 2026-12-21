@@ -26,7 +26,8 @@ export default function ReplayPanel({ workflowId, dirty, revision = 0, onSaveFir
   const gone = replay.isError && (replay.error as { response?: { status?: number } })?.response?.status === 404;
   React.useEffect(() => { if (gone) sessionStorage.removeItem(storeKey); }, [gone, storeKey]);
   // The count follows the replay on screen the first time one arrives, so a reloaded table and its field agree.
-  const synced = React.useRef(false);
+  // only a replay reloaded from the tab is sized to its total; a fresh one keeps what was asked for
+  const synced = React.useRef(job === null);
   React.useEffect(() => {
     if (synced.current || !replay.data?.total) return;
     synced.current = true;

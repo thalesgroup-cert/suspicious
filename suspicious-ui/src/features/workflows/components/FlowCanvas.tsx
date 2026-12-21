@@ -54,12 +54,16 @@ export default function FlowCanvas({ definition, checks, problems, selected, rea
   const root = React.useRef<HTMLDivElement>(null);
   // The canvas runs from where it starts to the bottom of the window, however much sits above it.
   const [top, setTop] = React.useState<number | null>(null);
+  // measured after every render: anything above can change height, and setTop skips an unchanged value
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   React.useLayoutEffect(() => {
+    if (root.current) setTop(root.current.getBoundingClientRect().top + window.scrollY);
+  });
+  React.useEffect(() => {
     const measure = () => { if (root.current) setTop(root.current.getBoundingClientRect().top + window.scrollY); };
-    measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [problems.length]);
+  }, []);
   const instance = React.useRef<ReactFlowInstance<Node<BlockData>, Edge> | null>(null);
   const flow = React.useMemo(() => toFlow(definition, problems, checks, trace), [definition, problems, checks, trace]);
   const nodes: Node<BlockData>[] = React.useMemo(() => flow.nodes.map((n) => ({ ...n, selected: n.id === selected && !edge })), [flow, selected, edge]);

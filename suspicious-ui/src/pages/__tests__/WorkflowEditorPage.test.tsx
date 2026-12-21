@@ -157,6 +157,17 @@ describe("WorkflowEditorPage steps", () => {
     expect(await stepNames()).toEqual(["Start", "Lists", "Headers", "End"]);
   });
 
+  it("shows each step's routes on their own, not the choice made on another step", async () => {
+    vi.mocked(api.getWorkflow).mockResolvedValue(detail({
+      draft: { ...definition(), blocks: { ...definition().blocks, headers: { type: "check", check: "base.headers" } } },
+    }) as never);
+    open();
+    await userEvent.click((await screen.findAllByRole("button", { name: /^Lists/ }))[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Set routes apart" }));
+    await userEvent.click(within(screen.getByRole("list", { name: "Steps" })).getByRole("button", { name: /^Headers/ }));
+    expect(await screen.findByText("All routes: End")).toBeInTheDocument();
+  });
+
   it("opens a shipped workflow read only, with a way to copy it", async () => {
     vi.mocked(api.getWorkflow).mockResolvedValue(detail({ name: "Starter mail", shipped: true }) as never);
     open();

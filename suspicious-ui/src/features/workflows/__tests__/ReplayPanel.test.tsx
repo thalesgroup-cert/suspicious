@@ -180,4 +180,16 @@ describe("ReplayPanel", () => {
     await screen.findByRole("table", { name: "Verdicts of the draft on past cases" });
     expect(screen.getByLabelText("Number of recent cases")).toHaveValue(3);
   });
+
+  it("keeps the number asked for when fewer cases were found for a new replay", async () => {
+    vi.mocked(api.startReplay).mockResolvedValue({ job: "j1", total: 37 });
+    vi.mocked(api.getReplay).mockResolvedValue(done(Array.from({ length: 37 }, (_, n) => ({ case_id: n + 1, today: "Safe", level: "Safe", points: 0 }))) as never);
+    renderWithProviders(<ReplayPanel workflowId={5} dirty={false} revision={1} onSaveFirst={vi.fn()} />);
+    const count = screen.getByLabelText("Number of recent cases");
+    await userEvent.clear(count);
+    await userEvent.type(count, "200");
+    await userEvent.click(screen.getByRole("button", { name: "Replay" }));
+    await screen.findByText("37 of 37 cases");
+    expect(count).toHaveValue(200);
+  });
 });

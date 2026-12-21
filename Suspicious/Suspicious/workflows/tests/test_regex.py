@@ -150,7 +150,11 @@ class WhatMatched(TestCase):
         self.assertEqual(self.detail(r"wire transfer", True), "not found")
         self.assertEqual(self.detail(r"(?=invoice)", True), "found")
 
-    def test_the_text_is_not_logged(self):
+    def test_a_link_match_is_not_shown(self):
+        # a link can carry a token in its query, which the run's item labels leave out on purpose
+        self.assertEqual(self.detail(r"northwind-supplies\.example/pay", True, "links"), "found")
+
+    def test_the_text_is_not_logged_by_a_whole_try(self):
         import logging
         seen = []
         handler = logging.Handler()
@@ -160,9 +164,9 @@ class WhatMatched(TestCase):
         level = root.level
         root.setLevel(logging.DEBUG)
         try:
-            self.detail(r"invoice \d+", True)
+            record = execute(definition("body", r"invoice \d+"), replace(material(), show_matches=True))
         finally:
             root.removeHandler(handler)
             root.setLevel(level)
+        self.assertIn('found: "invoice 8841"', [r.detail for s in record.steps for r in s.results])
         self.assertEqual([m for m in seen if "8841" in m], [])
-
