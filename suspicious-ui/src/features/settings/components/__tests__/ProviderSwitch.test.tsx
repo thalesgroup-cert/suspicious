@@ -162,6 +162,14 @@ describe("manual-run providers", () => {
     expect(screen.queryByText(/used only by manual runs/)).not.toBeInTheDocument();
   });
 
+  it("stays open when the tab is left and come back to", async () => {
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: DISCLOSURE }));
+    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Configuration" }));
+    expect(await screen.findByRole("button", { name: DISCLOSURE })).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("opens to the note and the six fields", async () => {
     await open();
     await userEvent.click(screen.getByRole("button", { name: DISCLOSURE }));

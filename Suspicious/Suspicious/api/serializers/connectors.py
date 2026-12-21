@@ -32,6 +32,7 @@ class ConnectorSerializer(serializers.Serializer):
     last_health_detail = serializers.CharField(allow_blank=True)
     last_health_at = serializers.DateTimeField(allow_null=True)
     breaker = serializers.ChoiceField(choices=["closed", "open", "half-open", "unknown"], default="unknown")
+    breaker_since = serializers.CharField(allow_null=True, required=False)
 
 
 class ConnectorDeliverySerializer(serializers.Serializer):

@@ -303,8 +303,9 @@ describe("configuration", () => {
   });
 
   it("says when the circuit breaker has paused calls to the connector", async () => {
-    renderDetail("overview", { ...CONNECTOR, breaker: "open" });
+    renderDetail("overview", { ...CONNECTOR, breaker: "open", breaker_since: minutesAgo(5) });
     expect(await screen.findByText("Circuit open: calls are paused")).toBeInTheDocument();
+    expect(screen.getByText("Last reported 5 min ago")).toBeInTheDocument();
   });
 
   it("shows no circuit line while the breaker is closed or unknown", async () => {

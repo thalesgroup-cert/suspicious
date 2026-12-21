@@ -27,6 +27,8 @@ export type Connector = {
   last_health_at: string | null;
   /** The HTTP circuit breaker for this connector; missing from an older backend. */
   breaker?: "closed" | "open" | "half-open" | "unknown";
+  /** When the breaker last changed state, as published by the process that changed it. */
+  breaker_since?: string | null;
 };
 
 export type ConnectorDelivery = {

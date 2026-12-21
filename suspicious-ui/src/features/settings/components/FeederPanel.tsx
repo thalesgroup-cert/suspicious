@@ -49,7 +49,9 @@ export function FeederPanel() {
 
   // Only what the payload carries: an unreachable feeder is reported with zeroed counters that are not real readings.
   const facts: Fact[] = [];
-  const polled = health?.last_successful_poll ? new Date(health.last_successful_poll * 1000) : null;
+  // After a failed read the cached numbers are old: no poll age or check results, rather than a frozen "just now".
+  const fresh = !healthQuery.isError;
+  const polled = fresh && health?.last_successful_poll ? new Date(health.last_successful_poll * 1000) : null;
   // An absurd epoch gives an Invalid Date whose toISOString throws; leave the row out instead.
   if (polled && Number.isFinite(polled.getTime())) {
     const d = polled;
@@ -63,7 +65,7 @@ export function FeederPanel() {
       ),
     });
   }
-  if (health?.online) {
+  if (fresh && health?.online) {
     const { imap, minio } = health.checks ?? {};
     if (imap) facts.push({ key: "IMAP", value: imap.ok ? `${imap.healthy}/${imap.configured} OK` : `${imap.healthy}/${imap.configured} stale` });
     if (minio) facts.push({ key: "Object store", value: minio.ok ? "OK" : "stale" });

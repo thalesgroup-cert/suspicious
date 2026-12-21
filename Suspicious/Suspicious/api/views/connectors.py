@@ -89,6 +89,7 @@ def _serialize_connector(name: str) -> dict:
     manifest = cls.manifest
     state = get_state(name)
     section = get_section(f"integrations.{name}")
+    breaker = breaker_state(name)
     return {
         "name": manifest.name,
         "version": manifest.version,
@@ -106,7 +107,8 @@ def _serialize_connector(name: str) -> dict:
         "last_health_ok": state.last_health_ok,
         "last_health_detail": state.last_health_detail,
         "last_health_at": state.last_health_at,
-        "breaker": breaker_state(name)["state"],
+        "breaker": breaker["state"],
+        "breaker_since": breaker["since"],
     }
 
 

@@ -4,7 +4,7 @@ import { FactList, type Fact } from "@/features/settings/components/FactList";
 import { StatusLabel, connectorStatus } from "@/features/settings/components/StatusLabel";
 import type { Connector } from "@/features/settings/components/connectors";
 import { cleanDescription } from "@/features/settings/labels";
-import { scheduleText } from "@/features/settings/connectorConfig";
+import { relativeTime, scheduleText } from "@/features/settings/connectorConfig";
 import { useAccent } from "@/features/settings/useAccent";
 
 const visuallyHidden = {
@@ -51,7 +51,15 @@ export function ConnectorOverview({ connector }: { connector: Connector }) {
     ...(connector.breaker === "open" || connector.breaker === "half-open"
       ? [{
           key: "Circuit",
-          value: connector.breaker === "open" ? "Circuit open: calls are paused" : "Circuit half-open: testing one call",
+          value: (
+            <Box>
+              <Box>{connector.breaker === "open" ? "Circuit open: calls are paused" : "Circuit half-open: testing one call"}</Box>
+              {/* Reported by whichever process saw it: say since when, so a stale report can be judged. */}
+              {connector.breaker_since ? (
+                <Typography variant="body2" color="text.secondary">Last reported {relativeTime(connector.breaker_since, new Date())}</Typography>
+              ) : null}
+            </Box>
+          ),
         }]
       : []),
     { key: "Events", value: connector.events.length ? connector.events.join(", ") : "None" },

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderWithProviders } from "@/test/utils";
+import { renderWithProviders, createTestQueryClient } from "@/test/utils";
 
 vi.mock("@/features/settings/api", () => ({
   getFeederStatus: vi.fn(),
@@ -39,6 +39,24 @@ describe("FeederPanel", () => {
     expect(screen.getByText("IMAP")).toBeInTheDocument();
     expect(screen.getByText("Object store")).toBeInTheDocument();
     expect(screen.getByText("1 min ago")).toBeInTheDocument();
+  });
+
+  it("does not report a fresh poll or healthy checks once the health read has failed", async () => {
+    const polled = Math.floor(Date.now() / 1000) - 3600;
+    vi.mocked(getFeederStatus).mockResolvedValue({ enabled: true } as never);
+    vi.mocked(getFeederHealth).mockResolvedValueOnce({
+      online: true, last_successful_poll: polled, emails_processed_total: 5, errors_total: 0,
+      stale_seconds: 60, stale: false, checked_at: polled + 60, error: null,
+      checks: { imap: { ok: true, configured: 2, healthy: 2, last_ok: {} }, minio: { ok: true } },
+    } as never);
+    const queryClient = createTestQueryClient();
+    renderWithProviders(<FeederPanel />, { queryClient });
+    expect(await screen.findByText("1 min ago")).toBeInTheDocument();
+    vi.mocked(getFeederHealth).mockRejectedValue(new Error("502"));
+    await queryClient.refetchQueries({ queryKey: ["feeder", "health"] });
+    await screen.findByText("Status unavailable");
+    expect(screen.queryByText("1 min ago")).not.toBeInTheDocument();
+    expect(screen.queryByText("2/2 OK")).not.toBeInTheDocument();
   });
 
   it("shows an error with Retry, not Disabled, when the status cannot be loaded", async () => {
