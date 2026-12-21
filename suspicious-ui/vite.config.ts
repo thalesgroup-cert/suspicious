@@ -6,6 +6,17 @@ import path from "node:path";
 export default defineConfig({
   plugins: [
     react(),
+    {
+      // The 3D map's libraries must stay out of the chunk every page loads: fail the build if one lands in "vendor".
+      name: "three-stays-out-of-vendor",
+      generateBundle(_options, bundle) {
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type === "chunk" && chunk.name === "vendor" && Object.keys(chunk.modules).some((m) => /[\\/]node_modules[\\/](three|@react-three)[\\/]/.test(m))) {
+            this.error(`A three.js module landed in the "vendor" chunk (${chunk.fileName}); widen manualChunks in vite.config.ts.`);
+          }
+        }
+      },
+    },
     boneyardPlugin({
       out: "./src/bones",
       framework: "react",

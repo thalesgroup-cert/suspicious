@@ -51,6 +51,10 @@ afterEach(() => vi.unstubAllGlobals());
 // Whatever the scene or three.js logged as an error; MUI's own "not wrapped in act" notices are not about the map.
 const problems = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter(([m]) => !/not wrapped in act/.test(String(m)));
 
+it("has WebGL where CI requires it (otherwise the suite below is skipped)", () => {
+  if (import.meta.env.REQUIRE_WEBGL) expect(detectWebGL()).toBe(true);
+});
+
 describe.skipIf(!detectWebGL())("EmbeddingMap3D with a real WebGL canvas", () => {
   const props = { explainedVariance: [0.3, 0.2, 0.1], campaigns: [], selectedCaseIds: [] as string[], onSelectCases: () => {} };
   const frames = (n = 4) => act(() => new Promise<void>((done) => { let k = 0; const tick = () => (++k >= n ? done() : requestAnimationFrame(tick)); requestAnimationFrame(tick); }));

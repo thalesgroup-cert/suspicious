@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
@@ -49,6 +49,7 @@ const stub = (phone: boolean) =>
     dispatchEvent: () => false,
   }));
 
+afterAll(() => vi.unstubAllGlobals());
 
 describe("SubmissionsPage - Test Suite", () => {
   beforeEach(() => {
