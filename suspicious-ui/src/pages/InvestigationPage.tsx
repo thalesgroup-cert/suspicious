@@ -20,6 +20,8 @@ import {
   MenuItem,
   Select,
   Stack,
+  Tab,
+  Tabs,
   Table,
   TableBody,
   TableCell,
@@ -388,7 +390,8 @@ export default function InvestigationPage() {
       loading={investigationsQuery.isPending || meQuery.isPending}
       animate="shimmer"
     >
-    <Box sx={{ p: { xs: 2, md: 3 } }}>
+    // room under the last row for the fixed bulk bar once a row is picked
+    <Box data-testid="investigation-page" sx={{ p: { xs: 2, md: 3 }, pb: selected.size > 0 ? { xs: 14, md: 12 } : undefined }}>
       <Stack
         direction={{ xs: "column", md: "row" }}
         spacing={2}
@@ -599,6 +602,15 @@ export default function InvestigationPage() {
 
       <SoftCard>
         <CardContent sx={{ p: 0 }}>
+          <Tabs
+            aria-label="Case list"
+            value={reviewed === "ALL" || reviewed === "false" ? reviewed : false}
+            onChange={(_, v: "ALL" | "false") => setReviewed(v)}
+            sx={{ px: 1, borderBottom: 1, borderColor: "divider" }}
+          >
+            <Tab value="ALL" label="All cases" />
+            <Tab value="false" label="Needs review" />
+          </Tabs>
           {investigationsQuery.isFetching ? <LinearProgress /> : null}
 
           {total === 0 ? (

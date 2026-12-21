@@ -224,6 +224,28 @@ describe("InvestigationPage", () => {
       expect(screen.queryByText("1 selected")).not.toBeInTheDocument();
     });
 
+    it("leaves room under the table for the bar once a row is picked", async () => {
+      const user = userEvent.setup();
+      renderInvestigation();
+      const box = await screen.findByRole("checkbox", { name: "Select case 7" });
+      const root = screen.getByTestId("investigation-page");
+      const before = parseFloat(getComputedStyle(root).paddingBottom);
+      await user.click(box);
+      expect(parseFloat(getComputedStyle(root).paddingBottom)).toBeGreaterThanOrEqual(before + 64);
+    });
+
+    it("a Needs review tab applies the review filter, and All takes it off", async () => {
+      const user = userEvent.setup();
+      renderInvestigation();
+      await screen.findByRole("checkbox", { name: "Select case 7" });
+      const tab = screen.getByRole("tab", { name: "Needs review" });
+      await user.click(tab);
+      expect(tab).toHaveAttribute("aria-selected", "true");
+      await waitFor(() => expect(mockGetAll).toHaveBeenLastCalledWith(expect.objectContaining({ reviewed: "false" })));
+      await user.click(screen.getByRole("tab", { name: "All cases" }));
+      await waitFor(() => expect(mockGetAll).toHaveBeenLastCalledWith(expect.not.objectContaining({ reviewed: "false" })));
+    });
+
     it("the header checkbox selects every case on the page", async () => {
       const user = userEvent.setup();
       renderInvestigation();

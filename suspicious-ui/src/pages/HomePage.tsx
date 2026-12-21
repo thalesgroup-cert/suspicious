@@ -245,9 +245,12 @@ export default function HomePage() {
             </Box>
           </Stack>
 
-          {can(me, "manage_settings") ? (
-            <FeederHealthBadge />
-          ) : null}
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+            {can(me, "manage_settings") ? <FeederHealthBadge /> : null}
+            <Button variant="contained" onClick={() => navigate("/submit")} sx={{ borderRadius: 3, textTransform: "none" }}>
+              Submit
+            </Button>
+          </Stack>
         </Stack>
 
         {homeQuery.isError ? (

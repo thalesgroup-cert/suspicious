@@ -145,12 +145,13 @@ describe("HomePage - Test Suite", () => {
       expect(screen.getByText(/22% in scope/)).toBeInTheDocument();
     });
 
-    it("has a single primary action: the spotlight CTA", async () => {
+    it("has a Submit button next to the greeting, besides the spotlight CTA", async () => {
       mockSummary({ user_items: 5, everyone_items: 182 }, ZERO);
       renderWithProviders(<HomePage />, { initialPath: "/" });
       await screen.findByText("You have submitted 5 items this month.");
       expect(screen.getAllByRole("button", { name: "Submit an item" })).toHaveLength(1);
-      expect(screen.queryByRole("button", { name: "Submit" })).toBeNull();
+      const submit = screen.getByRole("button", { name: "Submit" });
+      expect(submit.compareDocumentPosition(screen.getByText("You have submitted 5 items this month.")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
       expect(screen.queryByText("Spotlight")).toBeNull();
     });
   });
