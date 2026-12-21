@@ -32,7 +32,7 @@ export type WorkflowDetail = WorkflowSummary & {
   problems: Problem[];
   versions: VersionInfo[];
 };
-export type CheckInfo = { key: string; label: string; layer: string; outputs: Outputs[string] };
+export type CheckInfo = { key: string; label: string; layer: string; outputs: Outputs[string]; /** One plain line on what the check looks at. */ description?: string };
 export type BlocksCatalog = {
   checks: CheckInfo[];
   operators: string[];

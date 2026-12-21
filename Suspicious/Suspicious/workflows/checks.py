@@ -71,6 +71,7 @@ class Check:
     outputs: dict[str, str]
     run: Callable[..., list[CheckResult]]
     takes_block: bool = False  # run(material, block): the check has settings of its own, read from its block
+    description: str = ""  # one plain line, shown under the step name
 
 
 def way_out(results: list[CheckResult]) -> str:
@@ -416,30 +417,39 @@ def _guarded(run, needs_msg: bool, reads_mail: bool):
     return guarded
 
 
-def _check(key, label, layer, outputs, run, needs_msg=False, reads_mail=True) -> Check:
-    return Check(key, label, layer, outputs, _guarded(run, needs_msg, reads_mail))
+def _check(key, label, layer, outputs, run, description, needs_msg=False, reads_mail=True) -> Check:
+    return Check(key, label, layer, outputs, _guarded(run, needs_msg, reads_mail), description=description)
 
 
 CHECKS: dict[str, Check] = {c.key: c for c in (
-    _check("base.lists", "Allow and deny lists", "base", {"deny_listed": "bool", "sender_proven": "bool"}, _lists),
-    _check("base.headers", "Headers", "base", {"points": "int", "auth_failed": "bool"}, _headers, needs_msg=True),
-    _check("base.origin", "Where the mail comes from", "base", {"origin": "str", "points": "int"}, _origin, needs_msg=True),
+    _check("base.lists", "Allow and deny lists", "base", {"deny_listed": "bool", "sender_proven": "bool"}, _lists,
+           "Is the mail's sender or any link on one of your allow or deny lists?"),
+    _check("base.headers", "Headers", "base", {"points": "int", "auth_failed": "bool"}, _headers,
+           "Does the mail's sender authentication (SPF, DKIM, DMARC) and routing look wrong?", needs_msg=True),
+    _check("base.origin", "Where the mail comes from", "base", {"origin": "str", "points": "int"}, _origin,
+           "Does the mail claim to come from your company, and did your own mail gateway vouch for that?", needs_msg=True),
     _check("base.seen_before", "Sender in earlier reported mails", "base", {"earlier_cases": "int"}, _seen_before,
-           reads_mail=False),
-    _check("base.conversation", "Sender and conversation", "base", {"points": "int"}, _conversation, needs_msg=True),
+           "How many earlier reported mails came from the same sender?", reads_mail=False),
+    _check("base.conversation", "Sender and conversation", "base", {"points": "int"}, _conversation,
+           "Does a reply or forward look made up, with names or addresses that do not match?", needs_msg=True),
     _check("base.link_text", "Shown address and QR codes", "base", {"mismatches": "int", "qr_code": "bool", "points": "int"},
-           _link_text, needs_msg=True),
+           _link_text, "Does a link show one address but lead to another, or hide behind a QR code?", needs_msg=True),
     _check("base.content", "Content", "base",
            {"form": "bool", "script": "bool", "hidden_text": "bool", "image_only": "bool", "points": "int"},
-           _content, needs_msg=True),
+           _content, "Does the body hide text, hold a form or script, or hold only an image?", needs_msg=True),
     _check("base.wording", "Wording", "base",
-           {"payment": "bool", "credentials": "bool", "urgency": "bool", "points": "int"}, _wording, needs_msg=True),
-    _check("base.links", "Links", "base", {"points": "int"}, _links),
-    _check("base.domains", "Sender and other domains", "base", {"points": "int", "lookalike": "bool"}, _domains),
-    _check("base.attachments", "Attachments", "base", {"points": "int", "executable": "bool"}, _attachments, needs_msg=True),
-    Check(patterns.KEY, "Text pattern", "base", {"matched": "bool"}, patterns.run, takes_block=True),
+           {"payment": "bool", "credentials": "bool", "urgency": "bool", "points": "int"}, _wording,
+           "Does the text press for payment, login details or quick action?", needs_msg=True),
+    _check("base.links", "Links", "base", {"points": "int"}, _links,
+           "Is any link in the mail known to be dangerous or suspicious?"),
+    _check("base.domains", "Sender and other domains", "base", {"points": "int", "lookalike": "bool"}, _domains,
+           "Does a domain in the mail look like another well-known domain?"),
+    _check("base.attachments", "Attachments", "base", {"points": "int", "executable": "bool"}, _attachments,
+           "Is an attached file a program, or does its real type differ from its name?", needs_msg=True),
+    Check(patterns.KEY, "Text pattern", "base", {"matched": "bool"}, patterns.run, takes_block=True,
+          description="Does a pattern you write appear in the subject, sender, body, headers or links?"),
     _check("connector.reputation", "Reputation sources", "connector", {"worst": "str", "sources": "int"}, _reputation,
-           reads_mail=False),
+           "What do the connected reputation sources say about the mail's links and files?", reads_mail=False),
 )}
 
 

@@ -9,7 +9,7 @@ import type { Definition } from "../model";
 
 const catalog: BlocksCatalog = {
   checks: [
-    { key: "base.lists", label: "Lists", layer: "base", outputs: {} },
+    { key: "base.lists", label: "Lists", layer: "base", outputs: {}, description: "Is the sender on one of your lists?" },
     { key: "base.regex", label: "Text pattern", layer: "base", outputs: { matched: "bool" } },
   ],
   operators: [], overs: [], joins: [], check_ways: ["done", "no_data", "failed"], max_blocks: 60,
@@ -44,5 +44,19 @@ describe("CheckSettings, text pattern", () => {
     render(<Harness check="base.lists" />);
     expect(screen.queryByLabelText("Pattern")).toBeNull();
     expect(screen.queryByLabelText("Search in")).toBeNull();
+  });
+});
+
+describe("CheckSettings, label", () => {
+  it("says what an empty label defaults to, and stops once one is typed", async () => {
+    render(<Harness check="base.lists" />);
+    expect(screen.getByText("Defaults to Lists")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("Label"), "Mine");
+    expect(screen.queryByText("Defaults to Lists")).not.toBeInTheDocument();
+  });
+
+  it("shows what the chosen check does", () => {
+    render(<Harness check="base.lists" />);
+    expect(screen.getByText("Is the sender on one of your lists?")).toBeInTheDocument();
   });
 });

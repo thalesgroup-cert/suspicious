@@ -36,6 +36,12 @@ class StatusTests(TestCase):
         for nothing in ([], [r(NOTHING)], [r(NO_DATA)], [r(SKIPPED)]):
             self.assertEqual(way_out(nothing), "no_data")
 
+    def test_each_check_has_a_one_line_description(self):
+        for key, check in CHECKS.items():
+            self.assertTrue(check.description.strip(), key)
+            self.assertNotIn("\n", check.description, key)
+            self.assertLessEqual(len(check.description), 110, key)
+
     def test_each_check_declares_its_outputs(self):
         self.assertEqual(declared_outputs()["base.domains"], {"points": "int", "lookalike": "bool"})
         self.assertEqual(set(declared_outputs()), set(CHECKS))

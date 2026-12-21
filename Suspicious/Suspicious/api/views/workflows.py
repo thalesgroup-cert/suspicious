@@ -187,7 +187,8 @@ class WorkflowListView(_WorkflowView):
 class WorkflowBlocksView(_WorkflowView):
     def get(self, request):
         return Response({
-            "checks": [{"key": c.key, "label": c.label, "layer": c.layer, "outputs": c.outputs}
+            "checks": [{"key": c.key, "label": c.label, "layer": c.layer, "outputs": c.outputs,
+                        "description": c.description}
                        for c in CHECKS.values()],
             "operators": graph.OPERATORS, "overs": graph.OVERS, "joins": graph.JOINS,
             "check_ways": graph.CHECK_WAYS, "max_blocks": graph.MAX_BLOCKS,

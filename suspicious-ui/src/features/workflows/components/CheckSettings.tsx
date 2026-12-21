@@ -33,10 +33,12 @@ export default function CheckSettings({ definition, id, catalog, readOnly, edit,
       {block.type === "check" && (
         <>
           <TextField size="small" label="Label" value={block.label ?? ""} disabled={readOnly}
+            helperText={block.label ? undefined : `Defaults to ${checks.find((c) => c.key === block.check)?.label ?? block.check}`}
             slotProps={{ htmlInput: { maxLength: 200 } }}
             onChange={(e) => edit((d) => updateBlock(d, id, { label: e.target.value || undefined }), `label:${id}`)} />
           <TextField size="small" select label="Check" value={block.check} disabled={readOnly}
             onChange={(e) => edit((d) => updateBlock(d, id, { check: e.target.value }))}
+            helperText={checks.find((c) => c.key === block.check)?.description}
             slotProps={{ select: { native: true } }}>
             {!checks.some((c) => c.key === block.check) && <option value={block.check}>{block.check}</option>}
             {layers.map((layer) => (

@@ -183,6 +183,7 @@ class WorkflowApiTests(TestCase):
         got = self.client.get(self.url("workflow-blocks")).data
         self.assertIn("base.lists", [c["key"] for c in got["checks"]])
         self.assertEqual(got["max_blocks"], 60)
+        self.assertTrue(all(c["description"] for c in got["checks"]))
 
 
 MAIL = b"From: a@b.example\nSubject: s\n\nhello\n"
