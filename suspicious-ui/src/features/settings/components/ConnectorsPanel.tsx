@@ -34,11 +34,14 @@ export function ConnectorsPanel() {
 
   const setConnector = (name: string | null) => {
     const next = new URLSearchParams(params);
-    // Closing drops the tab too: the next Configure opens on Overview.
+    // Closing drops the tab too; Configure sets it again, so the drawer opens where the work is.
     if (name === null) {
       next.delete("connector");
       next.delete("tab");
-    } else next.set("connector", name);
+    } else {
+      next.set("connector", name);
+      if (!next.has("tab")) next.set("tab", "configuration");
+    }
     // replace: opening or closing a drawer is not a page the Back button should walk through.
     setParams(next, { replace: true });
   };

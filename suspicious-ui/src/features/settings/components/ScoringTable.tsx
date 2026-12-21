@@ -382,7 +382,7 @@ export function ScoringTable() {
         <Button
           size="small"
           variant="contained"
-          disabled={saving}
+          disabled={saving || modified.length === 0}
           startIcon={saving ? <CircularProgress size={13} color="inherit" /> : <SaveOutlined />}
           onClick={saveAll}
           sx={{ textTransform: "none" }}

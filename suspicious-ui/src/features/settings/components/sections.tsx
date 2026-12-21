@@ -134,7 +134,7 @@ export const SECTIONS: SectionMeta[] = [
     key: "campaign_domains_allow",
     group: "lists",
     title: "Campaign domains",
-    subtitle: "Allow campaign or newsletter domains.",
+    subtitle: "Domains of authorised phishing simulations.",
     icon: <CampaignOutlined />,
     kind: "list",
   },

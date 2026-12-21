@@ -112,11 +112,17 @@ describe("EditableListPanel", () => {
     await screen.findByText("evil.com");
 
     const add = screen.getByRole("button", { name: /^add$/i });
+    // Nothing yet: the page has not been asked anything, so it does not scold.
+    expect(screen.queryByText("Enter at least one value")).not.toBeInTheDocument();
+
+    const field = screen.getByPlaceholderText("Add domains");
+    await user.type(field, "a.com");
+    expect(add).toBeEnabled();
+    await user.clear(field);
     expect(add).toHaveAccessibleDescription("Enter at least one value");
     expect(screen.getByText("Enter at least one value")).toBeVisible();
 
-    await user.type(screen.getByPlaceholderText("Add domains"), "a.com");
-    expect(add).toBeEnabled();
+    await user.type(field, "a.com");
     expect(screen.queryByText("Enter at least one value")).not.toBeInTheDocument();
   });
 

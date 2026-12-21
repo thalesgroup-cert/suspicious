@@ -186,7 +186,9 @@ function AddBar({
   const disabledFill = flatten(theme.palette.action.disabledBackground, theme.palette.background.paper);
   const disabledText = ensureContrast(flatten(theme.palette.text.secondary, disabledFill), disabledFill, 4.5);
   // Hidden while loading: the field is already cleared then, and "enter a value" would be the wrong reason.
-  const showHint = !input.trim() && !loading;
+  // Only once the field has been used: an untouched form does not tell anyone what to enter.
+  const [touched, setTouched] = React.useState(false);
+  const showHint = touched && !input.trim() && !loading;
 
   const submit = () => {
     const values = parseMulti(input);
@@ -210,7 +212,8 @@ function AddBar({
         size="small"
         placeholder={placeholder}
         value={input}
-        onChange={(e) => { setInput(e.target.value); setError(null); }}
+        onChange={(e) => { setInput(e.target.value); setError(null); setTouched(true); }}
+        onBlur={() => setTouched(true)}
         error={error !== null}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {

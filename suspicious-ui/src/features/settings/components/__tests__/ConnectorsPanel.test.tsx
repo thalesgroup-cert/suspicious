@@ -57,8 +57,8 @@ afterEach(() => vi.unstubAllGlobals());
 describe("the drawer follows the URL", () => {
   it("opens the connector and tab named by a deep link", async () => {
     setup("?connector=misp&tab=deliveries");
-    const dialog = await drawer("misp");
-    expect(within(dialog).getByRole("heading", { level: 2, name: "misp" })).toBeInTheDocument();
+    const dialog = await drawer("MISP");
+    expect(within(dialog).getByRole("heading", { level: 2, name: "MISP" })).toBeInTheDocument();
     expect(within(dialog).getByRole("tab", { name: "Deliveries" })).toHaveAttribute("aria-selected", "true");
     expect(await within(dialog).findByText("No deliveries yet.")).toBeInTheDocument();
   });
@@ -73,7 +73,7 @@ describe("the drawer follows the URL", () => {
     const { router } = setup("?tab=configuration&x=1");
     const length = window.history.length;
     await userEvent.click(await configure("misp"));
-    expect(await drawer("misp")).toBeInTheDocument();
+    expect(await drawer("MISP")).toBeInTheDocument();
     const params = new URLSearchParams(router!.state.location.search);
     expect(params.get("connector")).toBe("misp");
     expect(params.get("tab")).toBe("configuration");
@@ -81,9 +81,17 @@ describe("the drawer follows the URL", () => {
     expect(window.history.length).toBe(length);
   });
 
+  it("Configure opens on the Configuration tab", async () => {
+    const { router } = setup();
+    await userEvent.click(await configure("misp"));
+    const dialog = await drawer("MISP");
+    expect(new URLSearchParams(router!.state.location.search).get("tab")).toBe("configuration");
+    expect(within(dialog).getByRole("tab", { name: "Configuration" })).toHaveAttribute("aria-selected", "true");
+  });
+
   it.each(["button", "escape", "backdrop"])("closing by %s removes the connector and the tab from the URL, keeping the rest", async (how) => {
     const { router } = setup("?connector=misp&tab=overview&x=1");
-    const dialog = await drawer("misp");
+    const dialog = await drawer("MISP");
     if (how === "button") await userEvent.click(within(dialog).getByRole("button", { name: "Close misp" }));
     else if (how === "escape") await userEvent.keyboard("{Escape}");
     else await userEvent.click(document.querySelector(".MuiBackdrop-root")!);
@@ -123,10 +131,9 @@ describe("with an unsaved draft", () => {
     await userEvent.click(within(await confirm()).getByRole("button", { name: "Discard" }));
     await waitFor(() => expect(connectorParam(router)).toBeNull());
     await userEvent.click(await configure("misp"));
-    // Closing dropped the tab with the connector, so the drawer opens on Overview again.
-    const dialog = await drawer("misp");
-    expect(within(dialog).getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
-    await userEvent.click(within(dialog).getByRole("tab", { name: "Configuration" }));
+    // Closing dropped the tab with the connector; Configure opens on Configuration again.
+    const dialog = await drawer("MISP");
+    expect(within(dialog).getByRole("tab", { name: "Configuration" })).toHaveAttribute("aria-selected", "true");
     expect(((await screen.findByLabelText("API Key")) as HTMLInputElement).value).toBe("");
   });
 
@@ -146,16 +153,16 @@ describe("with an unsaved draft", () => {
     await userEvent.click(within(await confirm()).getByRole("button", { name: "Discard" }));
     // No awaiting in between: the title must be right while the dialog is still fading out.
     expect(screen.queryByText("Discard unsaved changes to chromadb?")).not.toBeInTheDocument();
-    expect(await drawer("chromadb")).toBeInTheDocument();
+    expect(await drawer("ChromaDB")).toBeInTheDocument();
     expect(connectorParam(router)).toBe("chromadb");
     expect(((await screen.findByLabelText("API Key")) as HTMLInputElement).value).toBe("");
   });
 
   it("switches straight away when there is no draft", async () => {
     const { router } = setup("?connector=misp");
-    await drawer("misp");
+    await drawer("MISP");
     await userEvent.click(screen.getByRole("button", { name: "Configure chromadb", hidden: true }));
-    expect(await drawer("chromadb")).toBeInTheDocument();
+    expect(await drawer("ChromaDB")).toBeInTheDocument();
     expect(connectorParam(router)).toBe("chromadb");
     expect(screen.queryByRole("dialog", { name: /Discard/ })).not.toBeInTheDocument();
   });
@@ -166,7 +173,7 @@ describe("focus", () => {
     setup();
     const button = await configure("misp");
     await userEvent.click(button);
-    const dialog = await drawer("misp");
+    const dialog = await drawer("MISP");
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(dialogs()).toHaveLength(0));
@@ -175,13 +182,13 @@ describe("focus", () => {
 
   it("takes focus when a deep link opens the drawer on first load (a modal dialog must, APG)", async () => {
     setup("?connector=misp");
-    const dialog = await drawer("misp");
+    const dialog = await drawer("MISP");
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
   });
 
   it("closes a deep-linked drawer with Esc and puts focus on that connector's Configure button, there being no opener", async () => {
     setup("?connector=misp");
-    const dialog = await drawer("misp");
+    const dialog = await drawer("MISP");
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(dialogs()).toHaveLength(0));
@@ -192,7 +199,7 @@ describe("focus", () => {
 describe("size", () => {
   it("is 600px wide on a desktop", async () => {
     setup("?connector=misp");
-    const dialog = await drawer("misp");
+    const dialog = await drawer("MISP");
     await waitFor(() => expect(dialog.getBoundingClientRect().width).toBe(600));
   });
 
@@ -200,7 +207,7 @@ describe("size", () => {
     await page.viewport(390, 800);
     stubMatchMedia({ phone: true });
     setup("?connector=misp");
-    const dialog = await drawer("misp");
+    const dialog = await drawer("MISP");
     await waitFor(() => expect(dialog.getBoundingClientRect().width).toBe(390));
     expect(dialog.getBoundingClientRect().height).toBe(800);
   });
@@ -209,9 +216,9 @@ describe("size", () => {
 describe("header", () => {
   it("shows logo, the name as the dialog title, version, status and when it was last checked", async () => {
     setup("?connector=misp");
-    const dialog = await drawer("misp");
+    const dialog = await drawer("MISP");
     expect(within(dialog).getByTestId("connector-logo")).toBeInTheDocument();
-    expect(within(dialog).getByRole("heading", { level: 2, name: "misp" })).toBeInTheDocument();
+    expect(within(dialog).getByRole("heading", { level: 2, name: "MISP" })).toBeInTheDocument();
     expect(dialog).toHaveAttribute("aria-modal", "true");
     expect(within(dialog).getAllByText("1.0.0").length).toBeGreaterThan(0);
     expect(within(dialog).getAllByText("Connected").length).toBeGreaterThan(0);

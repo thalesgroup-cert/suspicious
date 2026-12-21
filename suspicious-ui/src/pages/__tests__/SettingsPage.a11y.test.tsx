@@ -159,7 +159,7 @@ describe("SettingsPage: structure for assistive technology", () => {
       expect(headings.filter((h) => h.level === 2)).toEqual([{ level: 2, name: title }]);
       headings.slice(1).forEach((h, i) => expect(h.level - headings[i].level, `${headings[i].name} -> ${h.name}`).toBeLessThanOrEqual(1));
       const inDialog = all.filter((h) => h.closest("[role=dialog]")).map(info);
-      expect(inDialog).toEqual(path.includes("connector=") ? [{ level: 2, name: "misp" }] : []);
+      expect(inDialog).toEqual(path.includes("connector=") ? [{ level: 2, name: "MISP" }] : []);
     });
 
     it("names every region, landmark, table and tab panel once", async () => {
@@ -320,7 +320,7 @@ describe("SettingsPage: structure for assistive technology", () => {
       const user = userEvent.setup();
       await phone();
       await user.click(screen.getByRole("button", { name: "Configure misp" }));
-      const dialog = await screen.findByRole("dialog", { name: "misp" });
+      const dialog = await screen.findByRole("dialog", { name: "MISP" });
       await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true), T);
       expect(dialog.getBoundingClientRect().width).toBe(390);
     });
@@ -354,7 +354,7 @@ describe("SettingsPage: structure for assistive technology", () => {
       await page.viewport(390, 800);
       stubMatchMedia({ phone: true });
       await open("connectors?connector=misp");
-      const dialog = await screen.findByRole("dialog", { name: "misp" });
+      const dialog = await screen.findByRole("dialog", { name: "MISP" });
       await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true), T);
       await user.keyboard("{Escape}");
       await waitFor(() => expect(screen.getByRole("button", { name: "Configure misp" })).toHaveFocus(), T);

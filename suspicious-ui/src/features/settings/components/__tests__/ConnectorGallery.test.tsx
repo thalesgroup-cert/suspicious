@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from "@testing-library/react";
+import { connectorLabel } from "@/features/settings/labels";
 import userEvent from "@testing-library/user-event";
 import { Link, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -59,7 +60,7 @@ function renderGallery(over: Partial<React.ComponentProps<typeof ConnectorGaller
   return { ...view, onConfigure };
 }
 
-const tileOf = (name: string) => screen.getByRole("heading", { name }).closest("li")!;
+const tileOf = (name: string) => screen.getByRole("heading", { name: connectorLabel(name) }).closest("li")!;
 
 beforeEach(async () => {
   await page.viewport(1280, 900);
@@ -81,7 +82,7 @@ describe("tiles", () => {
 
   it("names the tile with an h3 when not grouped", () => {
     renderGallery();
-    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(LIST.map((c) => c.name));
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(LIST.map((c) => connectorLabel(c.name)));
   });
 
   it("gives each tile one Configure, one Test and one enable switch with unique names", () => {
@@ -205,7 +206,7 @@ describe("Test on a tile", () => {
     await waitFor(() => expect(statusOf("misp")).toHaveTextContent("reachable"));
     // misp leaves the list (the status chip changes), then returns.
     await userEvent.click(screen.getByRole("button", { name: /^Disabled/ }));
-    expect(screen.queryByRole("heading", { name: "misp" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "MISP" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^Connected/ }));
     expect(statusOf("misp")).toHaveTextContent("Tested the saved configuration: OK: reachable");
     // Grouping rebuilds the tiles under category headings.
@@ -256,7 +257,7 @@ describe("filter bar", () => {
     await userEvent.click(screen.getByRole("button", { name: /^Unhealthy/ }));
     expect(screen.getByRole("button", { name: /^Unhealthy/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /^All/ })).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["chromadb"]);
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["ChromaDB"]);
     await userEvent.click(screen.getByRole("button", { name: /^Unhealthy/ }));
     expect(screen.getByRole("button", { name: /^All/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getAllByRole("heading", { level: 3 })).toHaveLength(5);
@@ -265,7 +266,7 @@ describe("filter bar", () => {
   it("searches name, category and description, and keeps the counts over all connectors", async () => {
     renderGallery();
     await userEvent.type(screen.getByRole("searchbox", { name: "Search connectors" }), "incident");
-    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["thehive"]);
+    expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["TheHive"]);
     expect(screen.getByRole("button", { name: /^All\s*5$/ })).toBeInTheDocument();
   });
 
@@ -303,7 +304,7 @@ describe("group by category", () => {
       "Maintenance",
       "Notifications",
     ]);
-    expect(screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual(["misp", "watcher", "thehive", "chromadb", "smtp_notify"]);
+    expect(screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual(["MISP", "Watcher", "TheHive", "ChromaDB", "SMTP notification"]);
     const levels = screen.getAllByRole("heading").map((h) => Number(h.tagName[1]));
     levels.slice(1).forEach((l, i) => expect(l - levels[i]).toBeLessThanOrEqual(1));
   });
@@ -313,7 +314,7 @@ describe("group by category", () => {
     await userEvent.click(screen.getByRole("switch", { name: "Group by category" }));
     await userEvent.click(screen.getByRole("button", { name: /^Disabled/ }));
     expect(screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent)).toEqual(["Threat intelligence"]);
-    expect(screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual(["watcher"]);
+    expect(screen.getAllByRole("heading", { level: 4 }).map((h) => h.textContent)).toEqual(["Watcher"]);
   });
 });
 
@@ -382,12 +383,12 @@ describe("selected status chip", () => {
       </>,
       { initialPath: "/settings/connectors" },
     );
-    expect(screen.getByRole("heading", { name: "misp" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "MISP" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: "go" }));
-    expect(screen.queryByRole("heading", { name: "misp" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "MISP" })).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: /^All\s*2$/ }));
-    expect(screen.getByRole("heading", { name: "misp" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "MISP" })).toBeInTheDocument();
     expect(screen.getByTestId("search").textContent).toBe("");
   });
 });

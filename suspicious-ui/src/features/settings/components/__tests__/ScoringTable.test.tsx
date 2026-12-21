@@ -132,6 +132,14 @@ describe("ScoringTable", () => {
     expect(screen.getByText("No unsaved changes")).toBeInTheDocument();
   });
 
+  it("Save all is off until something changed", async () => {
+    const user = await setup();
+    expect(screen.getByRole("button", { name: "Save all" })).toBeDisabled();
+    fireEvent.change(num("Alpha"), { target: { value: "0.6" } });
+    expect(screen.getByRole("button", { name: "Save all" })).toBeEnabled();
+    void user;
+  });
+
   it("Save all with one of three failing reports real counts and keeps the failed row modified", async () => {
     const user = await setup();
     vi.mocked(updateAnalyzerWeight).mockImplementation(async (id: number) => {
@@ -180,13 +188,6 @@ describe("ScoringTable", () => {
     await user.click(screen.getByRole("button", { name: "Save all" }));
     await waitFor(() => expect(updateAnalyzerWeight).toHaveBeenCalledWith(1, 0));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  });
-
-  it("says Nothing to save when nothing is modified", async () => {
-    const user = await setup();
-    await user.click(screen.getByRole("button", { name: "Save all" }));
-    expect(screen.getByRole("status")).toHaveTextContent("Nothing to save");
-    expect(updateAnalyzerWeight).not.toHaveBeenCalled();
   });
 
   it("reports unsaved changes while modified and clears them after saving", async () => {

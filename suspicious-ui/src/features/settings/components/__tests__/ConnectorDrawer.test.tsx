@@ -62,8 +62,8 @@ describe("ConnectorDrawer", () => {
   it("renders connector identity and config fields", async () => {
     renderDetail("configuration");
     // The drawer is a dialog whose title is the connector name.
-    const dialog = screen.getByRole("dialog", { name: "misp" });
-    expect(within(dialog).getByRole("heading", { level: 2, name: "misp" })).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "MISP" });
+    expect(within(dialog).getByRole("heading", { level: 2, name: "MISP" })).toBeInTheDocument();
     expect(await screen.findByLabelText("API Key")).toBeInTheDocument();
   });
 
@@ -327,9 +327,9 @@ describe("ConnectorDrawer", () => {
     );
     await screen.findByLabelText("Ollama URL");
     // The dialog is a separate modal subtree: it is its own region, and the page behind it is hidden from assistive technology.
-    const dialog = screen.getByRole("dialog", { name: "misp" });
+    const dialog = screen.getByRole("dialog", { name: "MISP" });
     const levels = within(dialog).getAllByRole("heading").map((h) => [Number(h.tagName[1]), h.textContent]);
-    expect(levels).toEqual([[2, "misp"]]);
+    expect(levels).toEqual([[2, "MISP"]]);
     expect(within(dialog).getByRole("group", { name: "Ollama" })).toBeInTheDocument();
   });
 

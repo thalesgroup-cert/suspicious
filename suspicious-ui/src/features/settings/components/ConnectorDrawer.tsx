@@ -1,3 +1,4 @@
+import { connectorLabel } from "@/features/settings/labels";
 import { useEffect, useId, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -186,7 +187,7 @@ export function ConnectorDrawer({
             <Box sx={{ minWidth: 0, flex: 1 }}>
               <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 0.5 }}>
                 <Typography id={titleId} variant="h6" component="h2" sx={{ overflowWrap: "anywhere" }}>
-                  {connector.name}
+                  {connectorLabel(connector.name)}
                 </Typography>
                 <Chip size="small" label={connector.version} variant="outlined" />
               </Stack>

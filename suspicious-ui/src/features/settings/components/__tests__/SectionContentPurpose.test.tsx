@@ -28,6 +28,11 @@ describe("list purpose sentence", () => {
     ).toBeInTheDocument();
   });
 
+  it("words the campaign domains subtitle as the same simulation purpose, not as a general allow-list", () => {
+    const section = SECTIONS.find((s) => s.key === "campaign_domains_allow")!;
+    expect(section.subtitle).toBe("Domains of authorised phishing simulations.");
+  });
+
   for (const [key, sentence] of Object.entries(PURPOSES)) {
     it(`renders the documented sentence for ${key}`, async () => {
       const section = SECTIONS.find((s) => s.key === key)!;

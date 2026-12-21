@@ -12,7 +12,7 @@ import { useSnackbar } from "notistack";
 
 import { getMe, type Me } from "@/api/auth";
 import { relativeTime } from "@/features/settings/connectorConfig";
-import { cleanDescription } from "@/features/settings/labels";
+import { cleanDescription, connectorLabel } from "@/features/settings/labels";
 import { useAccent } from "@/features/settings/useAccent";
 import { useMuted } from "@/features/settings/useMuted";
 import { visuallyHidden } from "@/features/settings/components/a11y";
@@ -111,7 +111,7 @@ export function ConnectorTile({
             <ConnectorMark name={name} size={48} tone={status.tone} />
             <Box sx={{ minWidth: 0 }}>
               <Typography variant="subtitle1" component={`h${headingLevel}`} sx={{ fontWeight: 600, lineHeight: 1.3, overflowWrap: "anywhere" }}>
-                {name}
+                {connectorLabel(name)}
               </Typography>
               <Typography variant="caption" sx={{ display: "block", color: muted }}>
                 {connector.category || "Other"}

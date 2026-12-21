@@ -26,6 +26,19 @@ export function cleanDescription(text: string): string {
   return text.replace(DOCS_POINTER, "").trimEnd();
 }
 
+// Connector ids are snake_case slugs; these read as names. Anything not listed is de-snaked like a field key.
+const CONNECTOR_NAMES: Record<string, string> = {
+  ai_model: "AI model",
+  ai_narration: "AI narration",
+  case_assistant: "Case assistant",
+  chromadb: "ChromaDB",
+  smtp_notify: "SMTP notification",
+};
+
+export function connectorLabel(name: string): string {
+  return CONNECTOR_NAMES[name] ?? fieldLabel({ key: name });
+}
+
 export const CONNECTOR_STATUS_LABEL: Record<Connector["status"], string> = {
   connected: "Connected",
   partial: "Incomplete",

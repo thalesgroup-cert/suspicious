@@ -47,7 +47,7 @@ describe("ConnectorsPanel", () => {
 
   it("renders a discovered connector as a tile with logo, name, category, status and enable switch", async () => {
     renderWithProviders(<ConnectorsPanel />);
-    const heading = await screen.findByRole("heading", { level: 3, name: "misp" });
+    const heading = await screen.findByRole("heading", { level: 3, name: "MISP" });
     const tile = heading.closest("li")!;
     expect(within(tile).getByTestId("connector-logo")).toBeInTheDocument();
     expect(within(tile).getByText("Threat Intelligence")).toBeInTheDocument();
@@ -59,7 +59,7 @@ describe("ConnectorsPanel", () => {
   it("opens the configuration drawer from Configure and shows the version and the editable fields", async () => {
     renderWithProviders(<ConnectorsPanel />, { initialPath: "/settings/connectors?tab=configuration" });
     await userEvent.click(await screen.findByRole("button", { name: "Configure misp" }));
-    const dialog = await screen.findByRole("dialog", { name: "misp" });
+    const dialog = await screen.findByRole("dialog", { name: "MISP" });
     expect(within(dialog).getAllByText("1.0.0").length).toBeGreaterThan(0);
     // The API key is optional in this fixture, so it sits behind the group's disclosure.
     await userEvent.click(await within(dialog).findByRole("button", { name: /Show optional settings/ }));
@@ -70,11 +70,11 @@ describe("ConnectorsPanel", () => {
 
   it("filters with status chips, not count tiles: each chip is a toggle button and the counts add up", async () => {
     renderWithProviders(<ConnectorsPanel />);
-    await screen.findByRole("heading", { level: 3, name: "misp" });
+    await screen.findByRole("heading", { level: 3, name: "MISP" });
     expect(screen.getByRole("button", { name: /^All\s*1$/ })).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByRole("button", { name: /^Connected\s*1$/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /^Incomplete\s*0$/ })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /^Disabled/ }));
-    await waitFor(() => expect(screen.queryByRole("heading", { level: 3, name: "misp" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("heading", { level: 3, name: "MISP" })).not.toBeInTheDocument());
   });
 });
