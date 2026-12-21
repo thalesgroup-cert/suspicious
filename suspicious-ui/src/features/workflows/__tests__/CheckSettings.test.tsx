@@ -60,3 +60,46 @@ describe("CheckSettings, label", () => {
     expect(screen.getByText("Is the sender on one of your lists?")).toBeInTheDocument();
   });
 });
+
+function RoutesHarness({ links }: { links: Definition["links"] }) {
+  const [def, setDef] = React.useState<Definition>({
+    blocks: {
+      start: { type: "start" }, a: { type: "check", check: "base.lists" }, b: { type: "check", check: "base.lists", label: "Second" }, end: { type: "end" },
+    },
+    links,
+  });
+  return (
+    <>
+      <CheckSettings definition={def} id="a" catalog={catalog} readOnly={false}
+        edit={(change) => setDef((d) => change(d))} select={() => {}} />
+      <output data-testid="links">{JSON.stringify(def.links.filter((l) => l.from === "a").map((l) => `${l.way}>${l.to}`))}</output>
+    </>
+  );
+}
+const SAME: Definition["links"] = [
+  { from: "start", way: "next", to: "a" }, { from: "a", way: "done", to: "b" },
+  { from: "a", way: "no_data", to: "b" }, { from: "a", way: "failed", to: "b" }, { from: "b", way: "done", to: "end" },
+];
+
+describe("CheckSettings, routes", () => {
+  it("says so once when every route goes to the same step", () => {
+    render(<RoutesHarness links={SAME} />);
+    expect(screen.getByText("All routes: Second")).toBeInTheDocument();
+    expect(screen.queryByLabelText("When no_data, go to")).not.toBeInTheDocument();
+  });
+
+  it("sets all routes together, and can set them apart", async () => {
+    render(<RoutesHarness links={SAME} />);
+    await userEvent.selectOptions(screen.getByLabelText("Send all routes to"), "");
+    expect(JSON.parse(screen.getByTestId("links").textContent ?? "[]")).toEqual([]);
+    expect(screen.getByText("All routes: End")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Set routes apart" }));
+    for (const way of ["done", "no_data", "failed"]) expect(screen.getByLabelText(`When ${way}, go to`)).toBeInTheDocument();
+  });
+
+  it("shows each route when they differ", () => {
+    render(<RoutesHarness links={SAME.filter((l) => l.way !== "failed")} />);
+    expect(screen.queryByText(/^All routes:/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("When failed, go to")).toBeInTheDocument();
+  });
+});

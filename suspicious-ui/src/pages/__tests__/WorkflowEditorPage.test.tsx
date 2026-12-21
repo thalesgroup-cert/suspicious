@@ -120,6 +120,7 @@ describe("WorkflowEditorPage steps", () => {
   it("keeps the label of a way that goes to End above the field", async () => {
     open();
     await userEvent.click((await screen.findAllByRole("button", { name: /^Lists/ }))[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Set routes apart" }));
     const field = screen.getByRole("combobox", { name: "When done, go to" });
     expect(field).toHaveValue("");
     expect(field.closest(".MuiFormControl-root")?.querySelector("label")).toHaveAttribute("data-shrink", "true");
@@ -131,6 +132,7 @@ describe("WorkflowEditorPage steps", () => {
     }) as never);
     open();
     await userEvent.click((await screen.findAllByRole("button", { name: /^Lists/ }))[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Set routes apart" }));
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "When done, go to" }), "headers");
     await userEvent.click(within(screen.getByRole("list", { name: "Steps" })).getByRole("button", { name: /^Headers/ }));
     expect(await stepNames()).toEqual(["Start", "Lists", "Headers", "End"]);

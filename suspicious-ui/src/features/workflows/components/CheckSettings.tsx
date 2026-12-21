@@ -2,7 +2,7 @@ import { Button, FormControlLabel, Stack, Switch, TextField, Typography } from "
 
 import type { BlocksCatalog } from "../api";
 import type { Definition } from "../model";
-import { addCheck, addDecision, removeBlock, setLink, startId, updateBlock } from "../model";
+import { addCheck, addDecision, removeBlock, setLink, startId, updateBlock, waysOf } from "../model";
 import { stepLabel } from "../steps";
 import DecisionSettings from "./DecisionSettings";
 import WaysEditor from "./WaysEditor";
@@ -73,6 +73,7 @@ export default function CheckSettings({ definition, id, catalog, readOnly, edit,
       <WaysEditor definition={definition} id={id} checks={checks} readOnly={readOnly}
         full={Object.keys(definition.blocks).length >= maxBlocks}
         onGoTo={(way, to) => edit((d) => setLink(d, id, way, to))}
+        onGoToAll={(to) => edit((d) => waysOf(block).reduce((acc, way) => setLink(acc, id, way, to), d))}
         onAddCheck={(way, check) => {
           const added = addCheck(definition, check.key, check.label, { id, way });
           edit(() => added.def);
