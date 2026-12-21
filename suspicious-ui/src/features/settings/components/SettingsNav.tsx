@@ -5,7 +5,7 @@ import { alpha, useTheme } from "@mui/material/styles";
 import { useAccent } from "@/features/settings/useAccent";
 import { GROUPS, type SectionKey } from "@/features/settings/components/sections";
 import { SoftCard } from "@/features/settings/components/cards";
-import { visuallyHidden } from "@/features/settings/components/a11y";
+import { visuallyHidden } from "@/shared/lib/a11y";
 
 type SettingsNavProps = {
   active: SectionKey;

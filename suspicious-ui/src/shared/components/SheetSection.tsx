@@ -1,8 +1,17 @@
 import * as React from "react";
-import { Box, LinearProgress, Typography } from "@mui/material";
+import { Box, LinearProgress, Stack, Typography } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 
 /** Building blocks shared by the case sheets (Submissions and Investigation drawers). */
+
+export function Heading({ title, count }: { title: string; count?: string }) {
+  return (
+    <Stack direction="row" spacing={1} sx={{ alignItems: "baseline", minWidth: 0 }}>
+      <Typography variant="subtitle2" component="h3" color="text.secondary">{title}</Typography>
+      {count ? <Typography variant="caption" color="text.secondary">{count}</Typography> : null}
+    </Stack>
+  );
+}
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return (

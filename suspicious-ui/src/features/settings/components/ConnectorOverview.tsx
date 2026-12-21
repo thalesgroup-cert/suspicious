@@ -6,10 +6,7 @@ import type { Connector } from "@/features/settings/components/connectors";
 import { cleanDescription } from "@/features/settings/labels";
 import { relativeTime, scheduleText } from "@/features/settings/connectorConfig";
 import { useAccent } from "@/features/settings/useAccent";
-
-const visuallyHidden = {
-  position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap",
-} as const;
+import { visuallyHidden } from "@/shared/lib/a11y";
 
 // A javascript: or data: URL from a connector manifest must never become a clickable href.
 function safeHttpUrl(raw: string): string | null {

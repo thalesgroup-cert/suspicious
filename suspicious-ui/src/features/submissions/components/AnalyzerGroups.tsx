@@ -13,17 +13,9 @@ import {
   unfinishedLabel,
 } from "@/features/submissions/utils";
 import { monoStack } from "@/styles/themes";
+import { Heading } from "@/shared/components/SheetSection";
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
-
-export function Heading({ title, count }: { title: string; count?: string }) {
-  return (
-    <Stack direction="row" spacing={1} sx={{ alignItems: "baseline", minWidth: 0 }}>
-      <Typography variant="subtitle2" component="h3" color="text.secondary">{title}</Typography>
-      {count ? <Typography variant="caption" color="text.secondary">{count}</Typography> : null}
-    </Stack>
-  );
-}
 
 /**
  * The analyzer groups (heading, states, groups, rows). Shared by the Submissions and Investigation drawers.

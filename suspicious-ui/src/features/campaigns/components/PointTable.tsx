@@ -8,11 +8,11 @@ import { ensureContrast, flatten } from "@/shared/lib/contrast";
 import type { PcaPoint } from "@/features/campaigns/api";
 import { classLabel, sortRows, useSort } from "@/features/campaigns/utils";
 import { SortCell } from "./PanelState";
+import { visuallyHidden } from "@/shared/lib/a11y";
 
 // Thousands of DOM rows make the page sluggish, so the table opens a step at a time.
 const STEP = 200;
 // In sx a bare 1 is 100%, so the size is spelled in px.
-const visuallyHidden = { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" } as const;
 const NO_CASE = "This message has no case id, so it cannot be selected.";
 
 type Key = "subject" | "case" | "label" | "x" | "y" | "z";

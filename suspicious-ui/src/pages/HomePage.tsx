@@ -42,7 +42,7 @@ import {
 import { useResultColors, useStatusColors } from "@/styles/colorStore";
 
 import { StatusChip } from "@/shared/components/StatusChip";
-import { ResultChip } from "@/shared/components/ResultChip";
+import { ResultChip, BADGE_W } from "@/shared/components/ResultChip";
 import FeederHealthBadge from "@/shared/components/FeederHealthBadge";
 
 import { DashboardCard } from "@/features/home/components/DashboardCard";
@@ -55,7 +55,7 @@ import {
   type HomeSummary,
   type SubmissionRow,
 } from "@/features/home/api";
-import { RecentSubmissionsList } from "@/features/home/components/RecentSubmissionsList";
+import { RecentSubmissionsList } from "@/shared/components/RecentSubmissionsList";
 import {
   DANGER_COLORS,
   DANGER_ORDER,
@@ -109,7 +109,6 @@ export default function HomePage() {
     Dangerous:    resultColors.dangerous.main,
     Failure:      statusColors.failure.main, // optional if your data includes failures
   }), [resultColors, statusColors]);
-  const BADGE_W = 132;
 
   const now = React.useMemo(() => new Date(), []);
   const currentMonth = now.getMonth() + 1;

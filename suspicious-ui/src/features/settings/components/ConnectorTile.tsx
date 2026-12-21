@@ -15,7 +15,7 @@ import { relativeTime } from "@/features/settings/connectorConfig";
 import { cleanDescription, connectorLabel } from "@/features/settings/labels";
 import { useAccent } from "@/features/settings/useAccent";
 import { useMuted } from "@/features/settings/useMuted";
-import { visuallyHidden } from "@/features/settings/components/a11y";
+import { visuallyHidden } from "@/shared/lib/a11y";
 import { ConnectorMark } from "@/features/settings/components/ConnectorMark";
 import { ConfirmDialog } from "@/features/settings/components/ConfirmDialog";
 import { StatusLabel, connectorStatus } from "@/features/settings/components/StatusLabel";

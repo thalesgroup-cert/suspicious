@@ -61,8 +61,8 @@ import {
 import { useReloadOnStatusChange } from "@/shared/hooks/useReloadOnStatusChange";
 import { useDebounced } from "@/shared/hooks/useDebounced";
 import { CalmStatusChip } from "@/features/submissions/components/CalmStatusChip";
-import { ResultChip } from "@/shared/components/ResultChip";
-import { RecentSubmissionsList } from "@/features/home/components/RecentSubmissionsList";
+import { ResultChip, BADGE_W } from "@/shared/components/ResultChip";
+import { RecentSubmissionsList } from "@/shared/components/RecentSubmissionsList";
 import { EmptyState } from "@/shared/components/EmptyState";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
 import MailPreview from "@/shared/components/MailPreview";
@@ -340,7 +340,6 @@ export default function SubmissionsPage() {
 
   // ── Derived values ──────────────────────────────────────────────────────
 
-  const BADGE_W = 132;
 
   const refreshBtnBorder = isDark
     ? "1px solid rgba(255,255,255,.10)"

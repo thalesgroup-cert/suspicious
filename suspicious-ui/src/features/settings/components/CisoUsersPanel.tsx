@@ -21,10 +21,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import { listItems, type CisoUser } from "@/features/settings/api";
 import { EmptyList } from "@/features/settings/components/cards";
-
-const hidden = {
-  position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap",
-} as const;
+import { visuallyHidden as hidden } from "@/shared/lib/a11y";
 
 function Scope({ scope }: { scope?: string }) {
   // Text in both branches: the shield chip is decoration, "No scope" is spelled out.

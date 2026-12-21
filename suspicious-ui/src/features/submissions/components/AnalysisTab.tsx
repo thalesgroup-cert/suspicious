@@ -1,6 +1,7 @@
 import { Box } from "@mui/material";
 import type { SubmissionAnalyzerReport, UrlArtifact } from "@/features/submissions/api";
-import { AnalyzerGroups, Heading } from "@/features/submissions/components/AnalyzerGroups";
+import { AnalyzerGroups } from "@/features/submissions/components/AnalyzerGroups";
+import { Heading } from "@/shared/components/SheetSection";
 import type { AnalysisOpen } from "@/features/submissions/analysisOpen";
 import { UrlGroupList } from "@/features/submissions/components/UrlGroupList";
 

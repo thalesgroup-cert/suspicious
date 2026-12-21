@@ -25,7 +25,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { listAnalyzers, updateAnalyzerWeight, type Analyzer } from "@/features/settings/api";
 import { runBatch, summarise } from "@/features/settings/batch";
 import { ActionBar } from "@/features/settings/components/ActionBar";
-import { visuallyHidden } from "@/features/settings/components/a11y";
+import { visuallyHidden } from "@/shared/lib/a11y";
 import { useReportUnsaved } from "@/features/settings/unsaved";
 import { useAccent } from "@/features/settings/useAccent";
 import {

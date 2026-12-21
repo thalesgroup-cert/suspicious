@@ -66,8 +66,8 @@ import { useReloadOnStatusChange } from "@/shared/hooks/useReloadOnStatusChange"
 import { useDebounced } from "@/shared/hooks/useDebounced";
 import { CalmStatusChip } from "@/features/submissions/components/CalmStatusChip";
 import { EmptyState } from "@/shared/components/EmptyState";
-import { RecentSubmissionsList } from "@/features/home/components/RecentSubmissionsList";
-import { ResultChip } from "@/shared/components/ResultChip";
+import { RecentSubmissionsList } from "@/shared/components/RecentSubmissionsList";
+import { ResultChip, BADGE_W } from "@/shared/components/ResultChip";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
 
 import { CisoScopeDialog } from "@/features/home/components/CisoScopeDialog";
@@ -378,7 +378,6 @@ export default function InvestigationPage() {
     return <Box sx={{ p: 3 }}><Alert severity="error">Failed to load investigations.</Alert></Box>;
   }
 
-  const BADGE_W = 132;
 
   const refreshBtnBorder = isDark
     ? "1px solid rgba(255,255,255,.10)"

@@ -14,7 +14,7 @@ import { SourceTable } from "./SourceTable";
 import { monoStack } from "@/styles/themes";
 import { ScreenshotPanel } from "@/shared/components/ScreenshotPanel";
 import { RiskChip } from "@/features/submissions/components/AnalyzerReportCard";
-import { Heading } from "@/features/submissions/components/AnalyzerGroups";
+import { Heading } from "@/shared/components/SheetSection";
 import { ensureContrast } from "@/shared/lib/contrast";
 
 const BAND_TONE: Record<string, "error" | "warning" | "success"> = {

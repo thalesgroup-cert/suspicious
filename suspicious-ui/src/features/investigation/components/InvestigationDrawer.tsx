@@ -19,10 +19,10 @@ import { monoStack } from "@/styles/themes";
 
 import type { InvestigationDetails, InvestigationListResponse } from "@/features/investigation/api";
 import type { CaseComment } from "@/features/comments/api";
-import { ResultChip, useResultHex } from "@/shared/components/ResultChip";
+import { ResultChip, useResultHex, BADGE_W } from "@/shared/components/ResultChip";
 import { SheetAccent, SheetHeader, StepButton, headerTint } from "@/shared/components/SheetHeader";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
-import { Heading } from "@/features/submissions/components/AnalyzerGroups";
+import { Heading } from "@/shared/components/SheetSection";
 import { useAnalysisOpen } from "@/features/submissions/analysisOpen";
 import { analysesDone } from "@/features/submissions/utils";
 import { flatten } from "@/shared/lib/contrast";
@@ -42,7 +42,6 @@ import {
   pickScore,
 } from "@/features/investigation/utils";
 
-const BADGE_W = 132;
 
 const TABS = ["overview", "analysis", "watcher", "discussion", "raw"] as const;
 type TabKey = (typeof TABS)[number];

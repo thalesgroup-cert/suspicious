@@ -15,7 +15,7 @@ import { ChevronLeft, ChevronRight, DescriptionOutlined } from "@mui/icons-mater
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { SubmissionDetails, SubmissionRow } from "@/features/submissions/api";
 import type { CaseComment } from "@/features/comments/api";
-import { ResultChip, useResultHex } from "@/shared/components/ResultChip";
+import { ResultChip, useResultHex, BADGE_W } from "@/shared/components/ResultChip";
 import { SheetAccent, SheetHeader, StepButton, headerTint } from "@/shared/components/SheetHeader";
 import { flatten } from "@/shared/lib/contrast";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
@@ -30,7 +30,6 @@ import { analysesDone, fmtDate, groupReportsByArtifact } from "@/features/submis
 import { humanStatus } from "@/shared/lib/scoreUtils";
 import { tabLabelColors } from "@/features/submissions/tabColors";
 
-const BADGE_W = 132;
 
 const TABS = ["overview", "analysis", "watcher", "comments"] as const;
 type TabKey = (typeof TABS)[number];

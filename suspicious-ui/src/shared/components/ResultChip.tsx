@@ -110,6 +110,9 @@ export function useResultHex(result: string): string | undefined {
     : statusColors[meta.storeKey as StatusKey]?.main;
 }
 
+/** Shared minimum width of result and status chips so columns line up. */
+export const BADGE_W = 132;
+
 export function ResultChip({
   result,
   minWidth,
