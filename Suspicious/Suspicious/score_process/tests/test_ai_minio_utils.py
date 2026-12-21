@@ -9,7 +9,6 @@ from common.storage.fake import FakeObjectStore
 from score_process.scoring.cortex_analyzers.contrib.ai_minio_utils import (
     MAIL_TEXT_MAX_BYTES,
     _find_mail_bucket,
-    fetch_mail_files_from_minio,
     fetch_mail_text_from_minio,
 )
 
@@ -54,28 +53,12 @@ class _Failing(FakeObjectStore):
 class OutageTest(SimpleTestCase):
     def test_not_found_is_treated_as_missing(self):
         self.assertIsNone(_find_mail_bucket(_Failing("not_found"), MAIL))
-        self.assertEqual(fetch_mail_files_from_minio(_Failing("not_found"), MAIL), ("", "", "", ""))
 
     def test_other_errors_propagate(self):
         for code in ("unavailable", "access_denied"):
             with self.subTest(code=code):
                 with self.assertRaises(StoreError):
                     _find_mail_bucket(_Failing(code), MAIL)
-                with self.assertRaises(StoreError):
-                    fetch_mail_files_from_minio(_Failing(code), MAIL)
-
-    def test_listing_failure_after_bucket_found_propagates(self):
-        class ListFails(FakeObjectStore):
-            def list(self, bucket, prefix="", recursive=True):
-                if recursive and prefix == MAIL:
-                    raise StoreError("unavailable", "boom")
-                return super().list(bucket, prefix, recursive)
-
-        store = ListFails()
-        store.ensure_bucket("h-submission-261007071836")
-        store.put("h-submission-261007071836", f"{MAIL}/m.eml", io.BytesIO(b"x"))
-        with self.assertRaises(StoreError):
-            fetch_mail_files_from_minio(store, MAIL)
 
 
 BUCKET = "haruto.sato-submission-261007071836"

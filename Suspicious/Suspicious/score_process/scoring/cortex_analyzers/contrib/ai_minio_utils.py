@@ -87,46 +87,6 @@ def find_mail_prefix(client: ObjectStore, mail_id: str, bucket_name: str = "") -
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
-def fetch_mail_files_from_minio(
-    client: ObjectStore,
-    mail_id: str,
-) -> Tuple[str, str, str, str]:
-    """
-    Fetch .headers, .eml, .txt, and .html files for a mail from MinIO.
-
-    Returns (headers, eml, txt, html) — any file not found is "".
-    """
-    headers = eml = txt = html = ""
-    bucket = _find_mail_bucket(client, mail_id)
-    if not bucket:
-        logger.warning("fetch_mail_files: no bucket found for mail %s.", mail_id)
-        return headers, eml, txt, html
-
-    try:
-        objects = client.list(bucket, prefix=mail_id, recursive=True)
-        for obj in objects:
-            name = obj.name
-            try:
-                content = _read_object_safe(client, bucket, name).decode("utf-8", errors="replace")
-                if name.endswith(".headers"):
-                    headers = content
-                elif name.endswith(".eml"):
-                    eml = content
-                elif name.endswith(".txt"):
-                    txt = content
-                elif name.endswith(".html"):
-                    html = content
-            except Exception as exc:
-                logger.error("fetch_mail_files: could not read %s: %s", name, exc)
-
-    except StoreError as exc:
-        if exc.code != "not_found":
-            raise
-        logger.error("fetch_mail_files: error fetching files for mail %s: %s", mail_id, exc)
-
-    return headers, eml, txt, html
-
-
 def _read_text_parts(client: ObjectStore, bucket: str, prefix: str, max_bytes: int) -> dict[str, str]:
     """{".headers": text, ".txt": text} for the objects directly under ``prefix`` (those that exist),
     each read capped at ``max_bytes``. {} when the bucket or an object is gone (not_found)."""
@@ -165,7 +125,7 @@ def fetch_mail_text_from_minio(
     or when nothing is there, the bucket is found by the mail id's timestamp suffix.
 
     Returns (headers, txt); a part that is not there, or a mail the store does not hold, is "".
-    Unlike fetch_mail_files_from_minio this opens nothing else (the .eml and .html can be
+    This opens only the .headers and .txt (the .eml and .html can be
     tens of MB), looks only at objects directly under the mail's prefix (``attachments/`` may
     hold .txt files) and reads at most ``max_bytes`` of each. A store error other than
     not_found propagates.

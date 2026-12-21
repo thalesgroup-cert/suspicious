@@ -143,8 +143,6 @@ export default function SubmitPage() {
       setFileError(
         err.code === "file-too-large"
           ? `${r.file.name} is ${show(r.file.size)}; the limit is ${show(limit)}.`
-          : err.code === "file-invalid-type"
-          ? `${r.file.name} is not an accepted file type.`
           : err.code === "too-many-files"
           ? "Upload one file at a time."
           : err.message
