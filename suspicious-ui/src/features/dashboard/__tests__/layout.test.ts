@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { DEFAULT_LAYOUTS, PANEL_KEYS, isDefaultLayout, layoutStorageKey, loadLayouts, saveLayouts } from "../layout";
+import { DEFAULT_LAYOUTS, PANEL_KEYS, isDefaultLayout, keepAbsent, layoutStorageKey, loadLayouts, saveLayouts } from "../layout";
 
 const KEY = layoutStorageKey(7);
 
@@ -93,5 +93,13 @@ describe("dashboard layout storage", () => {
     const lg = DEFAULT_LAYOUTS.lg!;
     expect(isDefaultLayout({ lg: lg.filter((it) => it.i !== PANEL_KEYS.TOP_REPORTERS) })).toBe(true);
     expect(isDefaultLayout({ ...DEFAULT_LAYOUTS, lg: lg.map((it) => (it.i === PANEL_KEYS.OUTCOMES ? { ...it, x: 6 } : it)) })).toBe(false);
+  });
+});
+
+describe("keepAbsent", () => {
+  it("keeps the saved place of a panel the grid is not showing", () => {
+    const saved = [{ i: "a", x: 0, y: 0, w: 1, h: 1 }, { i: "r", x: 1, y: 0, w: 1, h: 1 }];
+    const shown = [{ i: "a", x: 2, y: 0, w: 1, h: 1 }];
+    expect(keepAbsent(saved, shown)).toEqual([{ i: "a", x: 2, y: 0, w: 1, h: 1 }, { i: "r", x: 1, y: 0, w: 1, h: 1 }]);
   });
 });
