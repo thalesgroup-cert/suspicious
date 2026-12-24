@@ -18,6 +18,7 @@ from .scoring import INCONCLUSIVE_SCORE, RunInput, RunVerdict, score_run
 MAX_BLOCK, MAX_LABEL, MAX_WAY, MAX_DETAIL, MAX_REASON = 100, 200, 50, 300, 500
 # The checks a run needs, done or with nothing to check, before it can say Safe, whatever the workflow marks required:
 # every base check that can find something wrong with a mail. Earlier cases of the sender give no fact.
+# base.unpack is left out: it is added by hand, and then `required` is what keeps a run with a shut archive from Safe.
 SAFE_NEEDS = ("base.lists", "base.origin", "base.headers", "base.conversation", "base.links", "base.link_text",
               "base.content", "base.wording", "base.domains", "base.attachments")
 BAD_SHAPE = "the check answered in a shape the runner cannot read"

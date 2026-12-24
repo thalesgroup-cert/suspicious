@@ -84,8 +84,69 @@ class KindTests(SimpleTestCase):
         self.assertEqual(archive_kind(b"just text"), "")
 
     def test_an_office_document_is_not_an_archive(self):
-        self.assertEqual(archive_kind(zipped({"[Content_Types].xml": b"<x/>", "word/document.xml": b"<x/>"})), "")
-        self.assertEqual(archive_kind(zipped({"mimetype": b"application/vnd.oasis.opendocument.text"})), "")
+        ooxml = {"[Content_Types].xml": b"<x/>", "_rels/.rels": b"<x/>", "word/document.xml": b"<x/>"}
+        self.assertEqual(archive_kind(zipped(ooxml)), "")
+        self.assertEqual(archive_kind(zipped({"mimetype": b"application/vnd.oasis.opendocument.text",
+                                              "content.xml": b"<x/>"}, zipfile.ZIP_STORED)), "")
+
+    def test_a_marker_name_does_not_make_a_zip_a_document(self):
+        for marker in ("mimetype", "[Content_Types].xml"):
+            self.assertEqual(archive_kind(zipped({marker: b"", "invoice.exe": b"MZ"})), "zip", marker)
+        ooxml = {"[Content_Types].xml": b"<x/>", "_rels/.rels": b"<x/>", "word/run.exe": b"MZ"}
+        self.assertEqual(archive_kind(zipped(ooxml)), "zip")
+
+    def test_other_archives_are_recognised_as_shut(self):
+        for data, name in ((b"MSCF" + b"\x00" * 40, "a.cab"), (b"\x00" * 32769 + b"CD001", "a.iso"),
+                           (b"\x28\xb5\x2f\xfd" + b"\x00" * 8, "a.zst"), (b"old style tar" * 50, "a.tar"),
+                           (b"anything", "a.ace")):
+            self.assertEqual(archive_kind(data, name), "unsupported", name)
+        self.assertEqual(archive_kind(b"just text", "a.txt"), "")
+
+    def test_a_zip_behind_other_bytes_is_still_a_zip(self):
+        self.assertEqual(archive_kind(b"x" + zipped({"a.txt": b"x"}), "a.zip"), "zip")
+
+
+class HiddenContentTests(SimpleTestCase):
+    """Parts another tool would extract and this one would pass over must be said."""
+
+    def test_two_zips_joined(self):
+        found = run(zipped({"invoice.exe": b"MZ"}) + zipped({"readme.txt": b"x"}))
+        self.assertIn("damaged", found.shut)
+
+    def test_a_declared_size_smaller_than_the_data(self):
+        data = bytearray(zipped({"a.txt": b"harmless" + b"hidden" * 100}))
+        for start, size, crc in ((data.index(b"PK\x03\x04"), 22, 14), (data.index(b"PK\x01\x02"), 24, 16)):
+            data[start + size:start + size + 4] = (8).to_bytes(4, "little")
+            data[start + crc:start + crc + 4] = zipfile.crc32(b"harmless").to_bytes(4, "little")
+        self.assertIn("damaged", run(bytes(data)).shut)
+
+    def test_a_tar_that_stops_before_its_end(self):
+        data = bytearray(tarred({"a.txt": b"x", "run.exe": b"MZ"}))
+        data[1024 + 148:1024 + 156] = b"0000000\x00"  # the checksum of the second header
+        self.assertIn("damaged", run(bytes(data), "a.tar").shut)
+
+    def test_the_names_of_what_stays_shut_are_returned(self):
+        found = run(zipped({"big.exe": b"\x00" * (unpack.MAX_FILE_BYTES + 1)}))
+        self.assertEqual(found.unopened, ["big.exe"])
+
+
+class CostTests(SimpleTestCase):
+    def test_bytes_of_a_failed_read_are_charged(self):
+        data = bytearray(zipped({"a": b"x" * 500_000}, zipfile.ZIP_STORED))
+        data[1000] ^= 1  # a bad CRC
+        budget = Budget()
+        self.assertEqual(run(bytes(data), budget=budget).shut, {"damaged"})
+        self.assertGreater(unpack.MAX_BYTES - budget.bytes_left, 400_000)
+
+    def test_members_that_fail_count_towards_the_file_limit(self):
+        data = zipped({f"{n}": b"x" for n in range(unpack.MAX_FILES + 5)}, zipfile.ZIP_BZIP2)
+        found = run(data)
+        self.assertEqual(found.shut, {"format", "limit"})
+        self.assertEqual(len(found.unopened), unpack.MAX_FILES)
+
+    def test_the_time_limit(self):
+        found = run(zipped({"a": b"x"}), budget=Budget(deadline=0))
+        self.assertEqual((found.files, found.shut), ([], {"limit"}))
 
 
 class UnpackTests(SimpleTestCase):
@@ -126,10 +187,7 @@ class UnpackTests(SimpleTestCase):
         self.assertEqual((found.files, found.shut), ([], {"limit"}))
 
     def test_a_directory_too_big_is_not_parsed(self):
-        data = bytearray(zipped({"a": b"x"}))
-        end = data.rindex(b"PK\x05\x06")
-        data[end + 10:end + 12] = b"\xff\xff"
-        self.assertEqual(run(bytes(data)).shut, {"limit"})
+        self.assertEqual(run(zipped({f"f{n}": b"" for n in range(60_000)})).shut, {"limit"})
 
     def test_members_that_cannot_be_read_within_bounds_are_not_opened(self):
         for compression in (zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA):
@@ -225,3 +283,47 @@ class UnpackCheckTests(TestCase):
         with mock.patch("workflows.checks.get_deny_listed_domains_set", side_effect=RuntimeError("db")):
             results = check(raw)
         self.assertEqual([r.status for r in results], [DONE, FAILED])
+
+
+class ReviewFindingTests(TestCase):
+    def test_a_link_far_into_a_file_is_still_checked(self):
+        padding = "".join(f"https://a{n}.example.com/ " for n in range(1200)) + "x" * (2 * 1024 * 1024)
+        raw = mail(("a.zip", zipped({"n.html": (padding + " https://bad-site.example.com/").encode()})))
+        with mock.patch("workflows.checks.get_deny_listed_domains_set", return_value={"bad-site.example.com"}):
+            results = check(raw)
+        self.assertTrue(results[0].outputs["deny_listed"])
+
+    def test_utf16_and_escaped_links(self):
+        for data in ("https://bad-site.example.com/x".encode("utf-16"),
+                     b'<a href="https&#58;//bad-site.example.com/">x</a>'):
+            with mock.patch("workflows.checks.get_deny_listed_domains_set", return_value={"bad-site.example.com"}):
+                [result] = check(mail(("a.zip", zipped({"n.html": data}))))
+            self.assertTrue(result.outputs["deny_listed"], data)
+
+    def test_an_odd_body_charset_does_not_lose_the_archives(self):
+        msg = mails._message(body="x")
+        msg.set_content("x")
+        msg.replace_header("Content-Type", 'text/plain; charset="utf-7"')
+        msg.set_payload("password +2AA-abc123")
+        msg.add_attachment(zipped({"run.exe": PROGRAM}), maintype="application", subtype="zip", filename="a.zip")
+        [result] = check(msg.as_bytes())
+        self.assertTrue(result.outputs["executable"])
+
+    def test_a_password_written_without_a_space(self):
+        data = encrypted("a.txt", b"secret", b"1234")
+        [result] = check(mail(("a.zip", data), body="Password:1234"))
+        self.assertFalse(result.outputs["not_opened"])
+
+    def test_a_program_that_stays_shut_is_still_a_program(self):
+        results = check(mail(("a.zip", encrypted("run.exe", PROGRAM, b"Zq9xx"))))
+        self.assertTrue(results[0].outputs["executable"])
+        self.assertIn("archive_with_executable", {f.key for f in results[0].facts})
+
+    def test_attachments_past_the_limit_are_said(self):
+        files = [(f"{n}.txt", b"x") for n in range(50)] + [("late.zip", zipped({"run.exe": PROGRAM}))]
+        results = check(mail(*files))
+        self.assertIn((FAILED, "attachments past the limit were not read"), [(r.status, r.detail) for r in results])
+
+    def test_an_archive_name_on_unknown_bytes_is_shut(self):
+        results = check(mail(("a.ace", b"whatever")))
+        self.assertEqual(results[1].detail, "an archive was not fully opened (format)")

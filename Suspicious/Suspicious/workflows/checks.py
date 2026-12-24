@@ -6,6 +6,7 @@ name only, so no mail text reaches a result; a message that could not be read fa
 from __future__ import annotations
 
 import html.parser
+from html import unescape
 import ipaddress
 import logging
 import re
@@ -15,7 +16,7 @@ from typing import Callable
 from celery.exceptions import SoftTimeLimitExceeded
 
 from common.visible_text import MIN_HIDDEN_CHARS, ai_directed, content_flags, html_to_visible, strip_invisible
-from connectors.contrib.attachment_checks.checks import (EXECUTABLE_EXT, EXECUTABLE_REAL, MAX_ATTACHMENT_BYTES, Finding,
+from connectors.contrib.attachment_checks.checks import (EXECUTABLE_EXT, EXECUTABLE_REAL, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, Finding,
                                                        _ext, _shown, analyse_message, attachments, name_findings,
                                                        pdf_findings, sniff, type_findings, zip_findings)
 from connectors.contrib.domain_intel.connector import LOOKALIKE, _skipped
@@ -383,39 +384,49 @@ def _attachments(m: Material) -> list[CheckResult]:
 
 
 MAX_PASSWORDS = 20
-MAX_LINK_SCAN = 1024 * 1024  # bytes of one inner file read for links
-MAX_INNER_LINKS = 1000
+MAX_INNER_LINKS = 1000  # distinct links counted
+MAX_INNER_HOSTS = 5000  # distinct hosts looked up on the deny list
 _PASSWORD_WORD = re.compile(r"pass(?:word|code|wort)?|pwd|mot de passe|contrase|code", re.IGNORECASE)
 
 
 def _passwords(msg) -> list[str]:
-    """Words of the body that could open a protected archive: those after "password" and its like, then those with a digit."""
+    """Words of the body that could open a protected archive: those at and after "password" and its like, then those
+    with a digit."""
     html_parts, plain_parts, _ = mat.bodies(msg)
     text = "\n".join(plain_parts + [html_to_visible(part) for part in html_parts])[:MAX_TEXT_READ]
-    words, after, digits = re.findall(r"\S{3,32}", text), [], []
+    words, after, digits = re.findall(r"\S{3,64}", text), [], []
     for n, word in enumerate(words):
         if _PASSWORD_WORD.search(word):
-            after += words[n + 1:n + 5]
+            after += re.split(r"[:=]", word)[1:] + words[n + 1:n + 5]  # "Password:1234" is one word
         elif any(c.isdigit() for c in word):
             digits.append(word)
     trimmed = ((w, w.strip(".,;:!?()[]<>\"'")) for w in after + digits)
     return list(dict.fromkeys(c for pair in trimmed for c in pair[::-1] if len(c) >= 3))[:MAX_PASSWORDS]
 
 
-def _inner_links(files) -> set[str]:
-    links: set[str] = set()
+def _inner_links(files) -> tuple[set[str], set[str], bool]:
+    """(links, their hosts, whether there were more hosts than are kept). Every inner byte is read: a link pushed past
+    a cut would pass for no link."""
+    links, hosts, cut = set(), set(), False
     for _, data in files:
-        for match in _URL.finditer(data[:MAX_LINK_SCAN].decode("utf-8", "replace")):
-            links.add(match.group(0))
-            if len(links) >= MAX_INNER_LINKS:
-                return links
-    return links
+        text = data.decode("utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8", "replace")
+        for match in _URL.finditer(unescape(text)):
+            link = match.group(0)
+            if len(links) < MAX_INNER_LINKS:
+                links.add(link)
+            host = url_host(link)
+            if host and host not in hosts:
+                cut |= len(hosts) >= MAX_INNER_HOSTS
+                if not cut:
+                    hosts.add(host)
+    return links, hosts, cut
 
 
-def _inner_findings(files) -> tuple[list[Finding], bool]:
-    """The attachment findings of the inner files, and whether one of them is a program or a script."""
+def _inner_findings(files, unopened: list[str]) -> tuple[list[Finding], bool]:
+    """The attachment findings of the inner files, and whether one of them is a program or a script. A member that
+    stayed shut is judged by its name alone."""
     found, executable = [], False
-    for path, data in files:
+    for path, data in [*files, *((name, b"") for name in unopened)]:
         name, real = path.rsplit("/", 1)[-1].strip(), sniff(data)
         executable |= real in EXECUTABLE_REAL or _ext(name) in EXECUTABLE_EXT
         own = name_findings(name) + type_findings(name, "", data)
@@ -431,13 +442,13 @@ def _inner_findings(files) -> tuple[list[Finding], bool]:
 
 def _unpacked(data: bytes, name: str, item: Item, passwords: list[str], budget: Budget, deny) -> list[CheckResult]:
     found = unpack(data, name, passwords, budget)
-    findings, executable = _inner_findings(found.files)
+    findings, executable = _inner_findings(found.files, found.unopened)
     if "password" in found.shut:
         findings.append(Finding("encrypted_archive", "info", "", ""))
     # one key for every finding: they are all facts of this attachment
     facts = from_findings([Finding(f.kind, f.level, "", "") for f in findings]).get("", [])
-    links = _inner_links(found.files)
-    denied = deny is not None and any(_is_address_deny_listed(url_host(link), deny, logger) for link in links)
+    links, hosts, cut = _inner_links(found.files)
+    denied = deny is not None and any(_is_address_deny_listed(host, deny, logger) for host in hosts)
     if denied:
         facts.append(Fact("inner_link_deny_listed", "attachment_file", 15,
                           "A link inside the archive is on your deny list."))
@@ -447,6 +458,8 @@ def _unpacked(data: bytes, name: str, item: Item, passwords: list[str], budget: 
     if found.shut:
         results.append(CheckResult(FAILED, item=item,
                                    detail=f"an archive was not fully opened ({', '.join(sorted(found.shut))})"))
+    if cut:
+        results.append(CheckResult(FAILED, item=item, detail="the links of an archive were not all looked up"))
     if links and deny is None:
         results.append(CheckResult(FAILED, item=item, detail="the deny list could not be read"))
     return results
@@ -460,9 +473,12 @@ def _unpack(m: Material) -> list[CheckResult]:
     except Exception:  # noqa: BLE001 -- said per archive that holds a link: never "not listed"
         deny = None
     results, budget, passwords, n, unreadable = [], Budget(), None, 0, 0
-    for part in attachments(m.msg):
+    parts = attachments(m.msg)
+    for part in parts:
         try:
             data = part.get_payload(decode=True) or b""
+        except SoftTimeLimitExceeded:
+            raise
         except Exception:  # noqa: BLE001 -- a broken encoding in one part must not stop the others
             unreadable += 1
             continue
@@ -470,14 +486,22 @@ def _unpack(m: Material) -> list[CheckResult]:
             unreadable += 1
             continue
         n += 1  # numbered as in the attachment check, so both speak of the same item
-        if not archive_kind(data):
-            continue
-        if passwords is None:
-            passwords = _passwords(m.msg)
-        name = _shown((part.get_filename() or "").strip())
-        results += _unpacked(data, name, Item("attachment", f"attachment {n}"), passwords, budget, deny)
+        item = Item("attachment", f"attachment {n}")
+        try:
+            raw_name = (part.get_filename() or "").strip()
+            if not archive_kind(data, raw_name):
+                continue
+            if passwords is None:
+                passwords = _passwords(m.msg)
+            results += _unpacked(data, raw_name, item, passwords, budget, deny)
+        except SoftTimeLimitExceeded:
+            raise
+        except Exception as exc:  # noqa: BLE001 -- one archive costs its own result
+            results.append(CheckResult(FAILED, item=item, detail=type(exc).__name__))
     if unreadable:
         results.append(CheckResult(FAILED, detail=f"{unreadable} attachments could not be read"))
+    if len(parts) >= MAX_ATTACHMENTS:
+        results.append(CheckResult(FAILED, detail="attachments past the limit were not read"))
     return results or [CheckResult(NOTHING)]
 
 

@@ -135,7 +135,7 @@ cut body part, under the key `with_cut_headers` (the name is kept for existing r
 | `deny_listed` | A link inside is on the deny list |
 | `points` | Inner files get the attachment findings; the ones `base.attachments` already raised count once |
 
-One answer per archive, under the same item as `base.attachments` (`attachment 2`). When something stayed shut the check also answers **failed**, so a required block never lets the run be Safe. Password-protected zips are tried with up to 20 words from the body (ZipCrypto only). Limits: depth 3, 200 files per attachment, 50 MB unpacked per mail, 10 MB per inner file. Office documents are not unpacked. No inner file name appears in a result.
+One answer per archive, under the same item as `base.attachments` (`attachment 2`). When something stayed shut the check also answers **failed**, so a required block never lets the run be Safe. Password-protected zips are tried with up to 20 words from the body (ZipCrypto only). Limits: depth 3, 200 files per attachment, 50 MB unpacked and 20 seconds per mail, 10 MB per inner file. Office documents are not unpacked; a zip that holds anything a document would not is. A member that stays shut is still judged by its name. Payloads hidden as an ordinary document part (an embedded object, an image) are not seen. No inner file name appears in a result.
 
 ## Text pattern check
 

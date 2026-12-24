@@ -30,6 +30,7 @@ Attachments are hostile input. Nothing is written to disk and nothing is execute
 | Unpacked bytes per mail | 50 MB |
 | Unpacked bytes per inner file | 10 MB |
 | Candidate passwords | 20 |
+| Time per mail (added after the branch review) | 20 s |
 
 Sizes are counted while reading, not taken from the archive's own records. Reaching a limit is reported as "not fully opened", never as clean. Results name no inner file: a file name is the sender's text.
 
