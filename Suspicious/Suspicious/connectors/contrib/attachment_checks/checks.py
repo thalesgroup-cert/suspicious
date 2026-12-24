@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import io
 import re
-import struct
 import zipfile
 from dataclasses import asdict, dataclass
 
@@ -156,14 +155,14 @@ def type_findings(name: str, declared: str, data: bytes) -> list[Finding]:
 
 
 def _directory_too_big(data: bytes) -> bool:
-    """True when the zip's end record says its central directory is over MAX_ZIP_DIRECTORY bytes, or is zip64 (size or
-    entry count at the marker value). zipfile would parse every entry before we keep the first MAX_ZIP_NAMES: a 25 MB
-    zip of empty entries cost about 230 MB and 1.5 s in a worker."""
-    end = data.rfind(b"PK\x05\x06", max(0, len(data) - 65_557))
-    if end < 0 or len(data) < end + 22:
+    """True when the zip's central directory is over MAX_ZIP_DIRECTORY bytes: zipfile would parse every entry before we
+    keep the first MAX_ZIP_NAMES, and a 25 MB zip of empty entries cost about 230 MB and 1.5 s in a worker."""
+    try:
+        # private, but it is what ZipFile itself reads: a second reader of the end record could be led elsewhere
+        end = zipfile._EndRecData(io.BytesIO(data))
+    except (OSError, zipfile.BadZipFile):
         return False  # not a zip we can size: let zipfile refuse it
-    entries, size = struct.unpack_from("<H4xI", data, end + 10)
-    return size > MAX_ZIP_DIRECTORY or size == 0xFFFFFFFF or entries == 0xFFFF
+    return bool(end) and end[zipfile._ECD_SIZE] > MAX_ZIP_DIRECTORY
 
 
 def zip_findings(name: str, ext: str, data: bytes) -> list[Finding]:
