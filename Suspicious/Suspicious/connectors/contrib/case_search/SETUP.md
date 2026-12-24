@@ -17,7 +17,7 @@ The second command creates the service account `suspicious_app`.
 
 - url: the Elasticsearch address. The default points at the stack's server.
 - username and password: leave blank to use the stack's service account.
-- index: keep the default unless several instances share one server.
+- index: keep the default unless several instances share one server, and keep the `suspicious-` prefix: the service account can use no other name.
 
 ## Check it
 

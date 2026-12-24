@@ -16,3 +16,5 @@ Nothing to install. It is part of the Suspicious image.
 ## Check it
 
 Enable it, then submit a test mail. Reply in a thread from a look-alike domain: the case reports it.
+
+It only records what it finds. It never changes the verdict.

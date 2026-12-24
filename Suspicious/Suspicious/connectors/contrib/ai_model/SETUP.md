@@ -23,6 +23,7 @@ The model files and the full setup are described in `docs/getting-started/ai-inf
 
 Press Test connection, then submit a mail: the case should show an AI verdict.
 
-- `rejected the token (HTTP 401)`: the two token values differ.
+- `token rejected (HTTP 401)`: the two token values differ.
+- `HTTP 503`: `AI_INFERENCE_TOKEN` is empty on the server.
 - `not ready`: a model or vectorizer file is missing. The server's `/health` names it.
 - `HTTP 403`: an HTTP proxy sits between the app and the server. Add `ai_inference` to the proxy exceptions.

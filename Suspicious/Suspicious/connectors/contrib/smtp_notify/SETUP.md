@@ -4,7 +4,7 @@ An SMTP server. It sends the reporter an acknowledgement and then the verdict.
 
 ## Get it
 
-Use your organisation's mail relay. For testing, the development extras file has a fake one, `greenmail`.
+Use your organisation's mail relay. For testing, the development extras file has a fake one, `greenmail`: server `greenmail`, port 3025, tls off.
 
 ## Settings
 
@@ -16,4 +16,4 @@ Nothing to fill in here. It uses the platform's mail settings, `email.smtp` and 
 
 ## Check it
 
-Press Test connection, then submit a mail from a mailbox you read. `server not configured` means `email.smtp.server` is empty. This connector is on by default.
+Press Test connection. It only checks that the server answers, not the password or TLS, so then submit a mail from a mailbox you read. `server not configured` means `email.smtp.server` is empty. This connector is on by default.

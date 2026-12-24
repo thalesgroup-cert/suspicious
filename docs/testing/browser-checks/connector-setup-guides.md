@@ -7,7 +7,7 @@ Needs: an Admin account with `manage_settings`; the app at its normal URL, path 
    PASS: all filled. FAIL: an empty string or a missing key.
 2. Open a connector that is off. Expect: on the Overview tab, under the facts, a panel "Setup guide" already open with four headings: What it needs, Get it, Settings, Check it.
    PASS / FAIL: panel closed, missing, or a heading missing.
-3. Read the open guide. Expect: lists drawn as bullets, commands in grey boxes, setting names in a code font, warnings in bold.
+3. Read the open guide. Expect: lists drawn as bullets, commands in grey boxes, quoted values in a code font, warnings in bold.
    PASS: no `##`, `**` or backticks visible as text. FAIL: any of them showing, or two lines run together that should be separate.
 4. Close the drawer and open a connector that is on and Healthy. Expect: the "Setup guide" panel is closed. Click it. Expect: it opens; click again, it closes.
 5. With that guide open, switch to the Configuration tab and back. Expect: no error; the guide is closed again.

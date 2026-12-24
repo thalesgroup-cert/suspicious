@@ -12,4 +12,4 @@ Nothing to install. It is part of the Suspicious image.
 
 ## Check it
 
-Enable it on a development stack and submit a value with a test marker: a made-up verdict comes back.
+Enable it on a development stack and submit a value containing `malicious`, `phish`, `evil` or `suspicious`: a made-up verdict comes back.

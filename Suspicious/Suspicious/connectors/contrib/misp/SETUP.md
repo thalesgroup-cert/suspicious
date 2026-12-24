@@ -16,4 +16,4 @@ It is not part of the Suspicious stack. Use your organisation's MISP, or run one
 
 Press Test connection, then finalise a test case and look for the event in MISP.
 
-403 means the key is wrong or its user may not add events. This connector is on by default: turn it off if you have no MISP.
+403 means the key is wrong. Test connection does not check that the user may add events; a finished case does. This connector is on by default: turn it off if you have no MISP.

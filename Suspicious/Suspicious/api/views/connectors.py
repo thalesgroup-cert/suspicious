@@ -90,7 +90,7 @@ def _setup_guide(cls) -> str:
     """The SETUP.md beside the connector's module, "" when a connector ships none."""
     try:
         return Path(inspect.getfile(cls)).with_name("SETUP.md").read_text(encoding="utf-8")
-    except (OSError, TypeError):
+    except (OSError, TypeError, UnicodeDecodeError):
         return ""
 
 

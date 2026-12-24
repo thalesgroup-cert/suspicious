@@ -17,7 +17,7 @@ Use your SIEM's Elasticsearch. It can be any reachable server; it does not need 
 
 ## Check it
 
-Press Test connection. To send the cases that are already finished:
+Press Test connection and enable it. To send the cases that are already finished:
 
 ```
 docker compose --env-file .env exec suspicious python manage.py reindex_siem

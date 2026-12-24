@@ -9,7 +9,7 @@ Nothing to install. It is part of the Suspicious image.
 ## Settings
 
 - reports_bucket and key_prefix: where reports are stored. The defaults work.
-- default_template_path: your own Jinja2 template, under `/app/custom_templates/`. Empty uses the built-in one.
+- default_template_path: your own Jinja2 template, under `/app/custom_templates/`. The compose file mounts nothing there, so add a volume for it. Empty uses the built-in one.
 - include_internal_comments: turn off if reports are shared outside the analysts.
 - default_tlp and default_pap: markings written in the report.
 - ui_base_url: the address of this Suspicious, for a link to the case.

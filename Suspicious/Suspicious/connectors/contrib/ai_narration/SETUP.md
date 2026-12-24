@@ -4,7 +4,7 @@ A language model: an Ollama server, or an OpenAI-compatible endpoint. **Case tex
 
 ## Get it
 
-For a model that stays local, run Ollama. The development extras file has one:
+For a model that stays local, run Ollama. The development extras file has one, which needs an NVIDIA GPU and the NVIDIA container runtime; without them, run your own Ollama.
 
 ```
 docker compose --env-file .env -f docker-compose.yml -f docker-compose.dev-extras.yml up -d ollama

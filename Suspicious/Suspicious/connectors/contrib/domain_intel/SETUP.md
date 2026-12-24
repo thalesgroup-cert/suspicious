@@ -1,6 +1,8 @@
 ## What it needs
 
-Nothing outside Suspicious, unless you turn on the domain age lookup (RDAP).
+Your company domains, which it compares against: add your own domains in Settings, or sync the legitimate domains from Watcher. Test connection fails while there are none.
+
+Nothing leaves the platform unless you turn on the domain age lookup (RDAP).
 
 ## Get it
 

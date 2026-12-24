@@ -6,20 +6,24 @@ A Cortex server (the analysis engine) with the analyzers you want, and Elasticse
 
 The compose stack includes it. From the `deployment` folder:
 
+First set `CORTEX_PATH` in `deployment/.env` to an absolute path. `make init` writes it into Cortex's `application.conf` and does not rewrite it later.
+
 ```
 make init
+docker compose --env-file .env up -d elasticsearch
+bash scripts/es-security-bootstrap.sh
 docker compose --env-file .env up -d cortex
 ```
 
-`make init` downloads Cortex's `application.conf` and the analyzer catalogues. `CORTEX_PATH` in `deployment/.env` must be an absolute path.
+`make init` also downloads the analyzer catalogues. The script creates the Elasticsearch account Cortex signs in with.
 
 A Cortex you host elsewhere also works: use its address below. It must be able to reach Suspicious for its webhook.
 
 ## Settings
 
 - url: `http://cortex:9001` for the stack's Cortex.
-- api_key: in the Cortex web page (port 9001), create an organisation and a user with the `read` and `analyze` roles, then create that user's API key. Enable the analyzers for the organisation.
-- webhook_secret: a long random value (`openssl rand -hex 32`). Cortex must send it as a bearer token to `/api/cortex/webhook/`. Left empty, the webhook answers 503 and results only arrive by polling.
+- api_key: in the Cortex web page (port 9001, open only on the Docker host itself), create an organisation. Give it an `orgadmin` user, who enables the analyzers, and a user with the `read` and `analyze` roles, whose API key goes here.
+- webhook_secret: a long random value (`openssl rand -hex 32`). A sender must present it as a bearer token to `/api/cortex/webhook/`. The stack does not set Cortex up to call it, so results arrive by polling.
 - stale_job_timeout_seconds: how long to wait for a job before giving up. 3600 is a good value: Cortex stops a job after 30 minutes.
 - analyzers.yara, analyzers.sandbox, analyzers.header, analyzers.file_info: the analyzer names exactly as Cortex shows them.
 
