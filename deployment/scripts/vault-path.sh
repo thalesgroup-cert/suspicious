@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Sourced by the Vault scripts. Prints the host directory Docker Compose mounts
 # as ${VAULT_PATH:-./vault}: VAULT_PATH from the shell if set, else the last
 # VAULT_PATH= line of deployment/.env, else ./vault. The line is read, never
@@ -19,6 +20,7 @@ vault_dir() {
     esac
   fi
   v="${v:-./vault}"
+  # shellcheck disable=SC2088  # a literal tilde in the value is what we match
   case "$v" in
     "~"|"~/"*) v="$HOME${v#\~}" ;;
   esac
