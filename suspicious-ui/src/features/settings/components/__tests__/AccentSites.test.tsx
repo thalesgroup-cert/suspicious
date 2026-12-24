@@ -26,7 +26,7 @@ import { ScoringTable } from "../ScoringTable";
 import type { Connector } from "../connectors";
 
 const conn: Connector = {
-  name: "misp", version: "1", description: "d", author: "a", docs_url: "https://docs.example/misp", category: "TI",
+  name: "misp", version: "1", description: "d", author: "a", docs_url: "https://docs.example/misp", setup_guide: "", category: "TI",
   events: [], schedules: [], config_schema: [{ key: "url", type: "url", required: true, default: null, help: "" }],
   enabled: true, enabled_by_default: false, status: "connected", last_health_ok: true, last_health_detail: "", last_health_at: null,
 };

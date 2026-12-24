@@ -32,3 +32,4 @@ step | PASS/FAIL | seen | screenshot
 
 - [Submissions server-side paging](submissions-paging.md)
 - [Operations: analyzer health](operations-analyzer-health.md)
+- [Connector setup guides](connector-setup-guides.md)

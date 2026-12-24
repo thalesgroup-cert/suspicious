@@ -18,7 +18,7 @@ const AI: Connector = {
   version: "0.1.0",
   description: "Narrates verdicts.",
   author: "",
-  docs_url: "",
+  docs_url: "", setup_guide: "",
   category: "AI",
   events: [],
   schedules: [],

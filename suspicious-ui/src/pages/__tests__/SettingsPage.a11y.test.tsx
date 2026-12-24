@@ -42,7 +42,7 @@ const connectors = vi.hoisted(() => {
     version: "1.0.0",
     description: "Pushes finalised cases.",
     author: "Thales CERT",
-    docs_url: "",
+    docs_url: "", setup_guide: "",
     category: "Threat intel",
     events: ["case_finalised"],
     schedules: [{ name: "sync", interval_seconds: 3600 }],

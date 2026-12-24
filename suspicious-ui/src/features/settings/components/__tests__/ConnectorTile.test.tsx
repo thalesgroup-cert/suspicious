@@ -18,7 +18,7 @@ const make = (name: string): Connector => ({
   version: "1.0.0",
   description: "d",
   author: "",
-  docs_url: "",
+  docs_url: "", setup_guide: "",
   category: "Maintenance",
   events: [],
   schedules: [],

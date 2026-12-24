@@ -12,7 +12,7 @@ const base = vi.hoisted(() => ({
   version: "1.0.0",
   description: "d",
   author: "a",
-  docs_url: "",
+  docs_url: "", setup_guide: "",
   category: "Other",
   events: [],
   schedules: [],

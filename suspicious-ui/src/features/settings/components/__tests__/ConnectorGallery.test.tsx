@@ -30,7 +30,7 @@ const make = (name: string, over: Partial<Connector> = {}): Connector => ({
   version: "1.0.0",
   description: `${name} pushes things. See docs/specs/x.md.`,
   author: "",
-  docs_url: "",
+  docs_url: "", setup_guide: "",
   category: "Threat intelligence",
   events: [],
   schedules: [],

@@ -1,6 +1,7 @@
 import { Box, Link, Typography } from "@mui/material";
 
 import { FactList, type Fact } from "@/features/settings/components/FactList";
+import { SetupGuide } from "@/features/settings/components/SetupGuide";
 import { StatusLabel, connectorStatus } from "@/features/settings/components/StatusLabel";
 import type { Connector } from "@/features/settings/components/connectors";
 import { cleanDescription } from "@/features/settings/labels";
@@ -80,5 +81,14 @@ export function ConnectorOverview({ connector }: { connector: Connector }) {
       ),
     },
   ];
-  return <FactList items={items} />;
+  return (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      <FactList items={items} />
+      <SetupGuide
+        key={connector.name}
+        text={connector.setup_guide}
+        open={!connector.enabled || connector.last_health_ok === false}
+      />
+    </Box>
+  );
 }

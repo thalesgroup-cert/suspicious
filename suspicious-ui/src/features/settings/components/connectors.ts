@@ -15,6 +15,7 @@ export type Connector = {
   description: string;
   author: string;
   docs_url: string;
+  setup_guide: string;
   category: string;
   events: string[];
   schedules: { name: string; interval_seconds: number }[];

@@ -36,7 +36,7 @@ const CONNECTOR: Connector = {
   version: "1.0.0",
   description: "Push to MISP",
   author: "Thales CERT",
-  docs_url: "",
+  docs_url: "", setup_guide: "",
   category: "Threat Intelligence",
   events: [],
   schedules: [],

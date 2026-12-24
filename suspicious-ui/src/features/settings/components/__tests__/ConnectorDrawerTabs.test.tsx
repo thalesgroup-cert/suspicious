@@ -38,6 +38,7 @@ const CONNECTOR: Connector = {
   description: "Push to MISP",
   author: "Thales CERT",
   docs_url: "https://docs.example.test/misp",
+  setup_guide: "",
   category: "Threat Intelligence",
   events: ["case_finalised", "campaign_detected"],
   schedules: [{ name: "sync", interval_seconds: 900 }],
@@ -102,6 +103,21 @@ describe("header edge cases", () => {
     renderDetail("overview", { ...CONNECTOR, last_health_at: "garbage" });
     expect(screen.queryByText(/Last checked/)).not.toBeInTheDocument();
     expect(screen.getAllByText("Not checked yet").length).toBeGreaterThan(0);
+  });
+});
+
+describe("setup guide", () => {
+  const guided = { ...CONNECTOR, setup_guide: "## What it needs\n\nA server." };
+  const expanded = () => screen.getByRole("button", { name: "Setup guide" }).getAttribute("aria-expanded");
+
+  it.each([
+    ["disabled", { enabled: false }, "true"],
+    ["failing its test", { last_health_ok: false }, "true"],
+    ["enabled and healthy", {}, "false"],
+    ["enabled and never tested", { last_health_ok: null }, "false"],
+  ])("on a connector %s has aria-expanded %s", (_, over, want) => {
+    renderDetail("overview", { ...guided, ...over });
+    expect(expanded()).toBe(want);
   });
 });
 
