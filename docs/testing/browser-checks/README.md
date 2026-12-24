@@ -31,3 +31,4 @@ step | PASS/FAIL | seen | screenshot
 ## Checks written so far
 
 - [Submissions server-side paging](submissions-paging.md)
+- [Operations: analyzer health](operations-analyzer-health.md)

@@ -7,4 +7,5 @@ export const endpoints = {
   connectors: "/connectors/",
   aiModel: "/ai-model/",
   workflows: "/workflows/",
+  operationsAnalyzers: "/operations/analyzers/",
 };

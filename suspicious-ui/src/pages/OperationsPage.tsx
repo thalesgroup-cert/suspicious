@@ -1,0 +1,116 @@
+import {
+  Alert, Chip, Container, Link, LinearProgress, Paper, Stack, Table, TableBody, TableCell, TableContainer,
+  TableHead, TableRow, Typography,
+} from "@mui/material";
+import { useQuery } from "@tanstack/react-query";
+import { Link as RouterLink } from "react-router";
+
+import { getAnalyzerHealth, type AnalyzerHealth } from "@/features/operations/api";
+import { ageText, failureTone, percent } from "@/features/operations/health";
+
+const REFRESH_MS = 60_000;
+const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "never");
+
+function Rate({ jobs, failed }: { jobs: number; failed: number }) {
+  if (jobs === 0) return <Typography variant="body2" color="text.secondary">no jobs</Typography>;
+  const tone = failureTone(jobs, failed);
+  return (
+    <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+      <Typography variant="body2">{`${failed} / ${jobs}`}</Typography>
+      {tone === "warning" || tone === "error" ? (
+        <Chip size="small" color={tone} label={`${percent(jobs, failed)} failing`} />
+      ) : null}
+    </Stack>
+  );
+}
+
+function Row({ a, now }: { a: AnalyzerHealth; now: string }) {
+  return (
+    <TableRow>
+      <TableCell>
+        <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
+          <span>{a.name}</span>
+          {a.is_active ? null : <Chip size="small" variant="outlined" label="Off" />}
+        </Stack>
+      </TableCell>
+      <TableCell>{a.source}</TableCell>
+      <TableCell><Rate jobs={a.jobs_24h} failed={a.failed_24h} /></TableCell>
+      <TableCell><Rate jobs={a.jobs_7d} failed={a.failed_7d} /></TableCell>
+      <TableCell>
+        {a.pending === 0 ? "none" : `${a.pending} pending, oldest ${ageText(a.oldest_pending_at as string, now)}`}
+      </TableCell>
+      <TableCell>{when(a.last_success_at)}</TableCell>
+      <TableCell>{when(a.last_failure_at)}</TableCell>
+    </TableRow>
+  );
+}
+
+export default function OperationsPage() {
+  const query = useQuery({
+    queryKey: ["operations", "analyzers"],
+    queryFn: getAnalyzerHealth,
+    retry: false,
+    refetchInterval: REFRESH_MS,
+  });
+  const data = query.data;
+
+  return (
+    <Container maxWidth="lg" sx={{ py: 3 }}>
+      <Typography variant="h4" component="h1">Operations</Typography>
+      <Typography color="text.secondary" sx={{ mb: 2 }}>
+        How each analyzer is doing, from the jobs recorded per case. Refreshes every minute
+        {data ? `; updated ${new Date(data.generated_at).toLocaleTimeString()}` : ""}.
+      </Typography>
+      {query.isLoading && <LinearProgress aria-label="Loading analyzer health" />}
+      {query.isError && <Alert severity="error">Could not load the analyzer health.</Alert>}
+      {data && (
+        <>
+          <TableContainer component={Paper} variant="outlined" sx={{ mb: 3 }}>
+            <Table size="small" aria-label="Analyzer health">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Analyzer</TableCell>
+                  <TableCell>Source</TableCell>
+                  <TableCell>Failed / jobs, 24 hours</TableCell>
+                  <TableCell>Failed / jobs, 7 days</TableCell>
+                  <TableCell>Pending</TableCell>
+                  <TableCell>Last success</TableCell>
+                  <TableCell>Last failure</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {data.analyzers.map((a) => <Row key={a.id} a={a} now={data.generated_at} />)}
+              </TableBody>
+            </Table>
+          </TableContainer>
+
+          <Typography variant="h6" component="h2" sx={{ mb: 1 }}>Latest failed analyses</Typography>
+          {data.failures.length === 0 ? (
+            <Typography color="text.secondary">No failed analyses in the last 7 days.</Typography>
+          ) : (
+            <TableContainer component={Paper} variant="outlined">
+              <Table size="small" aria-label="Latest failed analyses">
+                <TableHead>
+                  <TableRow><TableCell>Case</TableCell><TableCell>Analyzer</TableCell><TableCell>Failed at</TableCell></TableRow>
+                </TableHead>
+                <TableBody>
+                  {data.failures.map((f, i) => (
+                    <TableRow key={`${f.case_id}-${f.analyzer}-${i}`}>
+                      <TableCell>
+                        <Link component={RouterLink} to={`/investigation?open=${f.case_id}`} aria-label={`Open case ${f.case_id}`}>
+                          {f.case_id}
+                        </Link>
+                      </TableCell>
+                      <TableCell>{f.analyzer}</TableCell>
+                      <TableCell>{when(f.completed_at)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </TableContainer>
+          )}
+        </>
+      )}
+    </Container>
+  );
+}

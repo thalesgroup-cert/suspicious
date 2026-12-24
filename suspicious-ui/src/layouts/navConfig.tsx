@@ -2,6 +2,7 @@ import {
   AccountTreeOutlined,
   AssignmentTurnedInOutlined,
   CampaignOutlined,
+  MonitorHeartOutlined,
   DashboardOutlined,
   HomeOutlined,
   InfoOutlined,
@@ -24,6 +25,7 @@ export const WORKSPACE_NAV: NavItemConfig[] = [
   { to: "/dashboard",     label: "Dashboard",     icon: <DashboardOutlined /> },
   { to: "/investigation", label: "Investigation", icon: <ManageSearchOutlined />, elevatedOnly: true },
   { to: "/workflows",     label: "Workflows",     icon: <AccountTreeOutlined />, requiresPermission: "manage_workflows" },
+  { to: "/operations",    label: "Operations",    icon: <MonitorHeartOutlined />, requiresPermission: "manage_settings" },
 ];
 
 export const ACCOUNT_NAV: NavItemConfig[] = [

@@ -16,6 +16,7 @@ const SettingsPage     = lazy(() => import("@/pages/SettingsPage"));
 const SubmissionsPage  = lazy(() => import("@/pages/SubmissionsPage"));
 const InvestigationPage = lazy(() => import("@/pages/InvestigationPage"));
 const AboutPage        = lazy(() => import("@/pages/AboutPage"));
+const OperationsPage   = lazy(() => import("@/pages/OperationsPage"));
 const WorkflowsPage    = lazy(() => import("@/pages/WorkflowsPage"));
 const WorkflowEditorPage = lazy(() => import("@/pages/WorkflowEditorPage"));
 const NotFound         = lazy(() => import("@/pages/NotFound"));
@@ -98,6 +99,14 @@ export const router = createBrowserRouter([
       },
 
       // ── Admin (Admin / CERT) ───────────────────────────────────────────
+      {
+        path: "operations",
+        element: (
+          <ProtectedRoute requirePerm="manage_settings">
+            <S><OperationsPage /></S>
+          </ProtectedRoute>
+        ),
+      },
       {
         path: "settings/:section?",
         element: (
