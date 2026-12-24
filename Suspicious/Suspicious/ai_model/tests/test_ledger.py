@@ -3,6 +3,7 @@ import json
 from collections import defaultdict
 from datetime import datetime, timezone as tz
 
+from django.db.models import QuerySet
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -256,7 +257,7 @@ class ConflictTest(CaseMixin, TestCase):
         case = self.make_case()
         folder = observe(review())
         other = Case.objects.create(description="", reporter=self.user)
-        LabelRecord.objects.filter(pk=folder.pk).update(case=other)
+        QuerySet.update(LabelRecord.objects.filter(pk=folder.pk), case=other)
         ledger.record_verdict(case, self.user, "Safe")
         folder.refresh_from_db()
         self.assertEqual(folder.status, "active")

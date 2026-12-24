@@ -36,7 +36,8 @@ class LabelQuerySet(models.QuerySet):
     """update() and bulk_update() follow the same rule as LabelRecord.save(): only MUTABLE columns."""
 
     def update(self, **kwargs):
-        allowed = LabelRecord.MUTABLE | {name.removesuffix("_id") for name in LabelRecord.MUTABLE}
+        # case is left out: save() lets it change only from null, which a bulk update cannot check
+        allowed = (LabelRecord.MUTABLE | {name.removesuffix("_id") for name in LabelRecord.MUTABLE}) - {"case", "case_id"}
         if bad := sorted(set(kwargs) - allowed):
             raise ValueError(f"LabelRecord is append-only: {bad} cannot change")
         return super().update(**kwargs)

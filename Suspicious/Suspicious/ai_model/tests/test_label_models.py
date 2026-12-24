@@ -25,7 +25,7 @@ class LabelRecordTest(TestCase):
 
     def test_queryset_update_obeys_the_same_rule(self):
         rec = make()
-        for kwargs in ({"label_class": "Safe"}, {"embedding": "[1]"}, {"label": "x", "status": "flagged"}):
+        for kwargs in ({"case": None}, {"label_class": "Safe"}, {"embedding": "[1]"}, {"label": "x", "status": "flagged"}):
             with self.assertRaises(ValueError, msg=kwargs):
                 LabelRecord.objects.filter(pk=rec.pk).update(**kwargs)
         with self.assertRaises(ValueError):

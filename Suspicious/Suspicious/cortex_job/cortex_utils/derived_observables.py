@@ -46,9 +46,10 @@ def _qrdecode(full: Any) -> list[tuple[str, str]]:
 _SSRF_RESOLVE_TIMEOUT_S = 5
 
 
-_RESOLVER_THREADS = 4
+_RESOLVER_THREADS = _MAX_DERIVED_PER_REPORT
 # One shared pool: a thread stuck in getaddrinfo cannot be killed, so the most a hung resolver can
-# hold is this many threads, however many values time out. Work queued behind them times out too.
+# hold is this many threads, however many values time out. As many threads as a report has values,
+# so a real URL is never left queued behind hostile ones (its timeout would drop it unanalyzed).
 _RESOLVER_POOL = ThreadPoolExecutor(max_workers=_RESOLVER_THREADS, thread_name_prefix="ssrf-resolve")
 
 
