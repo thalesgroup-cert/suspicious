@@ -86,7 +86,7 @@ class Case(models.Model):
         default=LifecycleState.CREATED, db_index=True,
         verbose_name="Lifecycle State",
     )
-    finalized_at = models.DateTimeField(null=True, blank=True, verbose_name="Finalized At")
+    finalized_at = models.DateTimeField(null=True, blank=True, db_index=True, verbose_name="Finalized At")
     dispatched_at = models.DateTimeField(null=True, blank=True, verbose_name="Dispatched At")
     kpi_counted = models.BooleanField(default=False, verbose_name="KPI Counted")
     challenge_proposed_result = models.CharField(

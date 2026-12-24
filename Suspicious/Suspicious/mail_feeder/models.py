@@ -32,11 +32,31 @@ class Mail(models.Model):
     link_mismatches = models.JSONField(default=list, blank=True)
     # [{"flag": name, "detail": text}]: hidden or split content (common.visible_text.content_flags). Advice only.
     content_flags = models.JSONField(default=list, blank=True)
+    # sha256 of the normalised Message-ID, Mail.NO_MESSAGE_ID when the mail has none, "" until its header is
+    # attached (or, for old rows, until backfill_message_id_hash runs). ai_model.messageid.match_case reads it.
+    message_id_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
     creation_date = models.DateTimeField(auto_now_add=True, db_index=True)
     last_update = models.DateTimeField(auto_now=True)
 
+    NO_MESSAGE_ID = "none"
+
     class Meta:
         ordering = ['-date']
+
+    def fill_message_id_hash(self) -> bool:
+        """Set message_id_hash from the attached header; False while there is no header or it is already set."""
+        if self.message_id_hash or not self.mail_header_id:
+            return False
+        from ai_model.messageid import message_id_hash, stored_message_id
+
+        found = stored_message_id(self)
+        self.message_id_hash = message_id_hash(found) if found else self.NO_MESSAGE_ID
+        return True
+
+    def save(self, *args, **kwargs):
+        if self.fill_message_id_hash() and kwargs.get("update_fields") is not None:
+            kwargs["update_fields"] = {*kwargs["update_fields"], "message_id_hash"}
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"Mail ID: {self.pk} - Subject: {self.subject[:50]}"

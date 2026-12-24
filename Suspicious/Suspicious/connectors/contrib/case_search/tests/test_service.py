@@ -38,6 +38,7 @@ class BuildDocumentTests(TestCase):
         self.assertIn("alice", doc["reporter"])
         self.assertEqual(doc["observables"], ["http://evil.test/login"])
         self.assertEqual(doc["mail_subject"], "")
+        self.assertEqual(doc["created"], case.creation_date.isoformat())
 
     def test_mail_subject(self):
         case = _case(self.user)
@@ -125,6 +126,25 @@ class SearchBreakerTests(TestCase):
             calls = client.search.call_count
             self.assertIsNone(service.search_case_ids("evil.test"))
             self.assertEqual(client.search.call_count, calls)  # breaker open: ES not asked
+
+
+class NewestFirstTests(TestCase):
+    def test_search_sorts_by_creation_date_newest_first(self):
+        client = mock.Mock()
+        client.search.return_value = {"hits": {"hits": []}}
+        service.search_ids(client, "idx", "evil.test")
+        sort = client.search.call_args.kwargs["sort"]
+        self.assertEqual(list(sort[0]), ["created"])
+        self.assertEqual(sort[0]["created"]["order"], "desc")
+
+    def test_the_mapping_has_the_date_field(self):
+        self.assertEqual(service.index_body()["mappings"]["properties"]["created"], {"type": "date"})
+
+    def test_an_existing_index_gets_the_date_field_added(self):
+        client = mock.Mock()
+        client.indices.exists.return_value = True
+        service.ensure_index(client, "idx")
+        client.indices.put_mapping.assert_called_once_with(index="idx", properties={"created": {"type": "date"}})
 
 
 class FakeBadRequest(Exception):
