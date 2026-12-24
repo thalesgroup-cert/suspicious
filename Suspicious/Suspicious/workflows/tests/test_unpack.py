@@ -89,6 +89,12 @@ class KindTests(SimpleTestCase):
         self.assertEqual(archive_kind(zipped({"mimetype": b"application/vnd.oasis.opendocument.text",
                                               "content.xml": b"<x/>"}, zipfile.ZIP_STORED)), "")
 
+    def test_a_document_with_charts_pictures_and_fonts_stays_a_document(self):
+        parts = ("word/embeddings/Workbook.xlsx", "word/media/a.svg", "word/media/a.mp4", "word/fonts/a.fntdata",
+                 "_xmlsignatures/origin.sigs", "layout-cache")
+        ooxml = {"[Content_Types].xml": b"<x/>", "_rels/.rels": b"<x/>", **{p: b"x" for p in parts}}
+        self.assertEqual(archive_kind(zipped(ooxml)), "")
+
     def test_a_marker_name_does_not_make_a_zip_a_document(self):
         for marker in ("mimetype", "[Content_Types].xml"):
             self.assertEqual(archive_kind(zipped({marker: b"", "invoice.exe": b"MZ"})), "zip", marker)
@@ -128,6 +134,32 @@ class HiddenContentTests(SimpleTestCase):
     def test_the_names_of_what_stays_shut_are_returned(self):
         found = run(zipped({"big.exe": b"\x00" * (unpack.MAX_FILE_BYTES + 1)}))
         self.assertEqual(found.unopened, ["big.exe"])
+
+
+    def test_an_empty_directory_after_other_content(self):
+        empty = io.BytesIO()
+        zipfile.ZipFile(empty, "w").close()
+        found = run(zipped({"invoice.exe": b"MZ"}) + empty.getvalue())
+        self.assertIn("damaged", found.shut)
+        self.assertEqual(run(empty.getvalue()).shut, set())
+
+    def test_a_tar_member_of_an_unknown_type(self):
+        data = bytearray(tarred({"run.exe": b"MZ"}))
+        data[156] = ord("9")
+        data[148:156] = b" " * 8
+        data[148:156] = b"%06o\x00 " % sum(data[:512])
+        found = run(bytes(data), "a.tar")
+        self.assertEqual((found.shut, found.unopened), ({"format"}, ["run.exe"]))
+
+    def test_a_member_well_over_the_limit_is_a_limit(self):
+        found = run(zipped({"big": b"\x00" * (unpack.MAX_FILE_BYTES + 1024 * 1024)}))
+        self.assertEqual(found.shut, {"limit"})
+        found = run(zipped({"big": b"\x00" * (2 * unpack.MAX_FILE_BYTES)}))
+        self.assertEqual(found.shut, {"limit"})
+
+    def test_the_name_inside_an_oversized_gzip_is_kept(self):
+        found = run(gzip.compress(b"\x00" * (unpack.MAX_FILE_BYTES + 1)), "run.exe.gz")
+        self.assertEqual((found.shut, found.unopened), ({"limit"}, ["run.exe"]))
 
 
 class CostTests(SimpleTestCase):

@@ -16,7 +16,7 @@ import zipfile
 import zlib
 from dataclasses import dataclass, field
 
-from connectors.contrib.attachment_checks.checks import _directory_too_big
+from connectors.contrib.attachment_checks.checks import EXECUTABLE_EXT, _directory_too_big
 
 MAX_DEPTH = 3  # archives inside archives, the attachment itself included
 MAX_FILES = 200  # members of one attachment that are tried, read or not
@@ -32,9 +32,8 @@ _BROKEN = (zipfile.BadZipFile, tarfile.TarError, lzma.LZMAError, zlib.error, str
 _UNSUPPORTED = (b"Rar!", b"7z\xbc\xaf\x27\x1c", b"BZh", b"\xfd7zXZ\x00", b"MSCF", b"\x28\xb5\x2f\xfd")
 _ARCHIVE_NAMES = (".zip", ".gz", ".tgz", ".tar", ".7z", ".rar", ".bz2", ".xz", ".iso", ".img", ".cab", ".ace", ".lzh",
                   ".zst", ".arj")
-# what the parts of an Office document are called; anything else in there makes it an archive like another
-_DOCUMENT_PARTS = frozenset({"xml", "rels", "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "emf", "wmf", "bin",
-                             "rdf", "vml", "ttf", "odttf", "svm", "wdp"})
+# a part of these kinds is nothing an Office document holds: with one, the zip is an archive like another
+_NOT_A_DOCUMENT_PART = tuple(f".{e}" for e in EXECUTABLE_EXT) + (".html", ".htm") + _ARCHIVE_NAMES
 
 
 @dataclass
@@ -75,8 +74,7 @@ def _office(data: bytes) -> bool:
                     return False
     except _BROKEN:
         return False
-    return all(name.endswith("/") or name == "mimetype" or name.rsplit(".", 1)[-1].lower() in _DOCUMENT_PARTS
-               for name in names)
+    return not any(name.lower().endswith(_NOT_A_DOCUMENT_PART) for name in names)
 
 
 def _is_zip(data: bytes) -> bool:
@@ -156,6 +154,8 @@ class _Walk:
             infos = archive.infolist()
             if infos and min(i.header_offset for i in infos) > 0:
                 self.out.shut.add(DAMAGED)  # bytes before the first member: another archive, or a disguise
+            if not infos and len(data) > zipfile.sizeEndCentDir + len(archive.comment):
+                self.out.shut.add(DAMAGED)  # an empty directory in front of which something else lies
             for info in infos:
                 if info.is_dir():
                     continue
@@ -178,7 +178,7 @@ class _Walk:
 
     def member(self, archive: zipfile.ZipFile, info: zipfile.ZipInfo) -> bytes | None:
         # zipfile stops at the declared size; raised here, the data is read to its end and the CRC tells a lie apart
-        info.file_size = MAX_FILE_BYTES + 1
+        info.file_size = MAX_FILE_BYTES + CHUNK + 1  # past the cap by a whole read, so the cap is what stops it
         if not info.flag_bits & 0x1:
             with archive.open(info) as stream:
                 return self.read(stream)
@@ -198,11 +198,16 @@ class _Walk:
         return None
 
     def open_gzip(self, data: bytes, name: str, depth: int) -> None:
-        with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
-            inner = self.read(stream)
+        name = name[:-3] if name.lower().endswith(".gz") else name
+        inner = None
+        try:
+            with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
+                inner = self.read(stream)
+        finally:
+            if inner is None:
+                self.out.unopened.append(name)
         if inner is None:
             return
-        name = name[:-3] if name.lower().endswith(".gz") else name
         if archive_kind(inner) == "tar":  # a .tar.gz is one archive, not one inside another
             self.open(inner, name, depth)
         elif not self.full():
@@ -217,7 +222,11 @@ class _Walk:
                     self.out.shut.add(DAMAGED)
                     return
                 end = archive.offset
-                if not member.isfile():
+                if member.isdir() or member.issym() or member.islnk():
+                    continue
+                if not member.isfile():  # other tools extract an unknown type as a file
+                    self.out.shut.add(FORMAT)
+                    self.out.unopened.append(member.name)
                     continue
                 if self.full():
                     return
