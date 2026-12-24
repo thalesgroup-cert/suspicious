@@ -19,8 +19,9 @@ def _strip_secrets(section: str, value: dict) -> dict:
         inst = cleaned.get("instances")
         if isinstance(inst, dict):
             cleaned["instances"] = {
-                name: {k: v for k, v in conf.items() if k != "api_key"}
-                for name, conf in inst.items() if isinstance(conf, dict)
+                # None stays: it says the instance was removed, and must not fall back to the seeded one.
+                name: {k: v for k, v in conf.items() if k != "api_key"} if isinstance(conf, dict) else None
+                for name, conf in inst.items() if conf is None or isinstance(conf, dict)
             }
     return cleaned
 
