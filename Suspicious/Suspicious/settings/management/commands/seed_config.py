@@ -1,14 +1,18 @@
 """Seed the runtime config tier into RuntimeConfig from settings.json.
 
+Fields changed on the connector page are kept (``settings.page_values``).
 Idempotent (update_or_create per section). Secret leaf fields are stripped
 before seeding: they live in Vault, provisioned separately. Wired into
 `make deploy` after migrate.
 """
 from __future__ import annotations
 
+import copy
+
 from django.core.management.base import BaseCommand
 
 from suspicious._config_common import load_settings, settings_get
+from settings import page_values
 from settings.config import SECRET_FIELDS
 from settings.models import RuntimeConfig
 
@@ -40,11 +44,17 @@ class Command(BaseCommand):
                 continue
             value = _strip_secrets(section, raw)
             scope = _scope_for_section(section)
+            row = RuntimeConfig.objects.filter(scope=scope, key=section).first()
+            value = copy.deepcopy(value)  # not the process-wide loaded settings
+            kept = page_values.apply(value, row.page_values if row else {})
             RuntimeConfig.objects.update_or_create(
                 scope=scope,
                 key=section,
-                defaults={"value": value},
+                defaults={"value": value, "page_values": kept},
             )
+            if kept:  # names only: a value may be an internal address
+                self.stdout.write(f"Kept what was saved on the connector page over settings.json, "
+                                  f"{section}: {', '.join(sorted(kept))}")
             RuntimeConfig.objects.filter(key=section).exclude(scope=scope).delete()
             seeded += 1
         self.stdout.write(self.style.SUCCESS(f"Seeded {seeded} runtime config sections."))

@@ -928,6 +928,10 @@ the dev/CI fallback for both.
   from the Django admin, and read in code via `settings.config.get_config` /
   `settings.config.get_section`. When the DB has no seeded value, the accessor
   falls back to `settings.json`.
+  A field changed on the connector page (Settings > Connectors) is kept when `seed_config` runs again,
+  until `settings.json` holds the same value; the command prints the names of such fields. To hand one
+  back to the file sooner, remove it from the row's `page_values` in the Django admin and seed again.
+  Edits made in the Django admin to `value` are still overwritten.
 - **Secrets** (API keys, passwords, the Django secret key) live in **HashiCorp
   Vault** (KV v2 at `suspicious/<dotted-key>`, field `value`), read via
   `suspicious.secrets.get_secret` using AppRole auth. When `VAULT_ADDR` is unset,

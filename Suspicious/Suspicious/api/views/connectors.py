@@ -28,6 +28,7 @@ from connectors.base import URL_ERROR, PROVIDER_KIND_ANALYSIS, HealthStatus, _do
 from connectors.delivery import get_state
 from connectors.models import ConnectorDelivery, ConnectorState
 from connectors.registry import registry
+from settings import page_values
 from settings.management.commands.seed_config import _strip_secrets as strip_file_secrets
 from settings.config import SECRET_FIELDS, get_config, get_section, invalidate_cache
 from suspicious._config_common import settings_get
@@ -327,11 +328,15 @@ class ConnectorConfigView(APIView):
         from settings.models import RuntimeConfig
         key = f"integrations.{name}"
         saved = get_config(key)
-        non_secret = _strip_secret_leaves(_merged(saved if isinstance(saved, dict) else {}, payload), schema)
+        saved = saved if isinstance(saved, dict) else {}
         # ``saved`` may come from settings.json, which also holds secrets no schema declares.
-        non_secret = strip_file_secrets(key, non_secret)
+        non_secret = strip_file_secrets(key, _strip_secret_leaves(_merged(saved, payload), schema))
+        sent = strip_file_secrets(key, _strip_secret_leaves(payload, schema))
+        row = RuntimeConfig.objects.filter(scope="backend", key=key).first()
         RuntimeConfig.objects.update_or_create(
-            scope="backend", key=key, defaults={"value": non_secret}
+            scope="backend", key=key,
+            defaults={"value": non_secret,
+                      "page_values": page_values.record(row.page_values if row else {}, saved, sent)},
         )
         invalidate_cache(key)
         _sync_dev_engine_rows(name)
