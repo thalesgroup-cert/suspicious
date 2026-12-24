@@ -4,8 +4,10 @@ Secret config fields are masked on read; on write they are routed to Vault
 via set_secret and are NEVER persisted to the RuntimeConfig DB row.
 Non-secret fields are written to RuntimeConfig as before."""
 import copy
+import inspect
 import logging
 from dataclasses import asdict
+from pathlib import Path
 
 from django.db import transaction
 from django.utils import timezone
@@ -84,6 +86,14 @@ def _compute_status(name: str, config_schema, enabled: bool, section: dict) -> s
     return "connected" if len(filled) == len(required) else "partial"
 
 
+def _setup_guide(cls) -> str:
+    """The SETUP.md beside the connector's module, "" when a connector ships none."""
+    try:
+        return Path(inspect.getfile(cls)).with_name("SETUP.md").read_text(encoding="utf-8")
+    except (OSError, TypeError):
+        return ""
+
+
 def _serialize_connector(name: str) -> dict:
     cls = registry.get(name)
     manifest = cls.manifest
@@ -96,6 +106,7 @@ def _serialize_connector(name: str) -> dict:
         "description": manifest.description,
         "author": manifest.author,
         "docs_url": manifest.docs_url,
+        "setup_guide": _setup_guide(cls),
         "category": manifest.category,
         "events": list(manifest.events),
         "schedules": [asdict(s) for s in manifest.schedules],

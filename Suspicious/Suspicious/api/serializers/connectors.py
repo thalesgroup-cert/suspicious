@@ -21,6 +21,7 @@ class ConnectorSerializer(serializers.Serializer):
     description = serializers.CharField(allow_blank=True)
     author = serializers.CharField(allow_blank=True)
     docs_url = serializers.CharField(allow_blank=True)
+    setup_guide = serializers.CharField(allow_blank=True)
     category = serializers.CharField(allow_blank=True)
     events = serializers.ListField(child=serializers.CharField())
     schedules = ScheduleSerializer(many=True)
