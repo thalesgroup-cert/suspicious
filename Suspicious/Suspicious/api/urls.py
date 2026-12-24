@@ -3,6 +3,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from api.views import ai_model as ai
 from api.views.auth import LoginView, LogoutView, MeView
+from api.views.campaign_detail import CampaignDetailView
 from api.views.campaigns import (
     CampaignClassificationCountsView,
     CampaignMailVolumeView,
@@ -146,6 +147,7 @@ urlpatterns = [
     path("campaigns/mail-volume/", CampaignMailVolumeView.as_view(), name="campaign-mail-volume"),
     path("campaigns/summary/", CampaignSummaryView.as_view(), name="campaign-summary"),
     path("campaigns/neighbours/", CampaignNeighboursView.as_view(), name="campaign-neighbours"),
+    path("campaigns/<str:ref>/", CampaignDetailView.as_view(), name="campaign-detail"),
 
     path("profile/",                         ProfileView.as_view(),                     name="profile"),
     path("profile/appearance/",              AppearanceView.as_view(),                  name="profile-appearance"),

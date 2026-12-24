@@ -18,6 +18,7 @@ from api.serializers.campaigns import (
     CampaignSummaryResponseSerializer,
 )
 from api.services.campaigns import CampaignQueryService
+from case_handler.models import Campaign
 from api.services.campaigns.service import (
     DEFAULT_PCA_LIMIT,
     DEFAULT_PERIOD_DAYS,
@@ -373,6 +374,11 @@ class CampaignSummaryView(APIView):
     )
     def get(self, request):
         payload = get_campaign_summary(_period_days(request))
+        # added here, not cached: a record can appear while the store scan is still cached
+        names = [c["name"] for c in payload["campaigns"]]
+        recorded = set(Campaign.objects.filter(ref__in=names).values_list("ref", flat=True))
+        payload = {**payload, "campaigns": [
+            {**c, "ref": c["name"] if c["name"] in recorded else None} for c in payload["campaigns"]]}
         return _validated_response(CampaignSummaryResponseSerializer, payload)
 
 
