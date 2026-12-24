@@ -7,6 +7,7 @@ signalled to the Celery task via RetryableDeliveryError.
 from __future__ import annotations
 
 import logging
+import os
 import time
 from datetime import timedelta
 
@@ -65,12 +66,19 @@ def _run_hook(hook, event):
     return None
 
 
+# Connectors whose service ships as a compose profile of the same name.
+_PROFILE_SERVICES = frozenset({"cortex", "chromadb"})
+
+
 def get_state(name: str) -> ConnectorState:
-    """Lazy ConnectorState row, seeded from the manifest default."""
+    """Lazy ConnectorState row, seeded from the manifest default. A connector
+    whose compose profile is off starts disabled."""
     cls = registry.get(name)
-    state, _ = ConnectorState.objects.get_or_create(
-        name=name, defaults={"enabled": cls.manifest.enabled_by_default}
-    )
+    enabled = cls.manifest.enabled_by_default
+    profiles = os.environ.get("COMPOSE_PROFILES", "unset")  # "unset": not a compose install
+    if name in _PROFILE_SERVICES and profiles != "unset":
+        enabled = enabled and name in [p.strip() for p in profiles.split(",")]
+    state, _ = ConnectorState.objects.get_or_create(name=name, defaults={"enabled": enabled})
     return state
 
 
