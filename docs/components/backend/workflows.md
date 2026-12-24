@@ -140,7 +140,7 @@ One answer per archive, under the same item as `base.attachments` (`attachment 2
 
 ## Known in MISP check
 
-`connector.misp` asks the primary MISP instance of the connector page about the mail's links (each with its host), domains, IP addresses and file hashes, and the SHA-256, SHA-1 and MD5 of its attachments, in one search. It is not in the starter workflow: add it in the editor. It is the only check that calls out. It only reads.
+`connector.misp` asks the primary MISP instance of the connector page about the mail's links (each with its host, also without `www.` and in its ASCII form; parent domains are not asked), domains, IP addresses and file hashes, and the SHA-256, SHA-1 and MD5 of its attachments, in one search. It is not in the starter workflow: add it in the editor. It is the only check that calls out. It only reads.
 
 Company domains and allow-listed values are not sent. Only attributes marked for detection (`to_ids`) count, and a warninglisted one does not. Events named `Email Analysis - Case <n>` or `MalSpam cases - <month> <year>` are Suspicious's own pushes and are ignored: renaming such an event in MISP makes it count.
 
@@ -148,10 +148,10 @@ Company domains and allow-listed values are not sent. Only attributes marked for
 |---|---|
 | done | Another source flagged the value: 10 points, 5 when no matching attribute changed for a year. `hits` counts the events, and the detail gives up to five event numbers |
 | no data | Not listed. It never counts toward Safe |
-| failed | MISP unreachable, refusing or silent for 10 seconds, an answer that may be partial (1,000 attributes or more, or a row that cannot be judged), a value starting or ending with `%` (MISP reads it as a wildcard, so it is not sent), or links and domains past the run's limit |
+| failed | MISP unreachable, refusing or silent for 10 seconds, an answer that may be partial (1,000 attributes or more, or a row that cannot be judged), a value MISP would read as a search operator, so it is not sent (starting with `!` or `%`, or ending with `%`), or links and domains past the run's limit |
 | skipped | The MISP connector is off or has no address or key |
 
-Points are per item and the worst item of each kind is added, so a listed link and a listed attachment together give 20, enough for Dangerous. One old hit alone (5) is under the Suspicious threshold. Entries of MISP's own Allowedlist are removed by MISP and are not seen. No event name, comment or tag reaches a result. Every **Try** and every replayed case sends the values to MISP again.
+Points are per item and the worst item of each kind is added, so a listed link and a listed attachment together give 20, enough for Dangerous. One old hit alone (5) is under the Suspicious threshold. Entries of MISP's own Allowedlist are removed by MISP: they are not seen, and on an instance that uses it a cut answer can look whole. No event name, comment or tag reaches a result. Every **Try** and every replayed case sends the values to MISP again.
 
 ## Text pattern check
 

@@ -41,7 +41,7 @@ from settings.config import get_config
 from settings.models import AllowListFile
 
 from . import patterns
-from .misp_lookup import lookup
+from .misp_lookup import key, lookup
 from .unpack import Budget, archive_kind, unpack
 
 from . import material as mat
@@ -547,6 +547,17 @@ def _is_ip(host: str) -> bool:
     return True
 
 
+def _host_forms(host: str) -> list[str]:
+    """A link's host as written, without ``www.`` and in its ASCII form: a list may hold any of them."""
+    forms = {host, host.removeprefix("www.")}
+    for name in list(forms):
+        try:
+            forms.add(name.encode("idna").decode("ascii"))
+        except UnicodeError:
+            pass
+    return sorted(forms - {""})
+
+
 def _misp_values(m: Material) -> tuple[list[tuple[Item, list[str]]], int]:
     """Each item with the values to ask MISP about, and how many attachments could not be read. A link is asked with
     its host, which the items drop. Our own domains and allow-listed values are not sent."""
@@ -557,7 +568,7 @@ def _misp_values(m: Material) -> tuple[list[tuple[Item, list[str]]], int]:
             if not _listed("url", value, company):
                 host = mat.host_of(item)
                 kind = "ip" if _is_ip(host) else "domain"
-                asked.append((item, [value] + ([host] if host and not _listed(kind, host, company) else [])))
+                asked.append((item, [value] + [h for h in _host_forms(host) if not _listed(kind, h, company)]))
         elif item.type in ("domain", "ip"):
             if not _listed(item.type, value, company):
                 asked.append((item, [value]))
@@ -599,16 +610,17 @@ def _misp(m: Material) -> list[CheckResult]:
         failed.append(CheckResult(FAILED, detail=f"{past} links and domains past the limit were not asked"))
     if not asked:
         return failed or [CheckResult(NOTHING)]
-    # MISP reads a % at either end of a value as a wildcard: a link could fill the answer and hide another hit
-    wild = {v for _, values in asked for v in values if v.startswith("%") or v.endswith("%")}
-    send = sorted({v for _, values in asked for v in values} - wild)
+    # MISP reads a % at either end of a value as a wildcard and a leading ! as "all but this": a mail's decoy
+    # link could fill the answer or take another value out of it
+    unsent = {v for _, values in asked for v in values if v.startswith(("%", "!")) or v.endswith("%")}
+    send = sorted({v for _, values in asked for v in values} - unsent)
     found, incomplete = lookup(send, config) if send else ({}, False)
     results = []
     for item, values in asked:
-        hits = [h for v in values for h in found.get(v.lower(), ())]
+        hits = [h for v in values for h in found.get(key(v), ())]
         if not hits:
-            if incomplete or wild.intersection(values):
-                detail = "MISP answered in part" if incomplete else "not asked: MISP reads % as a wildcard"
+            if incomplete or unsent.intersection(values):
+                detail = "MISP answered in part" if incomplete else "not sent: MISP would read it as a search operator"
                 results.append(CheckResult(FAILED, item=item, detail=detail))
             else:
                 results.append(CheckResult(NO_DATA, item=item))

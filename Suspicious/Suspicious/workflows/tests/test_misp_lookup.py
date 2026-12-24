@@ -178,3 +178,22 @@ class MispLookupTests(TestCase):
     def test_links_past_the_cap_are_said(self):
         results, _ = run(mail(" ".join(f"https://bad-site.example.com/{n}" for n in range(30))))
         self.assertIn("not asked", " ".join(r.detail for r in results if r.status == FAILED))
+
+    def test_an_excluding_value_is_not_sent(self):
+        body = "https://bad-site.example.com/x and https://!bad-site.example.com/"
+        results, post = run(mail(body), [])
+        self.assertFalse([v for v in post.call_args.kwargs["json"]["value"] if v.startswith("!")])
+        self.assertIn("not sent", " ".join(r.detail for r in results if r.status == FAILED))
+
+    def test_a_host_is_also_asked_without_www_and_in_its_ascii_form(self):
+        _, post = run(mail("https://www.bad-site.example.com/x and https://bücher.example.com/y"))
+        sent = post.call_args.kwargs["json"]["value"]
+        self.assertIn("bad-site.example.com", sent)
+        self.assertIn("xn--bcher-kva.example.com", sent)
+
+    def test_two_spellings_of_an_address_both_get_the_hit(self):
+        answer = mock.Mock(status_code=200)
+        answer.json.return_value = {"response": {"Attribute": [attribute("2001:db8::1")]}}
+        with mock.patch("workflows.misp_lookup.requests.post", return_value=answer):
+            found, _ = lookup(["2001:db8::1", "2001:db8:0:0:0:0:0:1"], CONFIG)
+        self.assertEqual(list(found), ["2001:db8::1"])

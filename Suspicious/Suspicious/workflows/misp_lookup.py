@@ -19,8 +19,13 @@ class Refused(Exception):
     """MISP answered, but not with a search result."""
 
 
+def key(value: str) -> str:
+    """The form a value is found under: lower case, an IPv6 address in the short form MISP stores."""
+    return normalise_ip(value).lower()
+
+
 def lookup(values: list[str], config: dict) -> tuple[dict[str, list[tuple[str, bool]]], bool]:
-    """Each asked value (lower case) that another source flagged, with (event number, not updated for a year) pairs,
+    """Each asked value (as ``key`` gives it) that another source flagged, with (event number, not updated for a year) pairs,
     and whether the answer may miss some: it was cut, or it holds a row that cannot be judged."""
     answer = requests.post(
         config["url"].rstrip("/") + "/attributes/restSearch",
@@ -34,7 +39,7 @@ def lookup(values: list[str], config: dict) -> tuple[dict[str, list[tuple[str, b
     if answer.status_code != 200:
         raise Refused(answer.status_code)
     attributes = answer.json()["response"]["Attribute"]
-    asked = {normalise_ip(v).lower(): v.lower() for v in values}
+    asked = {key(v) for v in values}
     found: dict[str, list[tuple[str, bool]]] = {}
     incomplete = len(attributes) >= LIMIT
     for attribute in attributes:
@@ -42,8 +47,7 @@ def lookup(values: list[str], config: dict) -> tuple[dict[str, list[tuple[str, b
         if _OWN.fullmatch(name) or attribute.get("warnings"):
             continue
         whole = str(attribute["value"])
-        # "filename|sha256" matches on either side; MISP writes an IPv6 address in its short form
-        matched = {asked[p] for p in (normalise_ip(x).lower() for x in (whole, *whole.split("|"))) if p in asked}
+        matched = asked & {key(p) for p in (whole, *whole.split("|"))}  # "filename|sha256" matches on either side
         if not name or not matched:  # without its event's name it may be one of ours
             incomplete = True
             continue
