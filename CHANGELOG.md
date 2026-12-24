@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Known in MISP check for workflows.** `connector.misp` asks the primary MISP instance about a mail's links, domains, IPs and file hashes, and counts only what did not come from Suspicious itself. It is not in the starter workflow; add it in the editor.
 - **Inside archives check for workflows.** `base.unpack` opens attached zip, gzip and tar files in memory, within limits, and reports programs, nested archives, links, deny-listed links and what could not be opened. It is not in the starter workflow; add it in the editor.
 - **Campaign page.** A campaign recorded by detection has its own page at `/campaigns/<reference>`, with its mails, their verdicts and the TheHive alert link, refreshed every 30 seconds. The Campaigns table and the campaign line on a case link to it. A user with a limited scope sees only the mails in that scope.
 - **A platform-only install.** `docker compose up` starts the platform alone; `COMPOSE_PROFILES` adds Cortex, search, ChromaDB, the AI server and the feeder ([CONFIG.md](CONFIG.md#12a-optional-services)). On a new database the Cortex and ChromaDB connectors start disabled when their profile is off, and administrators are told on Home and Submit when no analysis engine is enabled.

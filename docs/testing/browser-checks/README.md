@@ -37,3 +37,4 @@ step | PASS/FAIL | seen | screenshot
 - [No analysis engine notice](no-engine-notice.md)
 - [Campaign page](campaign-page.md)
 - [Inside archives check](unpack-block.md)
+- [Known in MISP check](misp-lookup-block.md)

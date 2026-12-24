@@ -78,6 +78,7 @@ parent of it, is denied when it is on the domain deny list, on the campaign doma
 | `base.domains` | The sender's domain and other domains, against the company's domains | yes |
 | `base.attachments` | Each attachment, nothing is executed | yes |
 | `connector.reputation` | Stored analyzer reports of the case's observables | no |
+| `connector.misp` | Whether another source flagged a value of the mail in MISP ([below](#known-in-misp-check)) | no |
 
 A check leaves by `done`, `no_data` or `failed`. A required check is **not answered** when it failed, was skipped or had
 no data for any of its results. This can only turn a result that would be Safe or "nothing found" into "not checked".
@@ -136,6 +137,21 @@ cut body part, under the key `with_cut_headers` (the name is kept for existing r
 | `points` | Inner files get the attachment findings; the ones `base.attachments` already raised count once |
 
 One answer per archive, under the same item as `base.attachments` (`attachment 2`). When something stayed shut the check also answers **failed**, so a required block never lets the run be Safe. Password-protected zips are tried with up to 20 words from the body (ZipCrypto only). Limits: depth 3, 200 files per attachment, 50 MB unpacked and 20 seconds per mail, 10 MB per inner file. Office documents are not unpacked; a zip that holds anything a document would not is. A member that stays shut is still judged by its name. Payloads hidden as an ordinary document part (an embedded object, an image) are not seen. No inner file name appears in a result.
+
+## Known in MISP check
+
+`connector.misp` asks the primary MISP instance of the connector page about the mail's links, domains, IP addresses and file hashes, attachments included, in one search. It is not in the starter workflow: add it in the editor. It is the only check that calls out. It only reads.
+
+Company domains and allow-listed values are not sent. Only attributes marked for detection (`to_ids`) count, with MISP warninglists applied. Events named `Email Analysis - Case <n>` or `MalSpam cases - <month> <year>` are Suspicious's own pushes and are ignored: renaming such an event in MISP makes it count.
+
+| Answer | When |
+|---|---|
+| done | Another source flagged the value: 10 points, 5 when no matching attribute changed for a year. `hits` counts the events, and the detail gives up to five event numbers |
+| no data | Not listed. It never counts toward Safe |
+| failed | MISP unreachable, refusing or silent for 10 seconds, or an answer that may be partial (1,000 attributes or more, or a match that is none of the values) |
+| skipped | The MISP connector is off or has no address or key |
+
+No event name, comment or tag reaches a result. Every **Try** and every replayed case sends the values to MISP again.
 
 ## Text pattern check
 

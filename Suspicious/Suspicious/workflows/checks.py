@@ -1,10 +1,12 @@
 """The base checks and the reputation check: each reads a ``Material`` and answers with results, one per item it checked.
 
-No check calls out, starts an analyzer or writes to the database. A check that raises fails with the exception's class
+Only the MISP lookup calls out (one search of the configured instance); no check starts an analyzer or writes
+to the database. A check that raises fails with the exception's class
 name only, so no mail text reaches a result; a message that could not be read fails every check that needs it.
 """
 from __future__ import annotations
 
+import hashlib
 import html.parser
 from html import unescape
 import ipaddress
@@ -24,18 +26,22 @@ from connectors.contrib.domain_intel.names import find_lookalike, registrable
 from connectors.contrib.mail_consistency import checks as consistency
 from connectors.contrib.mail_consistency.checks import _URL
 from connectors.contrib.mail_signals.signals import collect_signals, parse_authentication_results, trusted_ids, worst_result
+from connectors.contrib.misp.config_loader import instance_section
 from connectors.contrib.misp.internal import is_company_domain, url_host
 from connectors.contrib.url_evidence import facts as url_facts
 from connectors.contrib.url_evidence.connector import URL_EVIDENCE
+from connectors.delivery import get_state
 from connectors.engines import ATTACHMENT_CHECKS_ANALYZER, MAIL_CONSISTENCY_ANALYZER, MAIL_SIGNALS_ANALYZER
 from mail_feeder.mail_utils import link_mismatch
 from score_process.scoring.case_score_calculation import _is_address_deny_listed, get_deny_listed_domains_set
 from score_process.scoring.observable_engine import score_observable
 from score_process.scoring.sources import SourceVerdict, source_verdict_from_report
-from score_process.scoring.trusted_sender import authenticated_company_sender
+from score_process.scoring.trusted_sender import _listed, authenticated_company_sender
 from settings.config import get_config
+from settings.models import AllowListFile
 
 from . import patterns
+from .misp_lookup import lookup
 from .unpack import Budget, archive_kind, unpack
 
 from . import material as mat
@@ -533,6 +539,67 @@ def _reputation(m: Material) -> list[CheckResult]:
     return results
 
 
+def _misp_values(m: Material) -> tuple[list[tuple[Item, str]], int]:
+    """The values to ask MISP about, with the item each belongs to, and how many attachments could not be read.
+    Our own domains and allow-listed values are not sent."""
+    company, asked = mat.company_domains(), []
+    for item in m.items:
+        value = mat.value(item)
+        if item.type in ("link", "domain", "ip"):
+            if not _listed("url" if item.type == "link" else item.type, value, company):
+                asked.append((item, value))
+        elif item.type == "hash":
+            asked.append((item, value))
+    n, unreadable = 0, 0
+    parts = attachments(m.msg)
+    for part in parts:
+        try:
+            data = part.get_payload(decode=True) or b""
+        except SoftTimeLimitExceeded:
+            raise
+        except Exception:  # noqa: BLE001 -- a broken encoding in one part must not stop the others
+            unreadable += 1
+            continue
+        if len(data) > MAX_ATTACHMENT_BYTES:
+            unreadable += 1
+            continue
+        n += 1  # numbered as in the attachment check
+        if data:
+            asked.append((Item("attachment", f"attachment {n}"), hashlib.sha256(data).hexdigest()))
+    unreadable += len(parts) >= MAX_ATTACHMENTS
+    hashes = [v for i, v in asked if i.type in ("hash", "attachment")]
+    listed = {h.lower() for h in AllowListFile.objects.filter(linked_file_hash__value__in=hashes)
+              .values_list("linked_file_hash__value", flat=True)}
+    return [(i, v) for i, v in asked if v.lower() not in listed], unreadable
+
+
+def _misp(m: Material) -> list[CheckResult]:
+    config = instance_section("primary")
+    if not get_state("misp").enabled or not config.get("url") or not config.get("api_key"):
+        return [CheckResult(SKIPPED, detail="MISP is not set up or is turned off")]
+    if m.items_error:
+        return [CheckResult(FAILED, detail=m.items_error)]
+    asked, unreadable = _misp_values(m)
+    failed = [CheckResult(FAILED, detail=f"{unreadable} attachments could not be read")] if unreadable else []
+    if not asked:
+        return failed or [CheckResult(NOTHING)]
+    found, incomplete = lookup(sorted({value for _, value in asked}), config)
+    results = []
+    for item, value in asked:
+        hits = found.get(value.lower())
+        if not hits:
+            results.append(CheckResult(FAILED, item=item, detail="MISP answered in part") if incomplete
+                           else CheckResult(NO_DATA, item=item))
+            continue
+        events = sorted({event for event, _ in hits}, key=int)
+        old = all(is_old for _, is_old in hits)
+        fact = Fact("misp_hit_old" if old else "misp_hit", "misp", 5 if old else 10,
+                    "Listed in MISP by another source" + (", not updated for over a year." if old else "."))
+        results.append(CheckResult(DONE, item=item, outputs={"hits": len(events), "points": fact.points}, facts=[fact],
+                                   detail="MISP events " + ", ".join(events[:5])))
+    return results + failed
+
+
 def _guarded(run, needs_msg: bool, reads_mail: bool):
     def guarded(m: Material) -> list[CheckResult]:
         if needs_msg and m.msg is None:
@@ -585,6 +652,8 @@ CHECKS: dict[str, Check] = {c.key: c for c in (
           description="Does a pattern you write appear in the subject, sender, body, headers or links?"),
     _check("connector.reputation", "Reputation sources", "connector", {"worst": "str", "sources": "int"}, _reputation,
            "What do the connected reputation sources say about the mail's links and files?", reads_mail=False),
+    _check("connector.misp", "Known in MISP", "connector", {"hits": "int", "points": "int"}, _misp,
+           "Did someone other than Suspicious flag a link, domain, IP or file of the mail in MISP?", needs_msg=True),
 )}
 
 
