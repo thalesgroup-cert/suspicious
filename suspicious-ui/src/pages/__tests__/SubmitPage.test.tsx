@@ -58,7 +58,7 @@ describe("SubmitPage", () => {
     mockGetMe.mockResolvedValue({ ...mockMe, permissions: ["manage_settings"] } as never);
     mockApiGet.mockResolvedValue({ data: { analysis_engine: false } } as never);
     renderSubmit();
-    expect(await screen.findByText(/submissions are not analysed/)).toBeInTheDocument();
+    expect(await screen.findByText(/submissions are not analyzed/)).toBeInTheDocument();
   });
 
   describe("mode selector", () => {

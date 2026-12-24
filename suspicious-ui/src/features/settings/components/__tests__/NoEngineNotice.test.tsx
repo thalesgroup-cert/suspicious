@@ -9,7 +9,7 @@ import { getMe } from "@/api/auth";
 import { api } from "@/api/client";
 import { NoEngineNotice } from "../NoEngineNotice";
 
-const TEXT = /No analysis engine is enabled, so submissions are not analysed/;
+const TEXT = /No analysis engine is enabled, so submissions are not analyzed/;
 const get = vi.mocked(api.get);
 
 const answer = (analysis_engine: boolean) => get.mockResolvedValue({ data: { enabled: [], analysis_engine } } as never);

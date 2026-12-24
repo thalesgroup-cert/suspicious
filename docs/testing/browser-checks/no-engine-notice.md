@@ -4,7 +4,7 @@ Needs: an Admin account with `manage_settings` and an account without it; `/sett
 
 ## Steps
 1. With at least one analysis engine enabled, open Home, then Submit. Expect: no yellow notice on either, and no empty gap under the Home header.
-2. Disable every analysis engine in Connectors, then open Home and Submit without reloading the app. Expect: on both, "No analysis engine is enabled, so submissions are not analysed."
+2. Disable every analysis engine in Connectors, then open Home and Submit without reloading the app. Expect: on both, "No analysis engine is enabled, so submissions are not analyzed."
    PASS: notice on both pages. FAIL: missing until a reload.
 3. Press the Connectors link in the notice. Expect: `/settings/connectors`.
 4. Sign in as the account without `manage_settings`, open Home and Submit. Expect: no notice.

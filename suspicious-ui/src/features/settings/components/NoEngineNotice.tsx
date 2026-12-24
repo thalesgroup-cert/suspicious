@@ -17,7 +17,7 @@ export function NoEngineNotice() {
   if (engine.data !== false) return null;
   return (
     <Alert severity="warning">
-      No analysis engine is enabled, so submissions are not analysed. Enable one in{" "}
+      No analysis engine is enabled, so submissions are not analyzed. Enable one in{" "}
       <Link component={RouterLink} to="/settings/connectors">Connectors</Link>.
     </Alert>
   );
