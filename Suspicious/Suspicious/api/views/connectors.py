@@ -28,7 +28,7 @@ from connectors.base import URL_ERROR, PROVIDER_KIND_ANALYSIS, HealthStatus, _do
 from connectors.delivery import get_state
 from connectors.models import ConnectorDelivery, ConnectorState
 from connectors.registry import registry
-from settings.config import SECRET_FIELDS, get_section, invalidate_cache
+from settings.config import SECRET_FIELDS, get_config, get_section, invalidate_cache
 from suspicious._config_common import settings_get
 from suspicious.secrets import SecretStoreUnavailable, get_secret, set_secret, ui_overrides
 
@@ -256,6 +256,14 @@ def _mask_secret_leaves(payload: dict, schema) -> dict:
     return _apply_to_secret_leaves(payload, schema, mask)
 
 
+def _merged(saved: dict, sent: dict) -> dict:
+    """``sent`` over ``saved``, section by section: the page sends only the fields it shows."""
+    out = dict(saved)
+    for key, value in sent.items():
+        out[key] = _merged(out[key], value) if isinstance(value, dict) and isinstance(out.get(key), dict) else value
+    return out
+
+
 class ConnectorConfigView(APIView):
     permission_classes = [IsAuthenticated, IsAdminOrCERT]
 
@@ -317,7 +325,8 @@ class ConnectorConfigView(APIView):
 
         from settings.models import RuntimeConfig
         key = f"integrations.{name}"
-        non_secret = _strip_secret_leaves(payload, schema)
+        saved = get_config(key)
+        non_secret = _strip_secret_leaves(_merged(saved if isinstance(saved, dict) else {}, payload), schema)
         RuntimeConfig.objects.update_or_create(
             scope="backend", key=key, defaults={"value": non_secret}
         )

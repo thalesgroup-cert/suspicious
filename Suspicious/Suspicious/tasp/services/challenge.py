@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from dashboard.models import UserCasesMonthlyStats
 from connectors.contrib.thehive.challenge import ChallengeToTheHiveService
+from connectors.contrib.thehive.ready import thehive_ready
 from tasp.services.challenge_triage import triage
 
 logger = logging.getLogger(__name__)
@@ -14,11 +15,6 @@ logger = logging.getLogger(__name__)
 def _load_mail_config() -> dict:
     from settings.config import get_section
     return get_section("email")
-
-
-def _load_thehive_config() -> dict:
-    from settings.config import get_section
-    return get_section("integrations.thehive")
 
 
 def get_submissions_url() -> str:
@@ -109,7 +105,7 @@ class CaseChallengeService:
             self.logger.info("Challenge for case ID %s left to the analysts (%s); no alert sent",
                              self.case.id, row.reason_code)
             return
-        send_to_thehive = _load_thehive_config().get("enabled", False)
+        send_to_thehive = thehive_ready()
         mail_header = self._notify_header()
         self.logger.info(
             "Notifying about challenge for case ID %s. Send to TheHive: %s",

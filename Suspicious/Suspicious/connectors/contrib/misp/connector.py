@@ -42,8 +42,8 @@ class MISPConnector(Connector):
     )
 
     def health_check(self) -> HealthStatus:
-        from settings.config import get_section
-        primary = get_section("integrations.misp.instances.primary")
+        from .config_loader import instance_section
+        primary = instance_section("primary")
         url, key = primary.get("url"), primary.get("api_key")
         if not url or not key:
             return HealthStatus(ok=False, detail="primary url/api_key not configured")

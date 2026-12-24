@@ -602,7 +602,7 @@ the `CHROMA_TOKEN` environment variable. Requests without it are rejected by
 }
 ```
 
-Enable to automatically create cases/alerts in TheHive from Suspicious verdicts.
+Alerts in TheHive for challenged cases and phishing campaigns. `enabled` here is no longer read: the connector's switch in Settings > Connectors decides. Challenged cases go to TheHive once the connector is on and has an address and a key; until then the CERT users are mailed.
 
 #### Watcher (optional)
 
@@ -615,6 +615,8 @@ Enable to automatically create cases/alerts in TheHive from Suspicious verdicts.
     "verify_ssl": false
 }
 ```
+
+`enabled` here is no longer read: the connector's switch in Settings > Connectors decides.
 
 #### MISP (optional)
 

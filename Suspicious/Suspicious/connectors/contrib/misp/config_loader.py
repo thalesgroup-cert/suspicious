@@ -8,11 +8,21 @@ from .models import MISPConfig, MISPSettings
 logger = logging.getLogger(__name__)
 
 
+def instance_section(name: str) -> dict:
+    """One MISP instance. The connector page saves into ``integrations.misp``, so that wins over the
+    instance's own seeded section, which still supplies the Vault key."""
+    from settings.config import get_section
+
+    saved = get_section("integrations.misp").get("instances", {}).get(name, {})
+    return {**get_section(f"integrations.misp.instances.{name}"),
+            **{k: v for k, v in saved.items() if k != "api_key"}}
+
+
 def load_misp_settings() -> MISPSettings:
     from settings.config import get_section
 
-    primary   = get_section("integrations.misp.instances.primary")
-    secondary = get_section("integrations.misp.instances.secondary")
+    primary   = instance_section("primary")
+    secondary = instance_section("secondary")
     misp_cfg  = get_section("integrations.misp")
 
     return MISPSettings(

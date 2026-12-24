@@ -113,7 +113,7 @@ class NotifyTriageTest(TestCase):
                                         results="Safe", challenge_proposed_result="Safe")
 
     def _notify(self, mode):
-        with patch("tasp.services.challenge._load_thehive_config", return_value={"enabled": True}), \
+        with patch("tasp.services.challenge.thehive_ready", return_value=True), \
              patch("tasp.services.challenge_triage._mode", return_value=mode), \
              patch("tasp.tasks.push_challenge_to_thehive.delay") as m_delay:
             CaseChallengeService(self.case, logging.getLogger("t")).notify()
@@ -128,14 +128,14 @@ class NotifyTriageTest(TestCase):
         self.assertTrue(ChallengeTriage.objects.get().applied)
 
     def test_enforce_skips_the_cert_mail_too_when_thehive_is_off(self):
-        with patch("tasp.services.challenge._load_thehive_config", return_value={"enabled": False}), \
+        with patch("tasp.services.challenge.thehive_ready", return_value=False), \
              patch("tasp.services.challenge_triage._mode", return_value="enforce"), \
              patch("tasp.services.challenge.ChallengeToTheHiveService") as m_mail:
             CaseChallengeService(self.case, logging.getLogger("t")).notify()
         m_mail.assert_not_called()
 
     def test_a_triage_failure_alerts_as_before(self):
-        with patch("tasp.services.challenge._load_thehive_config", return_value={"enabled": True}), \
+        with patch("tasp.services.challenge.thehive_ready", return_value=True), \
              patch("tasp.services.challenge.triage", side_effect=RuntimeError("boom")), \
              patch("tasp.tasks.push_challenge_to_thehive.delay") as m_delay:
             CaseChallengeService(self.case, logging.getLogger("t")).notify()

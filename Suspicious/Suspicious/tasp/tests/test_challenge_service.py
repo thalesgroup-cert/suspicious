@@ -22,7 +22,7 @@ class NotifyAndRecordTest(TestCase):
 
 class NotifyHeaderTest(TestCase):
     @patch("tasp.services.challenge.ChallengeToTheHiveService")
-    @patch("tasp.services.challenge._load_thehive_config", return_value={"enabled": True})
+    @patch("tasp.services.challenge.thehive_ready", return_value=True)
     def test_header_includes_proposal_and_reason(self, _cfg, m_thehive):
         from tasp.services.challenge import CaseChallengeService
         user = get_user_model().objects.create_user(username="hdr", password="x")
@@ -45,7 +45,7 @@ class PushChallengeTaskTest(TestCase):
     def test_notify_queues_the_push_instead_of_running_it_inline(self, m_send):
         from tasp.services.challenge import CaseChallengeService
         case = self._case()
-        with patch("tasp.services.challenge._load_thehive_config", return_value={"enabled": True}), \
+        with patch("tasp.services.challenge.thehive_ready", return_value=True), \
              patch("tasp.tasks.push_challenge_to_thehive.delay") as m_delay:
             CaseChallengeService(case, logging.getLogger("t")).notify()
         m_delay.assert_called_once()
