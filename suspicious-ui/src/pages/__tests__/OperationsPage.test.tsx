@@ -82,6 +82,23 @@ describe("OperationsPage", () => {
     expect(link).toHaveAttribute("href", "/investigation?open=321");
   });
 
+  it("names the analyzer in a row header, for a screen reader", async () => {
+    renderWithProviders(app, { initialPath: "/operations" });
+    expect(await screen.findByRole("rowheader", { name: /VirusTotal/ })).toBeInTheDocument();
+  });
+
+  it("says so when no analyzer is configured", async () => {
+    vi.mocked(getAnalyzerHealth).mockResolvedValue(health({ analyzers: [] }) as never);
+    renderWithProviders(app, { initialPath: "/operations" });
+    expect(await screen.findByText("No analyzers are configured.")).toBeInTheDocument();
+  });
+
+  it("says never for an analyzer with no success or failure on record", async () => {
+    renderWithProviders(app, { initialPath: "/operations" });
+    const quiet = await rowOf("Quiet");
+    expect(within(quiet).getAllByText("never")).toHaveLength(2);
+  });
+
   it("says so when nothing failed", async () => {
     vi.mocked(getAnalyzerHealth).mockResolvedValue(health({ failures: [] }) as never);
     renderWithProviders(app, { initialPath: "/operations" });

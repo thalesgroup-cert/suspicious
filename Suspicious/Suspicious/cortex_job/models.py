@@ -180,6 +180,8 @@ class CaseAnalyzerJob(models.Model):
             models.Index(fields=["cortex_job_id"]),
             models.Index(fields=["case", "status"]),
             models.Index(fields=["status", "created_at"]),
+            # operator analyzer health: last failure per analyzer without reading every row
+            models.Index(fields=["analyzer", "status", "created_at"], name="caj_analyzer_status_created"),
         ]
 
 

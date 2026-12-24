@@ -1,7 +1,7 @@
 """Operator views: how the analyzers are doing, from the CaseAnalyzerJob ledger. Read-only."""
 from datetime import timedelta
 
-from django.db.models import Count, Max, Min, Q
+from django.db.models import Count, F, Max, Min, Q
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import IsAuthenticated
@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from api.permissions.settings import IsAdminOrCERT
-from cortex_job.models import Analyzer, CaseAnalyzerJob
+from cortex_job.models import Analyzer, AnalyzerReport, CaseAnalyzerJob
 
 FAILURE_LIST_SIZE = 25
 
@@ -24,12 +24,16 @@ class OperationsAnalyzersView(APIView):
         failed = Q(status=CaseAnalyzerJob.STATUS_FAILURE)
         jobs = CaseAnalyzerJob.objects
 
+        # Finished jobs only: pending ones are in their own column, Deleted ones say nothing about the analyzer.
+        # A reused result is another case's row on the same job id, so count job ids, not rows.
+        finished = (CaseAnalyzerJob.STATUS_SUCCESS, CaseAnalyzerJob.STATUS_FAILURE)
         windows = {
             r["analyzer_id"]: r
-            for r in jobs.filter(created_at__gte=week).values("analyzer_id").annotate(
-                jobs_7d=Count("id"), failed_7d=Count("id", filter=failed),
-                jobs_24h=Count("id", filter=Q(created_at__gte=day)),
-                failed_24h=Count("id", filter=failed & Q(created_at__gte=day)),
+            for r in jobs.filter(status__in=finished, created_at__gte=week).values("analyzer_id").annotate(
+                jobs_7d=Count("cortex_job_id", distinct=True),
+                failed_7d=Count("cortex_job_id", distinct=True, filter=failed),
+                jobs_24h=Count("cortex_job_id", distinct=True, filter=Q(created_at__gte=day)),
+                failed_24h=Count("cortex_job_id", distinct=True, filter=failed & Q(created_at__gte=day)),
             )
         }
         pending = {
@@ -37,10 +41,10 @@ class OperationsAnalyzersView(APIView):
             for r in jobs.filter(status__in=CaseAnalyzerJob.PENDING_STATUSES).values("analyzer_id").annotate(
                 n=Count("id"), oldest=Min("created_at"))
         }
-        last = {
-            status: dict(jobs.filter(status=status).values_list("analyzer_id").annotate(Max("created_at")))
-            for status in (CaseAnalyzerJob.STATUS_SUCCESS, CaseAnalyzerJob.STATUS_FAILURE)
-        }
+        # Last success is when a report was made: a reused result adds a ledger row but ran nothing.
+        last_success = dict(
+            AnalyzerReport.objects.filter(status="Success").values_list("analyzer_id").annotate(Max("creation_date")))
+        last_failure = dict(jobs.filter(failed).values_list("analyzer_id").annotate(Max("created_at")))
 
         analyzers = []
         for a in Analyzer.objects.order_by("name"):
@@ -50,14 +54,14 @@ class OperationsAnalyzersView(APIView):
                 "jobs_24h": w.get("jobs_24h", 0), "failed_24h": w.get("failed_24h", 0),
                 "jobs_7d": w.get("jobs_7d", 0), "failed_7d": w.get("failed_7d", 0),
                 "pending": p.get("n", 0), "oldest_pending_at": p.get("oldest"),
-                "last_success_at": last[CaseAnalyzerJob.STATUS_SUCCESS].get(a.pk),
-                "last_failure_at": last[CaseAnalyzerJob.STATUS_FAILURE].get(a.pk),
+                "last_success_at": last_success.get(a.pk),
+                "last_failure_at": last_failure.get(a.pk),
             })
 
         failures = [
             {"case_id": j.case_id, "analyzer": j.analyzer.name, "status": j.status,
              "created_at": j.created_at, "completed_at": j.completed_at}
             for j in jobs.filter(failed, created_at__gte=week).select_related("analyzer")
-            .order_by("-completed_at", "-pk")[:FAILURE_LIST_SIZE]
+            .order_by(F("completed_at").desc(nulls_last=True), "-pk")[:FAILURE_LIST_SIZE]
         ]
         return Response({"generated_at": now, "analyzers": analyzers, "failures": failures})

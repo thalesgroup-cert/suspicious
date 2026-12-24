@@ -2,12 +2,14 @@
 from datetime import timedelta
 
 from django.contrib.auth.models import Group, User
+from django.db import connection
 from django.test import TestCase, override_settings
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
 from case_handler.models import Case
-from cortex_job.models import Analyzer, CaseAnalyzerJob
+from cortex_job.models import Analyzer, AnalyzerReport, CaseAnalyzerJob
 
 URL = "/api/operations/analyzers/"
 
@@ -71,13 +73,60 @@ class OperationsAnalyzersTests(TestCase):
         oldest = timezone.now() - timedelta(hours=5)
         self.assertLess(abs((timezone.datetime.fromisoformat(row["oldest_pending_at"]) - oldest).total_seconds()), 5)
 
-    def test_last_success_and_last_failure(self):
-        _job(self.case, self.vt, "Success", age_hours=10)
-        _job(self.case, self.vt, "Success", age_hours=4)
+    def _report(self, analyzer, age_hours):
+        report = AnalyzerReport.objects.create(
+            analyzer=analyzer, status="Success", type="url", report_summary={}, report_taxonomy=[], report_full={}, confidence=0, score=0)
+        stamp = timezone.now() - timedelta(hours=age_hours)
+        AnalyzerReport.objects.filter(pk=report.pk).update(creation_date=stamp)
+        return stamp
+
+    def _near(self, iso, expected):
+        self.assertLess(abs((timezone.datetime.fromisoformat(iso) - expected).total_seconds()), 5)
+
+    def test_last_success_is_when_a_report_was_made_and_last_failure_the_newest_failed_job(self):
+        self._report(self.vt, 10)
+        newest = self._report(self.vt, 4)
+        _job(self.case, self.vt, "Failure", age_hours=7)
         _job(self.case, self.vt, "Failure", age_hours=2)
         row = self._row("VT")
-        self.assertIsNotNone(row["last_success_at"])
-        self.assertGreater(row["last_failure_at"], row["last_success_at"])
+        self._near(row["last_success_at"], newest)
+        self._near(row["last_failure_at"], timezone.now() - timedelta(hours=2))
+
+    def test_a_reused_result_is_not_a_new_job_and_does_not_refresh_last_success(self):
+        old = self._report(self.vt, 30)
+        other = Case.objects.create(description="o", reporter=self.cert)
+        for case in (self.case, other):  # one real run, then the same job id handed to a second case
+            job = _job(case, self.vt, "Success", age_hours=1)
+            CaseAnalyzerJob.objects.filter(pk=job.pk).update(cortex_job_id="shared")
+        _job(self.case, self.vt, "Failure", age_hours=1)
+        row = self._row("VT")
+        self.assertEqual((row["jobs_24h"], row["failed_24h"]), (2, 1))
+        self._near(row["last_success_at"], old)
+
+    def test_pending_and_deleted_jobs_are_not_in_the_failure_rate(self):
+        _job(self.case, self.vt, "Success", age_hours=1)
+        _job(self.case, self.vt, "InProgress", age_hours=1)
+        _job(self.case, self.vt, "Deleted", age_hours=1)
+        row = self._row("VT")
+        self.assertEqual((row["jobs_24h"], row["failed_24h"], row["pending"]), (1, 0, 1))
+
+    def test_it_takes_a_fixed_handful_of_queries(self):
+        for analyzer in (self.vt, self.yara):
+            _job(self.case, analyzer, "Failure")
+        client = APIClient()
+        client.force_authenticate(self.cert)
+        with CaptureQueriesContext(connection) as ctx:
+            client.get(URL)
+        self.assertLessEqual(len(ctx), 8)
+
+    def test_the_model_matches_its_migrations(self):
+        from io import StringIO
+        from django.core.management import call_command
+        call_command("makemigrations", "cortex_job", "--check", "--dry-run", stdout=StringIO())
+
+    def test_the_ledger_has_the_index_the_per_analyzer_scans_need(self):
+        names = {tuple(i.fields) for i in CaseAnalyzerJob._meta.indexes}
+        self.assertIn(("analyzer", "status", "created_at"), names)
 
     def test_latest_failures_are_newest_first_with_the_case_and_capped(self):
         for hours in range(1, 31):

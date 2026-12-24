@@ -5,11 +5,12 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Link as RouterLink } from "react-router";
 
+import { fmtDateTime } from "@/shared/lib/scoreUtils";
 import { getAnalyzerHealth, type AnalyzerHealth } from "@/features/operations/api";
 import { ageText, failureTone, percent } from "@/features/operations/health";
 
 const REFRESH_MS = 60_000;
-const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString() : "never");
+const when = (iso: string | null) => (iso ? fmtDateTime(iso) : "never");
 
 function Rate({ jobs, failed }: { jobs: number; failed: number }) {
   if (jobs === 0) return <Typography variant="body2" color="text.secondary">no jobs</Typography>;
@@ -27,7 +28,7 @@ function Rate({ jobs, failed }: { jobs: number; failed: number }) {
 function Row({ a, now }: { a: AnalyzerHealth; now: string }) {
   return (
     <TableRow>
-      <TableCell>
+      <TableCell component="th" scope="row">
         <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
           <span>{a.name}</span>
           {a.is_active ? null : <Chip size="small" variant="outlined" label="Off" />}
@@ -37,7 +38,7 @@ function Row({ a, now }: { a: AnalyzerHealth; now: string }) {
       <TableCell><Rate jobs={a.jobs_24h} failed={a.failed_24h} /></TableCell>
       <TableCell><Rate jobs={a.jobs_7d} failed={a.failed_7d} /></TableCell>
       <TableCell>
-        {a.pending === 0 ? "none" : `${a.pending} pending, oldest ${ageText(a.oldest_pending_at as string, now)}`}
+        {a.pending === 0 ? "none" : `${a.pending} pending${a.oldest_pending_at ? `, oldest ${ageText(a.oldest_pending_at, now)}` : ""}`}
       </TableCell>
       <TableCell>{when(a.last_success_at)}</TableCell>
       <TableCell>{when(a.last_failure_at)}</TableCell>
@@ -59,13 +60,16 @@ export default function OperationsPage() {
       <Typography variant="h4" component="h1">Operations</Typography>
       <Typography color="text.secondary" sx={{ mb: 2 }}>
         How each analyzer is doing, from the jobs recorded per case. Refreshes every minute
-        {data ? `; updated ${new Date(data.generated_at).toLocaleTimeString()}` : ""}.
+        {data ? `; updated ${fmtDateTime(data.generated_at)}` : ""}.
       </Typography>
       {query.isLoading && <LinearProgress aria-label="Loading analyzer health" />}
       {query.isError && <Alert severity="error">Could not load the analyzer health.</Alert>}
       {data && (
         <>
-          <TableContainer component={Paper} variant="outlined" sx={{ mb: 3 }}>
+          {data.analyzers.length === 0 ? (
+            <Typography color="text.secondary" sx={{ mb: 3 }}>No analyzers are configured.</Typography>
+          ) : null}
+          <TableContainer component={Paper} variant="outlined" sx={{ mb: 3 }} hidden={data.analyzers.length === 0}>
             <Table size="small" aria-label="Analyzer health">
               <TableHead>
                 <TableRow>

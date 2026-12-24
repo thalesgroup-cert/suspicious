@@ -6,7 +6,7 @@ const FAIL = 0.25;
 
 export function failureTone(jobs: number, failed: number): Tone {
   if (jobs < MIN_JOBS) return "none";
-  const rate = failed / jobs;
+  const rate = Math.round((failed / jobs) * 100) / 100; // the tone follows the rounded percentage that is printed
   return rate >= FAIL ? "error" : rate >= WARN ? "warning" : "ok";
 }
 
