@@ -1,6 +1,9 @@
 import { plainWords } from "@/features/submissions/utils";
 import { Alert, Chip, Link, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
 import { Link as RouterLink } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { getMe } from "@/api/auth";
+import { can } from "@/api/permissions";
 import type { AiAssessment } from "../api";
 import { relativeTime } from "@/features/settings/connectorConfig";
 import { Section } from "@/shared/components/SheetSection";
@@ -12,6 +15,16 @@ const TIER_MEANING = {
 } as const;
 
 const TIER_LABEL = { high: "High", medium: "Medium", low: "Low" } as const;
+
+/** A link only for those the campaign page lets in; a reporter sees the reference as text. */
+function CampaignRef({ id }: { id: string }) {
+  const me = useQuery({ queryKey: ["me"], queryFn: getMe, retry: false });
+  return can(me.data, "view_stats") ? (
+    <Link component={RouterLink} to={`/campaigns/${encodeURIComponent(id)}`}>{id}</Link>
+  ) : (
+    <>{id}</>
+  );
+}
 
 const LABEL_ORDER = ["Dangerous", "Unwanted", "Safe"];
 
@@ -43,7 +56,7 @@ export function AiAssessmentSection({ assessment: a }: { assessment: AiAssessmen
       </Typography>
       {a.campaign && (
         <Typography variant="body2">
-          Campaign <Link component={RouterLink} to={`/campaigns/${encodeURIComponent(a.campaign.ref)}`}>{a.campaign.ref}</Link>
+          Campaign <CampaignRef id={a.campaign.ref} />
           {`, ${a.campaign.size} ${a.campaign.size === 1 ? "mail" : "mails"}`}
         </Typography>
       )}

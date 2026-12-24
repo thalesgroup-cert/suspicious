@@ -1,12 +1,13 @@
-import { render as bareRender, screen } from "@testing-library/react";
-import { MemoryRouter } from "react-router";
-import type { ReactElement } from "react";
-import { test, expect } from "vitest";
+import { screen } from "@testing-library/react";
+import { test, expect, vi, beforeEach } from "vitest";
+import { renderWithProviders as render } from "@/test/utils";
+import { fixtureMe } from "@/test/fixtures";
 import { AiAssessmentSection } from "../components/AiAssessmentSection";
 import type { AiAssessment } from "../api";
 
-// the campaign line is a router link
-const render = (ui: ReactElement) => bareRender(ui, { wrapper: MemoryRouter });
+vi.mock("@/api/auth", () => ({ getMe: vi.fn(), hydrateColorsAfterSso: vi.fn(), hydrateAppearanceFromMe: vi.fn() }));
+import { getMe } from "@/api/auth";
+beforeEach(() => vi.mocked(getMe).mockResolvedValue(fixtureMe));
 
 /** The line holds a link, so its text is spread over elements. */
 const paragraph = (text: string) => (_: string, el: Element | null) => el?.tagName === "P" && el.textContent === text;
@@ -177,7 +178,15 @@ test("no labels line for a reporter (labels absent) or when no sibling is labell
   expect(screen.queryByText(/Labelled by analysts/)).toBeNull();
 });
 
-test("the campaign reference links to its page", () => {
+test("the campaign reference links to its page", async () => {
   render(<AiAssessmentSection assessment={{ ...base, campaign: { ref: "261224-abcde", size: 2 } }} />);
-  expect(screen.getByRole("link", { name: "261224-abcde" })).toHaveAttribute("href", "/campaigns/261224-abcde");
+  expect(await screen.findByRole("link", { name: "261224-abcde" })).toHaveAttribute("href", "/campaigns/261224-abcde");
+});
+
+test("without view_stats the campaign reference is plain text", async () => {
+  vi.mocked(getMe).mockResolvedValue({ ...fixtureMe, permissions: [] });
+  render(<AiAssessmentSection assessment={{ ...base, campaign: { ref: "261224-abcde", size: 2 } }} />);
+  await vi.waitFor(() => expect(getMe).toHaveBeenCalled());
+  expect(screen.getByText(paragraph("Campaign 261224-abcde, 2 mails"))).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "261224-abcde" })).toBeNull();
 });

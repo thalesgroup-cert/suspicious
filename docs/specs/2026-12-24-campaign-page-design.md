@@ -22,7 +22,7 @@ One page per campaign that shows its mails and stays current while new ones join
 ## Access
 
 - `view_stats`, as for the campaign statistics.
-- Member rows go through `scoped_case_queryset`, as the investigation list does: a scoped user sees only the cases in their scope. The header counts are organisation-wide, and the page says how many mails are outside the user's scope.
+- Member rows go through `scoped_case_queryset`, as the investigation list does: a scoped user sees only the cases in their scope. The header counts and the campaign title (taken from a member's subject) are organisation-wide, as the statistics page's sample subjects are, and the page says how many mails are outside the user's scope.
 - Case numbers link to the case only for users with `investigate`.
 
 ## Approaches

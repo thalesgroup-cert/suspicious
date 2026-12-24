@@ -45,7 +45,7 @@ describe("CampaignDetailPage", () => {
     expect(screen.getByText("Invoice reminder")).toBeInTheDocument();
     expect(screen.getByText("Not finished")).toBeInTheDocument();
     expect(screen.getByText(/1 mail is outside your scope/)).toBeInTheDocument();
-    expect(screen.getByText(/^Updated /)).toBeInTheDocument();
+    expect(screen.getByText(/^Updated .* UTC$/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open in TheHive" })).toHaveAttribute("href", detail.thehive_url);
     expect(await screen.findByRole("link", { name: "#1207" })).toHaveAttribute("href", "/investigation?open=1207");
   });
@@ -61,6 +61,16 @@ describe("CampaignDetailPage", () => {
     vi.mocked(getCampaignDetail).mockRejectedValue({ response: { status: 404 } });
     show();
     expect(await screen.findByText("Campaign not found.")).toBeInTheDocument();
+  });
+
+  it("stops asking for a campaign that does not exist", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.mocked(getCampaignDetail).mockRejectedValue({ response: { status: 404 } });
+    show();
+    await screen.findByText("Campaign not found.");
+    await vi.advanceTimersByTimeAsync(65_000);
+    expect(getCampaignDetail).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
   });
 
   it("keeps the last data on screen when a refresh fails", async () => {

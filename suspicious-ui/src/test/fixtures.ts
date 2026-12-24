@@ -106,6 +106,7 @@ export const fixtureCampaignSummary: CampaignSummary = {
       dangerous_share: 0.25,
       sample_subject: "Your invoice is overdue",
       case_ids: ["41", "40"],
+      ref: null,
       active: true,
     },
     {
@@ -117,6 +118,7 @@ export const fixtureCampaignSummary: CampaignSummary = {
       dangerous_share: 0,
       sample_subject: "Weekly digest",
       case_ids: [],
+      ref: null,
       active: false,
     },
   ],

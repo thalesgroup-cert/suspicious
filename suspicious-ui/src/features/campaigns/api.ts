@@ -46,7 +46,7 @@ export type CampaignRow = {
   case_ids: string[];
   active: boolean;
   /** The campaign reference when a record (and so a page) exists. */
-  ref?: string | null;
+  ref: string | null;
 };
 
 export type CampaignSummary = {
@@ -163,6 +163,7 @@ export async function getCampaignSummary(days = 15): Promise<CampaignSummary> {
       dangerous_share: num(c?.dangerous_share),
       sample_subject: strOrNull(c?.sample_subject),
       case_ids: strings(c?.case_ids),
+      ref: strOrNull(c?.ref),
       active: c?.active === true,
     })),
     campaigns_total: num(d.campaigns_total, list(d.campaigns).length),
@@ -222,5 +223,7 @@ export type CampaignDetail = {
 
 export async function getCampaignDetail(ref: string): Promise<CampaignDetail> {
   const { data } = await api.get<CampaignDetail>(`/campaigns/${encodeURIComponent(ref)}/`);
+  // `summary`, `pca`… are other endpoints under the same path, not campaigns
+  if (data?.ref !== ref || !Array.isArray(data.members)) throw { response: { status: 404 } };
   return data;
 }

@@ -13,6 +13,8 @@ import { formatSeen } from "@/features/campaigns/utils";
 
 const REFRESH_MS = 30_000;
 
+const isNotFound = (error: unknown) => (error as { response?: { status?: number } } | null)?.response?.status === 404;
+
 const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`;
 
 function CaseNumber({ id, linked }: { id: number; linked: boolean }) {
@@ -73,11 +75,12 @@ export default function CampaignDetailPage() {
     queryKey: ["campaigns", "detail", ref],
     queryFn: () => getCampaignDetail(ref),
     retry: false,
-    refetchInterval: REFRESH_MS,
+    refetchInterval: (q) => (isNotFound(q.state.error) ? false : REFRESH_MS),
   });
   const campaign = query.data;
-  const notFound = (query.error as { response?: { status?: number } } | null)?.response?.status === 404;
-  const updated = query.dataUpdatedAt ? new Date(query.dataUpdatedAt).toLocaleTimeString("en-GB") : "";
+  const notFound = isNotFound(query.error);
+  // in UTC, like every other time on the page
+  const updated = query.dataUpdatedAt ? formatSeen(new Date(query.dataUpdatedAt).toISOString()) : "";
   const shownRows = campaign?.members.length ?? 0;
   const inScope = campaign ? campaign.members_total - campaign.outside_scope : 0;
 
