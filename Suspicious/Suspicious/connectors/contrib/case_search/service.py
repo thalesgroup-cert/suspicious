@@ -158,7 +158,11 @@ def search_case_ids(query: str | None) -> list[int] | None:
             return None
         config = registry.instantiate("case_search").config
         client = get_client(config, timeout=float(config.get("timeout_seconds") or DEFAULT_TIMEOUT))
-        return search_ids(client, config.get("index") or DEFAULT_INDEX, q)
+        from common.http_client import get_breaker
+
+        # An open breaker raises at once, so a down ES costs one fallback, not a 2 s wait per search.
+        with get_breaker("case_search").calling():
+            return search_ids(client, config.get("index") or DEFAULT_INDEX, q)
     except Exception:  # noqa: BLE001 — search must degrade, never fail
         logger.warning("ES case search failed; falling back to ORM search", exc_info=True)
         return None

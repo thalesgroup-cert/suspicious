@@ -105,6 +105,28 @@ class SearchCaseIdsTests(TestCase):
             self.assertIsNone(service.search_case_ids("evil.test"))
 
 
+class SearchBreakerTests(TestCase):
+    """A down Elasticsearch stops costing the user's request its 2 s timeout once the breaker opens."""
+
+    def setUp(self):
+        from common.http_client import get_breaker
+        self.breaker = get_breaker("case_search")
+        self.breaker.close()
+        self.addCleanup(self.breaker.close)
+
+    def test_opens_after_repeated_failures_and_then_skips_es(self):
+        from common.http_client import BREAKER_FAIL_MAX
+        client = mock.Mock()
+        client.search.side_effect = RuntimeError("down")
+        with mock.patch("connectors.delivery.get_state", return_value=mock.Mock(enabled=True)), \
+                mock.patch.object(service, "get_client", return_value=client):
+            for _ in range(BREAKER_FAIL_MAX):
+                self.assertIsNone(service.search_case_ids("evil.test"))
+            calls = client.search.call_count
+            self.assertIsNone(service.search_case_ids("evil.test"))
+            self.assertEqual(client.search.call_count, calls)  # breaker open: ES not asked
+
+
 class FakeBadRequest(Exception):
     def __init__(self, error):
         super().__init__(error)
