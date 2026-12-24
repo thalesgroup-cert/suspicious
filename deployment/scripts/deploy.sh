@@ -33,10 +33,16 @@ ok()   { echo -e "${GREEN}✓ $1${RESET}"; }
 # ── 1. Pre-flight checks ──────────────────────────────────────────────────
 step "Pre-flight checks"
 bash "${SCRIPTS}/check-secrets.sh" .env
+bash "${SCRIPTS}/check-profiles.sh" .env
+# The services COMPOSE_PROFILES turns on. Naming a service on the command line would
+# start it even when its profile is off, so every optional one is asked about first.
+ACTIVE="$($COMPOSE config --services)"
+on() { grep -qx "$1" <<<"$ACTIVE"; }
 bash "${SCRIPTS}/check-mounts.sh"
 bash "${SCRIPTS}/check-network.sh"
 bash "${SCRIPTS}/check-traefik-provider.sh"
 for svc in redis_broker redis_cache elasticsearch chromadb_proxy; do
+  on "$svc" || continue
   [ -n "$($COMPOSE ps -q --status running "$svc" 2>/dev/null)" ] || { echo "Data service $svc is not running: start it (make up) first. Upgrading from 1.6.x? Run make db-auth-migrate once instead."; exit 1; }
 done
 bash "${SCRIPTS}/db-auth-check.sh" || {
@@ -58,6 +64,7 @@ ok "Vault unseal checked"
 step "Pulling latest images"
 to_build=""
 for svc in suspicious suspicious_ui feeder mail_renderer; do
+  on "$svc" || continue
   if $COMPOSE pull "$svc"; then
     ok "pulled $svc"
   else
@@ -71,7 +78,7 @@ if [ -n "${to_build}" ]; then
 fi
 step "Building the Cortex analyzer images and the AI inference server"
 bash "${SCRIPTS}/build-analyzers.sh"
-$COMPOSE --profile ai build ai_inference
+if on ai_inference; then $COMPOSE build ai_inference; fi
 ok "Images ready"
 
 # ── 3. Migrations (before web restart — forward-compatible required) ──────
@@ -94,9 +101,11 @@ bash "${SCRIPTS}/health-wait.sh" "${SVC_PREFIX:-}mail_renderer" 120
 ok "mail_renderer up"
 
 # ── 4c. AI inference server (the ai_model connector calls it) ────────────
-step "Starting ai_inference"
-$COMPOSE --profile ai up -d --no-deps ai_inference
-ok "ai_inference up"
+if on ai_inference; then
+  step "Starting ai_inference"
+  $COMPOSE up -d --no-deps ai_inference
+  ok "ai_inference up"
+fi
 
 # ── 5. Rolling restart: suspicious ───────────────────────────────────────
 # --no-deps: don't restart dependencies (db, cortex, etc.)
@@ -112,9 +121,11 @@ $COMPOSE up -d --no-deps suspicious_celery suspicious_celery_beat
 ok "suspicious_celery restarted"
 
 # ── 7. Restart feeder ────────────────────────────────────────────────────
-step "Restarting feeder"
-$COMPOSE up -d --no-deps feeder
-ok "feeder restarted"
+if on feeder; then
+  step "Restarting feeder"
+  $COMPOSE up -d --no-deps feeder
+  ok "feeder restarted"
+fi
 
 # ── 8. Restart UI ────────────────────────────────────────────────────────
 step "Restarting suspicious_ui"

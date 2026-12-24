@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Which services each COMPOSE_PROFILES value starts, and the upgrade guard. No containers are run.
+set -uo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+cp -r docker-compose.yml compose_*.yaml .env.example scripts "$tmp/"
+cp "$tmp/.env.example" "$tmp/.env"; : > "$tmp/.env.data"
+export REDIS_BROKER_PASSWORD=x REDIS_CACHE_PASSWORD=x CHROMA_TOKEN=x ES_CORTEX_USER=x ES_CORTEX_PASSWORD=x
+fail=0
+eq() { if [ "$2" = "$3" ]; then echo "ok    $1"; else echo "FAIL  $1"; echo "      want: $2"; echo "      got:  $3"; fail=1; fi; }
+services() {  # services PROFILES -> sorted service names on one line
+  COMPOSE_PROFILES="$1" docker compose -f "$tmp/docker-compose.yml" --env-file "$tmp/.env" config --services 2>&1 | sort | tr '\n' ' '
+}
+sorted() { printf '%s\n' "$@" | sort | tr '\n' ' '; }
+
+core="suspicious suspicious_ui suspicious_celery suspicious_celery_beat db_suspicious redis_broker redis_cache rustfs mail_renderer vault traefik"
+eq "no profile is the platform alone" "$(sorted $core)" "$(services '')"
+eq "cortex"   "$(sorted $core cortex elasticsearch docker_proxy_cortex docker_policy_cortex)" "$(services cortex)"
+eq "search"   "$(sorted $core elasticsearch)"            "$(services search)"
+eq "chromadb" "$(sorted $core chromadb chromadb_proxy)"  "$(services chromadb)"
+eq "ai"       "$(sorted $core ai_inference)"             "$(services ai)"
+eq "feeder"   "$(sorted $core feeder)"                   "$(services feeder)"
+eq ".env.example ships cortex" "COMPOSE_PROFILES=cortex" "$(grep '^COMPOSE_PROFILES=' .env.example)"
+
+guard() { bash scripts/check-profiles.sh "$1" 2>&1; echo "rc=$?"; }
+grep -v '^COMPOSE_PROFILES=' .env.example > "$tmp/old.env"
+out=$(guard "$tmp/old.env")
+eq "an .env without the line stops" "rc=1" "$(tail -n1 <<<"$out")"
+eq "and names today's services" "1" "$(grep -c '^ *COMPOSE_PROFILES=cortex,search,chromadb,feeder,ai$' <<<"$out")"
+printf 'COMPOSE_PROFILES=\n' >> "$tmp/old.env"
+eq "an empty line is a choice" "rc=0" "$(guard "$tmp/old.env" | tail -n1)"
+# `--profile` on a command line replaces COMPOSE_PROFILES, so no script may pass it.
+eq "no script passes --profile ai" "" "$(grep -l -- '--profile ai' Makefile scripts/*.sh install.py 2>/dev/null | tr '\n' ' ')"
+exit $fail

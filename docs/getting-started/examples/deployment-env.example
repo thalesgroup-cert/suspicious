@@ -13,6 +13,13 @@
 # SOPS + age, etc.).
 
 # =============================================================================
+# OPTIONAL SERVICES
+# =============================================================================
+# The platform always starts; this adds to it: cortex, search, chromadb, ai, feeder.
+# This dev instance runs everything but the AI server. See deployment/.env.example.
+COMPOSE_PROFILES=cortex,search,chromadb,feeder
+
+# =============================================================================
 # IMAGE VERSIONS  — pin to specific digests in production for reproducibility
 # =============================================================================
 

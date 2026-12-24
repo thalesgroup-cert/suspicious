@@ -98,7 +98,8 @@ write_env() {
     "CUSTOM_ANALYZERS_PATH=$R/Analyzers" "TRAEFIK_PATH=$R/traefik" "DOCKER_SOCK_GID=$(stat -c %g /var/run/docker.sock)" \
     "SUSPICIOUS_VERSION=$2" "SUSPICIOUS_UI_VERSION=$IMG_UI" "SUSPICIOUS_FEEDER_VERSION=$IMG_FEEDER" "BACKEND_URL=http://suspicious:9020" \
     "FEEDER_API_TOKEN=authcheck-feeder-token" "HTTP_PROXY=" "HTTPS_PROXY=" \
-    "DOCKER_POLICY_EXTRA_IMAGES=ci/dummy:1"; do setenv "${kv%%=*}" "${kv#*=}"; done
+    "DOCKER_POLICY_EXTRA_IMAGES=ci/dummy:1" \
+    "COMPOSE_PROFILES=cortex,search,chromadb,feeder"; do setenv "${kv%%=*}" "${kv#*=}"; done
   mkdir -p "$R/traefik/logs"
 }
 

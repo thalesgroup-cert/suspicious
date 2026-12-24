@@ -38,13 +38,19 @@ done
 bash scripts/gen-service-secrets.sh "$ENV_FILE" "$DATA_ENV_FILE"   # also creates .env.data (mode 600)
 set -a; . "$ENV_FILE"; . "$DATA_ENV_FILE"; set +a
 P="${SVC_PREFIX:-}"
+bash scripts/check-profiles.sh "$ENV_FILE"
+# The services COMPOSE_PROFILES turns on. Naming a service on the command line would
+# start it even when its profile is off, so every optional one is asked about first.
+ACTIVE="$($COMPOSE config --services)"
+on() { grep -qx "$1" <<<"$ACTIVE"; }
+only_on() { local s; for s in "$@"; do if on "$s"; then echo "$s"; fi; done; }
 
-$COMPOSE pull suspicious feeder || $COMPOSE build suspicious feeder          # new image must know the credentials
+$COMPOSE pull $(only_on suspicious feeder) || $COMPOSE build $(only_on suspicious feeder)   # new image must know the credentials
 $COMPOSE stop -t 120 suspicious_celery                                       # warm shutdown: running tasks finish
 $COMPOSE stop suspicious_celery_beat suspicious feeder cortex
-$COMPOSE up -d --force-recreate --no-deps redis_broker redis_cache elasticsearch chromadb chromadb_proxy
-for c in redis_broker redis_cache elasticsearch chromadb_proxy; do bash scripts/health-wait.sh "${P}$c" 240; done
-bash scripts/es-security-bootstrap.sh
-$COMPOSE up -d --no-deps docker_proxy_cortex docker_policy_cortex suspicious suspicious_celery suspicious_celery_beat feeder cortex
+$COMPOSE up -d --force-recreate --no-deps $(only_on redis_broker redis_cache elasticsearch chromadb chromadb_proxy)
+for c in $(only_on redis_broker redis_cache elasticsearch chromadb_proxy); do bash scripts/health-wait.sh "${P}$c" 240; done
+if on elasticsearch; then bash scripts/es-security-bootstrap.sh; fi
+$COMPOSE up -d --no-deps $(only_on docker_proxy_cortex docker_policy_cortex suspicious suspicious_celery suspicious_celery_beat feeder cortex)
 bash scripts/health-wait.sh "${P}suspicious" 180
 bash scripts/db-auth-check.sh

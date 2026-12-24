@@ -10,6 +10,7 @@ DATA_ENV_FILE="$(realpath "${DATA_ENV_FILE:-$(dirname "$ENV_FILE")/.env.data}")"
 COMPOSE="${COMPOSE:-docker compose --env-file $ENV_FILE}"
 set -a; . "$ENV_FILE"; [ -f "$DATA_ENV_FILE" ] && . "$DATA_ENV_FILE"; set +a
 P="$($COMPOSE config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')"
+ACTIVE="$($COMPOSE config --services)"   # a service whose profile is off is not a target
 fail=0
 check() { if eval "$2" >/dev/null 2>&1; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi; }
 
@@ -47,6 +48,7 @@ check "beat on app and data"                 "exactly suspicious_celery_beat sus
 
 py_reach() {  # py_reach service host port
   running "$1" || return 0
+  grep -qx "$2" <<<"$ACTIVE" || return 0
   $COMPOSE exec -T "$1" python3 -c 'import socket,sys; socket.create_connection((sys.argv[1], int(sys.argv[2])), 3)' "$2" "$3"
 }
 for hp in db_suspicious:3306 redis_broker:6379 redis_cache:6379 elasticsearch:9200 rustfs:9000 chromadb:8000 cortex:9001; do

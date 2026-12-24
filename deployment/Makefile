@@ -14,9 +14,9 @@
 
 -include .env
 
-# --profile ai: include ai_inference (AIMailAnalyzer's model server), which the
-# ai_model connector calls; see docker-compose.yml.
-COMPOSE         := docker compose --env-file .env --profile ai
+# Optional services follow COMPOSE_PROFILES in .env; see docker-compose.yml.
+# No --profile here: it would replace that list.
+COMPOSE         := docker compose --env-file .env
 SCRIPTS         := ./scripts
 
 BACKUP_DIR      := ./backups
@@ -182,6 +182,7 @@ upgrade: deploy
 
 ## Start all services (no pull or migration)
 up: check-secrets
+	@bash $(SCRIPTS)/check-profiles.sh .env
 	$(call require_script,$(SCRIPTS)/check-mounts.sh)
 	$(call require_script,$(SCRIPTS)/check-network.sh)
 	$(call require_script,$(SCRIPTS)/replace-tls.sh)
@@ -192,8 +193,9 @@ up: check-secrets
 	@$(SCRIPTS)/gen-vault-tls.sh
 	@$(COMPOSE) up -d vault --remove-orphans
 	@$(SCRIPTS)/unseal-vault.sh
-	@$(COMPOSE) up -d elasticsearch
-	@bash $(SCRIPTS)/es-security-bootstrap.sh
+	@if $(COMPOSE) config --services | grep -x elasticsearch >/dev/null; then \
+		$(COMPOSE) up -d elasticsearch && bash $(SCRIPTS)/es-security-bootstrap.sh; \
+	fi
 	@$(COMPOSE) up -d --remove-orphans
 	$(OK) "Services started."
 

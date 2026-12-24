@@ -20,6 +20,8 @@ bash deployment/scripts/gen-service-secrets.sh deployment/.env deployment/.env.d
 
 # Load generated identity (DOMAIN, SVC_PREFIX, COMPOSE_PROJECT_NAME, WEBHOOK_SECRET, MINIO_*).
 set -a; . deployment/.env; set +a
+# The smoke run drives the whole chain. The shell value wins over the .env one.
+export COMPOSE_PROFILES=cortex,search,chromadb,feeder
 # Isolated external network per run (compose declares it external).
 export NETWORK_NAME="${COMPOSE_PROJECT_NAME}_net"
 # Include the override so the private thalesgroup-cert images (suspicious,

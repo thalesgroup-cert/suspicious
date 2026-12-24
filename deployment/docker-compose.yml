@@ -3,6 +3,9 @@
 # Main composition file.  Override with docker-compose.override.yml for
 # local dev (build instead of image, debug ports, etc.).
 #
+# The platform starts alone; the rest are profiles, chosen with COMPOSE_PROFILES in .env:
+#   cortex, search (Elasticsearch), chromadb, ai, feeder.
+#
 # Usage:
 #   docker compose up -d
 #   docker compose up -d suspicious suspicious_ui   # rolling restart
@@ -25,8 +28,10 @@ services:
         condition: service_healthy
       cortex:
         condition: service_started   # R2: decoupled — circuit breaker handles unavailability at call time
+        required: false
       chromadb_proxy:
         condition: service_healthy
+        required: false
       redis_cache:
         condition: service_healthy
     healthcheck:
@@ -103,6 +108,7 @@ services:
       start_period: 30s
 
   elasticsearch:
+    profiles: ["cortex", "search"]
     extends:
       file: compose_databases.yaml
       service: elasticsearch
@@ -132,6 +138,7 @@ services:
       start_period: 30s
 
   chromadb:
+    profiles: ["chromadb"]
     extends:
       file: compose_databases.yaml
       service: chromadb
@@ -139,6 +146,7 @@ services:
     container_name: ${SVC_PREFIX:-}chromadb
 
   chromadb_proxy:
+    profiles: ["chromadb"]
     extends:
       file: compose_databases.yaml
       service: chromadb_proxy
@@ -165,6 +173,7 @@ services:
   # ── Analyzers ─────────────────────────────────────────────────────────────
 
   cortex:
+    profiles: ["cortex"]
     extends:
       file: compose_apps.yaml
       service: cortex
@@ -182,10 +191,8 @@ services:
       retries: 10
       start_period: 60s
 
-  # AIMailAnalyzer's persistent model server. Behind the `ai` profile so a
-  # bare `docker compose up` (e.g. the CI stack, which stubs Cortex) does not
-  # build/pull the torch image; the Makefile enables the profile for every
-  # `make` target. Plain compose users: `docker compose --profile ai up -d`.
+  # AIMailAnalyzer's persistent model server, behind the `ai` profile: the
+  # torch image is only built when COMPOSE_PROFILES lists it.
   ai_inference:
     profiles: ["ai"]
     extends:
@@ -197,6 +204,7 @@ services:
   # ── Email feeder ──────────────────────────────────────────────────────────
 
   feeder:
+    profiles: ["feeder"]
     extends:
       file: compose_apps.yaml
       service: feeder
@@ -222,6 +230,7 @@ services:
     container_name: ${SVC_PREFIX:-}vault
 
   docker_proxy_cortex:
+    profiles: ["cortex"]
     extends:
       file: compose_apps.yaml
       service: docker_proxy_cortex
@@ -229,6 +238,7 @@ services:
     container_name: ${SVC_PREFIX:-}docker_proxy_cortex
 
   docker_policy_cortex:
+    profiles: ["cortex"]
     extends:
       file: compose_apps.yaml
       service: docker_policy_cortex
