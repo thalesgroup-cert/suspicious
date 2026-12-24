@@ -6,6 +6,8 @@ import time
 
 import requests
 
+from settings.allow_lists import normalise_ip
+
 TIMEOUT = 10  # seconds. ponytail: per read, not for the whole answer; the task's own time limit bounds the rest
 LIMIT = 1000  # attributes of one answer
 OLD = 365 * 86400
@@ -19,28 +21,32 @@ class Refused(Exception):
 
 def lookup(values: list[str], config: dict) -> tuple[dict[str, list[tuple[str, bool]]], bool]:
     """Each asked value (lower case) that another source flagged, with (event number, not updated for a year) pairs,
-    and whether the answer may miss some: it was cut, or it holds a match that is none of the values."""
+    and whether the answer may miss some: it was cut, or it holds a row that cannot be judged."""
     answer = requests.post(
         config["url"].rstrip("/") + "/attributes/restSearch",
-        json={"returnFormat": "json", "value": values, "to_ids": 1, "enforceWarninglist": True, "limit": LIMIT},
+        # warninglisted rows are dropped here: with enforceWarninglist MISP cuts at the limit first, then drops them,
+        # so a cut answer would look whole
+        json={"returnFormat": "json", "value": [normalise_ip(v) for v in values], "to_ids": 1, "includeWarninglistHits": True, "limit": LIMIT},
         headers={"Authorization": config["api_key"], "Accept": "application/json"},
-        timeout=TIMEOUT, verify=bool(config.get("ssl_verify", False)),
+        timeout=TIMEOUT, verify=bool(config.get("ssl_verify", True)),
         allow_redirects=False,  # the key goes to the configured address only
     )
     if answer.status_code != 200:
         raise Refused(answer.status_code)
     attributes = answer.json()["response"]["Attribute"]
-    asked = {v.lower() for v in values}
+    asked = {normalise_ip(v).lower(): v.lower() for v in values}
     found: dict[str, list[tuple[str, bool]]] = {}
     incomplete = len(attributes) >= LIMIT
     for attribute in attributes:
-        event = attribute.get("Event") or {}
-        if _OWN.fullmatch(str(event.get("info", "")).strip()):
+        name = str((attribute.get("Event") or {}).get("info", "")).strip()
+        if _OWN.fullmatch(name) or attribute.get("warnings"):
             continue
-        whole = str(attribute["value"]).lower()
-        matched = asked & {whole, *whole.split("|")}  # "filename|sha256" matches on either side
-        if not matched:
+        whole = str(attribute["value"])
+        # "filename|sha256" matches on either side; MISP writes an IPv6 address in its short form
+        matched = {asked[p] for p in (normalise_ip(x).lower() for x in (whole, *whole.split("|"))) if p in asked}
+        if not name or not matched:  # without its event's name it may be one of ours
             incomplete = True
+            continue
         old = time.time() - int(attribute.get("timestamp") or 0) > OLD
         for value in matched:
             found.setdefault(value, []).append((str(int(attribute["event_id"])), old))

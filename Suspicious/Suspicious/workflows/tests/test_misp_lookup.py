@@ -13,6 +13,7 @@ from settings.models import AllowListDomain, AllowListFile
 
 from workflows.checks import CHECKS, DONE, FAILED, NO_DATA, NOTHING, SKIPPED
 from workflows.material import from_bytes
+from workflows.misp_lookup import lookup
 
 from . import mails
 
@@ -56,7 +57,8 @@ class MispLookupTests(TestCase):
         (url,), kwargs = post.call_args
         self.assertEqual(url, "https://misp.meridiangroup.example/attributes/restSearch")
         self.assertIn(LINK, kwargs["json"]["value"])
-        self.assertEqual((kwargs["json"]["to_ids"], kwargs["json"]["enforceWarninglist"]), (1, True))
+        self.assertEqual((kwargs["json"]["to_ids"], kwargs["json"]["includeWarninglistHits"]), (1, True))
+        self.assertNotIn("enforceWarninglist", kwargs["json"])  # MISP would cut first and drop rows after
         self.assertEqual((kwargs["timeout"], kwargs["allow_redirects"], kwargs["verify"]), (10, False, True))
         self.assertFalse(any("meridiangroup" in v for v in kwargs["json"]["value"]))  # our own domain is not asked
 
@@ -126,3 +128,53 @@ class MispLookupTests(TestCase):
     def test_a_match_that_is_no_asked_value_is_not_read_as_not_listed(self):
         results, _ = run(mail(), [attribute("10.0.0.0/8")])
         self.assertEqual({r.status for r in results}, {FAILED})
+
+    def test_the_host_of_a_link_is_asked_and_its_hit_is_the_links(self):
+        results, post = run(mail(), [attribute("login.bad-site.example.com")])
+        self.assertIn("login.bad-site.example.com", post.call_args.kwargs["json"]["value"])
+        self.assertEqual([(r.item.type, r.outputs["hits"]) for r in hit(results)], [("link", 1)])
+        results, _ = run(mail("Go to http://203.0.113.9/x now"), [attribute("203.0.113.9")])
+        self.assertEqual([r.item.type for r in hit(results)], ["link"])
+
+    def test_a_warninglisted_row_does_not_count_and_the_answer_stays_cut(self):
+        warned = attribute(LINK) | {"warnings": [{"warninglist_id": "1"}]}
+        results, _ = run(mail(), [warned])
+        self.assertEqual({r.status for r in results}, {NO_DATA})
+        results, _ = run(mail(), [warned] + [attribute(LINK, "Email Analysis - Case 1")] * 999)
+        self.assertEqual({r.status for r in results}, {FAILED})
+
+    def test_a_wildcard_value_is_not_sent(self):
+        results, post = run(mail("Open https://login.bad-site.example.com/% today"))
+        self.assertFalse([v for v in post.call_args.kwargs["json"]["value"] if v.endswith("%")])
+        self.assertIn(FAILED, [r.status for r in results if r.item and r.item.type == "link"])
+
+    def test_tls_is_verified_unless_turned_off(self):
+        _, post = run(mail(), config={"url": "https://misp.example.com", "api_key": "k"})
+        self.assertIs(post.call_args.kwargs["verify"], True)
+
+    def test_a_row_without_its_event_name_is_not_another_source(self):
+        row = attribute(LINK)
+        del row["Event"]
+        results, _ = run(mail(), [row])
+        self.assertEqual({r.status for r in results}, {FAILED})
+
+    def test_ipv6_is_sent_and_matched_in_the_short_form(self):
+        long = "2001:DB8:0:0:0:0:0:1"
+        answer = mock.Mock(status_code=200)
+        answer.json.return_value = {"response": {"Attribute": [attribute("2001:db8::1")]}}
+        with mock.patch("workflows.misp_lookup.requests.post", return_value=answer) as post:
+            found, incomplete = lookup([long], CONFIG)
+        self.assertEqual(post.call_args.kwargs["json"]["value"], ["2001:db8::1"])
+        self.assertEqual((list(found), incomplete), ([long.lower()], False))
+
+    def test_an_attachment_is_found_by_any_of_its_hashes(self):
+        msg = mails._message(body="see attached")
+        msg.add_attachment(b"payload", maintype="application", subtype="octet-stream", filename="a.bin")
+        for algorithm in ("md5", "sha1"):
+            digest = hashlib.new(algorithm, b"payload").hexdigest()
+            results, _ = run(msg.as_bytes(), [attribute(f"a.bin|{digest}")])
+            self.assertEqual([r.item.label for r in hit(results)], ["attachment 1"], algorithm)
+
+    def test_links_past_the_cap_are_said(self):
+        results, _ = run(mail(" ".join(f"https://bad-site.example.com/{n}" for n in range(30))))
+        self.assertIn("not asked", " ".join(r.detail for r in results if r.status == FAILED))

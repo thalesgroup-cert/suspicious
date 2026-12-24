@@ -539,17 +539,30 @@ def _reputation(m: Material) -> list[CheckResult]:
     return results
 
 
-def _misp_values(m: Material) -> tuple[list[tuple[Item, str]], int]:
-    """The values to ask MISP about, with the item each belongs to, and how many attachments could not be read.
-    Our own domains and allow-listed values are not sent."""
+def _is_ip(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    return True
+
+
+def _misp_values(m: Material) -> tuple[list[tuple[Item, list[str]]], int]:
+    """Each item with the values to ask MISP about, and how many attachments could not be read. A link is asked with
+    its host, which the items drop. Our own domains and allow-listed values are not sent."""
     company, asked = mat.company_domains(), []
     for item in m.items:
         value = mat.value(item)
-        if item.type in ("link", "domain", "ip"):
-            if not _listed("url" if item.type == "link" else item.type, value, company):
-                asked.append((item, value))
+        if item.type == "link":
+            if not _listed("url", value, company):
+                host = mat.host_of(item)
+                kind = "ip" if _is_ip(host) else "domain"
+                asked.append((item, [value] + ([host] if host and not _listed(kind, host, company) else [])))
+        elif item.type in ("domain", "ip"):
+            if not _listed(item.type, value, company):
+                asked.append((item, [value]))
         elif item.type == "hash":
-            asked.append((item, value))
+            asked.append((item, [value]))
     n, unreadable = 0, 0
     parts = attachments(m.msg)
     for part in parts:
@@ -564,13 +577,14 @@ def _misp_values(m: Material) -> tuple[list[tuple[Item, str]], int]:
             unreadable += 1
             continue
         n += 1  # numbered as in the attachment check
-        if data:
-            asked.append((Item("attachment", f"attachment {n}"), hashlib.sha256(data).hexdigest()))
+        if data:  # feeds often hold only the older hashes
+            asked.append((Item("attachment", f"attachment {n}"),
+                          [hashlib.new(a, data, usedforsecurity=False).hexdigest() for a in ("sha256", "sha1", "md5")]))
     unreadable += len(parts) >= MAX_ATTACHMENTS
-    hashes = [v for i, v in asked if i.type in ("hash", "attachment")]
+    hashes = [v for i, values in asked if i.type in ("hash", "attachment") for v in values]
     listed = {h.lower() for h in AllowListFile.objects.filter(linked_file_hash__value__in=hashes)
               .values_list("linked_file_hash__value", flat=True)}
-    return [(i, v) for i, v in asked if v.lower() not in listed], unreadable
+    return [(i, values) for i, values in asked if not listed & {v.lower() for v in values}], unreadable
 
 
 def _misp(m: Material) -> list[CheckResult]:
@@ -581,15 +595,23 @@ def _misp(m: Material) -> list[CheckResult]:
         return [CheckResult(FAILED, detail=m.items_error)]
     asked, unreadable = _misp_values(m)
     failed = [CheckResult(FAILED, detail=f"{unreadable} attachments could not be read")] if unreadable else []
+    if past := sum(m.left_out.values()):
+        failed.append(CheckResult(FAILED, detail=f"{past} links and domains past the limit were not asked"))
     if not asked:
         return failed or [CheckResult(NOTHING)]
-    found, incomplete = lookup(sorted({value for _, value in asked}), config)
+    # MISP reads a % at either end of a value as a wildcard: a link could fill the answer and hide another hit
+    wild = {v for _, values in asked for v in values if v.startswith("%") or v.endswith("%")}
+    send = sorted({v for _, values in asked for v in values} - wild)
+    found, incomplete = lookup(send, config) if send else ({}, False)
     results = []
-    for item, value in asked:
-        hits = found.get(value.lower())
+    for item, values in asked:
+        hits = [h for v in values for h in found.get(v.lower(), ())]
         if not hits:
-            results.append(CheckResult(FAILED, item=item, detail="MISP answered in part") if incomplete
-                           else CheckResult(NO_DATA, item=item))
+            if incomplete or wild.intersection(values):
+                detail = "MISP answered in part" if incomplete else "not asked: MISP reads % as a wildcard"
+                results.append(CheckResult(FAILED, item=item, detail=detail))
+            else:
+                results.append(CheckResult(NO_DATA, item=item))
             continue
         events = sorted({event for event, _ in hits}, key=int)
         old = all(is_old for _, is_old in hits)
