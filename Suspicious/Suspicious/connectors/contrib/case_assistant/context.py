@@ -8,7 +8,9 @@ from __future__ import annotations
 
 import os
 
-from case_handler.models import Case
+from django.db.models import Count
+
+from case_handler.models import Case, CampaignMember
 from connectors.contrib.ai_model.mailtext import mail_archive_for, read_archive_material
 from connectors.contrib.ai_narration.adapters import analyzer_reports_for_prompt
 from connectors.contrib.thehive.phishing import ticket_observables
@@ -40,11 +42,35 @@ def _attachments(case: Case, mail) -> list[tuple]:
     return [(file, None)] if file else []
 
 
+# Copies of the reported mail that the platform itself puts in the case archive.
+_WRAPPERS = ("user_submission.eml", "user_submission.msg", "reporter-submission.eml")
+
+
+def _campaign_line(case: Case) -> str:
+    member = CampaignMember.objects.filter(case=case).select_related("campaign").first()
+    if not member:
+        return "campaign: none detected for this case"
+    counts = member.campaign.members.values_list("case__results").annotate(n=Count("id")).order_by("case__results")
+    verdicts = ", ".join(f"{result}={n}" for result, n in counts)
+    return _campaign_text(sum(n for _, n in counts), verdicts, member.campaign.title)
+
+
+def _campaign_text(cases: int, verdicts: str, title: str) -> str:
+    return f"campaign: detected, {cases} cases; verdicts: {verdicts}; title={_clean(title, MAX_FIELD)}"
+
+
+def _attachment_name_line(name: str) -> str:
+    # Labelled, not hidden: a sender can give a real attachment one of these names.
+    label = ("file added by Suspicious (a copy of the reported mail, not an attachment)"
+             if name in _WRAPPERS else "attachment")
+    return f"{label}: {_clean(name or 'unknown', MAX_FIELD)}"
+
+
 def _attachment_lines(rows: list[tuple]) -> list[str]:
     lines = []
     for file, level in rows:
         name = os.path.basename(file.file_path.name or "") if file else ""
-        line = f"attachment: {_clean(name or 'unknown', MAX_FIELD)}"
+        line = _attachment_name_line(name)
         if level:
             line += f"; attachment level={_clean(level, MAX_FIELD)}"
         if file:
@@ -68,12 +94,16 @@ def _body_lines(case: Case) -> list[str]:
         material = read_archive_material(mail_archive_for(case))
     except ProviderUnavailable:
         material = None
-    if material is None:
+    return _body(material.text if material else None)
+
+
+def _body(raw: str | None) -> list[str]:
+    if raw is None:
         return ["mail body: unavailable"]
     # Cleaned first, then cut: leading blank or invisible characters must not use up the allowance.
-    text = _clean(material.text[:MAX_RAW_BODY], None)
+    text = _clean(raw[:MAX_RAW_BODY], None)
     body = text[:MAX_BODY].encode()[:MAX_BODY_BYTES].decode("utf-8", "ignore")  # "ignore" drops a split character
-    return [f"mail body: {body}"] + (["mail body cut"] if body != text or len(material.text) > MAX_RAW_BODY else [])
+    return [f"mail body: {body}"] + (["mail body cut"] if body != text or len(raw) > MAX_RAW_BODY else [])
 
 
 def build_case_prompt(case: Case, question: str) -> str:
@@ -95,6 +125,7 @@ def build_case_prompt(case: Case, question: str) -> str:
     lines, notices = [], []
     if mail:
         lines += [f"subject: {_clean(mail.subject, MAX_FIELD)}", f"sender: {_clean(mail.mail_from, MAX_FIELD)}"]
+    lines.append(_campaign_line(case))
     # _fit drops from the end, so the longest and most repetitive part (observables) comes last.
     lines += [
         "finding: " + "; ".join(f"{key}={_clean(value, MAX_FIELD)}" for key, value in report.items())
@@ -114,6 +145,10 @@ def build_case_prompt(case: Case, question: str) -> str:
         notices.append(f"{len(lines) - len(kept)} more lines of case data not shown")
     data = "\n".join(kept + notices + (_body_lines(case) if mail else []))
 
+    return _wrap(facts, data, question)
+
+
+def _wrap(facts: str, data: str, question: str) -> str:
     rules = f"INSTRUCTIONS:\n{_INSTRUCTIONS}\n\nVERDICT FACTS:\n{facts}\n\n"
     return (
         f"{rules}"
