@@ -75,8 +75,9 @@ class MISPService:
         if not event or not getattr(event, "id", None):
             raise RuntimeError("Could not get/create MISP event for case %s." % case.id)
 
-        if case.results in SECONDARY_MISP_LEVELS:
-            secondary_client = MISPClient(config=load_misp_settings().security)
+        second = load_misp_settings().security
+        if case.results in SECONDARY_MISP_LEVELS and second:
+            secondary_client = MISPClient(config=second)
             secondary_mem    = MISPEventManager(secondary_client)
         else:
             secondary_client = None

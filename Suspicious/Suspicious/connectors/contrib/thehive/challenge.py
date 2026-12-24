@@ -92,8 +92,8 @@ class ChallengeToTheHiveService:
         return self.config.get("email", {})
 
     def _smtp_cfg(self) -> dict:
-        mail_cfg = self._mail_cfg()
-        return self.config.get("smtp", self.config.get("mail", mail_cfg))
+        from settings.config import get_section
+        return get_section("email.smtp")
 
     # ── context ────────────────────────────────────────────────────────────
 
@@ -111,7 +111,8 @@ class ChallengeToTheHiveService:
         ]
 
     def _build_case_context(self, mail) -> dict:
-        mail = _refetch_mail_with_prefetch(mail)
+        """``mail`` is None for a file, URL, IP or hash case."""
+        mail = mail and _refetch_mail_with_prefetch(mail)
 
         artifacts = [
             {
@@ -119,12 +120,12 @@ class ChallengeToTheHiveService:
                 "score":      a.artifact_score,
                 "confidence": a.artifact_confidence,
             }
-            for a in mail.mail_artifacts.all()
+            for a in (mail.mail_artifacts.all() if mail else [])
         ]
 
         attachments = [
             a.file.file_path.name
-            for a in mail.mail_attachments.all()
+            for a in (mail.mail_attachments.all() if mail else [])
         ]
 
         return {
@@ -149,7 +150,6 @@ class ChallengeToTheHiveService:
 
         return {
             "subject":        self.subject,
-            "recipient_name": self.recipient,
             "company":        mail_cfg.get("content", {}).get("team_name"),
             "global_team":    mail_cfg.get("content", {}).get("global_domain"),
             "logos":          mail_cfg.get("logos", {}),
@@ -177,27 +177,14 @@ class ChallengeToTheHiveService:
     # ── send ───────────────────────────────────────────────────────────────
 
     def send(self) -> None:
-        html     = self.template.render(self._context())
-        smtp_cfg = self._smtp_cfg()
-        sender   = smtp_cfg.get("username") or smtp_cfg.get("from", "")
-
-        service = SendMailService(
-            host=smtp_cfg["server"],
-            port=smtp_cfg["port"],
-            login=smtp_cfg.get("username", ""),
-            password=smtp_cfg.get("password", ""),
+        smtp = self._smtp_cfg()
+        SendMailService.send_html(
+            smtp,
+            sender=smtp.get("username") or smtp.get("from", ""),
+            recipient=self.recipient,
+            subject=self.subject,
+            html=self.template.render(self._context()),
         )
-        service.connect()
-        try:
-            if smtp_cfg.get("password"):
-                service.start_tls()
-                service.login()
-            service.publish_email(
-                subject=self.subject, sender=sender,
-                recipient=self.recipient, html=html,
-            )
-        finally:
-            service.close()
 
     # ── TheHive ────────────────────────────────────────────────────────────
 

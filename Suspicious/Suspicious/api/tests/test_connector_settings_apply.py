@@ -56,6 +56,26 @@ class SavedSettingsTests(TestCase):
         self.assertEqual(section["instances"]["primary"]["ssl_ca_certs"], "/ca")
         self.assertNotIn("api_key", RuntimeConfig.objects.get(key="integrations.misp").value["instances"]["primary"])
 
+    def test_a_cleared_second_misp_is_skipped_instead_of_breaking_the_push(self):
+        from connectors.contrib.misp.config_loader import load_misp_settings
+        for secondary in ({"url": ""}, None):
+            with mock.patch("api.views.connectors.set_secret"):
+                r = self.client.put("/api/connectors/misp/config/", {"instances": {
+                    "primary": {"url": "https://new.example"}, "secondary": secondary}}, format="json")
+            self.assertEqual(r.status_code, 200, r.content)
+            loaded = load_misp_settings()
+            self.assertIsNone(loaded.security, secondary)
+            self.assertIn("new.example", str(loaded.suspicious.url))
+
+    def test_a_secret_from_the_settings_file_is_never_written_to_the_database(self):
+        def from_file(key, default=None):
+            return {"host": "chroma", "token": "s3cret"} if key == "integrations.chromadb" else default
+
+        with mock.patch("settings.config.settings_get", side_effect=from_file):
+            r = self.client.put("/api/connectors/chromadb/config/", {}, format="json")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(RuntimeConfig.objects.get(key="integrations.chromadb").value, {"host": "chroma"})
+
 
 class SwitchTests(TestCase):
     def setUp(self):

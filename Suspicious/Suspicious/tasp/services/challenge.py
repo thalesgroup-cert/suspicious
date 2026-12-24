@@ -118,8 +118,17 @@ class CaseChallengeService:
             self.logger.info("Challenge notification to TheHive queued for case ID %s", self.case.id)
         else:
             cert_users = User.objects.filter(groups__name="CERT", is_active=True).exclude(email="")
+            failure, told = None, False
             for cert_user in cert_users:
-                ChallengeToTheHiveService(self.case, cert_user, mail_header).send()
+                try:
+                    ChallengeToTheHiveService(self.case, cert_user.email, mail_header).send()
+                    told = True
+                except Exception as exc:  # noqa: BLE001 - one bad address must not stop the others
+                    failure = exc
+                    self.logger.error("Challenge mail for case ID %s failed for user %s: %s",
+                                      self.case.id, cert_user.pk, type(exc).__name__)
+            if failure and not told:
+                raise failure
 
 
 HYPERCARE_REASON = "Hypercare: the reporter is on the hypercare list."

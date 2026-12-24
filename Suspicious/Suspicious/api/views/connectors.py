@@ -28,6 +28,7 @@ from connectors.base import URL_ERROR, PROVIDER_KIND_ANALYSIS, HealthStatus, _do
 from connectors.delivery import get_state
 from connectors.models import ConnectorDelivery, ConnectorState
 from connectors.registry import registry
+from settings.management.commands.seed_config import _strip_secrets as strip_file_secrets
 from settings.config import SECRET_FIELDS, get_config, get_section, invalidate_cache
 from suspicious._config_common import settings_get
 from suspicious.secrets import SecretStoreUnavailable, get_secret, set_secret, ui_overrides
@@ -327,6 +328,8 @@ class ConnectorConfigView(APIView):
         key = f"integrations.{name}"
         saved = get_config(key)
         non_secret = _strip_secret_leaves(_merged(saved if isinstance(saved, dict) else {}, payload), schema)
+        # ``saved`` may come from settings.json, which also holds secrets no schema declares.
+        non_secret = strip_file_secrets(key, non_secret)
         RuntimeConfig.objects.update_or_create(
             scope="backend", key=key, defaults={"value": non_secret}
         )
