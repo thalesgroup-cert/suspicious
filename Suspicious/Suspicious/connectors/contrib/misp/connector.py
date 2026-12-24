@@ -26,14 +26,14 @@ class MISPConnector(Connector):
         author="Thales CERT",
         category="Threat Intelligence",
         description="Push finalised cases (mail object, artifacts, IOCs) to MISP; "
-                    "Suspicious/Dangerous verdicts also feed the secondary monthly event.",
+                    "Suspicious/Dangerous verdicts are also copied to the second MISP's monthly event.",
         config_schema=(
             ConfigField("instances.primary.url", "url", required=True,
-                        help="Primary MISP instance URL"),
+                        help="First MISP: every finished case, one event each, your organisation only"),
             ConfigField("instances.primary.api_key", "secret", required=True),
             ConfigField("instances.primary.ssl_verify", "bool", default=True),
             ConfigField("instances.secondary.url", "url",
-                        help="Secondary (security) MISP for monthly campaign events"),
+                        help="Optional second MISP: Suspicious and Dangerous only, one monthly event set to all communities"),
             ConfigField("instances.secondary.api_key", "secret"),
             ConfigField("instances.secondary.ssl_verify", "bool", default=True),
         ),
