@@ -46,22 +46,6 @@ export function prettyResult(result?: SubmissionResult) {
   }
 }
 
-export function withinDates(rowIso: string, from?: string, to?: string) {
-  if (!from && !to) return true;
-  const t = new Date(rowIso).getTime();
-  if (Number.isNaN(t)) return true;
-
-  if (from) {
-    const f = new Date(from + "T00:00:00").getTime();
-    if (!Number.isNaN(f) && t < f) return false;
-  }
-  if (to) {
-    const tt = new Date(to + "T23:59:59").getTime();
-    if (!Number.isNaN(tt) && t > tt) return false;
-  }
-  return true;
-}
-
 export function toBackendOrdering(
   sort: "date_desc" | "date_asc" | "id_desc" | "id_asc"
 ): SubmissionOrdering {

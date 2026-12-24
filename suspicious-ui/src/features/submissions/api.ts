@@ -175,6 +175,11 @@ type ListSubmissionsParams = {
   page?: number;
   page_size?: number;
   search?: string;
+  status?: SubmissionStatus;
+  type?: SubmissionType;
+  result?: SubmissionResult;
+  from_date?: string;
+  to_date?: string;
 };
 
 export async function listSubmissions(

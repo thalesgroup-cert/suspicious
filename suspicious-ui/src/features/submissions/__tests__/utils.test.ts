@@ -13,7 +13,6 @@ import {
   readStatus,
   readType,
   toBackendOrdering,
-  withinDates,
 } from "@/features/submissions/utils";
 
 const report = (over: Partial<SubmissionAnalyzerReport>) =>
@@ -120,15 +119,6 @@ describe("prettySummary", () => {
     expect(prettySummary({ summary: "done" })).toBe("done");
     expect(prettySummary({ verdict: "clean" })).toBe("clean");
     expect(prettySummary({ unrelated: 1 })).toBeNull();
-  });
-});
-
-describe("withinDates", () => {
-  it("is inclusive of the day bounds and true when unbounded", () => {
-    expect(withinDates("2026-06-10T12:00:00Z")).toBe(true);
-    expect(withinDates("2026-06-10T12:00:00", "2026-06-01", "2026-06-30")).toBe(true);
-    expect(withinDates("2026-07-10T12:00:00", "2026-06-01", "2026-06-30")).toBe(false);
-    expect(withinDates("2026-05-10T12:00:00", "2026-06-01")).toBe(false);
   });
 });
 
