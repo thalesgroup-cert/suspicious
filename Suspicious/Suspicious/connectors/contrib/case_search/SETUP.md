@@ -4,14 +4,13 @@ Elasticsearch. It makes the case search box fast. Without it the search still wo
 
 ## Get it
 
-The compose stack includes it. From the `deployment` folder:
+The compose stack includes it, as the `search` profile (Elasticsearch). Add `search` to `COMPOSE_PROFILES` in `deployment/.env`, then from the `deployment` folder:
 
 ```
-docker compose --env-file .env up -d elasticsearch
-bash scripts/es-security-bootstrap.sh
+make up
 ```
 
-The second command creates the service account `suspicious_app`.
+It also creates the service account `suspicious_app`. Without this connector, case search uses the database.
 
 ## Settings
 

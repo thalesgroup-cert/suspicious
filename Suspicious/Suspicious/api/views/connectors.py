@@ -26,6 +26,7 @@ from api.serializers.connectors import (
 from common.http_client import breaker_state
 from connectors.base import URL_ERROR, PROVIDER_KIND_ANALYSIS, HealthStatus, _dotted_get, url_errors
 from connectors.delivery import get_state
+from connectors.engines import enabled_engines
 from connectors.models import ConnectorDelivery, ConnectorState
 from connectors.registry import registry
 from settings import page_values
@@ -136,6 +137,7 @@ class EnabledConnectorsView(APIView):
     def get(self, request):
         return Response({
             "enabled": [n for n in registry.names() if get_state(n).enabled],
+            "analysis_engine": bool(enabled_engines()),
         })
 
 

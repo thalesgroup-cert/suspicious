@@ -54,6 +54,13 @@ describe("SubmitPage", () => {
     mockApiGet.mockResolvedValue({ data: "suspicious@corp.test" } as never);
   });
 
+  it("tells an admin when no analysis engine is enabled", async () => {
+    mockGetMe.mockResolvedValue({ ...mockMe, permissions: ["manage_settings"] } as never);
+    mockApiGet.mockResolvedValue({ data: { analysis_engine: false } } as never);
+    renderSubmit();
+    expect(await screen.findByText(/submissions are not analysed/)).toBeInTheDocument();
+  });
+
   describe("mode selector", () => {
     const group = async () => screen.findByRole("group", { name: "Submission type" });
     const dropzone = () => screen.queryByText("Drag and drop or click to browse");

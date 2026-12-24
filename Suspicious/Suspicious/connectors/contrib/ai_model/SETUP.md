@@ -4,10 +4,11 @@ The AI inference server (`ai_inference`) with its model files. It classifies the
 
 ## Get it
 
-From the `deployment` folder. Set `AI_INFERENCE_TOKEN` in `.env` first (`openssl rand -hex 24`).
+From the `deployment` folder. Set `AI_INFERENCE_TOKEN` in `.env` first (`openssl rand -hex 24`), and add `ai` to `COMPOSE_PROFILES` in the same file.
 
 ```
-docker compose --env-file .env --profile ai up -d --build ai_inference
+make build
+make up
 ```
 
 The model files and the full setup are described in `docs/getting-started/ai-inference.md`.

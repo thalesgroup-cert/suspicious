@@ -36,6 +36,7 @@ import { useDropzone } from "react-dropzone";
 import { useSnackbar } from "notistack";
 import { useNavigate } from "react-router";
 
+import { NoEngineNotice } from "@/features/settings/components/NoEngineNotice";
 import { env } from "@/lib/runtimeEnv";
 import { getMe, type Me } from "@/api/auth";
 
@@ -294,6 +295,7 @@ export default function SubmitPage() {
     >
     <Container data-tour="submit-form" maxWidth="lg" sx={{ py: { xs: 2.5, md: 3.5 }, pb: 8 }}>
       <Stack spacing={2}>
+        <NoEngineNotice />
         <SoftCard>
           <CardContent sx={{ p: { xs: 2.25, md: 3 } }}>
             <Stack spacing={2}>

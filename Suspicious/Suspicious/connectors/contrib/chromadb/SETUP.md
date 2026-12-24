@@ -4,10 +4,10 @@ ChromaDB, the store of mail similarity used by campaign detection. This connecto
 
 ## Get it
 
-The compose stack includes it. From the `deployment` folder, with `CHROMA_TOKEN` set in `.env`:
+The compose stack includes it, as the `chromadb` profile. With `CHROMA_TOKEN` set, add `chromadb` to `COMPOSE_PROFILES` in `deployment/.env`, then from the `deployment` folder:
 
 ```
-docker compose --env-file .env up -d chromadb chromadb_proxy
+make up
 ```
 
 ## Settings

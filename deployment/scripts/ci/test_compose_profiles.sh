@@ -31,4 +31,10 @@ printf 'COMPOSE_PROFILES=\n' >> "$tmp/old.env"
 eq "an empty line is a choice" "rc=0" "$(guard "$tmp/old.env" | tail -n1)"
 # `--profile` on a command line replaces COMPOSE_PROFILES, so no script may pass it.
 eq "no script passes --profile ai" "" "$(grep -l -- '--profile ai' Makefile scripts/*.sh install.py 2>/dev/null | tr '\n' ' ')"
+# A connector guide names only profiles that exist.
+guides="../Suspicious/Suspicious/connectors/contrib/*/SETUP.md"
+known=" $(grep -ho 'profiles: \[[^]]*\]' docker-compose.yml compose_*.yaml | grep -o '"[a-z_]*"' | tr -d '"' | sort -u | tr '\n' ' ')"
+named=$(grep -ho '[Aa]dd `[a-z_]*` to `COMPOSE_PROFILES`\|the `[a-z_]*` profile' $guides | cut -d'`' -f2 | sort -u)
+eq "the guides name profiles" "ai chromadb cortex search " "$(tr '\n' ' ' <<<"$named")"
+eq "every profile a guide names exists" "" "$(for p in $named; do grep -q " $p " <<<"$known" || echo -n "$p "; done)"
 exit $fail

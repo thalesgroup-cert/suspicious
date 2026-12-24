@@ -164,26 +164,25 @@ The two values must be identical. A mismatch shows as `rejected the token (HTTP 
 
 ### 4.3 Build and start
 
-The Makefile sets `COMPOSE := docker compose --env-file .env --profile ai`, so every `make` target
-includes the `ai` profile:
+The server is the `ai` compose profile. Add `ai` to `COMPOSE_PROFILES` in `deployment/.env`, for
+example `COMPOSE_PROFILES=cortex,ai`, then:
 
 ```bash
 cd deployment
-make build     # builds all local images, including aimailanalyzer-inference
-make up        # starts everything, including ai_inference
+make build     # builds the local images, including aimailanalyzer-inference
+make up        # starts the platform and the profiles you listed
 ```
 
-`make deploy` (alias `make upgrade`) also builds the image (`--profile ai build ai_inference`) and
-starts `ai_inference` before the rolling restart of `suspicious`. With plain compose you must name
-the profile:
+`make deploy` (alias `make upgrade`) also builds the image and starts `ai_inference` before the
+rolling restart of `suspicious` when the profile is listed. Plain compose reads the same line:
 
 ```bash
-docker compose --env-file .env --profile ai up -d --build ai_inference
+docker compose --env-file .env up -d --build ai_inference
 ```
 
-Without `--profile ai`, compose does not start or build the service. That is deliberate (the CI
-stack does not pull the torch image), and it is also the first thing to check when the connector
-reports `unreachable`.
+Without the `ai` profile, `make up` and `docker compose up` do not start or build the service. That
+is deliberate (the torch image is large), and it is also the first thing to check when the connector
+reports `unreachable`. Do not pass `--profile` to `up`: it replaces the list in `.env`.
 
 The build context is `${CUSTOM_ANALYZERS_PATH:-../Analyzers}/AIMailAnalyzer` with
 `inference_server/Dockerfile`. The Dockerfile start period is 120 s, so a fresh container shows
@@ -542,7 +541,7 @@ Celery log. The longer table with more cases is [in the analyzers page](../compo
 | Symptom | Cause | Fix |
 |---|---|---|
 | Every mail case is `Inconclusive`, rule `analysis-incomplete` | `ai_model` is not enabled, or all calls fail | Enable it (5.2); check deliveries |
-| Delivery `inference server unreachable: ...`, health `unreachable: <Error>` | Container not running, started without `--profile ai`, wrong `url`, not on `suspicious_net` | `make status`; start with the profile (4.3); `url` is `http://ai_inference:8090`; run the worker reach test (4.5); `make network-check` |
+| Delivery `inference server unreachable: ...`, health `unreachable: <Error>` | Container not running, `ai` not in `COMPOSE_PROFILES`, wrong `url`, not on `suspicious_net` | `make status`; start with the profile (4.3); `url` is `http://ai_inference:8090`; run the worker reach test (4.5); `make network-check` |
 | `inference server rejected the token (HTTP 401)`, `token rejected (HTTP 401)` | Connector token differs from `AI_INFERENCE_TOKEN` | Align them; recreate the changed side; section 11 rotation |
 | `HTTP 503: token not configured` | `AI_INFERENCE_TOKEN` empty on the server | Set it in `.env`; recreate `ai_inference` |
 | connector error `ValueError: token not configured` | Connector `token` empty | Set it (5.1) |

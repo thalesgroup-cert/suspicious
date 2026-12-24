@@ -34,3 +34,4 @@ step | PASS/FAIL | seen | screenshot
 - [Operations: analyzer health](operations-analyzer-health.md)
 - [Connector setup guides](connector-setup-guides.md)
 - [Saving a connector's settings](connector-config-save.md)
+- [No analysis engine notice](no-engine-notice.md)

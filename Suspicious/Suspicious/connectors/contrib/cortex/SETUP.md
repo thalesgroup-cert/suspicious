@@ -4,18 +4,17 @@ A Cortex server (the analysis engine) with the analyzers you want, and Elasticse
 
 ## Get it
 
-The compose stack includes it. From the `deployment` folder:
+The compose stack includes it, as the `cortex` profile (Cortex, Elasticsearch and the Docker proxies).
 
-First set `CORTEX_PATH` in `deployment/.env` to an absolute path. `make init` writes it into Cortex's `application.conf` and does not rewrite it later.
+First set `CORTEX_PATH` in `deployment/.env` to an absolute path. `make init` writes it into Cortex's `application.conf` and does not rewrite it later. Then add `cortex` to `COMPOSE_PROFILES` in the same file, for example `COMPOSE_PROFILES=cortex`, and from the `deployment` folder:
 
 ```
 make init
-docker compose --env-file .env up -d elasticsearch
-bash scripts/es-security-bootstrap.sh
-docker compose --env-file .env up -d cortex
+make build
+make up
 ```
 
-`make init` also downloads the analyzer catalogues. The script creates the Elasticsearch account Cortex signs in with.
+`make init` also downloads the analyzer catalogues. `make up` creates the Elasticsearch account Cortex signs in with.
 
 A Cortex you host elsewhere also works: use its address below. It must be able to reach Suspicious for its webhook.
 

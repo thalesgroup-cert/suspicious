@@ -118,7 +118,7 @@ docker compose --env-file .env exec suspicious_celery python -c \
   "import urllib.request; print(urllib.request.urlopen('http://ai_inference:8090/v2/health/ready').read())"
 ```
 
-Plain compose users add the profile: `docker compose --profile ai up -d`. Then enable the connector
+The server is the `ai` compose profile: list `ai` in `COMPOSE_PROFILES` in `deployment/.env`. Then enable the connector
 (see [Enabling the connector](#enabling-the-connector)).
 
 ### Troubleshooting "inference does not work"
@@ -881,7 +881,7 @@ recomputed by a promotion or a rollback.
 
 ### Operator runbook
 
-1. **Check the setup.** The connector is enabled, `ai_inference` runs with `--profile ai`, and a
+1. **Check the setup.** The connector is enabled, `ai_inference` runs (`ai` in `COMPOSE_PROFILES`), and a
    candidate with `eligible: true` exists (`GET /api/ai-model/versions/`, or `ai_model_retrain
    --status`). Only one shadow can exist: discard an old one first.
 2. **Start the shadow.** `POST /api/ai-model/shadow/start/` with the `version_id`. Seeding begins

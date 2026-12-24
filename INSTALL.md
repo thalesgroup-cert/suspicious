@@ -202,6 +202,10 @@ cd deployment
 make init
 ```
 
+The platform starts alone. `COMPOSE_PROFILES` in `deployment/.env` adds to it: `cortex`
+(the analyzers), `search` (Elasticsearch), `chromadb`, `ai`, `feeder`. It ships as `cortex`;
+[CONFIG.md, section 1.2a](CONFIG.md#12a-optional-services) lists what each one starts.
+
 `make init` also generates the Redis/Elasticsearch/ChromaDB secrets (`.env`, `.env.data`) before any data store starts. It needs `keytool` (a JDK) and internet access for the Cortex catalogs.
 
 ### 2. Three settings the full stack requires
@@ -285,8 +289,8 @@ and the connector token must be the same value.
 2. Put the same value in `integrations.ai_model.token` (`Suspicious/settings.json`
    or the Settings tile). A mismatch shows as `rejected the token (HTTP 401)`.
 3. Place the model weights in `Analyzers/AIMailAnalyzer/models/` and start the
-   server: `make up` enables the profile; with plain compose use
-   `docker compose --env-file .env --profile ai up -d --build ai_inference`.
+   server: add `ai` to `COMPOSE_PROFILES` in `deployment/.env`, then
+   `make build && make up`.
 4. Enable the connector (Settings, connector gallery, tile `ai_model`).
 
 Full procedure, weights, retraining and troubleshooting:
@@ -365,17 +369,19 @@ make deploy
 
 ## Upgrading an existing instance
 
-`make deploy` pulls, migrates and restarts. Two one-time steps apply to an
+`make deploy` pulls, migrates and restarts. Some one-time steps apply to an
 existing stack:
 
+- **Optional services.** `make up` and `make deploy` stop until `deployment/.env` has a
+  `COMPOSE_PROFILES` line, and print the one that keeps everything you run today:
+  `cortex,search,chromadb,feeder,ai`. Docker Compose 2.20 or newer is required.
 - **Authenticated data services.** `make deploy` stops until `make db-auth-migrate`
   has run (maintenance window of about 2 minutes), see
   [Deploy & Rollback](docs/operations/deploy.md#authenticated-data-services).
 - **AI model.** The Cortex AI analyzer is removed. The `ai_model` connector is
   off by default, so an upgraded instance has no AI vote until you: set
   `AI_INFERENCE_TOKEN` in `deployment/.env`, put the same value in
-  `integrations.ai_model.token`, start `ai_inference` (`--profile ai` with plain
-  compose), enable the connector and set the `chromadb` `collection_name`. Keep
+  `integrations.ai_model.token`, add `ai` to `COMPOSE_PROFILES` to start `ai_inference`, enable the connector and set the `chromadb` `collection_name`. Keep
   `integrations.cortex.analyzers.ai` in `settings.json`. See
   [AI inference, section 10](docs/getting-started/ai-inference.md#10-upgrading-an-existing-instance).
 

@@ -243,5 +243,14 @@ class EnabledConnectorsViewTests(TestCase):
         self.assertIn("thehive", r.json()["enabled"])
         self.assertNotIn("misp", r.json()["enabled"])
 
+    def test_says_whether_an_analysis_engine_is_enabled(self):
+        ConnectorState.objects.update_or_create(name="cortex", defaults={"enabled": False})
+        ConnectorState.objects.update_or_create(name="ai_model", defaults={"enabled": False})
+        c = APIClient()
+        c.force_authenticate(User.objects.create_user("any", password="x"))
+        self.assertFalse(c.get("/api/connectors/enabled/").json()["analysis_engine"])
+        ConnectorState.objects.filter(name="cortex").update(enabled=True)
+        self.assertTrue(c.get("/api/connectors/enabled/").json()["analysis_engine"])
+
     def test_requires_auth(self):
         self.assertIn(APIClient().get("/api/connectors/enabled/").status_code, (401, 403))

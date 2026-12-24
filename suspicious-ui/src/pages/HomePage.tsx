@@ -29,6 +29,7 @@ import {
 import { useNavigate, Link as RouterLink } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "@mui/material/styles";
+import { NoEngineNotice } from "@/features/settings/components/NoEngineNotice";
 import { useThemeMode, type ThemeCapabilities } from "@/styles/ThemeStore";
 import { api } from "@/api/client";
 import { getMe, type Me } from "@/api/auth";
@@ -250,6 +251,11 @@ export default function HomePage() {
             </Button>
           </Stack>
         </Stack>
+
+        {/* the margin only takes room when there is a notice */}
+        <Box sx={{ "& > *": { mb: 2 } }}>
+          <NoEngineNotice />
+        </Box>
 
         {homeQuery.isError ? (
           <Box sx={{ mb: 2 }}>

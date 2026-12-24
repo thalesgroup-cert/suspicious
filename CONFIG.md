@@ -70,6 +70,24 @@ CORTEX_PORT=9001
 ELASTICSEARCH_PORT=9200  # bound to 127.0.0.1; not published externally
 ```
 
+### 1.2a Optional Services
+
+The platform (web, workers, MariaDB, Redis, RustFS, mail renderer, Vault, Traefik) always
+starts. `COMPOSE_PROFILES`, a comma-separated list, adds:
+
+| Profile | Starts | For |
+|---|---|---|
+| `cortex` | Cortex, Elasticsearch, the two Docker proxies | the Cortex analyzers |
+| `search` | Elasticsearch | the `case_search` connector |
+| `chromadb` | ChromaDB and its proxy | similar cases and campaigns |
+| `ai` | `ai_inference` | the `ai_model` connector |
+| `feeder` | the IMAP poller | mail ingestion |
+
+`.env.example` ships `cortex`; an empty value starts the platform alone. `make up` and
+`make deploy` stop when the line is missing. On a new database, the `cortex` and `chromadb`
+connectors start disabled when their profile is not listed; a connector that already has a
+saved state is never changed. Do not pass `--profile` to `docker compose up`: it replaces the list.
+
 ### 1.3 Network Configuration
 
 ```env

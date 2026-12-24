@@ -77,6 +77,12 @@ export async function getEnabledConnectors(): Promise<string[]> {
   return (data.enabled ?? []) as string[];
 }
 
+export async function getHasAnalysisEngine(): Promise<boolean> {
+  const { data } = await api.get(`${endpoints.connectors}enabled/`);
+  // Only an explicit no counts, so an older API shows no warning.
+  return data.analysis_engine !== false;
+}
+
 export async function testConnector(name: string) {
   const { data } = await api.post(`${endpoints.connectors}${name}/test/`);
   return data as { ok: boolean; detail: string };
