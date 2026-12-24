@@ -89,7 +89,7 @@ describe("provider switch", () => {
     expect(screen.getByRole("group", { name: LABEL })).toHaveAccessibleDescription(/narration_provider/);
   });
 
-  it("switching changes the visible fields and makes a draft, and the other provider's saved values are saved untouched", async () => {
+  it("switching changes the visible fields and makes a draft, and only the switch is saved, not the other provider's values", async () => {
     const { putConnectorConfig } = await import("../connectors");
     vi.mocked(putConnectorConfig).mockResolvedValueOnce({ ...SAVED, narration_provider: "openai_compatible" });
     await open();
@@ -101,14 +101,8 @@ describe("provider switch", () => {
     expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(putConnectorConfig).toHaveBeenCalled());
-    expect(vi.mocked(putConnectorConfig).mock.calls.at(-1)![1]).toMatchObject({
-      narration_provider: "openai_compatible",
-      ollama_url: "http://ollama:11434",
-      ollama_model: "qwen",
-      openai_compatible_base_url: "https://gw.example/v1",
-    });
-    // A stored secret that was not retyped is left out of the payload so the server keeps it.
-    expect(vi.mocked(putConnectorConfig).mock.calls.at(-1)![1]).not.toHaveProperty("openai_compatible_api_key");
+    // Only the switch is sent: the other provider's values and the stored secret stay as the server has them.
+    expect(vi.mocked(putConnectorConfig).mock.calls.at(-1)![1]).toEqual({ narration_provider: "openai_compatible" });
   });
 
   it("keeps what was typed for a provider when switching away and back", async () => {

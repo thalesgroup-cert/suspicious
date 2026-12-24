@@ -20,7 +20,7 @@ import { ConnectorOverview } from "@/features/settings/components/ConnectorOverv
 import { SetupChecklist } from "@/features/settings/components/SetupChecklist";
 import { StatusLabel, connectorStatus } from "@/features/settings/components/StatusLabel";
 import { useConnectorTest } from "@/features/settings/components/useConnectorTest";
-import { dottedSet, stripUnchangedSecrets } from "@/features/settings/components/configHelpers";
+import { changedOnly, dottedSet, stripUnchangedSecrets } from "@/features/settings/components/configHelpers";
 import { type Connector, getConnectorConfig, putConnectorConfig } from "@/features/settings/components/connectors";
 
 const TABS = [
@@ -332,7 +332,7 @@ export function ConnectorDrawer({
                 sx={{ "&.Mui-disabled": { bgcolor: disabledFill, color: disabledText, backgroundImage: "none" } }}
                 disabled={!draft || save.isPending}
                 aria-describedby={draft ? undefined : hintId}
-                onClick={() => draft && save.mutate(stripUnchangedSecrets(draft, secretKeys))}
+                onClick={() => draft && save.mutate(changedOnly(stripUnchangedSecrets(draft, secretKeys), saved))}
               >
                 Save changes
               </Button>

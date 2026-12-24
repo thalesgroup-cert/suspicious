@@ -190,7 +190,8 @@ class RuntimeConfig(models.Model):
     key = models.CharField(max_length=200)
     value = models.JSONField()
     page_values = models.JSONField(
-        default=dict, blank=True,
+        # db_default: a process still running the previous release can insert a row during a deploy
+        default=dict, db_default={}, blank=True,
         help_text="Fields changed on the connector page. seed_config keeps them over settings.json.",
     )
     updated_at = models.DateTimeField(auto_now=True)

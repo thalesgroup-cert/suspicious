@@ -35,3 +35,20 @@ export function stripUnchangedSecrets(
   }
   return out;
 }
+
+const isSection = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+/** What a save sends: only the fields that differ from what was loaded, so a form left open cannot put old values back. */
+export function changedOnly(draft: Record<string, unknown>, loaded: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(draft)) {
+    const before = loaded[key];
+    if (isSection(value) && isSection(before)) {
+      const inner = changedOnly(value, before);
+      if (Object.keys(inner).length) out[key] = inner;
+    } else if (JSON.stringify(value) !== JSON.stringify(before)) {
+      out[key] = value;
+    }
+  }
+  return out;
+}

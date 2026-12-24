@@ -284,22 +284,32 @@ class ConnectorConfigView(APIView):
         schema = cls.manifest.config_schema
         payload = request.data if isinstance(request.data, dict) else {}
 
+        from settings.models import RuntimeConfig
+        key = f"integrations.{name}"
+        # The row itself, not the 60 s cache: changes are measured against it.
+        row = RuntimeConfig.objects.filter(scope="backend", key=key).first()
+        saved = row.value if row else get_config(key)
+        saved = saved if isinstance(saved, dict) else {}
+        merged = _merged(saved, payload)  # the page sends only what changed
+
         errors = {}
         secret_writes = []
         for field in schema:
-            value = _dotted_get(payload, field.key)
             if field.type == "secret":
+                value = _dotted_get(payload, field.key)
                 if value not in (None, SECRET_MASK):
                     secret_writes.append(
                         (f"integrations.{name}.{field.key}", value, field.key)
                     )
-            elif field.required and value in (None, ""):
+                continue
+            value = _dotted_get(merged, field.key)
+            if field.required and value in (None, ""):
                 errors[field.key] = "this field is required"
             elif value is not None and field.type == "int" and not isinstance(value, int):
                 errors[field.key] = "must be an integer"
             elif value is not None and field.type == "bool" and not isinstance(value, bool):
                 errors[field.key] = "must be a boolean"
-        errors = {**url_errors(schema, payload), **errors}
+        errors = {**url_errors(schema, merged), **errors}
         if errors:
             return Response({"errors": errors}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -325,14 +335,9 @@ class ConnectorConfigView(APIView):
                     status=status.HTTP_502_BAD_GATEWAY,
                 )
 
-        from settings.models import RuntimeConfig
-        key = f"integrations.{name}"
-        saved = get_config(key)
-        saved = saved if isinstance(saved, dict) else {}
         # ``saved`` may come from settings.json, which also holds secrets no schema declares.
-        non_secret = strip_file_secrets(key, _strip_secret_leaves(_merged(saved, payload), schema))
+        non_secret = strip_file_secrets(key, _strip_secret_leaves(merged, schema))
         sent = strip_file_secrets(key, _strip_secret_leaves(payload, schema))
-        row = RuntimeConfig.objects.filter(scope="backend", key=key).first()
         RuntimeConfig.objects.update_or_create(
             scope="backend", key=key,
             defaults={"value": non_secret,
@@ -340,7 +345,7 @@ class ConnectorConfigView(APIView):
         )
         invalidate_cache(key)
         _sync_dev_engine_rows(name)
-        return Response({"config": _mask_secret_leaves(payload, schema)})
+        return Response({"config": _mask_secret_leaves(_merged(non_secret, payload), schema)})
 
 
 def cls_schema(name: str):

@@ -348,6 +348,8 @@ class RuntimeConfigForm(forms.ModelForm):
         from connectors.registry import registry
 
         cleaned = super().clean()
+        if cleaned.get("page_values") is None:  # an emptied box; the column takes no NULL
+            cleaned["page_values"] = {}
         key = cleaned.get("key") or ""
         value = cleaned.get("value")
         if key == "scoring.trusted_authserv_ids" and not (

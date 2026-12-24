@@ -76,19 +76,16 @@ ok "Images ready"
 
 # ── 3. Migrations (before web restart — forward-compatible required) ──────
 step "Running database migrations"
-# Run against the CURRENTLY running container (old version handles old schema)
-$COMPOSE exec -T "${WEB_CONTAINER}" python manage.py migrate --no-input
+# `run`, not `exec`: the running container holds the previous release, without the new migrations.
+$COMPOSE run --rm --no-deps -T "${WEB_CONTAINER}" python manage.py migrate --no-input
 ok "Migrations applied"
 
 # ── 3b. Seed runtime config (idempotent) ─────────────────────────────────
 step "Seeding runtime config"
-$COMPOSE exec -T "${WEB_CONTAINER}" python manage.py seed_config
+$COMPOSE run --rm --no-deps -T "${WEB_CONTAINER}" python manage.py seed_config
 ok "Runtime config seeded"
 
-# ── 4. Collect static files ───────────────────────────────────────────────
-step "Collecting static files"
-$COMPOSE exec -T "${WEB_CONTAINER}" python manage.py collectstatic --no-input --clear
-ok "Static files collected"
+# Static files are collected by the web container itself when it starts (compose_apps.yaml).
 
 # ── 4b. Mail preview renderer (up before the app that calls it) ──────────
 step "Starting mail_renderer"
