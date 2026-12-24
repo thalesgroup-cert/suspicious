@@ -123,6 +123,16 @@ def get_case_info_value(obj: Case) -> str:
     return obj.description or ""
 
 
+class CaseFilterQuerySerializer(serializers.Serializer):
+    """The filters both case lists (Investigations, Submissions) share; see api.views.investigations.apply_case_filters."""
+    status = serializers.ChoiceField(
+        choices=("ALL", "NEW", "IN_PROGRESS", "DONE", "CHALLENGED", "UNKNOWN"), required=False, default="ALL")
+    type = serializers.ChoiceField(choices=("ALL",) + INVESTIGATION_TYPE_CHOICES, required=False, default="ALL")
+    result = serializers.ChoiceField(choices=("ALL",) + INVESTIGATION_RESULT_CHOICES, required=False, default="ALL")
+    from_date = serializers.DateField(required=False, input_formats=["%Y-%m-%d"])
+    to_date = serializers.DateField(required=False, input_formats=["%Y-%m-%d"])
+
+
 class InvestigationListQuerySerializer(serializers.Serializer):
     search = serializers.CharField(
         required=False, allow_blank=True, trim_whitespace=True, max_length=255

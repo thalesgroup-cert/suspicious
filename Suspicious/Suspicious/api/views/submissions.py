@@ -32,7 +32,8 @@ from api.serializers.submissions import (
 from api.audit import log_thehive_push
 from api.utils.analyzer_reports import reports_for_case
 from api.views.downloads import get_request_ip
-from api.views.investigations import IsInvestigator, _dedup_analyzer_reports
+from api.serializers.investigations import CaseFilterQuerySerializer
+from api.views.investigations import IsInvestigator, _dedup_analyzer_reports, apply_case_filters
 from case_handler.models import Case
 from tasp.services.challenge import CaseChallengeService, notify_and_record_challenge
 
@@ -135,6 +136,10 @@ class SubmissionListView(ListAPIView):
                 | Q(observable_group__artifacts__domain__value__icontains=search)
             ).distinct()
 
+        filters = CaseFilterQuerySerializer(data=self.request.query_params)
+        filters.is_valid(raise_exception=True)
+        queryset = apply_case_filters(queryset, filters.validated_data)
+
         ordering = self.request.query_params.get("ordering", "-created_at")
         db_ordering = self.ORDERING_MAP.get(ordering)
         if db_ordering is None:
@@ -162,6 +167,16 @@ class SubmissionListView(ListAPIView):
             OpenApiParameter(name="ordering", type=str, location=OpenApiParameter.QUERY, required=False,
                 enum=["created_at", "-created_at", "id", "-id", "status", "-status", "result", "-result"],
                 description="Ordering field."),
+            OpenApiParameter(name="status", type=str, location=OpenApiParameter.QUERY, required=False,
+                enum=["ALL", "NEW", "IN_PROGRESS", "DONE", "CHALLENGED", "UNKNOWN"]),
+            OpenApiParameter(name="type", type=str, location=OpenApiParameter.QUERY, required=False,
+                description="ALL, FILE, MAIL, URL, IP, HASH, IOC or UNKNOWN."),
+            OpenApiParameter(name="result", type=str, location=OpenApiParameter.QUERY, required=False,
+                description="ALL, SAFE, INCONCLUSIVE, UNCHALLENGED, ALLOW_LISTED, FAILURE, SUSPICIOUS, DANGEROUS or UNKNOWN."),
+            OpenApiParameter(name="from_date", type=str, location=OpenApiParameter.QUERY, required=False,
+                description="YYYY-MM-DD, first day included."),
+            OpenApiParameter(name="to_date", type=str, location=OpenApiParameter.QUERY, required=False,
+                description="YYYY-MM-DD, last day included."),
             OpenApiParameter(name="page", type=int, location=OpenApiParameter.QUERY, required=False),
             OpenApiParameter(name="page_size", type=int, location=OpenApiParameter.QUERY, required=False,
                 description="Maximum 100."),

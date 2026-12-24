@@ -195,6 +195,57 @@ def _dedup_analyzer_reports(reports) -> list:
     return newest_per_key(reports, lambda r: (r.analyzer_id, _target_key(r)))
 
 
+def apply_case_filters(queryset, filters: dict):
+    """The status, type, result and date filters shared by the Investigations and Submissions lists."""
+    status_filter = filters.get("status", "ALL")
+    type_filter = filters.get("type", "ALL")
+    result_filter = filters.get("result", "ALL")
+    from_date = filters.get("from_date")
+    to_date = filters.get("to_date")
+
+    if status_filter != "ALL":
+        if status_filter == "UNKNOWN":
+            queryset = queryset.exclude(status__in=API_STATUS_TO_INTERNAL.values())
+        else:
+            queryset = queryset.filter(status=API_STATUS_TO_INTERNAL[status_filter])
+
+    if type_filter != "ALL":
+        if type_filter == "FILE":
+            queryset = queryset.filter(fileOrMail__file_id__isnull=False)
+        elif type_filter == "MAIL":
+            queryset = queryset.filter(fileOrMail__mail_id__isnull=False)
+        elif type_filter == "URL":
+            queryset = queryset.filter(nonFileIocs__url_id__isnull=False)
+        elif type_filter == "IP":
+            queryset = queryset.filter(nonFileIocs__ip_id__isnull=False)
+        elif type_filter == "HASH":
+            queryset = queryset.filter(nonFileIocs__hash_id__isnull=False)
+        elif type_filter == "IOC":
+            queryset = queryset.filter(observable_group_id__isnull=False)
+        elif type_filter == "UNKNOWN":
+            queryset = queryset.filter(
+                fileOrMail__file_id__isnull=True,
+                fileOrMail__mail_id__isnull=True,
+                nonFileIocs__url_id__isnull=True,
+                nonFileIocs__ip_id__isnull=True,
+                nonFileIocs__hash_id__isnull=True,
+                observable_group_id__isnull=True,
+            )
+
+    if result_filter != "ALL":
+        if result_filter == "UNKNOWN":
+            queryset = queryset.exclude(results__in=API_RESULT_TO_INTERNAL.values())
+        elif result_filter in API_RESULT_TO_INTERNAL:
+            queryset = queryset.filter(results=API_RESULT_TO_INTERNAL[result_filter])
+
+    if from_date:
+        queryset = queryset.filter(creation_date__date__gte=from_date)
+
+    if to_date:
+        queryset = queryset.filter(creation_date__date__lte=to_date)
+    return queryset
+
+
 class InvestigationAccessMixin:
     def get_case_list_queryset(self):
         # prefetch the group artifacts so get_case_info_value's IOC branch
@@ -245,12 +296,7 @@ class InvestigationAccessMixin:
 
     def filter_case_queryset(self, queryset, validated_filters: dict):
         search = validated_filters.get("search")
-        status_filter = validated_filters.get("status", "ALL")
-        type_filter = validated_filters.get("type", "ALL")
-        result_filter = validated_filters.get("result", "ALL")
         exercise_filter = validated_filters.get("exercise", "ALL")
-        from_date = validated_filters.get("from_date")
-        to_date = validated_filters.get("to_date")
         ordering = validated_filters.get("ordering", "-creation_date")
 
         if search:
@@ -282,59 +328,14 @@ class InvestigationAccessMixin:
                 # join fans a group case out to one row per indicator.
                 queryset = queryset.filter(id_q | text_q).distinct()
 
-        if status_filter != "ALL":
-            if status_filter == "UNKNOWN":
-                queryset = queryset.exclude(status__in=API_STATUS_TO_INTERNAL.values())
-            else:
-                queryset = queryset.filter(status=API_STATUS_TO_INTERNAL[status_filter])
+        queryset = apply_case_filters(queryset, validated_filters)
 
         if exercise_filter != "ALL":
             queryset = queryset.filter(is_exercise=exercise_filter == "true")
 
-        if type_filter != "ALL":
-            if type_filter == "FILE":
-                queryset = queryset.filter(fileOrMail__file_id__isnull=False)
-            elif type_filter == "MAIL":
-                queryset = queryset.filter(fileOrMail__mail_id__isnull=False)
-            elif type_filter == "URL":
-                queryset = queryset.filter(nonFileIocs__url_id__isnull=False)
-            elif type_filter == "IP":
-                queryset = queryset.filter(nonFileIocs__ip_id__isnull=False)
-            elif type_filter == "HASH":
-                queryset = queryset.filter(nonFileIocs__hash_id__isnull=False)
-            elif type_filter == "IOC":
-                queryset = queryset.filter(observable_group_id__isnull=False)
-            elif type_filter == "UNKNOWN":
-                queryset = queryset.filter(
-                    fileOrMail__file_id__isnull=True,
-                    fileOrMail__mail_id__isnull=True,
-                    nonFileIocs__url_id__isnull=True,
-                    nonFileIocs__ip_id__isnull=True,
-                    nonFileIocs__hash_id__isnull=True,
-                    observable_group_id__isnull=True,
-                )
-
-        if result_filter != "ALL":
-            if result_filter == "UNKNOWN":
-                queryset = queryset.exclude(results__in=API_RESULT_TO_INTERNAL.values())
-            elif result_filter in API_RESULT_TO_INTERNAL:
-                queryset = queryset.filter(results=API_RESULT_TO_INTERNAL[result_filter])
-
-        if result_filter != "ALL":
-            if result_filter == "UNKNOWN":
-                queryset = queryset.exclude(results__in=API_RESULT_TO_INTERNAL.values())
-            elif result_filter in API_RESULT_TO_INTERNAL:
-                queryset = queryset.filter(results=API_RESULT_TO_INTERNAL[result_filter])
-
         reviewed = validated_filters.get("reviewed", "ALL")
         if reviewed != "ALL":
             queryset = queryset.filter(reviewed_at__isnull=(reviewed == "false"))
-
-        if from_date:
-            queryset = queryset.filter(creation_date__date__gte=from_date)
-
-        if to_date:
-            queryset = queryset.filter(creation_date__date__lte=to_date)
 
         if ordering == "id":
             queryset = queryset.order_by("pk")
