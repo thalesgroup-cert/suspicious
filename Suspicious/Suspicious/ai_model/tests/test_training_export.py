@@ -13,6 +13,7 @@ from django.core.management.base import CommandError
 from django.db import DatabaseError
 from django.test import SimpleTestCase, TestCase
 
+from ai_model.tests import set_preprocessing
 from ai_model import export, ledger, registry, training_data
 from ai_model.models import LabelRecord
 from ai_model.taxonomy import FOLDERS
@@ -226,7 +227,7 @@ class ExportTest(CaseMixin, TestCase):
     def test_a_head_floor_refusal_says_how_many_rows_were_left_out(self):
         full_ledger()
         row = LabelRecord.objects.filter(label="2_WHALING_PHISHING").first()
-        LabelRecord.objects.filter(pk=row.pk).update(preprocessing_version="legacy-first128")
+        set_preprocessing(LabelRecord.objects.filter(pk=row.pk), "legacy-first128")
         with self.assertRaisesRegex(export.ExportRefused,
                                     r"has 7 rows, needs 8 \(1 row\(s\) not in chunkmean-tokens-v1 left out\)"):
             export.export_ledger("job-3")

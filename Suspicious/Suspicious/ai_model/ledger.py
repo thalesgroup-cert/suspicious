@@ -276,7 +276,7 @@ def replace_embedding(record, vector, preprocessing_version: str) -> bool:
     return bool(LabelRecord.objects.filter(
         pk=record.pk, source=LabelRecord.Source.IMAP_FOLDER,
         preprocessing_version=record.preprocessing_version,
-    ).update(embedding=json.dumps([float(x) for x in vector]), preprocessing_version=preprocessing_version))
+    ).update_embedding(json.dumps([float(x) for x in vector]), preprocessing_version))
 
 
 def ledger_summary() -> dict:

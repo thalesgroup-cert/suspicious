@@ -32,6 +32,23 @@ class AiAssessment(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
+class LabelQuerySet(models.QuerySet):
+    """update() and bulk_update() follow the same rule as LabelRecord.save(): only MUTABLE columns."""
+
+    def update(self, **kwargs):
+        allowed = LabelRecord.MUTABLE | {name.removesuffix("_id") for name in LabelRecord.MUTABLE}
+        if bad := sorted(set(kwargs) - allowed):
+            raise ValueError(f"LabelRecord is append-only: {bad} cannot change")
+        return super().update(**kwargs)
+
+    def bulk_update(self, *args, **kwargs):
+        raise ValueError("LabelRecord is append-only: bulk_update is not allowed")
+
+    def update_embedding(self, embedding: str, preprocessing_version: str) -> int:
+        """The one other write, for ledger.replace_embedding (the re-embed command)."""
+        return super().update(embedding=embedding, preprocessing_version=preprocessing_version)
+
+
 class LabelRecord(models.Model):
     """One observation of a labelled mail. Append-only: only status, flag_reason
     and the resolution fields are ever updated."""
@@ -90,6 +107,8 @@ class LabelRecord(models.Model):
     resolved_at = models.DateTimeField(null=True, blank=True)
     resolution_note = models.TextField(blank=True)
 
+    objects = LabelQuerySet.as_manager()
+
     class Meta:
         indexes = [
             models.Index(fields=["message_id_hash", "source", "status"]),
@@ -98,9 +117,8 @@ class LabelRecord(models.Model):
         ]
 
     # Ruling D4: the only columns a save() may change; case only from null.
-    # ponytail: a guard on save() only, not a database rule. Not covered: QuerySet.update() and
-    # bulk_update() (ai_model.ledger uses update() on these columns only, plus embedding and
-    # preprocessing_version in replace_embedding, the re-embed command's write); a new instance
+    # ponytail: a guard in Python only, not a database rule. save(), QuerySet.update() and bulk_update()
+    # follow it (replace_embedding goes through update_embedding). Not covered: a new instance
     # given an existing pk (_state.adding is True, so the check is skipped and save() updates the
     # row); raw SQL. The row is read then written without a lock (TOCTOU), so two concurrent saves are each
     # checked against the row as it was. A DB trigger is the upgrade if the ledger gets other writers.
