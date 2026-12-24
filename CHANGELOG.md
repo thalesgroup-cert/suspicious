@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Inside archives check for workflows.** `base.unpack` opens attached zip, gzip and tar files in memory, within limits, and reports programs, nested archives, links, deny-listed links and what could not be opened. It is not in the starter workflow; add it in the editor.
 - **Campaign page.** A campaign recorded by detection has its own page at `/campaigns/<reference>`, with its mails, their verdicts and the TheHive alert link, refreshed every 30 seconds. The Campaigns table and the campaign line on a case link to it. A user with a limited scope sees only the mails in that scope.
 - **A platform-only install.** `docker compose up` starts the platform alone; `COMPOSE_PROFILES` adds Cortex, search, ChromaDB, the AI server and the feeder ([CONFIG.md](CONFIG.md#12a-optional-services)). On a new database the Cortex and ChromaDB connectors start disabled when their profile is off, and administrators are told on Home and Submit when no analysis engine is enabled.
 - **Workflow runs are deleted after 180 days** (`workflows.retention_days`; `0` keeps them; no migration). A monthly beat task, `workflows.tasks.delete_old_runs`, deletes finished and failed runs older than that, with their steps, 1,000 runs per query; a waiting or running run is never deleted. Roll the Celery worker out with beat: the task is unknown to an old worker. See [CONFIG.md](CONFIG.md).

@@ -122,6 +122,21 @@ part was too long and was cut") and the sender is not proven, so the run is at m
 its headers, so a named text part is still read as an attachment. `workflow_compare` counts these mails, cut header or
 cut body part, under the key `with_cut_headers` (the name is kept for existing readers).
 
+## Inside archives check
+
+`base.unpack` opens the attached zip, gzip and tar files in memory. It is not in the starter workflow: add it in the editor. Nothing is written to disk, executed, stored or sent to an analyzer, and no verdict outside compare mode changes.
+
+| Output | Meaning |
+|---|---|
+| `files`, `links` | Inner files, and distinct links found in them |
+| `executable` | An inner file is a program or a script |
+| `nested` | There is an archive inside the archive |
+| `not_opened` | Something stayed shut: a password, 7z, rar, AES, bzip2 or LZMA, a limit, or a damaged file |
+| `deny_listed` | A link inside is on the deny list |
+| `points` | Inner files get the attachment findings; the ones `base.attachments` already raised count once |
+
+One answer per archive, under the same item as `base.attachments` (`attachment 2`). When something stayed shut the check also answers **failed**, so a required block never lets the run be Safe. Password-protected zips are tried with up to 20 words from the body (ZipCrypto only). Limits: depth 3, 200 files per attachment, 50 MB unpacked per mail, 10 MB per inner file. Office documents are not unpacked. No inner file name appears in a result.
+
 ## Text pattern check
 
 `base.regex` looks for a regular expression a person wrote in one part of the mail: `subject`, `sender` (the From

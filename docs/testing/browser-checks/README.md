@@ -36,3 +36,4 @@ step | PASS/FAIL | seen | screenshot
 - [Saving a connector's settings](connector-config-save.md)
 - [No analysis engine notice](no-engine-notice.md)
 - [Campaign page](campaign-page.md)
+- [Inside archives check](unpack-block.md)

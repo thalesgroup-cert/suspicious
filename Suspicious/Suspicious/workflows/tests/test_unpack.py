@@ -3,11 +3,16 @@ import gzip
 import io
 import tarfile
 import zipfile
+from unittest import mock
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TestCase
 
 from workflows import unpack
+from workflows.checks import CHECKS, DONE, FAILED, NOTHING
+from workflows.material import from_bytes
 from workflows.unpack import Budget, archive_kind
+
+from . import mails
 
 
 def zipped(files: dict, compression=zipfile.ZIP_DEFLATED) -> bytes:
@@ -144,3 +149,79 @@ class UnpackTests(SimpleTestCase):
         self.assertEqual(run(whole[:len(whole) // 2]).shut, {"damaged"})
         self.assertEqual(run(gzip.compress(b"x" * 1000)[:20], "a.gz").shut, {"damaged"})
         self.assertEqual(run(tarred({"a": b"x" * 2000})[:700], "a.tar").shut, {"damaged"})
+
+
+def mail(*attachments, body="Please see the attached file."):
+    msg = mails._message(body=body)
+    for name, data in attachments:
+        msg.add_attachment(data, maintype="application", subtype="octet-stream", filename=name)
+    return msg.as_bytes()
+
+
+def check(raw, key="base.unpack"):
+    with mails.ours():
+        return CHECKS[key].run(from_bytes(raw))
+
+
+PROGRAM = b"MZ" + b"\x00" * 200
+
+
+class UnpackCheckTests(TestCase):
+    def test_no_archive_is_nothing(self):
+        self.assertEqual([r.status for r in check(mails.plain())], [NOTHING])
+        self.assertEqual([r.status for r in check(mail(("a.txt", b"x")))], [NOTHING])
+
+    def test_what_is_inside(self):
+        raw = mail(("notes.txt", b"x"),
+                   ("a.zip", zipped({"run.exe": PROGRAM, "in.zip": zipped({"n.txt": b"see https://a.example.com/x"})})))
+        [result] = check(raw)
+        self.assertEqual((result.status, result.item.label), (DONE, "attachment 2"))
+        out = result.outputs
+        self.assertEqual((out["files"], out["links"], out["executable"], out["nested"], out["not_opened"],
+                          out["deny_listed"]), (3, 1, True, True, False, False))
+        self.assertGreater(out["points"], 0)
+
+    def test_a_disguised_program_inside_is_a_fact(self):
+        [result] = check(mail(("a.zip", zipped({"report.pdf": PROGRAM}))))
+        self.assertIn("type_mismatch", {f.key for f in result.facts})
+        self.assertTrue(result.outputs["executable"])
+
+    def test_the_same_finding_as_the_attachment_check_is_the_same_fact(self):
+        raw = mail(("a.zip", zipped({"run.exe": PROGRAM})))
+        [inside], [outside] = check(raw), check(raw, "base.attachments")
+        self.assertEqual(inside.item, outside.item)
+        self.assertEqual([f for f in inside.facts if f.key == "archive_with_executable"],
+                         [f for f in outside.facts if f.key == "archive_with_executable"])
+        self.assertEqual(len(outside.facts), 1)
+
+    def test_no_name_from_inside_reaches_a_result(self):
+        results = check(mail(("a.zip", zipped({"Salaries-of-Jane.pdf.exe": PROGRAM}))))
+        self.assertNotIn("Salaries", repr(results))
+
+    def test_a_password_from_the_body(self):
+        data = encrypted("a.txt", b"secret text", b"Blue42")
+        [result] = check(mail(("a.zip", data), body="The password: Blue42."))
+        self.assertEqual((result.outputs["files"], result.outputs["not_opened"]), (1, False))
+        self.assertNotIn("Blue42", repr(result))
+
+    def test_what_stays_shut_is_not_a_clean_answer(self):
+        results = check(mail(("a.zip", encrypted("a.txt", b"x", b"Blue42"))))
+        self.assertEqual([r.status for r in results], [DONE, FAILED])
+        self.assertTrue(results[0].outputs["not_opened"])
+        self.assertIn("encrypted_archive", {f.key for f in results[0].facts})
+        self.assertEqual(results[1].detail, "an archive was not fully opened (password)")
+        results = check(mail(("a.rar", b"Rar!\x1a\x07\x00rest")))
+        self.assertEqual(results[1].detail, "an archive was not fully opened (format)")
+
+    def test_a_link_inside_on_the_deny_list(self):
+        raw = mail(("a.zip", zipped({"n.txt": b"go to https://login.bad-site.example.com/x"})))
+        with mock.patch("workflows.checks.get_deny_listed_domains_set", return_value={"bad-site.example.com"}):
+            [result] = check(raw)
+        self.assertTrue(result.outputs["deny_listed"])
+        self.assertIn("inner_link_deny_listed", {f.key for f in result.facts})
+
+    def test_an_unreadable_deny_list_is_said(self):
+        raw = mail(("a.zip", zipped({"n.txt": b"https://a.example.com/x"})))
+        with mock.patch("workflows.checks.get_deny_listed_domains_set", side_effect=RuntimeError("db")):
+            results = check(raw)
+        self.assertEqual([r.status for r in results], [DONE, FAILED])

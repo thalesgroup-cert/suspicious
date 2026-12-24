@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import html.parser
 import ipaddress
+import logging
 import re
 from dataclasses import dataclass, field
 from typing import Callable
@@ -14,28 +15,35 @@ from typing import Callable
 from celery.exceptions import SoftTimeLimitExceeded
 
 from common.visible_text import MIN_HIDDEN_CHARS, ai_directed, content_flags, html_to_visible, strip_invisible
-from connectors.contrib.attachment_checks.checks import EXECUTABLE_REAL, analyse_message
+from connectors.contrib.attachment_checks.checks import (EXECUTABLE_EXT, EXECUTABLE_REAL, MAX_ATTACHMENT_BYTES, Finding,
+                                                       _ext, _shown, analyse_message, attachments, name_findings,
+                                                       pdf_findings, sniff, type_findings, zip_findings)
 from connectors.contrib.domain_intel.connector import LOOKALIKE, _skipped
 from connectors.contrib.domain_intel.names import find_lookalike, registrable
 from connectors.contrib.mail_consistency import checks as consistency
+from connectors.contrib.mail_consistency.checks import _URL
 from connectors.contrib.mail_signals.signals import collect_signals, parse_authentication_results, trusted_ids, worst_result
-from connectors.contrib.misp.internal import is_company_domain
+from connectors.contrib.misp.internal import is_company_domain, url_host
 from connectors.contrib.url_evidence import facts as url_facts
 from connectors.contrib.url_evidence.connector import URL_EVIDENCE
 from connectors.engines import ATTACHMENT_CHECKS_ANALYZER, MAIL_CONSISTENCY_ANALYZER, MAIL_SIGNALS_ANALYZER
 from mail_feeder.mail_utils import link_mismatch
+from score_process.scoring.case_score_calculation import _is_address_deny_listed, get_deny_listed_domains_set
 from score_process.scoring.observable_engine import score_observable
 from score_process.scoring.sources import SourceVerdict, source_verdict_from_report
 from score_process.scoring.trusted_sender import authenticated_company_sender
 from settings.config import get_config
 
 from . import patterns
+from .unpack import Budget, archive_kind, unpack
 
 from . import material as mat
 from .facts import (Fact, _clip, from_content, from_findings, from_link_text, from_lookalike, from_origin, from_padding,
                     from_shortener, from_signals, from_wording, total)
 from .material import Item, Material
 from .wording import categories
+
+logger = logging.getLogger("workflows")
 
 DONE, NOTHING, NO_DATA, FAILED, SKIPPED = "done", "nothing", "no_data", "failed", "skipped"  # NOTHING: nothing of that type to check
 
@@ -374,6 +382,105 @@ def _attachments(m: Material) -> list[CheckResult]:
     return results or [CheckResult(NOTHING)]
 
 
+MAX_PASSWORDS = 20
+MAX_LINK_SCAN = 1024 * 1024  # bytes of one inner file read for links
+MAX_INNER_LINKS = 1000
+_PASSWORD_WORD = re.compile(r"pass(?:word|code|wort)?|pwd|mot de passe|contrase|code", re.IGNORECASE)
+
+
+def _passwords(msg) -> list[str]:
+    """Words of the body that could open a protected archive: those after "password" and its like, then those with a digit."""
+    html_parts, plain_parts, _ = mat.bodies(msg)
+    text = "\n".join(plain_parts + [html_to_visible(part) for part in html_parts])[:MAX_TEXT_READ]
+    words, after, digits = re.findall(r"\S{3,32}", text), [], []
+    for n, word in enumerate(words):
+        if _PASSWORD_WORD.search(word):
+            after += words[n + 1:n + 5]
+        elif any(c.isdigit() for c in word):
+            digits.append(word)
+    trimmed = ((w, w.strip(".,;:!?()[]<>\"'")) for w in after + digits)
+    return list(dict.fromkeys(c for pair in trimmed for c in pair[::-1] if len(c) >= 3))[:MAX_PASSWORDS]
+
+
+def _inner_links(files) -> set[str]:
+    links: set[str] = set()
+    for _, data in files:
+        for match in _URL.finditer(data[:MAX_LINK_SCAN].decode("utf-8", "replace")):
+            links.add(match.group(0))
+            if len(links) >= MAX_INNER_LINKS:
+                return links
+    return links
+
+
+def _inner_findings(files) -> tuple[list[Finding], bool]:
+    """The attachment findings of the inner files, and whether one of them is a program or a script."""
+    found, executable = [], False
+    for path, data in files:
+        name, real = path.rsplit("/", 1)[-1].strip(), sniff(data)
+        executable |= real in EXECUTABLE_REAL or _ext(name) in EXECUTABLE_EXT
+        own = name_findings(name) + type_findings(name, "", data)
+        if real == "zip":
+            own += zip_findings(name, _ext(name), data)
+        if real == "pdf":
+            own += pdf_findings(name, data)
+        # a program inside an archive is what the attachment check calls it, so the two count once
+        found += [Finding("archive_with_executable", f.level, f.filename, f.detail) if f.kind == "executable_attachment"
+                  else f for f in own]
+    return found, executable
+
+
+def _unpacked(data: bytes, name: str, item: Item, passwords: list[str], budget: Budget, deny) -> list[CheckResult]:
+    found = unpack(data, name, passwords, budget)
+    findings, executable = _inner_findings(found.files)
+    if "password" in found.shut:
+        findings.append(Finding("encrypted_archive", "info", "", ""))
+    # one key for every finding: they are all facts of this attachment
+    facts = from_findings([Finding(f.kind, f.level, "", "") for f in findings]).get("", [])
+    links = _inner_links(found.files)
+    denied = deny is not None and any(_is_address_deny_listed(url_host(link), deny, logger) for link in links)
+    if denied:
+        facts.append(Fact("inner_link_deny_listed", "attachment_file", 15,
+                          "A link inside the archive is on your deny list."))
+    outputs = {"points": total(facts), "files": len(found.files), "links": len(links), "executable": executable,
+               "nested": found.nested, "not_opened": bool(found.shut), "deny_listed": denied}
+    results = [CheckResult(DONE, item=item, outputs=outputs, facts=facts)]
+    if found.shut:
+        results.append(CheckResult(FAILED, item=item,
+                                   detail=f"an archive was not fully opened ({', '.join(sorted(found.shut))})"))
+    if links and deny is None:
+        results.append(CheckResult(FAILED, item=item, detail="the deny list could not be read"))
+    return results
+
+
+def _unpack(m: Material) -> list[CheckResult]:
+    try:
+        deny = get_deny_listed_domains_set()
+    except SoftTimeLimitExceeded:
+        raise
+    except Exception:  # noqa: BLE001 -- said per archive that holds a link: never "not listed"
+        deny = None
+    results, budget, passwords, n, unreadable = [], Budget(), None, 0, 0
+    for part in attachments(m.msg):
+        try:
+            data = part.get_payload(decode=True) or b""
+        except Exception:  # noqa: BLE001 -- a broken encoding in one part must not stop the others
+            unreadable += 1
+            continue
+        if len(data) > MAX_ATTACHMENT_BYTES:
+            unreadable += 1
+            continue
+        n += 1  # numbered as in the attachment check, so both speak of the same item
+        if not archive_kind(data):
+            continue
+        if passwords is None:
+            passwords = _passwords(m.msg)
+        name = _shown((part.get_filename() or "").strip())
+        results += _unpacked(data, name, Item("attachment", f"attachment {n}"), passwords, budget, deny)
+    if unreadable:
+        results.append(CheckResult(FAILED, detail=f"{unreadable} attachments could not be read"))
+    return results or [CheckResult(NOTHING)]
+
+
 def _reputation(m: Material) -> list[CheckResult]:
     from cortex_job.cortex_utils.cortex_and_job_management import ai_analyzer_name
     from cortex_job.cortex_utils.latest import newest_per_key
@@ -446,6 +553,10 @@ CHECKS: dict[str, Check] = {c.key: c for c in (
            "Does a domain in the mail look like another well-known domain?"),
     _check("base.attachments", "Attachments", "base", {"points": "int", "executable": "bool"}, _attachments,
            "Is an attached file a program, or does its real type differ from its name?", needs_msg=True),
+    _check("base.unpack", "Inside archives", "base",
+           {"points": "int", "files": "int", "links": "int", "executable": "bool", "nested": "bool",
+            "not_opened": "bool", "deny_listed": "bool"}, _unpack,
+           "What do attached archives hold: programs, more archives, links, or parts that stay shut?", needs_msg=True),
     Check(patterns.KEY, "Text pattern", "base", {"matched": "bool"}, patterns.run, takes_block=True,
           description="Does a pattern you write appear in the subject, sender, body, headers or links?"),
     _check("connector.reputation", "Reputation sources", "connector", {"worst": "str", "sources": "int"}, _reputation,
