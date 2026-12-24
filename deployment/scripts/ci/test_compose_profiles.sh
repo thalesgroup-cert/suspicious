@@ -22,6 +22,16 @@ eq "ai"       "$(sorted $core ai_inference)"             "$(services ai)"
 eq "feeder"   "$(sorted $core feeder)"                   "$(services feeder)"
 eq ".env.example ships cortex" "COMPOSE_PROFILES=cortex" "$(grep '^COMPOSE_PROFILES=' .env.example)"
 
+# The CI overlay must keep switching off what a runner cannot start.
+cp compose.ci.yaml "$tmp/"
+ci=$(COMPOSE_PROFILES=cortex,search,chromadb,feeder docker compose -f "$tmp/docker-compose.yml" -f "$tmp/compose.ci.yaml" --env-file "$tmp/.env" config --services 2>&1 | grep -c '^docker_policy_cortex$')
+eq "CI never starts the Docker policy service" "0" "$ci"
+
+# Plain `docker compose` must not quietly drop services for an .env from before the profiles.
+grep -v '^COMPOSE_PROFILES=' .env.example > "$tmp/noline.env"
+out=$(env -u COMPOSE_PROFILES docker compose -f "$tmp/docker-compose.yml" --env-file "$tmp/noline.env" config --services 2>&1); rc=$?
+eq "compose itself stops without the line" "1 yes" "$((rc != 0)) $(grep -q 'add COMPOSE_PROFILES' <<<"$out" && echo yes)"
+
 guard() { bash scripts/check-profiles.sh "$1" 2>&1; echo "rc=$?"; }
 grep -v '^COMPOSE_PROFILES=' .env.example > "$tmp/old.env"
 out=$(guard "$tmp/old.env")

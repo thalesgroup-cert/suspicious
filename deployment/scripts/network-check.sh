@@ -10,7 +10,7 @@ DATA_ENV_FILE="$(realpath "${DATA_ENV_FILE:-$(dirname "$ENV_FILE")/.env.data}")"
 COMPOSE="${COMPOSE:-docker compose --env-file $ENV_FILE}"
 set -a; . "$ENV_FILE"; [ -f "$DATA_ENV_FILE" ] && . "$DATA_ENV_FILE"; set +a
 P="$($COMPOSE config --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["name"])')"
-ACTIVE="$($COMPOSE config --services)"   # a service whose profile is off is not a target
+ACTIVE="$($COMPOSE config --services)" || exit 1   # a service whose profile is off is not a target
 fail=0
 check() { if eval "$2" >/dev/null 2>&1; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi; }
 

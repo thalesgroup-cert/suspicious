@@ -118,6 +118,9 @@ authentication and verifies the result.
 
 ## Step 4 — Bring up the new services
 
+Add `COMPOSE_PROFILES=cortex,search,chromadb,feeder` to `.env` first
+([CONFIG.md 1.2a](CONFIG.md#12a-optional-services)).
+
 ```bash
 cd deployment
 docker compose --env-file .env build suspicious suspicious_ui feeder

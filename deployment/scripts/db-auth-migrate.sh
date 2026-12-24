@@ -8,7 +8,7 @@
 #  - Queued Celery tasks are discarded (redis has no volume); migrate while the
 #    queue is quiet. Ongoing cases are re-synced by update_ongoing_cases within
 #    ~5 min; Cortex jobs in flight are lost and restarted by that sweep.
-#  - Elasticsearch and Cortex containers are required even if case_search is off.
+#  - Only the services COMPOSE_PROFILES turns on are recreated and checked.
 #  - If the script dies after stopping the app tier, the app stays down:
 #    re-run `make db-auth-migrate` (every step is idempotent).
 # Rollback: restore .env / .env.data from <file>.pre-db-auth.<epoch> (copied here
@@ -23,6 +23,7 @@ DATA_ENV_FILE="$(realpath "${DATA_ENV_FILE:-$(dirname "$ENV_FILE")/.env.data}")"
 COMPOSE="${COMPOSE:-docker compose --env-file $ENV_FILE}"
 export ENV_FILE DATA_ENV_FILE COMPOSE
 
+bash scripts/check-profiles.sh "$ENV_FILE"   # before the check below, which skips what is off
 if [ "$FORCE" != 1 ] && bash scripts/db-auth-check.sh >/dev/null 2>&1; then
   echo "Already migrated: every data service enforces authentication (use --force to rerun)."
   exit 0
@@ -38,7 +39,6 @@ done
 bash scripts/gen-service-secrets.sh "$ENV_FILE" "$DATA_ENV_FILE"   # also creates .env.data (mode 600)
 set -a; . "$ENV_FILE"; . "$DATA_ENV_FILE"; set +a
 P="${SVC_PREFIX:-}"
-bash scripts/check-profiles.sh "$ENV_FILE"
 # The services COMPOSE_PROFILES turns on. Naming a service on the command line would
 # start it even when its profile is off, so every optional one is asked about first.
 ACTIVE="$($COMPOSE config --services)"

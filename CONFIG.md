@@ -86,7 +86,13 @@ starts. `COMPOSE_PROFILES`, a comma-separated list, adds:
 `.env.example` ships `cortex`; an empty value starts the platform alone. `make up` and
 `make deploy` stop when the line is missing. On a new database, the `cortex` and `chromadb`
 connectors start disabled when their profile is not listed; a connector that already has a
-saved state is never changed. Do not pass `--profile` to `docker compose up`: it replaces the list.
+saved state is never changed. Compose stops when the line is missing. Do not pass `--profile`
+to `docker compose up`: it replaces the list.
+
+Taking a profile out of the list does not stop its containers, and `make down` leaves them
+running. Remove them by name, for example `docker compose --env-file .env rm -sf feeder`.
+
+Without `cortex`, `/api/health/` reports `"cortex": false`; the status code is not affected.
 
 ### 1.3 Network Configuration
 

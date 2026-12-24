@@ -58,11 +58,17 @@ if [ -z "${DEMO_SKIP_UP:-}" ]; then
 
   # --- 4. build and start the services a demo needs (the same set as CLAUDE.md "Full E2E Dev Deployment")
   log "building images (the first time takes a while)"
-  "${COMPOSE[@]}" build suspicious suspicious_ui feeder mail_renderer
-  "${COMPOSE[@]}" up -d db_suspicious redis_cache redis_broker rustfs chromadb chromadb_proxy
-  "${COMPOSE[@]}" up -d elasticsearch
-  bash scripts/es-security-bootstrap.sh
-  "${COMPOSE[@]}" up -d suspicious suspicious_celery suspicious_celery_beat suspicious_ui feeder
+  # Naming a service starts it even when its profile is off, so ask first.
+  bash scripts/check-profiles.sh .env
+  active="$("${COMPOSE[@]}" config --services)"
+  only_on() { local s; for s in "$@"; do if grep -qx "$s" <<<"$active"; then echo "$s"; fi; done; }
+  "${COMPOSE[@]}" build $(only_on suspicious suspicious_ui feeder mail_renderer)
+  "${COMPOSE[@]}" up -d $(only_on db_suspicious redis_cache redis_broker rustfs chromadb chromadb_proxy)
+  if grep -qx elasticsearch <<<"$active"; then
+    "${COMPOSE[@]}" up -d elasticsearch
+    bash scripts/es-security-bootstrap.sh
+  fi
+  "${COMPOSE[@]}" up -d $(only_on suspicious suspicious_celery suspicious_celery_beat suspicious_ui feeder)
 fi
 
 # --- 5. wait for the API

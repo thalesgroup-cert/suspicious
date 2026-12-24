@@ -47,7 +47,7 @@ services:
       VAULT_ROLE_ID: "${VAULT_ROLE_ID:-}"
       VAULT_SECRET_ID: "${VAULT_SECRET_ID:-}"
       SUSPICIOUS_CONFIG_PATH: "/app/settings.json"
-      COMPOSE_PROFILES: "${COMPOSE_PROFILES-unset}"   # which optional services run
+      COMPOSE_PROFILES: "${COMPOSE_PROFILES?add COMPOSE_PROFILES to deployment/.env, see CONFIG.md 1.2a}"   # which optional services run
     healthcheck:
       # Closes audit O7 / R9. /api/health/ pings DB + Redis; Cortex is
       # informational (the app degrades gracefully via tenacity + the
@@ -109,7 +109,7 @@ services:
       VAULT_ROLE_ID: "${VAULT_ROLE_ID:-}"
       VAULT_SECRET_ID: "${VAULT_SECRET_ID:-}"
       SUSPICIOUS_CONFIG_PATH: "/app/settings.json"
-      COMPOSE_PROFILES: "${COMPOSE_PROFILES-unset}"   # which optional services run
+      COMPOSE_PROFILES: "${COMPOSE_PROFILES?add COMPOSE_PROFILES to deployment/.env, see CONFIG.md 1.2a}"   # which optional services run
     healthcheck:
       test: ["CMD-SHELL", "celery -A suspicious inspect ping -d celery@$$HOSTNAME || exit 1"]
       interval: 60s
@@ -150,7 +150,7 @@ services:
       VAULT_ROLE_ID: "${VAULT_ROLE_ID:-}"
       VAULT_SECRET_ID: "${VAULT_SECRET_ID:-}"
       SUSPICIOUS_CONFIG_PATH: "/app/settings.json"
-      COMPOSE_PROFILES: "${COMPOSE_PROFILES-unset}"   # which optional services run
+      COMPOSE_PROFILES: "${COMPOSE_PROFILES?add COMPOSE_PROFILES to deployment/.env, see CONFIG.md 1.2a}"   # which optional services run
     healthcheck:
       # Tick-freshness, not just process-liveness: beat rewrites
       # celerybeat-schedule (workdir /app/Suspicious) on every sync, which

@@ -8,7 +8,7 @@ COMPOSE="${COMPOSE:-docker compose --env-file $ENV_FILE}"
 set -a; . "$ENV_FILE"; [ -f "$DATA_ENV_FILE" ] && . "$DATA_ENV_FILE"; set +a
 # The services COMPOSE_PROFILES turns on. Naming a service on the command line would
 # start it even when its profile is off, so every optional one is asked about first.
-ACTIVE="$($COMPOSE config --services)"
+ACTIVE="$($COMPOSE config --services)" || exit 1
 on() { grep -qx "$1" <<<"$ACTIVE"; }
 fail=0
 check() { if eval "$2" >/dev/null 2>&1; then echo "ok    $1"; else echo "FAIL  $1"; fail=1; fi; }

@@ -14,6 +14,7 @@ What changes between `v1.9.0` and the next release (about 250 commits), what to 
 
 ```bash
 cd deployment
+# first add COMPOSE_PROFILES to .env: CONFIG.md 1.2a
 make deploy        # pull, migrate, restart in order (docs/operations/deploy.md)
 make status        # every service should say healthy, including the UI, the Docker proxy and ChromaDB now
 ```

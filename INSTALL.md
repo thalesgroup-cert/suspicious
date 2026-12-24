@@ -187,9 +187,9 @@ For production, move secrets into HashiCorp Vault and set `VAULT_ADDR`. See
 
 ## Full deployment
 
-Runs all 13 services: backend, UI, Celery worker, email feeder, MariaDB,
-Elasticsearch, RustFS, ChromaDB, two Valkey instances, Cortex, Vault, and
-Traefik (HTTPS).
+Runs the platform (backend, UI, Celery worker and beat, MariaDB, two Valkey
+instances, RustFS, mail renderer, Vault, Traefik with HTTPS) plus the services
+`COMPOSE_PROFILES` adds. The steps below assume at least `cortex`.
 
 ### 1. Initialise
 
@@ -223,7 +223,7 @@ cd deployment
 docker compose build suspicious suspicious_ui
 
 bash scripts/gen-service-secrets.sh .env .env.data   # fills the data-service passwords
-docker compose up -d db_suspicious redis_cache redis_broker chromadb chromadb_proxy
+docker compose up -d db_suspicious redis_cache redis_broker rustfs
 docker compose run --rm --no-deps suspicious python manage.py migrate --no-input
 docker compose run --rm --no-deps suspicious python manage.py seed_config
 docker compose run --rm --no-deps \
@@ -232,6 +232,7 @@ docker compose run --rm --no-deps \
   -e DJANGO_SUPERUSER_EMAIL=admin@example.com \
   suspicious python manage.py createsuperuser --noinput
 
+# only with `cortex` or `search` in COMPOSE_PROFILES:
 docker compose up -d elasticsearch
 bash scripts/es-security-bootstrap.sh   # creates the Elasticsearch service accounts
 docker compose up -d
@@ -374,7 +375,9 @@ existing stack:
 
 - **Optional services.** `make up` and `make deploy` stop until `deployment/.env` has a
   `COMPOSE_PROFILES` line, and print the one that keeps everything you run today:
-  `cortex,search,chromadb,feeder,ai`. Docker Compose 2.20 or newer is required.
+  `cortex,search,chromadb,feeder,ai`. Plain `docker compose` stops on a missing line too.
+  Docker Compose 2.20 or newer is required. If you host Cortex elsewhere and leave `cortex`
+  out, check after upgrading that the Cortex connector is still enabled.
 - **Authenticated data services.** `make deploy` stops until `make db-auth-migrate`
   has run (maintenance window of about 2 minutes), see
   [Deploy & Rollback](docs/operations/deploy.md#authenticated-data-services).
