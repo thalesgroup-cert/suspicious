@@ -63,6 +63,7 @@ from api.views.settings import (
     WatchRuleTryView,
 )
 from api.views.blocklist import BlocklistView
+from api.views.operations import OperationsAnalyzersView
 from api.views.submit import (
     SubmitConfigView,
     SubmitFileView,
@@ -176,6 +177,7 @@ urlpatterns = [
     path("settings/list/<str:section>/<int:item_id>/", SettingsListItemDeleteView.as_view(), name="settings-list-delete"),
     path("settings/email-feeder/", EmailFeederSettingsView.as_view(), name="settings-email-feeder"),
     path("feeder/health/", FeederHealthView.as_view(), name="feeder-health"),
+    path("operations/analyzers/", OperationsAnalyzersView.as_view(), name="operations-analyzers"),
     path("health/", HealthView.as_view(), name="suspicious-health"),
     path("settings/analyzers/", AnalyzerSettingsListView.as_view(), name="settings-analyzers"),
     path("settings/analyzers/<int:analyzer_id>/", AnalyzerSettingsDetailView.as_view(), name="settings-analyzer-detail"),
