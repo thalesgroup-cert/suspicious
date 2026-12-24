@@ -35,3 +35,4 @@ step | PASS/FAIL | seen | screenshot
 - [Connector setup guides](connector-setup-guides.md)
 - [Saving a connector's settings](connector-config-save.md)
 - [No analysis engine notice](no-engine-notice.md)
+- [Campaign page](campaign-page.md)

@@ -1,5 +1,6 @@
 import { plainWords } from "@/features/submissions/utils";
-import { Alert, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
+import { Alert, Chip, Link, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
+import { Link as RouterLink } from "react-router";
 import type { AiAssessment } from "../api";
 import { relativeTime } from "@/features/settings/connectorConfig";
 import { Section } from "@/shared/components/SheetSection";
@@ -41,7 +42,10 @@ export function AiAssessmentSection({ assessment: a }: { assessment: AiAssessmen
         Model {a.model_version}{Number.isNaN(Date.parse(a.analysed_at)) ? "" : `, analyzed ${relativeTime(a.analysed_at, new Date())}`}. Reads the mail: {a.reads}.
       </Typography>
       {a.campaign && (
-        <Typography variant="body2">{`Campaign ${a.campaign.ref}, ${a.campaign.size} ${a.campaign.size === 1 ? "mail" : "mails"}`}</Typography>
+        <Typography variant="body2">
+          Campaign <Link component={RouterLink} to={`/campaigns/${encodeURIComponent(a.campaign.ref)}`}>{a.campaign.ref}</Link>
+          {`, ${a.campaign.size} ${a.campaign.size === 1 ? "mail" : "mails"}`}
+        </Typography>
       )}
       {a.campaign?.labels && labelLine(a.campaign.labels) && (
         <Typography variant="body2">{`Labelled by analysts: ${labelLine(a.campaign.labels)}`}</Typography>

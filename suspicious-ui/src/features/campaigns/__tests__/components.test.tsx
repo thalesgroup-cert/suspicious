@@ -390,3 +390,14 @@ describe("SelectedPanel", () => {
     expect(screen.getByText("No other message in the sample.")).toBeInTheDocument();
   });
 });
+
+describe("CampaignTable: campaigns with a page", () => {
+  const [first, second] = fixtureCampaignSummary.campaigns;
+
+  it.each([false, true])("links the name to the page only when a record exists (phone: %s)", (phone) => {
+    stub(phone);
+    renderWithProviders(<CampaignTable campaigns={[{ ...first, ref: "261224-abcde" }, second]} onSelectCases={() => {}} />);
+    expect(screen.getByRole("link", { name: first.name })).toHaveAttribute("href", "/campaigns/261224-abcde");
+    expect(screen.queryByRole("link", { name: second.name })).not.toBeInTheDocument();
+  });
+});

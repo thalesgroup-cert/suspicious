@@ -12,6 +12,7 @@ const DashboardPage    = lazy(() => import("@/pages/DashboardPage"));
 const SubmitPage       = lazy(() => import("@/pages/SubmitPage"));
 const ProfilePage      = lazy(() => import("@/pages/ProfilePage"));
 const CampaignsPage    = lazy(() => import("@/pages/CampaignsPage"));
+const CampaignDetailPage = lazy(() => import("@/pages/CampaignDetailPage"));
 const SettingsPage     = lazy(() => import("@/pages/SettingsPage"));
 const SubmissionsPage  = lazy(() => import("@/pages/SubmissionsPage"));
 const InvestigationPage = lazy(() => import("@/pages/InvestigationPage"));
@@ -60,6 +61,14 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute>
             <S><CampaignsPage /></S>
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: "campaigns/:ref",
+        element: (
+          <ProtectedRoute requirePerm="view_stats">
+            <S><CampaignDetailPage /></S>
           </ProtectedRoute>
         ),
       },

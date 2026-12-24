@@ -45,6 +45,8 @@ export type CampaignRow = {
   /** Up to the summary's `max_case_ids`, most recent first. */
   case_ids: string[];
   active: boolean;
+  /** The campaign reference when a record (and so a page) exists. */
+  ref?: string | null;
 };
 
 export type CampaignSummary = {
@@ -194,4 +196,31 @@ export async function getNeighbours(limit = 1500): Promise<CampaignNeighbours> {
     near_known_bad: list(d.near_known_bad).map(neighbourItem),
     novel: list(d.novel).map(neighbourItem),
   };
+}
+
+export type CampaignMemberRow = {
+  case_id: number;
+  joined_at: string;
+  subject: string;
+  /** Null until the case is finished. */
+  verdict: string | null;
+  status: string;
+};
+
+export type CampaignDetail = {
+  ref: string;
+  title: string;
+  /** Counts cover the whole campaign; `members` only what the caller may see. */
+  members_total: number;
+  dangerous: number;
+  first_joined: string | null;
+  last_joined: string | null;
+  thehive_url: string | null;
+  outside_scope: number;
+  members: CampaignMemberRow[];
+};
+
+export async function getCampaignDetail(ref: string): Promise<CampaignDetail> {
+  const { data } = await api.get<CampaignDetail>(`/campaigns/${encodeURIComponent(ref)}/`);
+  return data;
 }

@@ -1,7 +1,15 @@
-import { render, screen } from "@testing-library/react";
+import { render as bareRender, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router";
+import type { ReactElement } from "react";
 import { test, expect } from "vitest";
 import { AiAssessmentSection } from "../components/AiAssessmentSection";
 import type { AiAssessment } from "../api";
+
+// the campaign line is a router link
+const render = (ui: ReactElement) => bareRender(ui, { wrapper: MemoryRouter });
+
+/** The line holds a link, so its text is spread over elements. */
+const paragraph = (text: string) => (_: string, el: Element | null) => el?.tagName === "P" && el.textContent === text;
 
 const base: AiAssessment = {
   result: "Dangerous",
@@ -106,11 +114,11 @@ test("campaign line pluralises; disagreement and facts list", () => {
       }}
     />,
   );
-  expect(screen.getByText("Campaign 261031-865a1, 9 mails")).toBeInTheDocument();
+  expect(screen.getByText(paragraph("Campaign 261031-865a1, 9 mails"))).toBeInTheDocument();
   expect(screen.getByText("AI disagrees with the evidence")).toBeInTheDocument();
   expect(screen.getByRole("listitem")).toHaveTextContent("Decisive rule: deny-listed");
   rerender(<AiAssessmentSection assessment={{ ...base, campaign: { ref: "r", size: 1 } }} />);
-  expect(screen.getByText("Campaign r, 1 mail")).toBeInTheDocument();
+  expect(screen.getByText(paragraph("Campaign r, 1 mail"))).toBeInTheDocument();
 });
 
 test.each([[""], ["not a date"]])("omits the age when analysed_at is %j", (analysed_at) => {
@@ -158,7 +166,7 @@ test("no labels line for a reporter (labels absent) or when no sibling is labell
   const { rerender } = render(
     <AiAssessmentSection assessment={{ ...base, campaign: { ref: "r", size: 3 } }} />,
   );
-  expect(screen.getByText("Campaign r, 3 mails")).toBeInTheDocument();
+  expect(screen.getByText(paragraph("Campaign r, 3 mails"))).toBeInTheDocument();
   expect(screen.queryByText(/Labelled by analysts/)).toBeNull();
   expect(screen.queryByText("Campaign members disagree")).toBeNull();
   rerender(
@@ -167,4 +175,9 @@ test("no labels line for a reporter (labels absent) or when no sibling is labell
     />,
   );
   expect(screen.queryByText(/Labelled by analysts/)).toBeNull();
+});
+
+test("the campaign reference links to its page", () => {
+  render(<AiAssessmentSection assessment={{ ...base, campaign: { ref: "261224-abcde", size: 2 } }} />);
+  expect(screen.getByRole("link", { name: "261224-abcde" })).toHaveAttribute("href", "/campaigns/261224-abcde");
 });

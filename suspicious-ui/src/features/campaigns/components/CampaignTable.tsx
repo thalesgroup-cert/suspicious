@@ -35,6 +35,14 @@ const NOTE = "Campaigns are inferred from shared source references; first and la
 // Names are cut to their first source references, so two campaigns can share one.
 const rowKey = (c: CampaignRow, i: number) => `${c.first_seen}|${c.name}|${i}`;
 
+function Name({ c }: { c: CampaignRow }) {
+  return c.ref ? (
+    <Link component={RouterLink} to={`/campaigns/${encodeURIComponent(c.ref)}`}>{c.name}</Link>
+  ) : (
+    <>{c.name}</>
+  );
+}
+
 function share(c: CampaignRow) {
   return `${c.dangerous.toLocaleString()} (${Math.round(c.dangerous_share * 100)}%)`;
 }
@@ -108,7 +116,7 @@ export default function CampaignTable(props: { campaigns: CampaignRow[]; onSelec
               sx={{ border: "1px solid", borderColor: "divider", borderRadius: 2, p: 1.5 }}
             >
               <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>
-                {c.name}
+                <Name c={c} />
               </Typography>
               <Status active={c.active} />
               <Typography variant="body2" color="text.secondary">
@@ -162,7 +170,7 @@ export default function CampaignTable(props: { campaigns: CampaignRow[]; onSelec
             {rows.map((c, i) => (
               <TableRow key={rowKey(c, i)}>
                 {/* Full name, wrapped: truncating it hides the only thing that tells campaigns apart. */}
-                <TableCell sx={{ overflowWrap: "anywhere", minWidth: 200 }}>{c.name}</TableCell>
+                <TableCell sx={{ overflowWrap: "anywhere", minWidth: 200 }}><Name c={c} /></TableCell>
                 <TableCell>
                   <Status active={c.active} />
                 </TableCell>
