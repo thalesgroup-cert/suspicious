@@ -12,15 +12,18 @@ import { ageText, failureTone, percent } from "@/features/operations/health";
 const REFRESH_MS = 60_000;
 const when = (iso: string | null) => (iso ? fmtDateTime(iso) : "never");
 
-function Rate({ jobs, failed }: { jobs: number; failed: number }) {
+function Rate({ jobs, failed, timedOut }: { jobs: number; failed: number; timedOut: number }) {
   if (jobs === 0) return <Typography variant="body2" color="text.secondary">no jobs</Typography>;
-  const tone = failureTone(jobs, failed);
+  // A job given up on says more about the engine than the analyzer: it gets its own chip, not "failing".
+  const errors = failed - timedOut;
+  const tone = failureTone(jobs, errors);
   return (
     <Stack direction="row" spacing={1} sx={{ alignItems: "center" }}>
       <Typography variant="body2">{`${failed} / ${jobs}`}</Typography>
       {tone === "warning" || tone === "error" ? (
-        <Chip size="small" color={tone} label={`${percent(jobs, failed)} failing`} />
+        <Chip size="small" color={tone} label={`${percent(jobs, errors)} failing`} />
       ) : null}
+      {timedOut > 0 ? <Chip size="small" variant="outlined" color="warning" label={`${timedOut} timed out`} /> : null}
     </Stack>
   );
 }
@@ -35,8 +38,8 @@ function Row({ a, now }: { a: AnalyzerHealth; now: string }) {
         </Stack>
       </TableCell>
       <TableCell>{a.source}</TableCell>
-      <TableCell><Rate jobs={a.jobs_24h} failed={a.failed_24h} /></TableCell>
-      <TableCell><Rate jobs={a.jobs_7d} failed={a.failed_7d} /></TableCell>
+      <TableCell><Rate jobs={a.jobs_24h} failed={a.failed_24h} timedOut={a.timed_out_24h} /></TableCell>
+      <TableCell><Rate jobs={a.jobs_7d} failed={a.failed_7d} timedOut={a.timed_out_7d} /></TableCell>
       <TableCell>
         {a.pending === 0 ? "none" : `${a.pending} pending${a.oldest_pending_at ? `, oldest ${ageText(a.oldest_pending_at, now)}` : ""}`}
       </TableCell>
@@ -89,13 +92,18 @@ export default function OperationsPage() {
           </TableContainer>
 
           <Typography variant="h6" component="h2" sx={{ mb: 1 }}>Latest failed analyses</Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            "Gave up waiting" means no answer came within the engine's time limit. Many at once usually points at the engine.
+          </Typography>
           {data.failures.length === 0 ? (
             <Typography color="text.secondary">No failed analyses in the last 7 days.</Typography>
           ) : (
             <TableContainer component={Paper} variant="outlined">
               <Table size="small" aria-label="Latest failed analyses">
                 <TableHead>
-                  <TableRow><TableCell>Case</TableCell><TableCell>Analyzer</TableCell><TableCell>Failed at</TableCell></TableRow>
+                  <TableRow>
+                    <TableCell>Case</TableCell><TableCell>Analyzer</TableCell><TableCell>Why</TableCell><TableCell>Failed at</TableCell>
+                  </TableRow>
                 </TableHead>
                 <TableBody>
                   {data.failures.map((f, i) => (
@@ -106,6 +114,7 @@ export default function OperationsPage() {
                         </Link>
                       </TableCell>
                       <TableCell>{f.analyzer}</TableCell>
+                      <TableCell>{f.timed_out ? "Gave up waiting" : "Error"}</TableCell>
                       <TableCell>{when(f.completed_at)}</TableCell>
                     </TableRow>
                   ))}

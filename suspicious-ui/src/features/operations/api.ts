@@ -10,6 +10,9 @@ export type AnalyzerHealth = {
   failed_24h: number;
   jobs_7d: number;
   failed_7d: number;
+  /** Of the failed: jobs the system gave up waiting for. */
+  timed_out_24h: number;
+  timed_out_7d: number;
   pending: number;
   oldest_pending_at: string | null;
   last_success_at: string | null;
@@ -20,6 +23,7 @@ export type RecentFailure = {
   case_id: number;
   analyzer: string;
   status: string;
+  timed_out: boolean;
   created_at: string;
   completed_at: string | null;
 };

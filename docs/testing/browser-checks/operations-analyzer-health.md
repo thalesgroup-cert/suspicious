@@ -8,6 +8,7 @@ Needs: a CERT or Admin account (permission `manage_settings`) and a CISO account
 2. Read the analyzer table. Expect: one row per analyzer with Source, "failed / jobs" for 24 hours and 7 days, Pending, Last success, Last failure. An analyzer with no jobs reads "no jobs", "none" and "never".
 3. Find an analyzer with 5 or more jobs and at least 10% failed. Expect: a chip "N% failing", amber from 10% and red from 25%. An analyzer with fewer than 5 jobs shows no chip, however many failed.
    PASS / FAIL: chip missing, or shown on a thin sample.
+3b. (operator) Stop Cortex, submit a URL, set the Cortex stale timeout to 60 s, wait 11 minutes, reload. Expect: the analyzer shows "N timed out" (outlined chip), no "failing" chip for those jobs, and the failures list says "Gave up waiting". An analyzer that answered with an error says "Error". Restore the timeout and start Cortex.
 4. Find an analyzer with pending jobs. Expect: "N pending, oldest X" where X reads min, h or d and matches the oldest job's age.
 5. Find an analyzer that is switched off in Settings. Expect: a small "Off" chip next to its name.
 6. Read "Latest failed analyses". Expect: up to 25 rows, newest first; each case number is a link. Click one. Expect: the Investigation page opens that case's drawer (`/investigation?open=<id>`). Press Back. Expect: Operations again.

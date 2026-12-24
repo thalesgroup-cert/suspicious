@@ -1,5 +1,6 @@
 """GET /api/operations/analyzers/: per-analyzer job health and the latest failures, for operators (manage_settings)."""
 from datetime import timedelta
+from unittest import mock
 
 from django.contrib.auth.models import Group, User
 from django.db import connection
@@ -110,14 +111,39 @@ class OperationsAnalyzersTests(TestCase):
         row = self._row("VT")
         self.assertEqual((row["jobs_24h"], row["failed_24h"], row["pending"]), (1, 0, 1))
 
-    def test_it_takes_a_fixed_handful_of_queries(self):
-        for analyzer in (self.vt, self.yara):
-            _job(self.case, analyzer, "Failure")
+    def _failed_after(self, analyzer, waited):
+        job = _job(self.case, analyzer, "Failure", age_hours=5)
+        started = CaseAnalyzerJob.objects.get(pk=job.pk).created_at
+        CaseAnalyzerJob.objects.filter(pk=job.pk).update(completed_at=started + waited)
+
+    def test_a_job_the_system_gave_up_on_is_counted_apart_from_an_error(self):
+        self._failed_after(self.vt, timedelta(minutes=2))          # the analyzer reported an error
+        self._failed_after(self.vt, timedelta(hours=2, minutes=5))  # fail_stale_jobs, past the 7200 s default
+        row = self._row("VT")
+        self.assertEqual((row["failed_24h"], row["timed_out_24h"], row["timed_out_7d"]), (2, 1, 1))
+        flags = sorted(f["timed_out"] for f in self._get(self.cert).json()["failures"])
+        self.assertEqual(flags, [False, True])
+
+    def test_the_stale_timeout_is_the_one_of_the_analyzers_engine(self):
+        self._failed_after(self.vt, timedelta(minutes=40))
+        with mock.patch("api.views.operations.stale_timeout", return_value=1800):
+            self.assertEqual(self._row("VT")["timed_out_24h"], 1)
+
+    def test_the_number_of_queries_does_not_grow_with_analyzers_or_failures(self):
         client = APIClient()
         client.force_authenticate(self.cert)
-        with CaptureQueriesContext(connection) as ctx:
-            client.get(URL)
-        self.assertLessEqual(len(ctx), 8)
+
+        def queries():
+            with CaptureQueriesContext(connection) as ctx:
+                client.get(URL)
+            return len(ctx)
+
+        _job(self.case, self.vt, "Failure")
+        first = queries()
+        for n in range(5):
+            extra = Analyzer.objects.create(name=f"extra{n}", analyzer_cortex_id=f"extra{n}")
+            _job(self.case, extra, "Failure")
+        self.assertEqual(queries(), first)
 
     def test_the_model_matches_its_migrations(self):
         from io import StringIO

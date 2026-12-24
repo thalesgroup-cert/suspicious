@@ -22,7 +22,7 @@ const app = (
 );
 
 const analyzer = (over: object) => ({
-  id: 1, name: "VT", source: "cortex", is_active: true, jobs_24h: 0, failed_24h: 0, jobs_7d: 0, failed_7d: 0,
+  id: 1, name: "VT", source: "cortex", is_active: true, jobs_24h: 0, failed_24h: 0, timed_out_24h: 0, jobs_7d: 0, failed_7d: 0, timed_out_7d: 0,
   pending: 0, oldest_pending_at: null, last_success_at: null, last_failure_at: null, ...over,
 });
 const health = (over: object = {}) => ({
@@ -97,6 +97,28 @@ describe("OperationsPage", () => {
     renderWithProviders(app, { initialPath: "/operations" });
     const quiet = await rowOf("Quiet");
     expect(within(quiet).getAllByText("never")).toHaveLength(2);
+  });
+
+  it("does not call an analyzer failing for jobs the system gave up waiting for", async () => {
+    vi.mocked(getAnalyzerHealth).mockResolvedValue(health({
+      analyzers: [analyzer({ name: "Slow", jobs_24h: 10, failed_24h: 6, timed_out_24h: 6 })],
+    }) as never);
+    renderWithProviders(app, { initialPath: "/operations" });
+    const row = await rowOf("Slow");
+    expect(within(row).getByText("6 / 10")).toBeInTheDocument();
+    expect(within(row).getByText("6 timed out")).toBeInTheDocument();
+    expect(within(row).queryByText(/failing/)).toBeNull();
+  });
+
+  it("says why each failure in the list happened", async () => {
+    const f = { analyzer: "VirusTotal", status: "Failure", created_at: "2026-12-24T08:00:00Z", completed_at: "2026-12-24T10:05:00Z" };
+    vi.mocked(getAnalyzerHealth).mockResolvedValue(health({
+      failures: [{ ...f, case_id: 1, timed_out: true }, { ...f, case_id: 2, timed_out: false }],
+    }) as never);
+    renderWithProviders(app, { initialPath: "/operations" });
+    const table = await screen.findByRole("table", { name: "Latest failed analyses" });
+    expect(within(table).getByText("Gave up waiting")).toBeInTheDocument();
+    expect(within(table).getByText("Error")).toBeInTheDocument();
   });
 
   it("says so when nothing failed", async () => {
