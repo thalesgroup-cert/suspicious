@@ -45,6 +45,18 @@ class HashOnSaveTests(TestCase):
         self.assertEqual(Mail.objects.get(pk=mail.pk).message_id_hash, message_id_hash("abc.1@evil.example"))
 
 
+class IngestedHeaderFormatTests(TestCase):
+    """email_contract stores str(dict[str, str]): one plain string per header, not a list."""
+
+    def test_a_string_valued_header_gives_its_hash(self):
+        mail = _mail(str({"Message-ID": "<abc.1@evil.example>", "From": "x@evil.example"}))
+        self.assertEqual(mail.message_id_hash, message_id_hash("abc.1@evil.example"))
+
+    def test_a_string_valued_header_is_matched_to_its_case(self):
+        case = _case(_mail(str({"Message-ID": "<abc.1@evil.example>"})))
+        self.assertEqual(match_case("<abc.1@evil.example>"), case)
+
+
 class MatchCaseTests(TestCase):
     def test_a_filled_mail_is_found_without_the_header_scan(self):
         case = _case(_mail())
@@ -72,7 +84,17 @@ class BackfillTests(TestCase):
         self.assertEqual(Mail.objects.get(pk=a.pk).message_id_hash, message_id_hash("abc.1@evil.example"))
         self.assertEqual(Mail.objects.get(pk=b.pk).message_id_hash, Mail.NO_MESSAGE_ID)
         self.assertEqual(Mail.objects.get(pk=c.pk).message_id_hash, "")
-        self.assertIn("2", out.getvalue())
+        self.assertIn("2 mails filled", out.getvalue())
+
+    def test_a_row_that_cannot_be_parsed_gets_the_marker_and_the_run_finishes(self):
+        bad, good = _mail("{'X': None}"), _mail()
+        Mail.objects.filter(pk__in=[bad.pk, good.pk]).update(message_id_hash="")
+        call_command("backfill_message_id_hash", stdout=StringIO())
+        self.assertEqual(Mail.objects.get(pk=bad.pk).message_id_hash, Mail.NO_MESSAGE_ID)
+        self.assertEqual(Mail.objects.get(pk=good.pk).message_id_hash, message_id_hash("abc.1@evil.example"))
+
+    def test_the_column_has_a_database_default_so_old_code_can_still_insert(self):
+        self.assertTrue(Mail._meta.get_field("message_id_hash").has_db_default())
 
     def test_the_model_matches_its_migrations(self):
         call_command("makemigrations", "mail_feeder", "--check", "--dry-run", stdout=StringIO())

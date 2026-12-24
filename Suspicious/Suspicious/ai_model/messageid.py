@@ -25,7 +25,7 @@ def message_id_hash(normalised: str) -> str:
 def _headers(mail) -> dict[str, list[str]]:
     try:
         return parse_and_decode_defaultdict(mail.mail_header.header_value) if mail.mail_header_id else {}
-    except (ValueError, SyntaxError, MemoryError, RecursionError):
+    except (ValueError, SyntaxError, MemoryError, RecursionError, TypeError, AttributeError):
         return {}
 
 

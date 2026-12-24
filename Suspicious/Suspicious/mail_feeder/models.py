@@ -34,7 +34,7 @@ class Mail(models.Model):
     content_flags = models.JSONField(default=list, blank=True)
     # sha256 of the normalised Message-ID, Mail.NO_MESSAGE_ID when the mail has none, "" until its header is
     # attached (or, for old rows, until backfill_message_id_hash runs). ai_model.messageid.match_case reads it.
-    message_id_hash = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    message_id_hash = models.CharField(max_length=64, blank=True, default="", db_default="", db_index=True)
     creation_date = models.DateTimeField(auto_now_add=True, db_index=True)
     last_update = models.DateTimeField(auto_now=True)
 
