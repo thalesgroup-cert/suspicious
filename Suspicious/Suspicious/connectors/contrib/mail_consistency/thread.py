@@ -215,12 +215,15 @@ def parse_history(text) -> History:
     return History(text[:cut].rstrip(), text[cut:], tuple(unique), tuple(sorted(markers, key=markers.get)), frozenset(kinds))
 
 
+MAX_BODY_CHARS = 2_000_000  # the same cap as the workflows' body checks: no check reads more of a body
+
+
 def _decode(part) -> str:
     try:
         if hasattr(part, "get_content"):
-            return part.get_content()
+            return part.get_content()[:MAX_BODY_CHARS]
         payload = part.get_payload(decode=True) or b""
-        return payload.decode(part.get_content_charset() or "utf-8", errors="replace")
+        return payload.decode(part.get_content_charset() or "utf-8", errors="replace")[:MAX_BODY_CHARS]
     except Exception:  # noqa: BLE001 -- an odd charset must not stop the mail from being read
         return ""
 
