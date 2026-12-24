@@ -30,6 +30,7 @@ jobs:
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       feeder: ${{ steps.filter.outputs.feeder }}
+      deploy: ${{ steps.filter.outputs.deploy }}
       renderer: ${{ steps.filter.outputs.renderer }}
       dockerpolicy: ${{ steps.filter.outputs.dockerpolicy }}
       analyzers: ${{ steps.filter.outputs.analyzers }}
@@ -49,6 +50,9 @@ jobs:
               - 'mail-renderer/**'
             dockerpolicy:
               - 'deployment/docker/docker-policy-proxy/**'
+            deploy:
+              - 'deployment/**'
+              - 'Suspicious/Suspicious/connectors/contrib/*/SETUP.md'
             analyzers:
               - 'Analyzers/**'
             ui:
@@ -72,6 +76,20 @@ jobs:
           fetch-depth: 2
       - run: |
           npx --yes -p @commitlint/cli -p @commitlint/config-conventional commitlint --from HEAD~1 --to HEAD --config .github/commitlint.config.js
+
+  deploy-scripts:
+    needs: changes
+    if: >
+      needs.changes.outputs.deploy == 'true' ||
+      needs.changes.outputs.ci == 'true' ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compose profiles and the scripts that follow them
+        run: |
+          bash deployment/scripts/ci/test_compose_profiles.sh
+          bash deployment/scripts/ci/test_deploy_profiles.sh
 
   backend-lint:
     needs: changes

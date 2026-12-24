@@ -142,14 +142,16 @@ $COMPOSE up -d --no-deps db_suspicious rustfs
 # Cortex lost the host Docker socket: start its proxy and the policy service in front of it, then
 # recreate Cortex (compose recreates only what changed, so this is a no-op on an up-to-date stack).
 # --no-deps would skip the policy service, and Cortex's docker-proxy-cortex name belongs to it.
-$COMPOSE up -d --no-deps docker_proxy_cortex docker_policy_cortex
-bash "${SCRIPTS}/health-wait.sh" "${SVC_PREFIX:-}docker_policy_cortex" 60
-$COMPOSE up -d --no-deps cortex
+if on cortex; then
+  $COMPOSE up -d --no-deps docker_proxy_cortex docker_policy_cortex
+  bash "${SCRIPTS}/health-wait.sh" "${SVC_PREFIX:-}docker_policy_cortex" 60
+  $COMPOSE up -d --no-deps cortex
+fi
 if [ -n "$($COMPOSE ps -q traefik 2>/dev/null)" ]; then
   $COMPOSE up -d --no-deps traefik
 fi
 docker rm -f "${SVC_PREFIX:-}docker_proxy_traefik" >/dev/null 2>&1 || true   # retired proxy from earlier versions
-bash "${SCRIPTS}/health-wait.sh" "${SVC_PREFIX:-}cortex" 180
+if on cortex; then bash "${SCRIPTS}/health-wait.sh" "${SVC_PREFIX:-}cortex" 180; fi
 if [ -n "$($COMPOSE ps -q db_suspicious_replica 2>/dev/null)" ]; then
   $COMPOSE --profile replica up -d --no-deps db_suspicious_replica
 fi
