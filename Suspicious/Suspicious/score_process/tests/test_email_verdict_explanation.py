@@ -1,7 +1,7 @@
 """Task 11: the reporter email guidance line prefers
 Case.verdict_explanation.reporter_paragraph and falls back to _RESULT_GUIDANCE."""
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from case_handler.models import Case
 from score_process.score_utils.send_mail.final_service import (
@@ -69,3 +69,12 @@ class EmailVerdictExplanationTests(TestCase):
         self.assertEqual(
             self._mod_ctx(case)["result_guidance"], MOD_GUIDANCE["Dangerous"]
         )
+
+
+class FailureFallbackTextTests(SimpleTestCase):
+    def test_does_not_claim_that_anyone_was_told(self):
+        from api.utils.case_report_context import _REPORTER_GUIDANCE
+
+        for guidance in (FINAL_GUIDANCE, MOD_GUIDANCE, _REPORTER_GUIDANCE):
+            self.assertNotIn("notified", guidance["Failure"])
+            self.assertIn("contact your security team", guidance["Failure"])

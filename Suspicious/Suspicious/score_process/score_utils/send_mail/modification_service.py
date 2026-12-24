@@ -49,8 +49,8 @@ _RESULT_GUIDANCE = {
         "This item is on the organisation allow-list and has been cleared automatically."
     ),
     "Failure": (
-        "The analysis process encountered an error. "
-        "Our team has been notified and will review the case manually."
+        "The analysis could not be completed. "
+        "Treat the item with caution and contact your security team."
     ),
 }
 
