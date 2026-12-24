@@ -165,7 +165,7 @@ class MispLookupTests(TestCase):
         with mock.patch("workflows.misp_lookup.requests.post", return_value=answer) as post:
             found, incomplete = lookup([long], CONFIG)
         self.assertEqual(post.call_args.kwargs["json"]["value"], ["2001:db8::1"])
-        self.assertEqual((list(found), incomplete), ([long.lower()], False))
+        self.assertEqual((list(found), incomplete), (["2001:db8::1"], False))
 
     def test_an_attachment_is_found_by_any_of_its_hashes(self):
         msg = mails._message(body="see attached")
