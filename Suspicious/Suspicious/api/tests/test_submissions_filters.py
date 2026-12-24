@@ -5,7 +5,7 @@ from django.contrib.auth.models import Group, User
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from case_handler.models import Case, CaseHasFileOrMail
+from case_handler.models import Case, CaseHasFileOrMail, ObservableGroup
 from mail_feeder.models import Mail
 
 
@@ -72,3 +72,10 @@ class SubmissionsFilterTests(TestCase):
         self.assertEqual(r.status_code, 400)
         r = self.client.get("/api/submissions/", {"from_date": "not-a-date"})
         self.assertEqual(r.status_code, 400)
+
+
+    def test_a_multi_indicator_case_shows_as_type_unknown_so_that_filter_finds_it(self):
+        group_case = Case.objects.create(description="g", reporter=self.user, observable_group=ObservableGroup.objects.create())
+        row = next(r for r in self.client.get("/api/submissions/").json()["results"] if r["id"] == group_case.pk)
+        self.assertEqual(row["type"], "UNKNOWN")
+        self.assertIn(group_case.pk, self._ids(type="UNKNOWN"))

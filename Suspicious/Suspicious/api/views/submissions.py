@@ -138,7 +138,7 @@ class SubmissionListView(ListAPIView):
 
         filters = CaseFilterQuerySerializer(data=self.request.query_params)
         filters.is_valid(raise_exception=True)
-        queryset = apply_case_filters(queryset, filters.validated_data)
+        queryset = apply_case_filters(queryset, filters.validated_data, group_is_unknown=True)
 
         ordering = self.request.query_params.get("ordering", "-created_at")
         db_ordering = self.ORDERING_MAP.get(ordering)

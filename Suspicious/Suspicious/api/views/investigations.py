@@ -195,8 +195,10 @@ def _dedup_analyzer_reports(reports) -> list:
     return newest_per_key(reports, lambda r: (r.analyzer_id, _target_key(r)))
 
 
-def apply_case_filters(queryset, filters: dict):
-    """The status, type, result and date filters shared by the Investigations and Submissions lists."""
+def apply_case_filters(queryset, filters: dict, *, group_is_unknown: bool = False):
+    """The status, type, result and date filters shared by the Investigations and Submissions lists.
+
+    group_is_unknown: a multi-indicator case counts as type UNKNOWN (the Submissions list shows it so)."""
     status_filter = filters.get("status", "ALL")
     type_filter = filters.get("type", "ALL")
     result_filter = filters.get("result", "ALL")
@@ -229,8 +231,9 @@ def apply_case_filters(queryset, filters: dict):
                 nonFileIocs__url_id__isnull=True,
                 nonFileIocs__ip_id__isnull=True,
                 nonFileIocs__hash_id__isnull=True,
-                observable_group_id__isnull=True,
             )
+            if not group_is_unknown:
+                queryset = queryset.filter(observable_group_id__isnull=True)
 
     if result_filter != "ALL":
         if result_filter == "UNKNOWN":

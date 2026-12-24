@@ -347,6 +347,25 @@ describe("SubmissionsPage - filters, pager, header", () => {
     await userEvent.click(await screen.findByRole("option", { name: "50" }));
     await userEvent.click(await screen.findByRole("button", { name: /next page/i }));
     expect(await screen.findByText("51–99 of 99")).toBeInTheDocument();
+    await waitFor(() => expect(listSubmissions).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, page_size: 50 })));
+    expect(await screen.findByText("row-98@example.com")).toBeInTheDocument(); // a row from the server's second page
+    expect(screen.queryByText("row-0@example.com")).toBeNull();
+  });
+
+  it("a page that no longer exists falls back to page 1 instead of an error", async () => {
+    await open();
+    await screen.findByRole("table");
+    await userEvent.click(screen.getByRole("button", { name: /next page/i }));
+    expect(await screen.findByText("11–20 of 99")).toBeInTheDocument();
+    // the list shrank under the user: the server now answers page 2 with 404
+    vi.mocked(listSubmissions).mockImplementation((async (p: { page?: number }) => {
+      if ((p?.page ?? 1) > 1) throw Object.assign(new Error("Invalid page."), { response: { status: 404 } });
+      const all = many(5);
+      return all;
+    }) as never);
+    await userEvent.click(screen.getByRole("button", { name: /next page/i }));
+    expect(await screen.findByText("1–5 of 5")).toBeInTheDocument();
+    expect(screen.queryByText(/failed to load/i)).toBeNull();
   });
 
   it("Artifact and Type are not sortable: the server cannot order by them", async () => {
@@ -740,6 +759,23 @@ describe("SubmissionsPage - drawer neighbours and challenge", () => {
     renderWithProviders(<SubmissionsPage />, { initialPath: "/submissions?open=150" });
     await screen.findByTestId("sheet-header");
     expect(prevNext().map((b) => (b as HTMLButtonElement).disabled)).toEqual([true, true]);
+  });
+
+  it("a deep-linked case from another page fills the drawer from its details and offers only the other verdict", async () => {
+    const page1 = [{ ...fixtureSubmissionsList.results[0], id: 100, is_challengeable: false }];
+    vi.mocked(listSubmissions).mockResolvedValue({ ...fixtureSubmissionsList, count: 50, results: page1 } as never);
+    vi.mocked(getSubmissionDetails).mockResolvedValue({
+      ...page1[0], id: 150, artifact: "from-another-page@example.com", result: "SAFE", status: "DONE",
+      is_challengeable: true, is_challenged: false, analyzer_reports: [],
+    } as never);
+    renderWithProviders(<SubmissionsPage />, { initialPath: "/submissions?open=150" });
+    await screen.findByTestId("sheet-header");
+    expect(await screen.findByText("from-another-page@example.com")).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "More actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Challenge" }));
+    await screen.findByRole("dialog", { name: /challenge/i });
+    expect(screen.queryByRole("button", { name: "Safe" })).toBeNull(); // the verdict it already has
+    expect(screen.getByRole("button", { name: /dangerous/i })).toBeInTheDocument();
   });
 
   it("first row: Previous disabled, Next goes to the second; last row: Next disabled", async () => {

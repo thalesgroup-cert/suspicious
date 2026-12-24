@@ -354,6 +354,11 @@ export default function SubmissionsPage() {
     return <Box sx={{ p: 3 }}><Alert severity="error">Not authenticated.</Alert></Box>;
   }
 
+  // The list shrank under the user (polling, a challenge) and their page is gone: the server says 404, go back to page 1.
+  if (submissionsQuery.isError && page > 0 && (submissionsQuery.error as { response?: { status?: number } })?.response?.status === 404) {
+    setPage(0);
+  }
+
   if (submissionsQuery.isError) {
     return <Box sx={{ p: 3 }}><Alert severity="error">Failed to load submissions.</Alert></Box>;
   }
@@ -742,7 +747,7 @@ export default function SubmissionsPage() {
 
       <ChallengeDialog
         caseId={challengeId}
-        current={rows.find((r) => Number(r.id) === challengeId)?.result}
+        current={(rows.find((r) => Number(r.id) === challengeId) ?? (Number(detailsRow?.id) === challengeId ? detailsRow : undefined))?.result}
         onClose={() => setChallengeId(null)}
         onSubmit={(request) => challengeMutation.mutate(request)}
         pending={challengeMutation.isPending}
