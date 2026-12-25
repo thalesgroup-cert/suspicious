@@ -1,4 +1,5 @@
 """Both extractors on stored mails, before anyone switches ``ioc.extractor``. Reads only."""
+import ipaddress
 import json
 import logging
 import tempfile
@@ -7,10 +8,12 @@ from collections import Counter
 from django.core.management.base import BaseCommand
 
 from ioc_extract import store
+from mail_feeder.utils.user_creation.creation import UserCreationService
 from url_process.url_utils.url_unwrap import unwrap_url
 
 logger = logging.getLogger(__name__)
 TYPES = ("url", "domain", "ip", "hash", "mail")
+KINDS = {"url": "url", "domain": "domain", "ip": "ipv4", "hash": "sha256", "mail": "email"}
 
 
 def stored_mails(limit):
@@ -50,6 +53,21 @@ def _normal(data_type, value):
     return value if data_type == "url" else value.lower()
 
 
+def analyzed(values, company):
+    """Without what neither pipeline analyzes: private or broken addresses, and company addresses (accounts)."""
+    def keep(data_type, value):
+        if data_type == "mail":
+            return not company.is_company_email(value).is_valid
+        if data_type != "ip":
+            return True
+        try:
+            return ipaddress.ip_address(value).is_global
+        except ValueError:
+            return False
+
+    return {(data_type, value) for data_type, value in values if keep(data_type, value)}
+
+
 def old_values(raw):
     from mail_feeder.mail_utils.meioc import email_analysis
     from mail_feeder.utils.email_observables.services import EmailObservablesService
@@ -60,17 +78,22 @@ def old_values(raw):
         found = json.loads(email_analysis(handle.name, True, False, False, False))  # no SPF or DKIM: no network
     artifacts = []
     EmailObservablesService()._extract_basic_observables(found, artifacts)
+    from url_process.url_utils.url_handler import URLHandler
+
     values = set()
     for artifact in artifacts:
         data = [artifact.data]
         if artifact.dataType == "url":  # the pipeline adds the targets of rewritten links
             data += unwrap_url(artifact.data)
-        values.update((artifact.dataType, _normal(artifact.dataType, v)) for v in data)
+        values.update((artifact.dataType, _normal(artifact.dataType, v)) for v in data
+                      # the old pipeline drops a link to a bare address
+                      if artifact.dataType != "url" or URLHandler.get_domain(v))
     return values
 
 
 class Command(BaseCommand):
-    help = "Compare the old and new indicator extraction on stored mails. Changes nothing."
+    help = ("Compare the old and new indicator extraction on stored mails. Changes nothing. Reads the mails from the "
+            "object store and asks the engines for their analyzers. URL counts ignore url_analysis limits.")
 
     def add_arguments(self, parser):
         parser.add_argument("--limit", type=int, default=50, help="newest mails to read (default 50)")
@@ -79,13 +102,14 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         both, lost, gained, runs = Counter(), Counter(), Counter(), Counter()
         per_type, mails, failed = analyzers_per_type(), 0, 0
+        company = UserCreationService().email_validator
+        listed = store.AllowLists()
         for raw in stored_mails(options["limit"]):
             try:
-                old = old_values(raw)
-                result = store.run(raw)
-                skipped = {(store.DATA_TYPES.get(f.kind), _normal(store.DATA_TYPES.get(f.kind), f.value))
-                           for f in result.findings if f.reason == "allow-listed"}
-                new = {(data_type, _normal(data_type, value)) for data_type, value, _ in store.artifacts(result)}
+                old = analyzed(old_values(raw), company)
+                new = analyzed({(data_type, _normal(data_type, value))
+                                for data_type, value, _ in store.artifacts(store.run(raw))}, company)
+                skipped = {(data_type, value) for data_type, value in old | new if listed(KINDS[data_type], value)}
             except Exception as exc:  # noqa: BLE001
                 logger.warning("mail not compared (%s)", type(exc).__name__)
                 failed += 1
@@ -97,7 +121,8 @@ class Command(BaseCommand):
                     if (data_type, value) not in skipped:
                         runs[data_type] += sign * per_type.get(data_type, 0)
                     if options["values"] and sign:
-                        self.stdout.write(f"  {'+' if sign > 0 else '-'} {data_type} {value}")
+                        # the value is the sender's text: no control characters on the terminal
+                        self.stdout.write(f"  {'+' if sign > 0 else '-'} {data_type} {ascii(value)[1:-1]}")
         self.stdout.write(f"{mails} mail(s) compared, {failed} failed")
         self.stdout.write(f"{'type':8}{'both':>7}{'only old':>10}{'only new':>10}{'analyzer runs':>15}")
         for data_type in TYPES:

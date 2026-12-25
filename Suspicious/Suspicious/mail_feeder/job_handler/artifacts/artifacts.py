@@ -145,6 +145,12 @@ class ArtifactJobLauncherService:
         if artifact.artifactIsUrl:
             url_obj = artifact.artifactIsUrl.url
             domain_str = URLHandler().get_domain(url_obj.address)
+            address = None if domain_str else URLHandler.address_link(url_obj.address)
+            if address:
+                if not is_ip_allow_listed(address):
+                    self._launch_cortex_jobs(url_obj, "url")
+                url_obj.save()
+                return
             if not domain_str:
                 fetch_mail_logger.warning(f"Invalid URL: {url_obj.address}")
                 return

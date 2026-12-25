@@ -291,13 +291,15 @@ Assets accept either a `data:image/...;base64,...` string or an `https://` URL. 
 
 While `scoring.trusted_authserv_ids` is empty, the workflow calls no mail Safe. See [analysis workflows](docs/components/backend/workflows.md).
 
-### IOC extraction
+### 2.3.2 IOC extraction
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `ioc.extractor` | string | `old` | `old` or `new`. With `new`, a reported mail's indicators come from the new extractor: it also reads headers, markup and attachments, undoes defanging and drops many false hashes, and it records where each value was seen. **Verdicts can change**, because what is analyzed changes: more domains and addresses (including the sender's), fewer hashes. Received server addresses are recorded, not analyzed. Any other value counts as `old`. |
+| `ioc.extractor` | string | `old` | `old` or `new`. With `new`, a reported mail's indicators come from the new extractor: it also reads headers, markup and attachments, undoes defanging and drops many false hashes, and it records where each value was seen. **Verdicts can change**, because what is analyzed changes: more domains and addresses (including the sender's), fewer hashes. Received server addresses are recorded, not analyzed. Links to a public IP address are analyzed. No company address is passed on, so body addresses no longer create user accounts. Your own domains (from `branding.contact_email`, `email.smtp.username` and `email.content.global_domain`) are not analyzed unless deny-listed: check that none of them is a shared mail provider. Any other value counts as `old`. |
 
-Run `python manage.py ioc_compare --limit 50` before switching: it runs both extractors on the newest stored mails and reports, per type, what differs and how many analyzer runs the switch would add. It changes nothing; `--values` also prints the values that differ. The key can be set as a runtime config entry (Django admin) or in `settings.json` (`"ioc": {"extractor": "new"}`, needs a restart).
+Run `python manage.py ioc_compare --limit 50` before switching: it runs both extractors on the newest stored mails and reports, per type, what differs and how many analyzer runs the switch would add. It changes nothing; `--values` also prints the values that differ. Before going back to a release without this feature, empty the `ioc_extract_*` tables (or run `python manage.py migrate ioc_extract zero`): their rows would otherwise block mail deletion.
+
+The key can be set as a runtime config entry (Django admin) or in `settings.json` (`"ioc": {"extractor": "new"}`, needs a restart).
 
 ### 2.4 URL Analysis
 

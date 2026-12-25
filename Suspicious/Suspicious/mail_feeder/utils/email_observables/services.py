@@ -61,8 +61,8 @@ class EmailObservablesService:
             self.logger.error(f"email_analysis failed: {e}")
             iocextract = {}
 
-        findings = self._new_observables(filepath, artifacts)
-        if findings is None:
+        result = self._new_observables(filepath, artifacts)
+        if result is None or result.truncated:  # a mail read in part keeps what the old reading finds too
             self._extract_basic_observables(iocextract, artifacts)
 
         if mail.get("mailFormat") == "msg":
@@ -74,7 +74,8 @@ class EmailObservablesService:
         attachment_id = self._process_related_attachments(workdir, mail, attachment_id, artifacts, files, processed_files)
 
         return ObservablesResult(artifacts=artifacts, files=files, link_mismatches=iocextract.get("link_mismatches") or [],
-                                 content_flags=iocextract.get("content_flags") or [], findings=findings)
+                                 content_flags=iocextract.get("content_flags") or [],
+                                 findings=None if result is None else result.findings)
 
     def _new_observables(self, filepath: str, artifacts: list):
         """With ``ioc.extractor = new``: add its artifacts and return what it found. None keeps the old reading."""
@@ -89,9 +90,11 @@ class EmailObservablesService:
         except Exception as e:
             self.logger.error(f"new IOC extraction failed, using the old one: {type(e).__name__}")
             return None
+        if result.truncated:
+            self.logger.warning("new IOC extraction left part of the mail unread; the old reading is added")
         for data_type, value, places in found:
             add_artifact(artifacts, data_type, value, places)
-        return result.findings
+        return result
 
     def _save_sightings(self, mail_instance: Any, findings: list) -> None:
         try:

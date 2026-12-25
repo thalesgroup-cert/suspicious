@@ -1,8 +1,11 @@
+from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
 
 from django.core.management import call_command
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
 from domain_process.models import Domain
@@ -46,12 +49,12 @@ class StoreTests(TestCase):
         reasons = {(f.kind, f.value): f.reason for f in store.run(RAW).findings}
         self.assertEqual(reasons["url", "https://listed.org/c"], "allow-listed")
 
-    def test_a_company_sender_is_not_sent_on(self, _):
+    def test_a_company_address_is_never_sent_on(self, _):
         from settings.models import WatcherLegitDomain
         WatcherLegitDomain.objects.create(domain=Domain.objects.create(value="partner.com"))
-        raw = b"From: ceo@partner.com\nContent-Type: text/plain\n\nwrite help@partner.com\n"
-        sent = {value for kind, value, _places in store.artifacts(store.run(raw)) if kind == "mail"}
-        self.assertEqual(sent, {"help@partner.com"})  # a body address as before, never the claimed sender
+        raw = (b"From: ceo@partner.com\nSubject: sub@partner.com\nContent-Type: text/plain\n\n"
+               b"write help@partner.com or x[at]partner[.]com\n")
+        self.assertFalse([v for k, v, _p in store.artifacts(store.run(raw)) if k == "mail"])
 
     def test_sightings_are_replaced_and_indicators_shared(self, _):
         mail, other = new_mail(1), new_mail(2)
@@ -82,6 +85,9 @@ class StoreTests(TestCase):
         mail.delete()
         self.assertFalse(Sighting.objects.exists())
         self.assertTrue(Indicator.objects.exists())
+        delete_old_reports.apply()
+        self.assertTrue(Indicator.objects.exists())  # just seen: a worker may be linking it
+        Indicator.objects.update(last_seen=timezone.now() - timedelta(days=2))
         delete_old_reports.apply()
         self.assertFalse(Indicator.objects.exists())
 
@@ -128,3 +134,80 @@ class StoreTests(TestCase):
 
     def test_the_migration_matches_the_models(self, _):
         call_command("makemigrations", "ioc_extract", "--check", "--dry-run", stdout=StringIO())
+
+
+class Body:
+    @staticmethod
+    def raw(text):
+        return f"Content-Type: text/plain; charset=utf-8\n\n{text}\n".encode()
+
+
+@patch("ioc_extract.store._own_domains", return_value=["corp.com"])
+class ReviewTests(TestCase):
+    def test_the_allow_lists_are_read_once_per_mail(self, _):
+        raw = Body.raw(" ".join(f"https://n{n}.example.com/ https://evil-bank.com/a" for n in range(200)))
+        with CaptureQueriesContext(connection) as queries:
+            store.run(raw)
+        self.assertLessEqual(len(queries), 10)
+
+    def test_allow_listed_means_what_analysis_means_by_it(self, _):
+        from settings.models import DenyListDomain
+        AllowListDomain.objects.create(domain=Domain.objects.create(value="listed.org"))
+        wide = Domain.objects.create(value="wide.org")
+        AllowListDomain.objects.create(domain=wide, include_subdomains=True)
+        DenyListDomain.objects.create(domain=Domain.objects.create(value="corp.com"))
+        reasons = {(f.kind, f.value): f.reason for f in store.run(Body.raw(
+            "https://www.listed.org/a https://tenant.listed.org/b https://x.wide.org/c https://corp.com/d")).findings}
+        self.assertEqual(reasons["url", "https://www.listed.org/a"], "allow-listed")
+        self.assertEqual(reasons["url", "https://tenant.listed.org/b"], "")
+        self.assertEqual(reasons["url", "https://x.wide.org/c"], "allow-listed")
+        self.assertEqual(reasons["url", "https://corp.com/d"], "")  # a deny-listed own domain is analyzed
+
+    def test_a_character_no_database_takes_is_replaced(self, _):
+        raw = b"Content-Type: text/plain; charset=utf-7\n\nhttps://evil-bank.com/+2AA- and +AAA-\n"
+        mail = new_mail()
+        store.save(mail, store.run(raw).findings)
+        self.assertTrue(Sighting.objects.filter(mail=mail).exists())
+        for finding in store.run(raw).findings:
+            (finding.value + finding.raw).encode("utf-8")
+            self.assertNotIn("\x00", finding.value + finding.raw)
+
+    def test_a_qr_text_that_is_not_sent_on_is_recorded(self, _):
+        mail = new_mail()
+        store.save_qr(mail, ["www.qr-bad.com", "https://qr-two.com/x"])
+        decisions = {s.indicator.value: s.decision for s in Sighting.objects.filter(mail=mail)}
+        self.assertEqual((decisions["qr-bad.com"], decisions["https://qr-two.com/x"]), ("record", "analyze"))
+
+    def test_a_cut_reading_keeps_the_old_values_too(self, _):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        old = json.dumps({"urls": {"0": "https://old-only.com/z"}})
+        with tempfile.TemporaryDirectory() as workdir:
+            Path(workdir, "m.eml").write_bytes(Body.raw("x " * 100 + "https://evil-bank.com/a"))
+            with config("new"), patch("ioc_extract.extract.MAX_CHARS", 30), patch(
+                    "mail_feeder.utils.email_observables.services.email_analysis", return_value=old):
+                result = EmailObservablesService().extract_observables("m", {}, workdir)
+        self.assertIn("https://old-only.com/z", {a.data for a in result.artifacts})
+
+    def test_a_link_to_an_address_reaches_the_case_only_when_the_extractor_is_on(self, _):
+        from url_process.url_utils.url_handler import URLHandler
+        for value, kept in (("old", False), ("new", True)):
+            for url in (f"http://45.77.12.9/{value}", f"http://760024073/{value}"):
+                with self.subTest(url), config(value):
+                    self.assertEqual(URLHandler().handle_url(url)[0] is not None, kept)
+        with config("new"):
+            self.assertIsNone(URLHandler().handle_url("http://10.0.0.1/x")[0])
+
+    def test_compare_counts_only_what_is_analyzed_and_prints_safely(self, _):
+        from settings.models import WatcherLegitDomain
+        WatcherLegitDomain.objects.create(domain=Domain.objects.create(value="partner.com"))
+        raw = Body.raw("10.0.0.1 999.1.1.1 bob@partner.com https://evil.com/\x1b[2J")
+        with patch("ioc_extract.management.commands.ioc_compare.stored_mails", return_value=[raw]), patch(
+                "ioc_extract.management.commands.ioc_compare.analyzers_per_type", return_value={"ip": 1, "mail": 1}):
+            out = StringIO()
+            call_command("ioc_compare", "--values", stdout=out)
+        self.assertNotIn("\x1b", out.getvalue())
+        self.assertNotIn("10.0.0.1", out.getvalue())
+        self.assertNotIn("bob@partner.com", out.getvalue())

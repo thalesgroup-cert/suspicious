@@ -77,7 +77,7 @@ as a hash. Nothing in the text tells them apart.
   `extractor_version`.
 
 Sightings are deleted with their mail or group; an indicator with no sighting is removed by the
-nightly cleanup. A sighting is visible to whoever can see the case. Both tables are new, so rolling
+monthly old-reports cleanup. A sighting is visible to whoever can see the case. Both tables are new, so rolling
 back means not reading them.
 
 ## Parts
