@@ -197,7 +197,7 @@ up: check-secrets
 		$(COMPOSE) up -d elasticsearch && bash $(SCRIPTS)/es-security-bootstrap.sh; \
 	fi
 	@$(COMPOSE) up -d --remove-orphans
-	@$(SCRIPTS)/health-wait.sh suspicious 300
+	@$(SCRIPTS)/health-wait.sh "$$($(COMPOSE) ps -q suspicious)" 300
 	@$(COMPOSE) exec -T suspicious python3 manage.py migrate --no-input
 	@$(COMPOSE) exec -T suspicious python3 manage.py seed_config
 	$(OK) "Services started."
