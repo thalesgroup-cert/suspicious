@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Alert, Box, Button, Container, LinearProgress, Stack, Typography } from "@mui/material";
+import { Link as RouterLink } from "react-router";
 
 import ImportDialog from "@/features/workflows/components/ImportDialog";
 import NewWorkflowDialog from "@/features/workflows/components/NewWorkflowDialog";
@@ -21,6 +22,7 @@ export default function WorkflowsPage() {
       <Stack direction="row" sx={{ mb: 1, alignItems: "center", justifyContent: "space-between" }}>
         <Typography variant="h4" component="h1">Workflows</Typography>
         <Stack direction="row" spacing={1}>
+          <Button component={RouterLink} to="/workflows/yara">YARA rules</Button>
           <Button variant="outlined" onClick={() => setImporting(true)} disabled={!query.data}>Import</Button>
           <Button variant="contained" onClick={() => setCreating(true)} disabled={!query.data}>New workflow</Button>
         </Stack>

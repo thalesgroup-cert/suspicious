@@ -19,6 +19,7 @@ const InvestigationPage = lazy(() => import("@/pages/InvestigationPage"));
 const AboutPage        = lazy(() => import("@/pages/AboutPage"));
 const OperationsPage   = lazy(() => import("@/pages/OperationsPage"));
 const WorkflowsPage    = lazy(() => import("@/pages/WorkflowsPage"));
+const YaraRulesPage    = lazy(() => import("@/pages/YaraRulesPage"));
 const WorkflowEditorPage = lazy(() => import("@/pages/WorkflowEditorPage"));
 const NotFound         = lazy(() => import("@/pages/NotFound"));
 
@@ -94,6 +95,15 @@ export const router = createBrowserRouter([
         element: (
           <ProtectedRoute requirePerm="manage_workflows">
             <S><WorkflowsPage /></S>
+          </ProtectedRoute>
+        ),
+      },
+
+      {
+        path: "workflows/yara",
+        element: (
+          <ProtectedRoute requirePerm="manage_workflows">
+            <S><YaraRulesPage /></S>
           </ProtectedRoute>
         ),
       },

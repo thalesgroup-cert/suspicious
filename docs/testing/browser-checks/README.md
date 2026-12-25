@@ -39,3 +39,4 @@ step | PASS/FAIL | seen | screenshot
 - [Inside archives check](unpack-block.md)
 - [Known in MISP check](misp-lookup-block.md)
 - [YARA rules check](yara-block.md)
+- [YARA rules page](yara-rules-page.md)
