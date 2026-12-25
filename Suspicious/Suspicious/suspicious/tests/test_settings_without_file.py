@@ -67,6 +67,7 @@ class SecretsWhileDjangoLoadsTests(SimpleTestCase):
         secrets._CACHE.pop(key, None)
         with mock.patch.dict(os.environ, {"SECRETS_MASTER_KEY": Fernet.generate_key().decode(), "VAULT_ADDR": ""}), \
                 mock.patch.object(apps, "models_ready", False), \
+                mock.patch.object(secrets, "settings_get", lambda name, default=None: default), \
                 mock.patch.object(secrets, "_read_from_db") as read:
             self.assertEqual(secrets.get_secret(key, "fallback"), "fallback")
         read.assert_not_called()
