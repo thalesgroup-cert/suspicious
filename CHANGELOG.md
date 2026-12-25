@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **YARA check for workflows.** `base.yara` scans attachments, files inside archives and mail bodies with a few shipped rules and the rules in the `rules/` folder of `YARA_PATH`, without Cortex. That folder is now mounted read-only in the web and worker containers; the image gains `yara-python`. It is not in the starter workflow; add it in the editor.
 - **Known in MISP check for workflows.** `connector.misp` asks the primary MISP instance about a mail's links, domains, IPs and file hashes, and counts only what did not come from Suspicious itself. It is not in the starter workflow; add it in the editor.
 - **Inside archives check for workflows.** `base.unpack` opens attached zip, gzip and tar files in memory, within limits, and reports programs, nested archives, links, deny-listed links and what could not be opened. It is not in the starter workflow; add it in the editor.
 - **Campaign page.** A campaign recorded by detection has its own page at `/campaigns/<reference>`, with its mails, their verdicts and the TheHive alert link, refreshed every 30 seconds. The Campaigns table and the campaign line on a case link to it. A user with a limited scope sees only the mails in that scope.

@@ -12,9 +12,11 @@ from html import unescape
 import ipaddress
 import logging
 import re
+import time
 from dataclasses import dataclass, field
 from typing import Callable
 
+import yara
 from celery.exceptions import SoftTimeLimitExceeded
 
 from common.visible_text import MIN_HIDDEN_CHARS, ai_directed, content_flags, html_to_visible, strip_invisible
@@ -42,7 +44,8 @@ from settings.models import AllowListFile
 
 from . import patterns
 from .misp_lookup import key, lookup
-from .unpack import Budget, archive_kind, unpack
+from .unpack import MAX_FILE_BYTES, Budget, archive_kind, unpack
+from .yara_scan import MAIL_SECONDS, load, scan
 
 from . import material as mat
 from .facts import (Fact, _clip, from_content, from_findings, from_link_text, from_lookalike, from_origin, from_padding,
@@ -634,6 +637,76 @@ def _misp(m: Material) -> list[CheckResult]:
     return results + failed
 
 
+def _yara_item(item: Item, targets, sources, deadline: float, unread: str = "") -> list[CheckResult]:
+    """One result for what ``targets`` (name, data) hold together; a part not scanned is said beside it."""
+    found: dict[str, int] = {}
+    scanned = False
+    for name, data in targets:
+        if len(data) > MAX_FILE_BYTES:
+            unread = unread or "a file is too large to scan"
+            continue
+        try:
+            found.update(scan(sources, data, name, deadline))
+            scanned = True
+        except yara.TimeoutError:
+            unread = unread or "a scan ran out of time"
+        except yara.Error:
+            unread = unread or "a scan failed"
+    facts = [Fact("yara_rule", "yara", points, _clip(f"A YARA rule matched: {rule}")) for rule, points in found.items()]
+    results = []
+    if scanned and (found or not unread):
+        results.append(CheckResult(DONE, item=item, outputs={"matches": len(found), "points": total(facts)}, facts=facts,
+                                   detail=", ".join(sorted(found)[:10])))
+    if unread:
+        results.append(CheckResult(FAILED, item=item, detail=unread))
+    return results
+
+
+def _yara(m: Material) -> list[CheckResult]:
+    sources, broken = load()
+    failed = [CheckResult(FAILED, detail="rules not loaded: " + ", ".join(broken[:10]))] if broken else []
+    if not sources:
+        return failed or [CheckResult(SKIPPED, detail="there are no rules")]
+    deadline = time.monotonic() + MAIL_SECONDS
+    budget, passwords, results, n, unreadable = Budget(deadline=deadline), None, [], 0, 0
+    parts = attachments(m.msg)
+    for part in parts:
+        try:
+            data = part.get_payload(decode=True) or b""
+        except SoftTimeLimitExceeded:
+            raise
+        except Exception:  # noqa: BLE001 -- a broken encoding in one part must not stop the others
+            unreadable += 1
+            continue
+        n += 1  # numbered as in the attachment check
+        item = Item("attachment", f"attachment {n}")
+        try:
+            name = (part.get_filename() or "").strip()
+            targets, unread = [(name, data)], ""
+            if archive_kind(data, name):
+                if passwords is None:
+                    passwords = _passwords(m.msg)
+                opened = unpack(data, name, passwords, budget)
+                targets += [(path.rsplit("/", 1)[-1], inner) for path, inner in opened.files]
+                unread = "a part of the archive stayed shut" if opened.shut else ""
+            results += _yara_item(item, targets, sources, deadline, unread)
+        except SoftTimeLimitExceeded:
+            raise
+        except Exception as exc:  # noqa: BLE001 -- one attachment costs its own result
+            results.append(CheckResult(FAILED, item=item, detail=type(exc).__name__))
+    html_parts, plain_parts, cut = mat.bodies(m.msg)
+    for label, texts in (("text body", plain_parts), ("HTML body", html_parts)):
+        if text := "\n".join(texts).strip():
+            results += _yara_item(Item("body", label), [("", text.encode("utf-8", "replace"))], sources, deadline)
+    if unreadable:
+        failed.append(CheckResult(FAILED, detail=f"{unreadable} attachments could not be read"))
+    if len(parts) >= MAX_ATTACHMENTS:
+        failed.append(CheckResult(FAILED, detail="attachments past the limit were not read"))
+    if cut:
+        failed.append(CheckResult(FAILED, detail="the body was not read in full"))
+    return results + failed or [CheckResult(NOTHING)]
+
+
 def _guarded(run, needs_msg: bool, reads_mail: bool):
     def guarded(m: Material) -> list[CheckResult]:
         if needs_msg and m.msg is None:
@@ -684,6 +757,8 @@ CHECKS: dict[str, Check] = {c.key: c for c in (
            "What do attached archives hold: programs, more archives, links, or parts that stay shut?", needs_msg=True),
     Check(patterns.KEY, "Text pattern", "base", {"matched": "bool"}, patterns.run, takes_block=True,
           description="Does a pattern you write appear in the subject, sender, body, headers or links?"),
+    _check("base.yara", "YARA rules", "base", {"matches": "int", "points": "int"}, _yara,
+           "Does a YARA rule match an attachment, a file inside an archive or the body?", needs_msg=True),
     _check("connector.reputation", "Reputation sources", "connector", {"worst": "str", "sources": "int"}, _reputation,
            "What do the connected reputation sources say about the mail's links and files?", reads_mail=False),
     _check("connector.misp", "Known in MISP", "connector", {"hits": "int", "points": "int"}, _misp,

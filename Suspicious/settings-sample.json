@@ -208,6 +208,7 @@
     },
     "workflows": {
         "mode": {"mail": "off"},
+        "yara": {"shipped_rules": true},
         "retention_days": 180
     }
 }

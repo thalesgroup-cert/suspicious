@@ -24,6 +24,8 @@ dkimpy==1.1.8
 email-validator==2.3.0
 # Allow-list HTML sanitiser for the mail preview body (Rust, prebuilt wheels).
 nh3==0.3.8
+# YARA rules of the workflow check (prebuilt wheels).
+yara-python==4.5.4
 
 # Natural Language Processing and Similarity Checking
 nltk==3.10.4

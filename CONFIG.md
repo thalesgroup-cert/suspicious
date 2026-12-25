@@ -285,6 +285,7 @@ Assets accept either a `data:image/...;base64,...` string or an `https://` URL. 
 |-----|------|---------|-------------|
 | `workflows.mode.mail` | string | `off` | `off` or `compare`. In `compare`, the mail workflow also runs on each finalised mail case and records its verdict and steps in the `workflows_*` tables, next to today's verdict. It changes nothing on the case, starts no analyzer and sends nothing. Any other value counts as `off` and logs a warning. |
 | `workflows.retention_days` | integer | `180` | Days a finished or failed workflow run is kept, with its steps. The beat task `workflows.tasks.delete_old_runs` deletes older ones on the first of each month at 00:30, 1,000 runs per query; a waiting or running run is never deleted. `0`, a negative number, a value that is not a whole number or a boolean keeps every run. Runs are also deleted with their case. |
+| `workflows.yara.shipped_rules` | boolean | `true` | Whether the workflow check `base.yara` uses the rules shipped with Suspicious. The rules in the `rules/` folder of `YARA_PATH` are always used. See [analysis workflows](docs/components/backend/workflows.md#yara-rules-check). |
 
 Both can also be set without a restart, as runtime config entries (Django admin) with keys `workflows.mode.mail` and `workflows.retention_days`. Saving or deleting that entry takes effect at once; the admin's bulk delete action, or a change made straight in the database, can take up to a minute. A change to `settings.json` needs a restart.
 

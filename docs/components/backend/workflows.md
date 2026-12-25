@@ -77,6 +77,7 @@ parent of it, is denied when it is on the domain deny list, on the campaign doma
 | `base.wording` | What the mail asks for | yes |
 | `base.domains` | The sender's domain and other domains, against the company's domains | yes |
 | `base.attachments` | Each attachment, nothing is executed | yes |
+| `base.yara` | YARA rules on attachments, files inside archives and the bodies ([below](#yara-rules-check)) | no |
 | `connector.reputation` | Stored analyzer reports of the case's observables | no |
 | `connector.misp` | Whether another source flagged a value of the mail in MISP ([below](#known-in-misp-check)) | no |
 
@@ -152,6 +153,21 @@ Company domains and allow-listed values are not sent. Only attributes marked for
 | skipped | The MISP connector is off or has no address or key |
 
 Points are per item and the worst item of each kind is added, so a listed link and a listed attachment together give 20, enough for Dangerous. One old hit alone (5) is under the Suspicious threshold. Entries of MISP's own Allowedlist are removed by MISP: they are not seen, and on an instance that uses it a cut answer can look whole. No event name, comment or tag reaches a result. Every **Try** and every replayed case sends the values to MISP again.
+
+## YARA rules check
+
+`base.yara` scans each attachment, the files inside attached archives, and the text and HTML bodies. It is not in the starter workflow: add it in the editor. It needs no Cortex.
+
+Rules come from two places:
+
+- the shipped file `workflows/yara/shipped.yar` (program named like a document, HTML smuggling, password form posting to a site, auto-run macro in old Office files). Turn it off with `workflows.yara.shipped_rules`.
+- the `rules/` folder of `YARA_PATH`, which Cortex's YARA analyzer also reads, mounted read-only in the web and worker containers. `.yar`, `.yara` and `.yas` files; a changed file is read at the next run.
+
+Each file is compiled on its own and cannot `include` another, so a rule cannot use one from another file. An `index.yar` that only includes is passed over. A scan gets two external variables, `filename` (lower case, empty for a body) and `extension`; a file that needs others does not load.
+
+A matching rule gives `meta: points` (0 to 15, default 4), at most 15 per item. Outputs: `matches`, `points`. The detail names the rules (`folder/my_rule`), never the matched text or an attachment's name.
+
+The check answers **failed** when a rule file did not load, a scan ran out of time (5 seconds per item, 20 per mail), a file is over 10 MB, or a part of an archive stayed shut. It is skipped when there are no rules. No match adds nothing. In newer Office files the macro project is compressed, so no rule here sees its code.
 
 ## Text pattern check
 

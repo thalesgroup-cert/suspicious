@@ -37,6 +37,7 @@ services:
       # Shared with suspicious_celery: the web upload writes the mail body, attachments and
       # archive here and the worker reads them when it launches the Cortex jobs.
       - "mail_case_data:/app/case"
+      - "${YARA_PATH:-../yara-rules}/rules:/app/yara-rules:ro"   # read by the workflow YARA check
       - "mail_work_data:/tmp/mail_feeder_global_submission"
     env_file:
       - ".env"
@@ -99,6 +100,7 @@ services:
       - "${SUSPICIOUS_PATH}/logs:/app/log"
       - "${SUSPICIOUS_PATH}/settings.json:/app/settings.json:ro"
       - "mail_case_data:/app/case"
+      - "${YARA_PATH:-../yara-rules}/rules:/app/yara-rules:ro"   # read by the workflow YARA check
       - "mail_work_data:/tmp/mail_feeder_global_submission"
     env_file:
       - ".env"

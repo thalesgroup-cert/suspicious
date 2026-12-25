@@ -18,6 +18,7 @@ GROUP_CAPS = {
     "origin": 15, "auth": 6, "header": 8, "text": 8, "lookalike": 12, "attachment_file": 15,
     "content": 12,
     "misp": 12,
+    "yara": 15,
 }
 # the results that say a mechanism failed; errors and policy results say nothing about the sender
 _FAILS = {"dmarc": ("fail",), "spf": ("fail", "softfail"), "dkim": ("fail", "softfail")}

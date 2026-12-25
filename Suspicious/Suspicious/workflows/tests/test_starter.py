@@ -22,7 +22,7 @@ class StarterTests(TestCase):
         checks = {b["check"]: bool(b.get("required")) for b in load("mail")["blocks"].values() if b["type"] == "check"}
         self.assertEqual(checks, {key: check.layer == "base" and key != "base.seen_before" for key, check in CHECKS.items()
                                   # a check with settings, one that opens archives and one that calls MISP are added by hand
-                                  if not check.takes_block and key not in ("base.unpack", "connector.misp")})
+                                  if not check.takes_block and key not in ("base.unpack", "base.yara", "connector.misp")})
 
     def test_same_starter_file_same_version_changed_file_next_number(self):
         first = current_version("mail")
