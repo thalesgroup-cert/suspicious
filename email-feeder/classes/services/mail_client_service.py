@@ -1,6 +1,8 @@
 import imaplib
 import logging
+import os
 import ssl
+import tempfile
 import time
 
 
@@ -146,8 +148,11 @@ class MailClient:
             raise Exception("Trying to use SSL on a non-SSL connector.")
 
         ssl_context = ssl.create_default_context(
-            ssl.Purpose.SERVER_AUTH, cafile=self.__instance_config.rootcafile
+            ssl.Purpose.SERVER_AUTH, cafile=self.__instance_config.rootcafile,
+            cadata=self.__instance_config.rootca_pem,
         )
+        if self.__instance_config.client_cert_pem and self.__instance_config.client_key_pem:
+            self.__load_pem_chain(ssl_context)
         # Client certificate is optional: only load a cert chain when both a
         # certfile and keyfile are configured (mutual-TLS deployments).
         if self.__use_client_cert:
@@ -172,6 +177,18 @@ class MailClient:
         self.__imap_client.login(
             user=self.__instance_config.login, password=self.__instance_config.password
         )
+
+    def __load_pem_chain(self, ssl_context: ssl.SSLContext) -> None:
+        # load_cert_chain takes only a file: owner-only, and gone as soon as it is read.
+        handle, path = tempfile.mkstemp()
+        try:
+            with os.fdopen(handle, "w") as out:
+                out.write(f"{self.__instance_config.client_cert_pem}\n{self.__instance_config.client_key_pem}\n")
+            ssl_context.load_cert_chain(path)
+        except ssl.SSLError as e:
+            raise classes.models.mail_exceptions.MailboxConnectionError(f"SSL cert / key error: {e}") from e
+        finally:
+            os.unlink(path)
 
     def logout(self):
         """Logs out and closes the IMAP connection."""

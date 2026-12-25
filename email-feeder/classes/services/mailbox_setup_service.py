@@ -17,6 +17,7 @@ def connector_items(config) -> dict:
 _CONNECTOR_FIELDS = (
     "host", "port", "login", "password", "use_ssl",
     "certfile", "keyfile", "rootcafile", "mailbox_to_monitor",
+    "rootca_pem", "client_cert_pem", "client_key_pem", "name",
 )
 
 
@@ -55,7 +56,7 @@ def _mailbox_identity(cfg) -> tuple:
     return (cfg.login, cfg.host, cfg.port, cfg.mailbox_to_monitor)
 
 
-def apply_mailbox_diff(current, to_start, to_stop, working_path, logger):
+def apply_mailbox_diff(current, to_start, to_stop, working_path, logger, errors=None):
     """Apply a hot-reload diff: logout stopped mailboxes, login started ones.
 
     Stopped mailboxes are matched to live Mailbox objects by connection
@@ -85,8 +86,12 @@ def apply_mailbox_diff(current, to_start, to_stop, working_path, logger):
             mb.login()
             kept.append(mb)
             logger.info("Started mailbox '%s' (%s@%s)", name, c.login, c.host)
+            if errors is not None:
+                errors.pop(name, None)
         except Exception as e:  # noqa: BLE001
             logger.error("Failed to start mailbox '%s': %s", name, e)
+            if errors is not None:
+                errors[name] = type(e).__name__
 
     return kept
 

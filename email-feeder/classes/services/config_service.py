@@ -52,10 +52,9 @@ def load_config(
         raise e
 
 
-def _api_to_feeder_json(api: dict, local: dict) -> dict:
-    """Translate the backend config-API response (settings.json shape) plus the
-    local file (connectors, working path, polling) into the feeder's config.json
-    shape that MainConfig.from_json expects.
+def _api_to_feeder_json(api: dict) -> dict:
+    """Translate the backend config-API response (settings.json shape) into the
+    feeder's config.json shape that MainConfig.from_json expects.
 
     Note: MainConfig.from_json reads the S3 bucket config under the top-level
     ``s3`` key (not ``minio``) and the SMTP config under ``mail``.
@@ -65,7 +64,7 @@ def _api_to_feeder_json(api: dict, local: dict) -> dict:
     smtp = email.get("smtp", {})
     content = email.get("content", {})
     links = email.get("links", {})
-    merged = dict(local)
+    merged = {key: api[key] for key in ("mail-connectors", "timer-inbox-emails", "imap-idle", "caps") if key in api}
     merged["s3"] = {
         "endpoint": s3.get("endpoint", ""),
         "access_key": s3.get("access_key", ""),
@@ -101,16 +100,13 @@ def _api_to_feeder_json(api: dict, local: dict) -> dict:
 def load_config_from_api(
     backend_url: str,
     token: str,
-    local_config_path: pathlib.Path,
     cache_path: pathlib.Path,
     *,
     retries: int = 5,
     backoff: float = 2.0,
 ) -> "classes.models.configs.main_config.MainConfig":
-    """Fetch shared config from the backend authority, merge with the local
-    file, build a MainConfig. On backend failure, fall back to the last-good
-    cache; if there is no cache, raise."""
-    local = json.loads(local_config_path.read_text())
+    """Fetch the whole configuration from the backend and build a MainConfig.
+    On backend failure, fall back to the last-good cache; if there is no cache, raise."""
     url = backend_url.rstrip("/") + "/api/config/feeder/"
     headers = {"Authorization": f"Token {token}"}
     last_exc = None
@@ -119,10 +115,13 @@ def load_config_from_api(
             resp = requests.get(url, headers=headers, timeout=10)
             resp.raise_for_status()
             api = resp.json()
-            merged = _api_to_feeder_json(api, local)
-            fd = os.open(cache_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w") as _f:
-                _f.write(json.dumps(merged))
+            merged = _api_to_feeder_json(api)
+            try:
+                fd = os.open(cache_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "w") as _f:
+                    _f.write(json.dumps(merged))
+            except OSError as exc:
+                logging.getLogger("email-feeder").warning("config cache not written: %s", type(exc).__name__)
             return classes.models.configs.main_config.MainConfig.from_json(merged)
         except Exception as exc:  # noqa: BLE001
             last_exc = exc
