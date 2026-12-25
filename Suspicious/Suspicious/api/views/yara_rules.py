@@ -59,7 +59,8 @@ def _compiled(text: str):
     except subprocess.TimeoutExpired:
         trial = None
     if trial is not None and trial.returncode == 2:
-        _refuse("The rule does not compile: " + trial.stdout.decode("utf-8", "replace").strip())
+        # "line 0" is yara having no line to name, as when the rule ends too early.
+        _refuse("The rule does not compile: " + trial.stdout.decode("utf-8", "replace").strip().removeprefix("line 0: "))
     if trial is None or trial.returncode != 0:
         _refuse("The rule needs too much time or memory. Shorten its patterns or use fewer of them.")
     if trial.stdout.strip() == b"0":

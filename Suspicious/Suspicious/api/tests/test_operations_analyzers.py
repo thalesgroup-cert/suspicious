@@ -93,12 +93,18 @@ class OperationsAnalyzersTests(TestCase):
         self._near(row["last_success_at"], newest)
         self._near(row["last_failure_at"], timezone.now() - timedelta(hours=2))
 
+    def test_a_deferred_job_has_no_report_and_still_counts_as_a_success(self):
+        _job(self.case, self.vt, "Success", age_hours=5)
+        _job(self.case, self.vt, "Success", age_hours=3)
+        self._near(self._row("VT")["last_success_at"], timezone.now() - timedelta(hours=3))
+
     def test_a_reused_result_is_not_a_new_job_and_does_not_refresh_last_success(self):
         old = self._report(self.vt, 30)
+        report = AnalyzerReport.objects.get()
         other = Case.objects.create(description="o", reporter=self.cert)
         for case in (self.case, other):  # one real run, then the same job id handed to a second case
             job = _job(case, self.vt, "Success", age_hours=1)
-            CaseAnalyzerJob.objects.filter(pk=job.pk).update(cortex_job_id="shared")
+            CaseAnalyzerJob.objects.filter(pk=job.pk).update(cortex_job_id="shared", analyzer_report=report)
         _job(self.case, self.vt, "Failure", age_hours=1)
         row = self._row("VT")
         self.assertEqual((row["jobs_24h"], row["failed_24h"]), (2, 1))

@@ -22,7 +22,7 @@ class CaseSearchConnector(Connector):
         author="Thales CERT",
         category="Search",
         description="Index cases in Elasticsearch for fast investigation search. "
-                    "Run `manage.py reindex_cases` before enabling.",
+                    "Run manage.py reindex_cases before enabling.",
         config_schema=(
             ConfigField("url", "url", default=service.DEFAULT_URL, help="Elasticsearch URL"),
             ConfigField("username", "str", help="Elasticsearch user (blank = in-stack service account)"),

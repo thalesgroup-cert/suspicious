@@ -3,7 +3,7 @@ to an explicit allowlist (`select.AUTO_PROVIDERS`): local Ollama (the
 default) or an operator-declared OpenAI-compatible endpoint (see
 docs/specs/2026-09-21-ai-narration-event-wiring-design.md and
 docs/specs/2026-10-14-ai-narration-openai-compatible-design.md) -- the manual
-`manage.py test_ai_narration` command remains available separately for
+manage.py test_ai_narration command remains available separately for
 driving any configured provider (including the OpenAI/Anthropic/Gemini
 vendors) against a specific case or fixture. The allowlist means no
 vendor/API-key-detection code path exists on this trigger -- it does NOT
@@ -53,7 +53,7 @@ class AiNarrationConnector(Connector):
             "already-computed verdict. Fires automatically on case "
             "finalisation via Ollama (default) or an operator-declared "
             "OpenAI-compatible endpoint; manual/fixture-triggered runs via "
-            "`manage.py test_ai_narration` can use any configured provider. "
+            "manage.py test_ai_narration can use any configured provider. "
             "See docs/specs/2026-10-14-ai-narration-openai-compatible-design.md."
         ),
         config_schema=(

@@ -31,7 +31,7 @@ class ElasticSiemConnector(Connector):
         description=(
             "Forward finalised cases (verdict, score, mail subject/sender, IOCs) to Elasticsearch "
             "as ECS documents for Elastic Security. Verdict changes update the document. "
-            "Run `manage.py reindex_siem` to backfill existing cases."
+            "Run manage.py reindex_siem to backfill existing cases."
         ),
         config_schema=(
             ConfigField("url", "url", required=True,

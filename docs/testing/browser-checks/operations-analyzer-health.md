@@ -5,7 +5,7 @@ Needs: a CERT or Admin account (permission `manage_settings`) and a CISO account
 ## Steps
 1. Sign in as CERT. Expect: the sidebar has an "Operations" item under Workspace, below Workflows. Click it. Expect: URL `/operations`, heading "Operations", one request `GET /api/operations/analyzers/` answering 200.
    PASS: item and page. FAIL: no item, or a 403.
-2. Read the analyzer table. Expect: one row per analyzer with Source, "failed / jobs" for 24 hours and 7 days, Pending, Last success, Last failure. An analyzer with no jobs reads "no jobs", "none" and "never".
+2. Read the analyzer table. Expect: one row per analyzer with Source, "failed / jobs" for 24 hours and 7 days, Pending, Last success, Last failure. An analyzer with no jobs reads "no jobs", "none" and "never". With `ai_model` on and a mail analyzed, the AI analyzer shows a Last success time, not "never".
 3. Find an analyzer with 5 or more jobs and at least 10% failed. Expect: a chip "N% failing", amber from 10% and red from 25%. An analyzer with fewer than 5 jobs shows no chip, however many failed.
    PASS / FAIL: chip missing, or shown on a thin sample.
 3b. (operator) Stop Cortex, submit a URL, set the Cortex stale timeout to 60 s, wait 11 minutes, reload. Expect: the analyzer shows "N timed out" (outlined chip), no "failing" chip for those jobs, and the failures list says "Gave up waiting". An analyzer that answered with an error says "Error". Restore the timeout and start Cortex.

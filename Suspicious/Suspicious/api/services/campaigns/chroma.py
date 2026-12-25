@@ -6,7 +6,7 @@ import logging
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
 from common.clients import get_chroma_client
-from .metadata import coerce_dict, coerce_list
+from .metadata import coerce_dict, coerce_list, extract_case_id
 
 logger = logging.getLogger(__name__)
 
@@ -98,11 +98,22 @@ def iter_collection_pages(
         offset += len(ids)
 
 
+def deleted_case_ids(metas: Sequence[Dict[str, Any]]) -> set:
+    """The stored case ids whose case is gone: a deleted case leaves its document in the collection."""
+    from case_handler.models import Case
+
+    stored = {cid for cid in map(extract_case_id, metas) if cid and cid.isdecimal()}
+    if not stored:
+        return set()
+    found = Case.objects.filter(pk__in=[int(cid) for cid in stored]).values_list("pk", flat=True)
+    return stored - {str(pk) for pk in found}
+
+
 def iter_metadata_dicts(collection) -> Iterator[Dict[str, Any]]:
     for page in iter_collection_pages(collection, include=["metadatas"]):
-        metadatas = coerce_list(page.get("metadatas"))
-        for meta in metadatas:
-            yield coerce_dict(meta)
+        metadatas = [coerce_dict(meta) for meta in coerce_list(page.get("metadatas"))]
+        gone = deleted_case_ids(metadatas)
+        yield from (meta for meta in metadatas if extract_case_id(meta) not in gone)
 
 
 def get_by_ids_resilient(

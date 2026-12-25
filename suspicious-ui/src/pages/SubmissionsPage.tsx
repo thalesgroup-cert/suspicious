@@ -119,7 +119,8 @@ export default function SubmissionsPage() {
 
   const [from, setFrom] = React.useState("");
   const [to, setTo] = React.useState("");
-  const [sort, setSort] = React.useState<"date_desc" | "date_asc" | "id_desc" | "id_asc">("date_desc");
+  // the Sort box reads the table order; a column it has no entry for (status, result) leaves it empty
+  const sort = sortField === "created_at" ? `date_${sortDir}` : sortField === "id" ? `id_${sortDir}` : "";
   const [page, setPage] = React.useState(0);
   const [pageSize, setPageSize] = React.useState(10);
 
@@ -144,7 +145,6 @@ export default function SubmissionsPage() {
     setResult("ALL");
     setFrom("");
     setTo("");
-    setSort("date_desc");
     setSortField("created_at");
     setSortDir("desc");
     setPage(0);
@@ -526,7 +526,6 @@ export default function SubmissionsPage() {
                       value={sort}
                       onChange={(e) => {
                         const v = e.target.value as "date_desc" | "date_asc" | "id_desc" | "id_asc";
-                        setSort(v);
                         if (v === "date_desc") { setSortField("created_at"); setSortDir("desc"); }
                         else if (v === "date_asc") { setSortField("created_at"); setSortDir("asc"); }
                         else if (v === "id_desc") { setSortField("id"); setSortDir("desc"); }

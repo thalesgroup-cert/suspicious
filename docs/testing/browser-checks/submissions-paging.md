@@ -15,7 +15,7 @@ Needs: an account that can open Submissions and has **more than 100 submissions 
 6. Set From and To to the same day that has submissions. Expect: `from_date` and `to_date` in the request; only rows of that day. Then set a day with none. Expect: the empty state with a "Clear filters" button; no pager.
    Note the known limit: the day boundary follows the server's timezone, not the browser's.
 7. Click Reset. Expect: all filters clear, page 1, `<N> total`.
-8. Click the Date, ID, Status and Result headers. Expect: each toggles the sort arrow, the request carries `ordering=...`, and the rows reorder across the whole list (page 1 of an ID sort starts with the highest ID). Artifact and Type headers are plain text with no sort arrow and no click effect.
+8. Click the Date, ID, Status and Result headers. Expect: each toggles the sort arrow, the request carries `ordering=...`, and the rows reorder across the whole list (page 1 of an ID sort starts with the highest ID). Artifact and Type headers are plain text with no sort arrow and no click effect. With Filters open, the Sort box follows the header: "ID (high → low)" after an ID click, empty while sorted by Status or Result.
    PASS: four sortable headers, two plain.   FAIL: Artifact or Type shows an arrow.
 9. Type a word from a known submission into search. Expect: one request per pause in typing, chip `<K> match`, page 1.
 10. Deep link: open `/submissions?open=<id of a submission that is NOT on page 1>`. Expect: the drawer opens with that submission's artifact, verdict and status filled in; Previous and Next are disabled; the page behind stays on page 1. Close it with Escape: focus returns to the page.

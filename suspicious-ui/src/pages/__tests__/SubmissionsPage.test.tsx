@@ -368,6 +368,21 @@ describe("SubmissionsPage - filters, pager, header", () => {
     expect(screen.queryByText(/failed to load/i)).toBeNull();
   });
 
+  it("the Sort box follows a column header, and shows no date order when sorted by another column", async () => {
+    const btn = await open();
+    await screen.findByRole("table");
+    await userEvent.click(btn);
+    const box = await screen.findByRole("combobox", { name: /sort/i });
+    const sortBy = async (name: RegExp) =>
+      userEvent.click(within(screen.getByRole("columnheader", { name })).getByRole("button"));
+    await sortBy(/^id$/i);
+    expect(box).toHaveTextContent("ID (high → low)");
+    await sortBy(/^id$/i);
+    expect(box).toHaveTextContent("ID (low → high)");
+    await sortBy(/^status$/i);
+    expect(box).not.toHaveTextContent(/ID|Date/);
+  });
+
   it("Artifact and Type are not sortable: the server cannot order by them", async () => {
     await open();
     await screen.findByRole("table");

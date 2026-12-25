@@ -52,8 +52,14 @@ class OperationsAnalyzersView(APIView):
                 n=Count("id"), oldest=Min("created_at"))
         }
         # Last success is when a report was made: a reused result adds a ledger row but ran nothing.
+        # A deferred job (the mail AI) makes no report, so there its ledger row says when.
         last_success = dict(
             AnalyzerReport.objects.filter(status="Success").values_list("analyzer_id").annotate(Max("creation_date")))
+        for analyzer_id, when in (
+            jobs.filter(status=CaseAnalyzerJob.STATUS_SUCCESS, analyzer_report=None, completed_at__isnull=False)
+            .values_list("analyzer_id").annotate(Max("completed_at"))
+        ):
+            last_success[analyzer_id] = max(when, last_success.get(analyzer_id, when))
         last_failure = dict(jobs.filter(failed).values_list("analyzer_id").annotate(Max("created_at")))
 
         analyzers = []

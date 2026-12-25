@@ -46,7 +46,9 @@ class YaraRuleApiTests(TestCase):
         for text in ("rule broken {", 'include "/etc/hostname"', "", "// nothing\n", "x" * (20 * 1024 + 1)):
             response = self.make(text=text)
             self.assertEqual(response.status_code, 400, text[:20])
-        self.assertIn("syntax error", self.make(text="rule broken {").data["detail"])
+        detail = self.make(text="rule broken {").data["detail"]
+        self.assertIn("syntax error", detail)
+        self.assertNotIn("line 0", detail)  # yara's "no line" is not a line to go and look at
         self.assertEqual(YaraRule.objects.count(), 0)
 
     def test_a_name_is_plain_and_unique(self):
