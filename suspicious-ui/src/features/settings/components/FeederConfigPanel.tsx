@@ -157,6 +157,8 @@ function Mailboxes({ onDirty }: { onDirty(dirty: boolean): void }) {
   const qc = useQueryClient();
   const query = useQuery({ queryKey: BOXES_KEY, queryFn: fetchMailboxes, retry: false });
   const health = useFeederHealth().data;
+  // With none saved here, a mailbox the feeder reads can only come from its own file.
+  const fromFile = !!health?.online && !!health.checks?.imap?.configured;
   const [editing, setEditing] = React.useState<Mailbox | "new" | null>(null);
   const [deleting, setDeleting] = React.useState<Mailbox | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: BOXES_KEY });
@@ -178,7 +180,14 @@ function Mailboxes({ onDirty }: { onDirty(dirty: boolean): void }) {
         </div>
         {query.isPending && <CircularProgress aria-label="Loading mailboxes" />}
         {query.isError && <Alert severity="error">{reason(query.error) ?? "Could not load the mailboxes."}</Alert>}
-        {query.data?.length === 0 && <Alert severity="info">No mailbox yet: no mail is being collected.</Alert>}
+        {query.data?.length === 0 && (fromFile ? (
+          <Alert severity="warning">
+            The feeder is reading mailboxes from its own config.json. Adding one here replaces all of them, and the
+            options below apply only from then on.
+          </Alert>
+        ) : (
+          <Alert severity="info">No mailbox yet: no mail is being collected.</Alert>
+        ))}
         {query.data?.map((box) => (
           <Stack
             key={box.id}

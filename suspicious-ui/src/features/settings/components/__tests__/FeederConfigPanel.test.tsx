@@ -74,8 +74,16 @@ describe("Feeder configuration", () => {
     expect(within(row).getByRole("switch", { name: "Read phishing" })).toBeChecked();
   });
 
+  it("warns that adding one replaces the mailboxes of the feeder's own file", async () => {
+    vi.mocked(fetchMailboxes).mockResolvedValue([]);
+    open(); // the health answer says the feeder reads one mailbox
+    expect(await screen.findByText(/reading mailboxes from its own config\.json/)).toBeInTheDocument();
+    expect(screen.queryByText("No mailbox yet: no mail is being collected.")).not.toBeInTheDocument();
+  });
+
   it("says when nothing is collected", async () => {
     vi.mocked(fetchMailboxes).mockResolvedValue([]);
+    vi.mocked(getFeederHealth).mockResolvedValue({ online: false, error: "unreachable" } as never);
     open();
     expect(await screen.findByText("No mailbox yet: no mail is being collected.")).toBeInTheDocument();
   });

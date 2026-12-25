@@ -3,7 +3,7 @@ Built in: `feat/feeder-mailboxes`   Date: 2026-12-26
 Needs: an Admin account and a CERT account without Admin; `/settings/email_feeder`; 1280 px window. Network panel open, filter on `mailboxes`. A throwaway IMAP test mailbox with no real mail. Changes data: delete the mailboxes you add.
 
 ## Steps
-1. As Admin, open Settings, section "Email feeder". Expect: the status card, a "Mailboxes" card and an "Options" card. With no mailbox: "No mailbox yet: no mail is being collected."
+1. As Admin, open Settings, section "Email feeder". Expect: the status card, a "Mailboxes" card and an "Options" card. With no mailbox: "No mailbox yet: no mail is being collected." (on an install whose feeder reads its own `config.json`: a warning that adding one replaces them)
 2. Press "Add mailbox". Expect: a dialog; Save and Test disabled until name, server, login and password are filled.
 3. Fill in the test mailbox and press Test. Expect: `POST .../mailboxes/test/` 200, "The mailbox answers." Change the password to a wrong one, Test again. Expect: a sentence naming what failed, never the password.
 4. Set Encryption to None. Expect: "Without encryption the password is sent in clear." and the certificate fields gone.
