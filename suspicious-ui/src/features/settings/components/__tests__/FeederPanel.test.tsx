@@ -6,6 +6,13 @@ import { renderWithProviders, createTestQueryClient } from "@/test/utils";
 vi.mock("@/features/settings/api", () => ({
   getFeederStatus: vi.fn(),
   setFeederStatus: vi.fn(),
+  fetchMailboxes: vi.fn(),
+  saveMailbox: vi.fn(),
+  deleteMailbox: vi.fn(),
+  testMailbox: vi.fn(),
+  fetchFeederOptions: vi.fn(),
+  saveFeederOption: vi.fn(),
+  resetFeederOption: vi.fn(),
   getFeederHealth: vi.fn(),
 }));
 

@@ -5,6 +5,8 @@ import { alpha, useTheme } from "@mui/material/styles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSnackbar } from "notistack";
 
+import { getMe } from "@/api/auth";
+import { can } from "@/api/permissions";
 import { getFeederStatus, setFeederStatus } from "@/features/settings/api";
 import { feederHealthStatus, useFeederHealth } from "@/features/settings/useFeederHealth";
 import { relativeTime } from "@/features/settings/connectorConfig";
@@ -12,6 +14,7 @@ import { FactList, type Fact } from "@/features/settings/components/FactList";
 import { StatusLabel } from "@/features/settings/components/StatusLabel";
 import { InnerCard } from "@/features/settings/components/cards";
 import { ConfirmDialog } from "@/features/settings/components/ConfirmDialog";
+import { FeederConfigPanel } from "@/features/settings/components/FeederConfigPanel";
 import { readableOnTint } from "@/shared/lib/contrast";
 import { useResultColors } from "@/styles/colorStore";
 import { fmtDateTime } from "@/shared/lib/scoreUtils";
@@ -43,6 +46,9 @@ export function FeederPanel() {
     },
     onError: () => enqueueSnackbar("Failed to update feeder status.", { variant: "error" }),
   });
+
+  // Everyone here sees and switches the feeder; only who holds manage_feeder sees its mailboxes and options.
+  const me = useQuery({ queryKey: ["me"], queryFn: getMe });
 
   const healthQuery = useFeederHealth();
   const health = healthQuery.data;
@@ -169,11 +175,13 @@ export function FeederPanel() {
         )}
 
         <Typography variant="body2" color="text.secondary" sx={{ px: 2.5, py: 2, borderTop: 1, borderColor: "divider" }}>
-          When enabled, the feeder polls the configured mailbox and automatically creates
+          When enabled, the feeder reads the mailboxes and automatically creates
           new analysis cases for each suspicious message. Disabling it will stop ingestion
           immediately. Existing cases are unaffected.
         </Typography>
       </InnerCard>
+
+      {can(me.data, "manage_feeder") && <FeederConfigPanel />}
 
       <ConfirmDialog
         open={confirmOff}
