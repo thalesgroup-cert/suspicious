@@ -4,7 +4,9 @@ from __future__ import annotations
 from typing import Any
 
 from settings.config import get_config
+from settings.models import Mailbox
 from settings.options import Option, default_of
+from suspicious.secrets import get_secret
 
 FEEDER = "Feeder"
 
@@ -32,3 +34,29 @@ def feeder_option(key: str) -> Any:
 def secret_name(mailbox_id: int, field: str) -> str:
     """Under ``integrations.``, the prefix the shipped Vault policy lets the backend write."""
     return f"integrations.mailbox.{mailbox_id}.{field}"
+
+
+def _connector(box: Mailbox) -> dict:
+    """One mailbox in the feeder's ``mail-connectors`` shape. A secret store error is raised, never read as empty."""
+    return {
+        "enable": box.enabled, "host": box.host, "port": box.port, "login": box.login,
+        "password": get_secret(secret_name(box.pk, "password")) or "", "mailbox_to_monitor": box.folder,
+        "rootca_pem": box.ca_cert or None, "client_cert_pem": box.client_cert or None,
+        "client_key_pem": (get_secret(secret_name(box.pk, "client_key")) or None) if box.client_cert else None,
+    }
+
+
+def feeder_payload() -> dict:
+    """What GET /api/config/feeder/ adds for the feeder itself."""
+    connectors: dict = {"imap": {}, "imaps": {}}
+    for box in Mailbox.objects.order_by("name"):
+        connectors["imaps" if box.encryption == "tls" else "imap"][box.name] = _connector(box)
+    mib = 1024 * 1024
+    return {
+        "mail-connectors": connectors,
+        "timer-inbox-emails": feeder_option("feeder.check_interval_seconds"),
+        "imap-idle": feeder_option("feeder.imap_idle"),
+        "caps": {"max_attachment_bytes": feeder_option("feeder.max_attachment_mb") * mib,
+                 "max_attachments": feeder_option("feeder.max_attachments"),
+                 "max_total_bytes": feeder_option("feeder.max_total_mb") * mib},
+    }
