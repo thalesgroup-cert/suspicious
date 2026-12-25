@@ -4,7 +4,7 @@
 # local dev (build instead of image, debug ports, etc.).
 #
 # The platform starts alone; the rest are profiles, chosen with COMPOSE_PROFILES in .env:
-#   cortex, search (Elasticsearch), chromadb, ai, feeder.
+#   cortex, search (Elasticsearch), chromadb, ai.
 #
 # Usage:
 #   docker compose up -d
@@ -204,7 +204,6 @@ services:
   # ── Email feeder ──────────────────────────────────────────────────────────
 
   feeder:
-    profiles: ["feeder"]
     extends:
       file: compose_apps.yaml
       service: feeder

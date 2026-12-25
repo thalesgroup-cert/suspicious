@@ -87,18 +87,6 @@ if [ ! -f "${SUSPICIOUS_PATH}/settings.json" ]; then
     bash ./scripts/new-env.sh --keys .env
 fi
 
-# Email Feeder config.json
-if [ ! -f "${FEEDER_PATH}/config.json" ]; then
-    if [ -f "${FEEDER_PATH}/config-sample.json" ]; then
-        cp "${FEEDER_PATH}/config-sample.json" "${FEEDER_PATH}/config.json"
-        echo "→ config.json created from sample"
-    else
-        echo "ERROR: Missing both config.json and config-sample.json"
-    fi
-else
-    echo "→ Email Feeder config.json present"
-fi
-
 # Email Feeder pplication.log
 FEEDER_LOG="${FEEDER_PATH}/application.log"
 if [ ! -f "$FEEDER_LOG" ]; then

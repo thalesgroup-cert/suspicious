@@ -13,6 +13,7 @@
 #   make check-updates    → compare running images vs registry
 
 -include .env
+FEEDER_CONFIG := $(or $(FEEDER_PATH),../email-feeder)/config.json
 
 # Optional services follow COMPOSE_PROFILES in .env; see docker-compose.yml.
 # No --profile here: it would replace that list.
@@ -159,6 +160,11 @@ create-certs:
 secrets-init:
 	@bash $(SCRIPTS)/gen-service-secrets.sh .env
 
+## The feeder's token, and the key that encrypts the passwords saved on the Settings page (never overwrites)
+feeder-keys:
+	@if [ -f .env ]; then bash $(SCRIPTS)/gen-service-secrets.sh .env; \
+		if ! grep -qE '^VAULT_ADDR=.+' .env; then bash $(SCRIPTS)/new-env.sh --keys .env; fi; fi
+
 ## Check every data service rejects anonymous access and accepts the credential
 db-auth-check:
 	@bash $(SCRIPTS)/db-auth-check.sh
@@ -172,7 +178,7 @@ db-auth-migrate:
 	$(OK) "Data services now require authentication."
 
 ## Zero-downtime rolling deploy (recommended)
-deploy: check-secrets
+deploy: feeder-keys check-secrets
 	$(call require_script,$(SCRIPTS)/deploy.sh)
 	@$(SCRIPTS)/deploy.sh
 	$(OK) "Deploy complete."
@@ -181,7 +187,7 @@ deploy: check-secrets
 upgrade: deploy
 
 ## Start all services, apply migrations and load the default settings (no pull)
-up: check-secrets
+up: feeder-keys check-secrets
 	@bash $(SCRIPTS)/check-profiles.sh .env
 	$(call require_script,$(SCRIPTS)/check-mounts.sh)
 	$(call require_script,$(SCRIPTS)/check-network.sh)
@@ -201,6 +207,8 @@ up: check-secrets
 	@$(COMPOSE) exec -T suspicious python3 manage.py migrate --no-input
 	@$(COMPOSE) exec -T suspicious python3 manage.py seed_config --missing
 	@$(COMPOSE) exec -T suspicious python3 manage.py import_logos
+	@$(COMPOSE) exec -T suspicious python3 manage.py register_feeder_token
+	@if [ -f "$(FEEDER_CONFIG)" ]; then $(COMPOSE) exec -T suspicious python3 manage.py import_feeder_config < "$(FEEDER_CONFIG)"; fi
 	$(OK) "Services started."
 
 ## Unseal the Vault container: type the keys at the hidden prompt (needs a

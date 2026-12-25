@@ -23,7 +23,7 @@ gen() {  # gen FILE KEY: random hex; a failing openssl must never leave "KEY=" b
   local val; val=$(openssl rand -hex 24) || exit 1
   fill "$1" "$2" "$val"
 }
-for k in REDIS_BROKER_PASSWORD REDIS_CACHE_PASSWORD ES_SUSPICIOUS_PASSWORD ES_CORTEX_PASSWORD CHROMA_TOKEN; do gen "$ENV_FILE" "$k"; done
+for k in REDIS_BROKER_PASSWORD REDIS_CACHE_PASSWORD ES_SUSPICIOUS_PASSWORD ES_CORTEX_PASSWORD CHROMA_TOKEN FEEDER_API_TOKEN; do gen "$ENV_FILE" "$k"; done
 gen "$DATA_ENV_FILE" ELASTIC_PASSWORD
 fill "$ENV_FILE" ES_SUSPICIOUS_USER suspicious_app
 fill "$ENV_FILE" ES_CORTEX_USER cortex_app

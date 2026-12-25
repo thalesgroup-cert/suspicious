@@ -19,7 +19,6 @@ fail=0
 # host path -> how to fix it if missing
 REQUIRED_FILES=(
     "${SUSPICIOUS_PATH}/settings.json|make init  (seeds it from settings-sample.json), then edit"
-    "${FEEDER_PATH}/config.json|make init  (seeds it from config-sample.json), then edit"
 )
 
 REQUIRED_DIRS=(
