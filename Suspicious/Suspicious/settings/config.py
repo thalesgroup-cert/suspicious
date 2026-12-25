@@ -42,7 +42,7 @@ SECRET_FIELDS: dict[str, tuple[str, ...]] = {
 SCOPE_SECTIONS: dict[str, list[str]] = {
     "shared": [
         "storage.s3", "email.smtp", "email.content", "email.links",
-        "email.socials", "email.logos", "branding", "branding.assets",
+        "email.socials", "branding",
     ],
     "backend": [
         "integrations.cortex", "integrations.thehive", "integrations.misp",

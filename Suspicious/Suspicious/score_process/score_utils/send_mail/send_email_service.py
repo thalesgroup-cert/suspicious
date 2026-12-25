@@ -2,6 +2,7 @@ import email.mime.multipart
 import email.mime.text
 import smtplib
 
+from .inline_images import inline_images
 from .text_part import html_to_text
 
 
@@ -98,7 +99,14 @@ class SendMailService:
         msg["Subject"] = str(subject)
 
         msg.attach(email.mime.text.MIMEText(html_to_text(html), "plain", "utf-8"))
-        msg.attach(email.mime.text.MIMEText(html, "html"))
+        html, images = inline_images(html)
+        rich = email.mime.text.MIMEText(html, "html")
+        if images:
+            related = email.mime.multipart.MIMEMultipart("related")
+            for part in (rich, *images):
+                related.attach(part)
+            rich = related
+        msg.attach(rich)
 
         return msg.as_string()
 

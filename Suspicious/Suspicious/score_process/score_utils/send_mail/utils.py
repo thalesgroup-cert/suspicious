@@ -47,12 +47,16 @@ def log_event(level, event: str, **fields):
 def load_email_config() -> dict:
     """Return the email section for templating + SMTP.
 
-    Non-secret content (links/content/logos/socials/templates) comes from the
-    runtime tier; the SMTP block is read via the ``email.smtp`` section so the
+    Non-secret content (links/content/socials/templates) comes from the runtime
+    tier; the company logo comes from the object store, under every name a
+    template knows it by; the SMTP block is read via the ``email.smtp`` section so the
     SMTP password is overlaid from Vault. Shape matches the old
     ``settings.json["email"]`` dict so call sites are unchanged.
     """
+    from common import branding
     from settings.config import get_section
     cfg = dict(get_section("email"))
+    # the templates show a logo only under the "svg" name; "png" is their Outlook fallback
+    cfg["logos"] = dict.fromkeys(("company", "company-png", "company-svg"), branding.data_uri("company"))
     cfg["smtp"] = get_section("email.smtp")
     return cfg

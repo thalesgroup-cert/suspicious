@@ -200,6 +200,7 @@ up: check-secrets
 	@$(SCRIPTS)/health-wait.sh "$$($(COMPOSE) ps -q suspicious)" 300
 	@$(COMPOSE) exec -T suspicious python3 manage.py migrate --no-input
 	@$(COMPOSE) exec -T suspicious python3 manage.py seed_config --missing
+	@$(COMPOSE) exec -T suspicious python3 manage.py import_logos
 	$(OK) "Services started."
 
 ## Unseal the Vault container: type the keys at the hidden prompt (needs a
@@ -276,6 +277,7 @@ migrate:
 
 seed-config:
 	@$(COMPOSE) exec -T suspicious python3 manage.py seed_config
+	@$(COMPOSE) exec -T suspicious python3 manage.py import_logos
 	$(OK) "Runtime config seeded."
 
 collectstatic:
