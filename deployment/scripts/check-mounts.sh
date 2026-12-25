@@ -49,7 +49,19 @@ for path in "${REQUIRED_DIRS[@]}"; do
         echo "ERROR: $path exists but is not a directory (expected a log dir)." >&2
         fail=1; continue
     fi
-    [ -d "$path" ] || { mkdir -p "$path"; echo "→ created log directory: $path"; }
+    if [ ! -d "$path" ]; then
+        mkdir -p "$path"
+        # the containers write here as APP_UID (1000): a folder they cannot write stops the start-up
+        uid="${APP_UID:-1000}"
+        if [ "$(id -u)" = 0 ]; then
+            chown "$uid:$uid" "$path"
+        elif [ "$(id -u)" != "$uid" ]; then
+            rmdir "$path"
+            echo "ERROR: $path must belong to uid $uid: sudo install -d -o $uid -g $uid $path" >&2
+            fail=1; continue
+        fi
+        echo "→ created log directory: $path"
+    fi
 done
 
 if [ "$fail" -ne 0 ]; then

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Upgrading
 
+- **`make up` now applies pending migrations** and adds configuration sections the database does not have yet; it changes none that exist. Back up the database before the first `make up` of a new release, as before `make deploy`.
+- **A new install needs no file edited:** `make init`, `make up`, `make createsuperuser`. `settings.json` is optional for it; existing files are read as before.
+
 - **Add `COMPOSE_PROFILES` to `deployment/.env` before upgrading.** Cortex, Elasticsearch, ChromaDB, the AI server and the feeder are now optional compose profiles. `make up` and `make deploy` stop until the line exists; `COMPOSE_PROFILES=cortex,search,chromadb,feeder,ai` keeps what `make` started until now. Docker Compose 2.20 or newer is required. With plain `docker compose`, add the line before the next `up`, or the optional services are left out.
 - **Check your migrations.** Until this release `make deploy` ran `migrate` and `seed_config` in the container of the previous release, which does not have the new migrations. It now runs them from the new image. After upgrading with an older script, run `make migrate`.
 - **Check the TheHive connector's switch before upgrading** (Settings > Connectors). `integrations.thehive.enabled` and `integrations.watcher.enabled` are no longer read. Challenged and hypercare cases, and case comments, now go to TheHive whenever the connector is on and has an address and a key. The switch of an upgraded install may have been turned on by the migration that created it (any saved TheHive address), not by a person. With the switch off, challenges are mailed to the CERT users even if the old flag was on. Watcher syncs whenever its switch is on.

@@ -280,6 +280,7 @@ def main() -> None:
     # would silently keep the committed sample key.
     secret_key = gen_secret(50)
     env["SECRET_KEY"] = secret_key
+    env["DJANGO_SECRET_KEY"] = secret_key
 
     settings: dict[str, object] = {"app.secret_key": secret_key}
 

@@ -21,4 +21,16 @@ bash "$here/check-secrets.sh" "$work/.env" >/dev/null || fail "check-secrets ref
 printf 'MYSQL_PASSWORD=CHANGE_ME_db_password\n' > "$work/old"
 bash "$here/new-env.sh" "$here/../.env.example" "$work/old" >/dev/null
 [ "$(cat "$work/old")" = "MYSQL_PASSWORD=CHANGE_ME_db_password" ] || fail "an existing .env was changed"
+DOMAIN_CORP=phish.example.com HTTPS_PROXY='http://u:p&x@proxy.example.com:3128' \
+    bash "$here/new-env.sh" "$here/../.env.example" "$work/named" >/dev/null
+grep -qx "DOMAIN_CORP=phish.example.com" "$work/named" || fail "DOMAIN_CORP from the shell is lost"
+grep -qxF "HTTPS_PROXY=http://u:p&x@proxy.example.com:3128" "$work/named" || fail "the proxy from the shell is lost"
+
+printf 'DJANGO_SECRET_KEY=\nMYSQL_PASSWORD=mine\n' > "$work/copied"
+bash "$here/new-env.sh" --keys "$work/copied" >/dev/null
+[ "$(grep -c '^DJANGO_SECRET_KEY=.\{64,\}$' "$work/copied")" = 1 ] || fail "--keys did not fill the key"
+grep -q '^SECRETS_MASTER_KEY=.' "$work/copied" || fail "--keys did not add the master key"
+grep -qx "MYSQL_PASSWORD=mine" "$work/copied" || fail "--keys changed a password"
+before="$(cat "$work/copied")"; bash "$here/new-env.sh" --keys "$work/copied" >/dev/null
+[ "$(cat "$work/copied")" = "$before" ] || fail "--keys replaced a key"
 echo "PASS"

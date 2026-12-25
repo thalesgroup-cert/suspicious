@@ -33,6 +33,10 @@ def _strip_secrets(section: str, value: dict) -> dict:
 class Command(BaseCommand):
     help = "Seed runtime config (non-secret) from settings.json into the DB."
 
+    def add_arguments(self, parser):
+        parser.add_argument("--missing", action="store_true",
+                            help="Only add the sections the database does not have yet; change nothing saved.")
+
     def handle(self, *args, **options):
         from settings.config import SCOPE_SECTIONS, _scope_for_section
         load_settings.cache_clear()
@@ -41,17 +45,22 @@ class Command(BaseCommand):
         seeded = 0
         for section in sections:
             raw = settings_get(section, None)
-            if not isinstance(raw, dict):
+            # A default is never stored: it is read as it is, so it follows .env and later releases.
+            default_only = dotted_get(given, section) is None and dotted_get(shipped, section) is not None
+            if not isinstance(raw, dict) or default_only:
                 continue
             value = _strip_secrets(section, raw)
             scope = _scope_for_section(section)
             row = RuntimeConfig.objects.filter(scope=scope, key=section).first()
+            if row and options["missing"]:
+                continue
             value = copy.deepcopy(value)  # not the process-wide loaded settings
             kept = page_values.apply(value, row.page_values if row else {})
-            # a section the file does not give is only a default: it never replaces a saved one
-            default_only = dotted_get(given, section) is None and dotted_get(shipped, section) is not None
-            write = RuntimeConfig.objects.get_or_create if default_only else RuntimeConfig.objects.update_or_create
-            write(scope=scope, key=section, defaults={"value": value, "page_values": kept})
+            RuntimeConfig.objects.update_or_create(
+                scope=scope,
+                key=section,
+                defaults={"value": value, "page_values": kept},
+            )
             if kept:  # names only: a value may be an internal address
                 self.stdout.write(f"Kept what was saved on the connector page over settings.json, "
                                   f"{section}: {', '.join(sorted(kept))}")

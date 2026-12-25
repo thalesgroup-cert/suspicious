@@ -13,6 +13,9 @@ is copy-paste ready.
 
 ---
 
+> **Shortest path for a new install:** `cd deployment && make init && make up && make createsuperuser`
+> (see the [README](README.md)). Nothing below has to be edited for that; it is for manual and Vault setups.
+
 ## Prerequisites
 
 | Tool | Minimum | Used for |

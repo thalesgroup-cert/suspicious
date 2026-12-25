@@ -77,6 +77,8 @@ make up                # starts the services, applies migrations, loads the defa
 make createsuperuser   # the administrator account (Admin role)
 ```
 
+To reach it from other machines, give the server's name at the first step: `DOMAIN_CORP=host.example make init`.
+
 Then open <https://suspicious.localhost/> (self-signed certificate) and sign in. No file needs to be edited:
 connectors and their secrets are set on the Settings page. Optional services (Cortex, search, AI, mail feeder)
 are off; list them in `COMPOSE_PROFILES` in `deployment/.env` to add them.

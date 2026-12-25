@@ -55,7 +55,7 @@ help:
 	@echo "$(BOLD)Deployment$(RESET)"
 	@echo "  deploy           Zero-downtime rolling deploy (pull → migrate → restart)"
 	@echo "  upgrade          Alias for deploy"
-	@echo "  up               Start all services (no pull, no migration)"
+	@echo "  up               Start all services and apply migrations (no pull)"
 	@echo "  redeploy [s=<svc>]  Force-recreate containers (picks up new images)"
 	@echo "  install-hooks    Configure git core.hooksPath -> .githooks (commit-msg validator)"
 	@echo "  provision-vault  Enable KV+AppRole in Vault, write role/secret IDs to .env"
@@ -192,14 +192,14 @@ up: check-secrets
 	@echo "Starting services…"
 	@$(SCRIPTS)/gen-vault-tls.sh
 	@$(COMPOSE) up -d vault --remove-orphans
-	@if grep -qE '^VAULT_ADDR=.+' .env; then $(SCRIPTS)/unseal-vault.sh; fi
+	@if [ -n "$$VAULT_ADDR" ] || grep -qE '^VAULT_ADDR=.+' .env; then $(SCRIPTS)/unseal-vault.sh; fi
 	@if $(COMPOSE) config --services | grep -x elasticsearch >/dev/null; then \
 		$(COMPOSE) up -d elasticsearch && bash $(SCRIPTS)/es-security-bootstrap.sh; \
 	fi
 	@$(COMPOSE) up -d --remove-orphans
 	@$(SCRIPTS)/health-wait.sh "$$($(COMPOSE) ps -q suspicious)" 300
 	@$(COMPOSE) exec -T suspicious python3 manage.py migrate --no-input
-	@$(COMPOSE) exec -T suspicious python3 manage.py seed_config
+	@$(COMPOSE) exec -T suspicious python3 manage.py seed_config --missing
 	$(OK) "Services started."
 
 ## Unseal the Vault container: type the keys at the hidden prompt (needs a

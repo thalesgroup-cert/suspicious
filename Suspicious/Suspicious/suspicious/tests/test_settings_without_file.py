@@ -42,6 +42,11 @@ class SettingsWithoutFileTests(SimpleTestCase):
         self.assertEqual((got["app"]["timezone"], got["app"]["secret_key"]), ("UTC", "k" * 64))
         self.assertEqual(got["authentication"]["ldap"]["server_uri"], "ldaps://x")
 
+    def test_a_file_that_adds_only_a_database_option_keeps_the_defaults(self):
+        got = self.read(json.dumps({"database": {"replica": {"host": "db2"}}}))
+        self.assertEqual((got["database"]["password"], got["database"]["replica"]["host"]), ("pw", "db2"))
+        self.assertEqual(got["app"]["secret_key"], "k" * 64)
+
     def test_a_full_file_is_read_exactly_as_before(self):
         full = {"app": {"secret_key": "s" * 64}, "database": {"name": "n", "user": "u2", "password": "p2"}}
         self.assertEqual(self.read(json.dumps(full)), full)

@@ -83,6 +83,8 @@ echo "[4/11] Checking application configuration..."
 if [ ! -f "${SUSPICIOUS_PATH}/settings.json" ]; then
     (umask 022 && echo '{}' > "${SUSPICIOUS_PATH}/settings.json")
     echo "→ empty settings.json placeholder created"
+    # with no file the keys must come from .env, also when .env was copied by hand
+    bash ./scripts/new-env.sh --keys .env
 fi
 
 # Email Feeder config.json
@@ -323,9 +325,13 @@ RESPONDERS_URL="https://catalogs.download.strangebee.com/latest/json/responders.
 ANALYZERS_DEST="${CORTEX_PATH}/Cortex-Analyzers-Public/analyzers/analyzers.json"
 RESPONDERS_DEST="${CORTEX_PATH}/Cortex-Analyzers-Public/responders/responders.json"
 
-curl -fsSL "$ANALYZERS_URL" -o "$ANALYZERS_DEST"
-curl -fsSL "$RESPONDERS_URL" -o "$RESPONDERS_DEST"
-echo "→ Cortex catalogs OK"
+if curl -fsSL "$ANALYZERS_URL" -o "$ANALYZERS_DEST" && curl -fsSL "$RESPONDERS_URL" -o "$RESPONDERS_DEST"; then
+    echo "→ Cortex catalogs OK"
+elif grep -qE '^COMPOSE_PROFILES=.*cortex' .env; then
+    echo "ERROR: could not download the Cortex catalogs (behind a proxy, set HTTPS_PROXY in .env)"; exit 1
+else
+    echo "→ Cortex catalogs not downloaded: run make init again before enabling Cortex."
+fi
 
 # -------------------------------------------------
 # 11. Completion

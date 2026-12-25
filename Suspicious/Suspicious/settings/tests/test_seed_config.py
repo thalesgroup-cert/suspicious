@@ -22,7 +22,8 @@ class SeedConfigTest(TestCase):
 
     def _write(self, tmp_path):
         data = {
-            "database": {"name": "d"},  # as in any settings.json that boots: the file is read alone
+            # as in any settings.json that boots: the file is read alone
+            "app": {"secret_key": "s" * 64}, "database": {"name": "d", "user": "u", "password": "p"},
             "integrations": {"cortex": {"url": "http://cx", "api_key": "SECRET",
                                          "analyzers": {"ai": "AI"}}},
             "email": {"smtp": {"server": "mail", "port": 587, "password": "PW", "tls": True}},
@@ -92,7 +93,7 @@ class SeedConfigTest(TestCase):
         self.assertEqual(RuntimeConfig.objects.get(key="integrations.cortex").scope, "backend")
         self.assertNotIn("secret_key", RuntimeConfig.objects.get(key="storage.s3").value)
 
-    def test_without_a_file_seeding_again_keeps_what_was_changed_in_the_interface(self):
+    def test_defaults_are_never_stored_so_they_follow_the_environment_and_later_releases(self):
         from suspicious import _config_common as cc
         path = pathlib.Path(tempfile.mkdtemp()) / "settings.json"
         path.write_text("{}")
@@ -100,10 +101,18 @@ class SeedConfigTest(TestCase):
         cc.load_settings.cache_clear()
 
         call_command("seed_config")
+
+        self.assertFalse(RuntimeConfig.objects.exists())
+
+    def test_missing_only_keeps_what_was_changed_in_the_interface(self):
+        from suspicious import _config_common as cc
+        os.environ["SUSPICIOUS_CONFIG_PATH"] = self._write(pathlib.Path(tempfile.mkdtemp()))
+        cc.load_settings.cache_clear()
+        call_command("seed_config")
         row = RuntimeConfig.objects.get(key="integrations.cortex")
-        self.assertEqual(row.value["url"], "http://cortex:9001")
         row.value = {**row.value, "url": "http://mine:9001"}
         row.save()
-        call_command("seed_config")
+
+        call_command("seed_config", "--missing")
 
         self.assertEqual(RuntimeConfig.objects.get(key="integrations.cortex").value["url"], "http://mine:9001")

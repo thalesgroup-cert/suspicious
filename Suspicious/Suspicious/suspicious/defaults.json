@@ -6,7 +6,7 @@
   "storage": {"s3": {"endpoint": "rustfs:9000", "secure": false, "auto_create_bucket": true,
                      "media_bucket": "suspicious-media", "reports_bucket": "suspicious-reports",
                      "templates_bucket": "suspicious-templates"}},
-  "branding": {"company_name": "Suspicious", "footer": "Suspicious", "assets": {}},
+  "branding": {"company_name": "Suspicious", "contact_email": "suspicious@suspicious.localhost", "footer": "Suspicious", "assets": {}},
   "integrations": {
     "cortex": {"url": "http://cortex:9001",
                "analyzers": {"header": "Mail_Header_Analyzer_1_0", "ai": "AI_Mail_Analyzer",

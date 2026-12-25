@@ -66,11 +66,13 @@ def _defaults() -> dict[str, Any]:
 
 @lru_cache(maxsize=1)
 def load_settings() -> dict[str, Any]:
-    """The configuration, cached. A settings.json with a ``database`` section is a complete one and is read
-    alone, as it always was. Otherwise the shipped defaults and the environment apply, and the file, if any,
+    """The configuration, cached. A settings.json with the secret key and the database account is a complete one
+    and is read alone, as it always was. Otherwise the shipped defaults and the environment apply, and the file, if any,
     overrides them value by value."""
     file = load_file()
-    return file if "database" in file else _merge(_defaults(), file)
+    complete = all(dotted_get(file, key) for key in ("app.secret_key", "database.name", "database.user",
+                                                     "database.password"))
+    return file if complete else _merge(_defaults(), file)
 
 
 def dotted_get(data: dict, key: str, default: Any = None) -> Any:
