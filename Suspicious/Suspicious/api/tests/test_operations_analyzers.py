@@ -94,9 +94,15 @@ class OperationsAnalyzersTests(TestCase):
         self._near(row["last_failure_at"], timezone.now() - timedelta(hours=2))
 
     def test_a_deferred_job_has_no_report_and_still_counts_as_a_success(self):
-        _job(self.case, self.vt, "Success", age_hours=5)
-        _job(self.case, self.vt, "Success", age_hours=3)
-        self._near(self._row("VT")["last_success_at"], timezone.now() - timedelta(hours=3))
+        ai = Analyzer.objects.create(name="AI", analyzer_cortex_id="ai", source="ai_model")
+        _job(self.case, ai, "Success", age_hours=5)
+        _job(self.case, ai, "Success", age_hours=3)
+        self._near(self._row("AI")["last_success_at"], timezone.now() - timedelta(hours=3))
+
+    def test_a_job_whose_report_was_purged_does_not_move_last_success(self):
+        old = self._report(self.vt, 30)
+        _job(self.case, self.vt, "Success", age_hours=1)  # its report is gone (retention), not deferred
+        self._near(self._row("VT")["last_success_at"], old)
 
     def test_a_reused_result_is_not_a_new_job_and_does_not_refresh_last_success(self):
         old = self._report(self.vt, 30)

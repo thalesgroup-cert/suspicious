@@ -105,7 +105,8 @@ def deleted_case_ids(metas: Sequence[Dict[str, Any]]) -> set:
     stored = {cid for cid in map(extract_case_id, metas) if cid and cid.isdecimal()}
     if not stored:
         return set()
-    found = Case.objects.filter(pk__in=[int(cid) for cid in stored]).values_list("pk", flat=True)
+    # the primary: a replica that stopped replicating would make every newer case look deleted
+    found = Case.objects.using("default").filter(pk__in=[int(cid) for cid in stored]).values_list("pk", flat=True)
     return stored - {str(pk) for pk in found}
 
 

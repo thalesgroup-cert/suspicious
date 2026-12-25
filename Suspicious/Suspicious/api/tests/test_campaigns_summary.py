@@ -43,7 +43,12 @@ class DeletedCaseTests(APITestCase):
         self.assertEqual([c["name"] for c in s["campaigns"]], ["ref-1"])
 
     def test_the_map_leaves_it_out_too(self):
-        rows = [("m1", [1.0, 0.0], {"suspicious_case_id": "999999"}), ("m2", [0.0, 1.0], {})]
+        # the deleted cases' vectors have another size and outnumber the live one: they must not pick the size
+        rows = [
+            ("m1", [1.0, 0.0, 0.0], {"suspicious_case_id": "999998"}),
+            ("m3", [0.0, 1.0, 0.0], {"suspicious_case_id": "999999"}),
+            ("m2", [0.0, 1.0], {}),
+        ]
         _, selected, _, _ = fetch_dominant_sample(FakeCollection(rows), 10)
         self.assertEqual([row_id for row_id, _, _ in selected], ["m2"])
 
