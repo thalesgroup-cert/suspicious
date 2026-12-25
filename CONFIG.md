@@ -254,17 +254,11 @@ Created by `make init` from `settings-sample.json` if absent.
     "company_name": "Test",
     "contact_email": "suspicious@test.com",
     "footer": "Your Group",
-    "intranet_link": "https://intranet.local",
-    "assets": {
-        "logo": "BASE64_LOGO",
-        "icon": "BASE64_ICON",
-        "banner": "BASE64_BANNER",
-        "signature": "BASE64_SIGNATURE"
-    }
+    "intranet_link": "https://intranet.local"
 }
 ```
 
-Assets accept either a `data:image/...;base64,...` string or an `https://` URL. These values drive the web UI appearance.
+The images of the outgoing mails are uploaded on **Settings > Branding**, not set here (see [2.10](#210-email--notification)).
 
 ### 2.3 Features
 
@@ -727,7 +721,7 @@ Used to identify internal senders, auto-create users, and reduce false positives
 
 ### 2.10 Email & Notification
 
-Controls SMTP settings, email content, links, social icons, and per-template logos.
+Controls SMTP settings, email content, links and social icons.
 
 ```json
 "email": {
@@ -765,13 +759,6 @@ Controls SMTP settings, email content, links, social icons, and per-template log
         "acknowledgement": "Suspicious – Submission Registered",
         "review":          "Your submission n°{case_id} has been reviewed as: {result}",
         "final":           "SUSPICIOUS EMAIL ANALYSIS - Your analysis [{case_id}] is completed"
-    },
-    "logos": {
-        "company":   "data:image/png;base64,BASE64_LOGO",
-        "acknowledge": "data:image/png;base64,BASE64_LOGO",
-        "final":     "data:image/png;base64,BASE64_LOGO",
-        "challenge": "data:image/png;base64,BASE64_LOGO",
-        "modif":     "data:image/png;base64,BASE64_LOGO"
     }
 }
 ```
@@ -789,7 +776,10 @@ Controls SMTP settings, email content, links, social icons, and per-template log
 | `links.glossary` | Link to your cybersecurity glossary, shown in all email footers |
 | `links.inquiry` | `mailto:` URI shown in the footer for general questions |
 | `templates.*` | Subject line templates. `{case_id}` and `{result}` are interpolated at send time |
-| `logos.*` | Per-template logos. Accept `data:image/png;base64,...`, `data:image/svg+xml;base64,...`, or `https://` URLs. Outlook-safe rendering is handled automatically |
+
+#### Mail images
+
+CERT and Admin users upload them on **Settings > Branding**: the company logo (top of the mails) and the Suspicious logo (only the reply to a submission without an attached mail). PNG, JPEG, GIF or WebP up to 1 MB, stored as PNG within 600 by 400 pixels in `storage.s3.media_bucket` and sent as inline attachments. `email.logos` is no longer read: `make up` and `make deploy` move an existing company logo (`company-png`, `company-svg` or `company`) and reply banner (`acknowledge-badmail`) into the object store once. A logo given as a web address is not downloaded; upload the file.
 
 ### 2.11 Observability
 
@@ -949,7 +939,8 @@ them with the local `mail-connectors`, `working-path`, `timer-inbox-emails` and
 | SMTP `server`, `port`, `username`, `password`, `tls` | `email.smtp.*` |
 | Footer, team name, domain, website | `email.content.footer`, `team_name`, `global_domain`, `website` |
 | Submissions portal, glossary, inquiry and security contacts | `email.links.submissions`, `glossary`, `inquiry`, `inquiry_text`, `security_contact`, `security_text` |
-| Social links, logos | `email.socials`, `email.logos` |
+| Social links | `email.socials` |
+| Mail images | uploaded on Settings > Branding, read from `storage.s3.media_bucket` |
 
 The mail settings drive the acknowledgement sent when a forwarded message
 cannot be processed; the keys are documented in [§2.10](#210-email--notification).

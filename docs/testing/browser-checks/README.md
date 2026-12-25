@@ -42,3 +42,4 @@ step | PASS/FAIL | seen | screenshot
 - [YARA rules check](yara-block.md)
 - [YARA rules page](yara-rules-page.md)
 - [Analysis options](analysis-options.md)
+- [Mail images](branding-images.md)
