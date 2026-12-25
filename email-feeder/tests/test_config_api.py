@@ -28,7 +28,6 @@ _API_RESPONSE = {
             "security_text": "security@acme.com",
         },
         "socials": {"twitter": "https://twitter.com/acme"},
-        "logos": {"company": "data:image/png;base64,AAAA"},
     },
     "branding": {"company_name": "Acme"},
 }
@@ -71,6 +70,13 @@ class FeederConfigApiTest(unittest.TestCase):
                                          self.local, self.cache)
         self.assertEqual(mc.minio.feeder_bucket, "suspicious-feeder")
 
+    def test_media_bucket_comes_from_the_api(self):
+        body = json.loads(json.dumps(_API_RESPONSE))
+        body["storage"]["s3"]["media_bucket"] = "acme-media"
+        with mock.patch.object(cs.requests, "get", return_value=self._resp(body=body)):
+            mc = cs.load_config_from_api("http://backend:9020", "tok", self.local, self.cache)
+        self.assertEqual(mc.minio.media_bucket, "acme-media")
+
     def test_no_feeder_bucket_in_api_keeps_legacy_mode(self):
         with mock.patch.object(cs.requests, "get", return_value=self._resp()):
             mc = cs.load_config_from_api("http://backend:9020", "tok",
@@ -93,7 +99,6 @@ class FeederConfigApiTest(unittest.TestCase):
         self.assertEqual(mc.mail.security, "mailto:security@acme.com")
         self.assertEqual(mc.mail.security_msg, "security@acme.com")
         self.assertEqual(mc.mail.socials, {"twitter": "https://twitter.com/acme"})
-        self.assertEqual(mc.mail.logos, {"company": "data:image/png;base64,AAAA"})
 
     def test_falls_back_to_cache_when_backend_down(self):
         with mock.patch.object(cs.requests, "get", return_value=self._resp()):

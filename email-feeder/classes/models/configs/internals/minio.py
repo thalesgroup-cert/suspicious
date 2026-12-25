@@ -19,6 +19,9 @@ class MinioConfig(pydantic.BaseModel):
     secure: bool = pydantic.Field(default=False)
     """Whether to secure the communication."""
 
+    media_bucket: str = pydantic.Field(default="suspicious-media")
+    """The bucket holding the mail images uploaded on the Settings page."""
+
     feeder_bucket: str = pydantic.Field(default="")
     """Single bucket for the portable prefix contract. Empty => legacy
     bucket-per-submission mode."""

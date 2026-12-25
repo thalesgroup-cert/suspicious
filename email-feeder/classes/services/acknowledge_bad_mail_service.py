@@ -1,6 +1,8 @@
+import base64
 import os
 import logging
 import pathlib
+from collections.abc import Callable
 
 import pydantic
 import jinja2
@@ -129,12 +131,10 @@ class AcknowledgeBadMailServiceConfig(pydantic.BaseModel):
     port: int
     password: str
     company_name: str
-    company_logo: str
     company_online_portal: str
     company_global_security_team: str
     company_global_security_url: str
     company_socials: list[AcknowledgeBadMailServiceConfigSocial]
-    acknowledge_bad_mail_logo: str
     glossary: str
     inquiry: str
     inquiry_details: str
@@ -150,8 +150,6 @@ class AcknowledgeBadMailServiceConfig(pydantic.BaseModel):
             password=mail_config.password,
             port=mail_config.port,
             company_name=mail_config.group,
-            company_logo=mail_config.logos.get("company", ""),
-            acknowledge_bad_mail_logo=mail_config.logos.get("acknowledge-badmail", ""),
             company_global_security_team=mail_config.company_name,
             company_global_security_url=mail_config.company_url,
             company_online_portal=mail_config.suspicious_web,
@@ -176,12 +174,27 @@ class AcknowledgeBadMailTemplateVariables(pydantic.BaseModel):
     infos: str
 
 
+def _data_uri(data: bytes | None) -> str:
+    return "data:image/png;base64," + base64.b64encode(data).decode("ascii") if data else ""
+
+
+def _shipped_logo() -> str:
+    return _data_uri((TEMPLATES_DIR / "suspicious.png").read_bytes())
+
+
+def image_loader(store, bucket: str) -> Callable[[str], str]:
+    """The images uploaded on the Settings page, read when a mail is sent: an upload needs no restart."""
+    return lambda slot: _data_uri(store.read_bytes(bucket, f"branding/{slot}.png"))
+
+
 class AcknowledgeBadMailService:
     def __init__(
         self,
         config: classes.models.configs.internals.mail.MailConfig,
         logger: logging.Logger,
+        image_loader: Callable[[str], str] = lambda slot: "",
     ) -> None:
+        self.__image_loader = image_loader
         self.__config = AcknowledgeBadMailServiceConfig.from_mail_config(config)
         self.__template = self.__load_template()
         self.__logger = logger
@@ -214,21 +227,13 @@ class AcknowledgeBadMailService:
             infos=infos,
         )
 
-        # Exclude raw logo strings from model_dump — they are passed below
-        # as resolved dicts. Including both would give Jinja2 duplicate
-        # keyword arguments and raise TypeError.
-        config_vars = self.__config.model_dump(
-            exclude={"company_logo", "acknowledge_bad_mail_logo"}
-        )
-
         return self.__template.render(
-            # Config fields (logos excluded — passed as resolved dicts below)
-            **config_vars,
+            **self.__config.model_dump(),
             # Template variables
             **template_variables.model_dump(),
             # Resolved logo dicts (is_image, is_svg, is_data_uri, src)
-            company_logo=_resolve_logo(self.__config.company_logo),
-            acknowledge_bad_mail_logo=_resolve_logo(self.__config.acknowledge_bad_mail_logo),
+            company_logo=_resolve_logo(self.__image_loader("company")),
+            acknowledge_bad_mail_logo=_resolve_logo(self.__image_loader("suspicious") or _shipped_logo()),
             # Theme palette + semantic colors
             **self.__theme_ctx,
         )

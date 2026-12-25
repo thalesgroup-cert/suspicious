@@ -446,15 +446,17 @@ def main() -> int:
         logger.critical(f"Failed to load configuration: {e}", exc_info=True)
         return 1
 
+    minio_service = classes.services.minio_service.MinioService(config.minio)
     acknowledge_bad_mail_service = (
         classes.services.acknowledge_bad_mail_service.AcknowledgeBadMailService(
             config=config.mail,
             # Acknowledgement-mail send activity -> smtp.log + json stdout.
             logger=logging.getLogger("email-feeder.smtp"),
+            image_loader=classes.services.acknowledge_bad_mail_service.image_loader(
+                minio_service, config.minio.media_bucket),
         )
     )
 
-    minio_service = classes.services.minio_service.MinioService(config.minio)
     try:
         minio_service.connect()
         logger.info("MinIO client initialized from config.")

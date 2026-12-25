@@ -54,6 +54,23 @@ class MinioService:
         else:
             self.__minio_client.list_buckets()
 
+    def read_bytes(self, bucket_name: str, object_name: str) -> bytes | None:
+        """The object, or None when it is absent or the store cannot be read. Never raises."""
+        if self.__minio_client is None:
+            return None
+        try:
+            response = self.__minio_client.get_object(bucket_name, object_name)
+            try:
+                return response.read()
+            finally:
+                response.close()
+                response.release_conn()
+        except Exception as exc:  # noqa: BLE001  # a mail goes out without its image
+            if getattr(exc, "code", "") not in ("NoSuchKey", "NoSuchBucket"):
+                logger.warning("Could not read '%s' from bucket '%s': %s", object_name, bucket_name,
+                               type(exc).__name__)
+            return None
+
     def upload_bytes(self, bucket_name: str, object_name: str, data: bytes,
                      content_type: str = "application/octet-stream") -> None:
         if self.__minio_client is None:

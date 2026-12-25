@@ -73,6 +73,7 @@ def _api_to_feeder_json(api: dict, local: dict) -> dict:
         "secure": bool(s3.get("secure", False)),
         # without it the feeder silently stays in legacy bucket-per-submission mode
         "feeder_bucket": s3.get("feeder_bucket", ""),
+        "media_bucket": s3.get("media_bucket") or "suspicious-media",
     }
     merged["mail"] = {
         # SMTP credentials
@@ -93,7 +94,6 @@ def _api_to_feeder_json(api: dict, local: dict) -> dict:
         "security": links.get("security_contact", ""),
         "security_msg": links.get("security_text", ""),
         "socials": email.get("socials", {}),
-        "logos": email.get("logos", {}),
     }
     return merged
 

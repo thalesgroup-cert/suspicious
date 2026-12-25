@@ -57,6 +57,3 @@ class MailConfig(pydantic.BaseModel):
 
     security_msg: str = "yoursecuritymail@yourcompany.com"
     """The label text for the security email address button."""
-
-    logos: dict[str, str] = pydantic.Field(default_factory=dict[str, str])
-    """The company and acknowledge-badmail logos. (format: data:image/png;base64)"""
