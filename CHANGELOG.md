@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Analysis options on the Settings page.** CERT and Admin users change URL grouping, result reuse, re-checks, AI recovery, the IOC extractor and related options there, with a default, a reset and a history for each. Migration `settings` 0020 adds one table; `migrate` is all it needs. A value already set as a runtime config entry shows as "Set outside this page".
 - **YARA rules page.** Write, try on a past case, switch on and off rules for `base.yara` at `/workflows/yara` (`manage_workflows`). Migration `workflows` 0004 adds two tables; `migrate` is all it needs.
 - **YARA check for workflows.** `base.yara` scans attachments, files inside archives and mail bodies with a few shipped rules and the rules in the `rules/` folder of `YARA_PATH`, without Cortex. That folder is now mounted read-only in the web and worker containers; the image gains `yara-python`. It is not in the starter workflow; add it in the editor.
 - **Known in MISP check for workflows.** `connector.misp` asks the primary MISP instance about a mail's links, domains, IPs and file hashes, and counts only what did not come from Suspicious itself. It is not in the starter workflow; add it in the editor.

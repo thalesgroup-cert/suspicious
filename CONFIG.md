@@ -341,6 +341,10 @@ When a new case holds a URL, domain, IP or hash that another case already analys
 
 Trade-off: a site that turns bad inside the window is missed until the window ends or someone re-runs the analysis. The analyst sees the report's date, not a "reused" label. Two cases submitted at the same moment both run. It can also be set as a runtime config entry (Django admin) with key `analysis.reuse_hours`.
 
+### 2.4a Analysis options on the Settings page
+
+CERT and Admin users change these on **Settings > Analysis options**, without a file or a restart: URL grouping (`url_analysis.*`), result reuse (`analysis.reuse_hours`), derived observables, verdict re-checks and AI recovery (`scoring.recheck_*`, `scoring.ai_recovery_*`), trusted mail servers, young-domain handling, the IOC extractor, workflow comparison and retention, and the shipped YARA rules. A value saved on the page wins over `settings.json`, and a deploy keeps it. **Reset** returns to the file or shipped default. The page shows who changed each option and when.
+
 ### 2.5 Database
 
 ```json

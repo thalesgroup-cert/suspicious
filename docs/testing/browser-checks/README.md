@@ -41,3 +41,4 @@ step | PASS/FAIL | seen | screenshot
 - [New IOC extraction](ioc-extraction-new.md)
 - [YARA rules check](yara-block.md)
 - [YARA rules page](yara-rules-page.md)
+- [Analysis options](analysis-options.md)
