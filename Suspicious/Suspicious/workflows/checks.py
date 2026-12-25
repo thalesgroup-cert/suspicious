@@ -646,7 +646,8 @@ def _yara_item(item: Item, targets, sources, deadline: float, unread: str = "") 
             unread = unread or "a file is too large to scan"
             continue
         try:
-            found.update(scan(sources, data, name, deadline))
+            if scan(sources, data, name, deadline, found):
+                unread = unread or "a rule had too many matches"
             scanned = True
         except yara.TimeoutError:
             unread = unread or "a scan ran out of time"
@@ -654,12 +655,19 @@ def _yara_item(item: Item, targets, sources, deadline: float, unread: str = "") 
             unread = unread or "a scan failed"
     facts = [Fact("yara_rule", "yara", points, _clip(f"A YARA rule matched: {rule}")) for rule, points in found.items()]
     results = []
-    if scanned and (found or not unread):
+    if found or (scanned and not unread):
         results.append(CheckResult(DONE, item=item, outputs={"matches": len(found), "points": total(facts)}, facts=facts,
                                    detail=", ".join(sorted(found)[:10])))
     if unread:
         results.append(CheckResult(FAILED, item=item, detail=unread))
     return results
+
+
+def _other_parts(msg, attached) -> list[bytes]:
+    """What is neither an attachment nor a body: a nameless part, the text of a mail attached to this one."""
+    covered = {id(p) for p in attached} | {id(p) for p in mat.body_parts(msg)}
+    parts = (p for p in msg.walk() if not p.is_multipart() and id(p) not in covered)
+    return [data for p in parts if (data := p.get_payload(decode=True))]
 
 
 def _yara(m: Material) -> list[CheckResult]:
@@ -670,12 +678,20 @@ def _yara(m: Material) -> list[CheckResult]:
     deadline = time.monotonic() + MAIL_SECONDS
     budget, passwords, results, n, unreadable = Budget(deadline=deadline), None, [], 0, 0
     parts = attachments(m.msg)
+    # the bodies first: attachments that eat the mail's time must not leave them unread
+    html_parts, plain_parts, cut = mat.bodies(m.msg)
+    for label, texts in (("text body", plain_parts), ("HTML body", html_parts)):
+        if text := "\n".join(texts).strip():
+            results += _yara_item(Item("body", label), [("", text.encode("utf-8", "replace"))], sources, deadline)
     for part in parts:
         try:
             data = part.get_payload(decode=True) or b""
         except SoftTimeLimitExceeded:
             raise
         except Exception:  # noqa: BLE001 -- a broken encoding in one part must not stop the others
+            unreadable += 1
+            continue
+        if len(data) > MAX_ATTACHMENT_BYTES:
             unreadable += 1
             continue
         n += 1  # numbered as in the attachment check
@@ -694,10 +710,8 @@ def _yara(m: Material) -> list[CheckResult]:
             raise
         except Exception as exc:  # noqa: BLE001 -- one attachment costs its own result
             results.append(CheckResult(FAILED, item=item, detail=type(exc).__name__))
-    html_parts, plain_parts, cut = mat.bodies(m.msg)
-    for label, texts in (("text body", plain_parts), ("HTML body", html_parts)):
-        if text := "\n".join(texts).strip():
-            results += _yara_item(Item("body", label), [("", text.encode("utf-8", "replace"))], sources, deadline)
+    for n, data in enumerate(_other_parts(m.msg, parts), 1):
+        results += _yara_item(Item("body", f"other part {n}"), [("", data)], sources, deadline)
     if unreadable:
         failed.append(CheckResult(FAILED, detail=f"{unreadable} attachments could not be read"))
     if len(parts) >= MAX_ATTACHMENTS:

@@ -6,21 +6,24 @@ rule program_named_as_document
     meta:
         points = 10
     condition:
-        uint16(0) == 0x5A4D and filename matches /\.(pdf|docx?|xlsx?|pptx?|jpe?g|png|txt)\.(exe|scr|com|pif)$/
+        uint16(0) == 0x5A4D and filename matches /\.(pdf|docx?|xlsx?|pptx?|jpe?g|png|txt)\s*\.(exe|scr|com|pif)[ .]*$/
 }
 
 rule html_smuggling
 {
+    // Script libraries build blobs too: what marks smuggling is that the page saves the file by itself.
     meta:
-        points = 10
+        points = 5
     strings:
         $blob = /new\s+Blob\s*\(/
         $bytes1 = "atob("
         $bytes2 = "Uint8Array"
-        $save1 = "createObjectURL"
-        $save2 = "msSaveOrOpenBlob"
+        $url = "createObjectURL"
+        $name = ".download"
+        $click = ".click("
+        $ms = "msSaveOrOpenBlob"
     condition:
-        $blob and any of ($bytes*) and any of ($save*)
+        $blob and any of ($bytes*) and ($ms or ($url and $name and $click))
 }
 
 rule password_form
@@ -28,7 +31,7 @@ rule password_form
     meta:
         points = 8
     strings:
-        $form = /<form[^>]{0,500}action\s*=\s*["']?https?:\/\// nocase
+        $form = /<form[^<>]{0,500}action\s*=\s*["']?(https?:)?\/\// nocase
         $field = /type\s*=\s*["']?password/ nocase
     condition:
         $form and $field

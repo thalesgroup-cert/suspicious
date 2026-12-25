@@ -386,6 +386,11 @@ def _body_parts(part):
         yield part
 
 
+def body_parts(msg) -> list:
+    """The parts ``bodies`` reads."""
+    return list(_body_parts(msg))
+
+
 def bodies(msg) -> tuple[list[str], list[str], bool]:
     """(HTML parts, plain parts, truncated): at most MAX_BODY characters of each kind, attachments left out."""
     kept = {"html": [], "plain": []}

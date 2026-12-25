@@ -1,7 +1,10 @@
 """The YARA check. Every sample is made up."""
+import ctypes
 import io
 import os
+import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 from unittest import mock
@@ -11,7 +14,7 @@ from django.test import TestCase, override_settings
 
 from workflows.checks import CHECKS, DONE, FAILED, NOTHING, SKIPPED
 from workflows.material import from_bytes
-from workflows.yara_scan import load
+from workflows.yara_scan import load, scan
 
 from . import mails
 
@@ -20,6 +23,7 @@ a.href = URL.createObjectURL(f); a.download = "invoice.iso"; a.click();</script>
 FORM = '<form method="post" action="https://collect.example.com/p"><input type="password" name="p"></form>'
 MACRO = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1" + b"\0" * 64 + b"_VBA_PROJECT\0AutoOpen\0"
 PROGRAM = b"MZ" + b"\0" * 64
+libc = ctypes.CDLL(None)
 MARKER = 'rule marker { meta: points = 7 strings: $a = "zebra-marker" condition: $a }'
 
 
@@ -74,7 +78,7 @@ class YaraTests(TestCase):
     def test_a_folder_rule_with_its_points_on_a_body_and_inside_an_archive(self):
         self.rule("mine.yar", MARKER)
         results = self.run_check(mail(("a.zip", zipped("in.txt", "zebra-marker")), body="a zebra-marker here"))
-        self.assertEqual(self.matched(results), {("attachment 1", "folder/marker"): 7, ("text body", "folder/marker"): 7})
+        self.assertEqual(self.matched(results), {("attachment 1", "folder/mine.yar/marker"): 7, ("text body", "folder/mine.yar/marker"): 7})
         self.assertNotIn("zebra-marker", repr([(r.detail, r.outputs, r.facts) for r in results]))
 
     def test_default_and_bounded_points(self):
@@ -87,7 +91,7 @@ class YaraTests(TestCase):
         self.rule("inc.yar", 'include "/etc/hostname"')
         self.rule("mine.yar", MARKER)
         results = self.run_check(mail(body="zebra-marker"))
-        self.assertIn(("text body", "folder/marker"), self.matched(results))
+        self.assertIn(("text body", "folder/mine.yar/marker"), self.matched(results))
         [failed] = [r for r in results if r.status == FAILED]
         self.assertIn("bad.yar", failed.detail)
         self.assertIn("inc.yar", failed.detail)
@@ -96,7 +100,7 @@ class YaraTests(TestCase):
         self.rule("index.yar", '// all\ninclude "./mine.yar"\n')
         self.rule("mine.yar", MARKER)
         sources, broken = load()
-        self.assertEqual((broken, len([s for s, _ in sources if s == "folder"])), ([], 1))
+        self.assertEqual((broken, len([s for s, _ in sources if s != "shipped"])), ([], 1))
 
     def test_a_changed_file_is_read_again(self):
         self.rule("mine.yar", MARKER)
@@ -121,6 +125,91 @@ class YaraTests(TestCase):
 
     def test_a_console_rule_logs_nothing(self):
         self.rule("mine.yar", 'import "console" rule talk { strings: $a = "zebra" condition: $a and console.log("zebra") }')
-        with mock.patch("builtins.print") as printed:
-            self.run_check(mail(body="zebra"), shipped=False)
-        printed.assert_not_called()
+        with tempfile.TemporaryFile() as out:
+            kept = os.dup(1)
+            sys.stdout.flush()
+            os.dup2(out.fileno(), 1)  # the module writes past Python's own print
+            try:
+                self.run_check(mail(body="zebra"), shipped=False)
+                sys.stdout.flush()
+                libc.fflush(None)
+            finally:
+                os.dup2(kept, 1)
+                os.close(kept)
+            out.seek(0)
+            self.assertNotIn(b"zebra", out.read())
+
+    def test_a_form_flood_costs_little(self):
+        began = time.monotonic()
+        results = self.run_check(mail(("a.html", b"<form " * 1_500_000), body="hello"))
+        self.assertNotIn(FAILED, [r.status for r in results])
+        self.assertLess(time.monotonic() - began, 4)
+
+    def test_a_script_library_is_not_smuggling(self):
+        library = "var b = new Blob([atob(x)]); var u = URL.createObjectURL(b); new Worker(u);"
+        self.assertEqual(self.matched(self.run_check(mail(("lib.js", library.encode())))), {})
+
+    def test_easy_name_tricks_and_protocol_relative_forms_match(self):
+        for name, data in (("invoice.pdf .exe", PROGRAM), ("invoice.pdf.exe.", PROGRAM),
+                           ("a.html", FORM.replace("https:", "").encode())):
+            self.assertTrue(self.matched(self.run_check(mail((name, data)))), name)
+
+    def test_the_match_limit_is_failed(self):
+        self.rule("mine.yar", 'rule tail { strings: $a = "ab" condition: $a at filesize - 2 }')
+        results = self.run_check(mail(("big.bin", b"ab" * 1_100_000)), shipped=False)
+        self.assertIn(("attachment 1", FAILED), [(r.item.label, r.status) for r in results if r.item])
+
+    def test_a_match_found_stays_when_a_later_scan_fails(self):
+        self.rule("a.yar", MARKER)
+        self.rule("b.yar", "rule other { condition: false }")
+        real = __import__("workflows.yara_scan", fromlist=["match"]).match
+
+        def second_times_out(rules, *args):
+            if any(r.identifier == "other" for r in rules):
+                raise yara.TimeoutError("late")
+            return real(rules, *args)
+
+        with mock.patch("workflows.yara_scan.match", second_times_out):
+            results = self.run_check(mail(body="zebra-marker"), shipped=False)
+        self.assertIn(("text body", "folder/a.yar/marker"), self.matched(results))
+        self.assertIn(FAILED, [r.status for r in results])
+
+    def test_a_name_with_broken_bytes_is_still_scanned(self):
+        self.rule("mine.yar", MARKER)
+        self.assertEqual(list(scan(load()[0], b"zebra-marker", "a\udcff.txt", time.monotonic() + 5, found := {}) or found),
+                         ["folder/mine.yar/marker"])
+
+    def test_parts_that_are_no_attachment_and_no_body_are_scanned(self):
+        self.rule("mine.yar", MARKER)
+        nameless = (b"From: a@b.example\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=X\n\n--X\n"
+                    b"Content-Type: text/plain\n\nhi\n--X\nContent-Type: application/x-msdownload\n\nzebra-marker\n--X--\n")
+        inner = mails._message(body="a zebra-marker inside")
+        outer = mails._message(body="see the mail")
+        outer.add_attachment(inner)
+        for raw in (nameless, outer.as_bytes()):
+            self.assertTrue(self.matched(self.run_check(raw, shipped=False)))
+
+    def test_an_include_file_of_any_name_and_a_missing_target(self):
+        self.rule("mine.yar", MARKER)
+        self.rule("malware_index.yar", 'include "./mine.yar"\n')
+        self.assertEqual(load()[1], [])
+        self.rule("index.yar", 'include "./x.rule"\n')
+        self.rule("x.rule", MARKER)
+        self.assertEqual(len(load()[1]), 1)
+
+    def test_a_missing_folder_and_a_file_not_in_utf8_are_said(self):
+        (self.folder / "latin.yar").write_bytes(b'rule l { strings: $a = "caf\xe9" condition: $a }')
+        self.assertEqual(load()[1], ["folder/latin.yar"])
+        with override_settings(YARA_RULES_DIR=str(self.folder / "gone")):
+            self.assertEqual(len(load()[1]), 1)
+
+    def test_one_rule_name_in_two_files_stays_two(self):
+        self.rule("a.yar", "rule d { meta: points = 9 condition: true }")
+        self.rule("b.yar", "rule d { meta: points = 1 condition: true }")
+        [result] = [r for r in self.run_check(mail(), shipped=False) if r.status == DONE]
+        self.assertEqual((result.outputs["matches"], result.outputs["points"]), (2, 10))
+
+    def test_attachments_are_numbered_as_the_other_checks_number_them(self):
+        self.rule("mine.yar", MARKER)
+        results = self.run_check(mail(("big.bin", b"a" * (25 * 1024 * 1024 + 1)), ("b.txt", b"zebra-marker")), shipped=False)
+        self.assertIn(("attachment 1", "folder/mine.yar/marker"), self.matched(results))

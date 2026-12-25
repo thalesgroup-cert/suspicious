@@ -80,6 +80,7 @@ DIRS=(
     "${CORTEX_PATH}/jobs"
     "${CUSTOM_ANALYZERS_PATH}"
     "${YARA_PATH}"
+    "${YARA_PATH}/rules"
 )
 
 for dir in "${DIRS[@]}"; do

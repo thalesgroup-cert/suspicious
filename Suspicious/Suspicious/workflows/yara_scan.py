@@ -5,6 +5,7 @@ A rule cannot ``include`` another file. A file that does not load is said, never
 from __future__ import annotations
 
 import math
+import os
 import re
 import time
 from pathlib import Path
@@ -21,53 +22,79 @@ SCAN_SECONDS, MAIL_SECONDS = 5, 20
 DEFAULT_POINTS, MAX_POINTS = 4, 15
 _EXTERNALS = {"filename": "", "extension": ""}
 _COMMENTS = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
-_compiled: dict[str, tuple[tuple[int, int], object]] = {}  # path -> (changed, size), the rules or None
+_INCLUDE = re.compile(r'include\s+"([^"]*)"')
+_compiled: dict[str, tuple[tuple[int, int], object]] = {}  # path -> (changed, size), what _read gave
 
 
 def shipped_on() -> bool:
     return get_config("workflows.yara.shipped_rules", True) is not False
 
 
-def _index_only(path: Path, text: str) -> bool:
-    """Cortex's ``index.yar`` only includes the other files, which are all read here anyway."""
-    lines = [line.strip() for line in _COMMENTS.sub("", text).splitlines()]
-    return path.stem == "index" and all(not line or line.startswith("include") for line in lines)
+def _includes(text: str) -> list[str] | None:
+    """The files a file only includes, as Cortex's ``index.yar`` does; None when it holds anything else."""
+    lines = [line.strip() for line in _COMMENTS.sub("", text).splitlines() if line.strip()]
+    found = [_INCLUDE.fullmatch(line) for line in lines]
+    return [m[1] for m in found] if all(found) else None
 
 
-def _compile(path: Path):
+def _read(path: Path):
+    """The compiled rules of a file, the targets of a file that only includes, or None when it does not load."""
     stat = path.stat()
     stamp = (stat.st_mtime_ns, stat.st_size)
     kept = _compiled.get(str(path))
     if kept is None or kept[0] != stamp:
-        text = path.read_text(errors="replace")
         try:
-            rules = "" if _index_only(path, text) else yara.compile(source=text, includes=False, externals=_EXTERNALS)
-        except yara.Error:
+            text = path.read_bytes().decode("utf-8")  # read otherwise, a pattern would silently stop matching
+            targets = _includes(text)
+            rules = targets if targets is not None else yara.compile(source=text, includes=False, externals=_EXTERNALS)
+        except (UnicodeDecodeError, yara.Error):
             rules = None
         kept = _compiled[str(path)] = (stamp, rules)
     return kept[1]
 
 
+def _files(root: Path, broken: list[str]) -> list[Path]:
+    def unread(error):
+        broken.append(f"folder/{os.path.relpath(error.filename, root)}")
+
+    # os.walk, not rglob: a folder that cannot be read must be said, not passed over
+    return sorted(Path(d, n) for d, _, names in os.walk(root, onerror=unread) for n in names
+                  if Path(n).suffix.lower() in SUFFIXES)
+
+
 def load() -> tuple[list[tuple[str, object]], list[str]]:
-    """(source, rules) of each file, and the files that did not load."""
+    """(where the rules come from, rules) of each file, and what did not load."""
     roots = ([("shipped", SHIPPED)] if shipped_on() else []) + [("folder", Path(getattr(settings, "YARA_RULES_DIR", FOLDER)))]
     sources, broken = [], []
     for source, root in roots:
-        for path in sorted(p for p in root.rglob("*") if p.suffix.lower() in SUFFIXES):
+        files, includes = _files(root, broken), []
+        for path in files:
             try:
-                rules = _compile(path)
+                rules = _read(path)
             except OSError:
                 rules = None
+            name = f"{source}/{path.relative_to(root)}"
             if rules is None:
-                broken.append(f"{source}/{path.relative_to(root)}")
-            elif rules:
-                sources.append((source, rules))
+                broken.append(name)
+            elif isinstance(rules, list):
+                includes += [(name, path.parent / target) for target in rules]
+            else:
+                sources.append((source if source == "shipped" else name, rules))
+        read = {os.path.normpath(p) for p in files}
+        broken += [f"{name} includes a file that is not read" for name, target in includes
+                   if os.path.normpath(target) not in read]
     return sources, broken
 
 
-def match(rules, data: bytes, name: str, timeout: int):
-    name = name.lower()
+def match(rules, data: bytes, name: str, timeout: int, warned: list):
+    name = name.lower().encode("utf-8", "replace").decode()  # an archive member's name may hold raw bytes
+
+    def warn(*warning):  # past its match limit YARA stops recording, and a condition may then read false
+        warned.append(warning[0])
+        return yara.CALLBACK_CONTINUE
+
     return rules.match(data=data, timeout=timeout, externals={"filename": name, "extension": Path(name).suffix},
+                       warnings_callback=warn,
                        console_callback=lambda _: None)  # a rule's console.log would write mail content to the log
 
 
@@ -76,15 +103,16 @@ def _points(meta: dict) -> int:
     return max(0, min(value, MAX_POINTS)) if type(value) is int else DEFAULT_POINTS
 
 
-def scan(sources, data: bytes, name: str, deadline: float) -> dict[str, int]:
-    """``source/rule`` and its points for each rule that matches. ``deadline`` is the mail's; raises
-    ``yara.TimeoutError`` when it, or this buffer's own time, runs out."""
+def scan(sources, data: bytes, name: str, deadline: float, found: dict[str, int]) -> bool:
+    """Put ``source/rule`` and its points in ``found`` for each rule that matches: what matched before a failure stays.
+    True when a rule reached YARA's match limit. ``deadline`` is the mail's; raises ``yara.TimeoutError`` when it, or
+    this buffer's own time, runs out."""
     deadline = min(deadline, time.monotonic() + SCAN_SECONDS)
-    found = {}
+    warned: list = []
     for source, rules in sources:
         left = deadline - time.monotonic()
         if left <= 0:
             raise yara.TimeoutError("out of time")
-        for hit in match(rules, data, name, math.ceil(left)):
+        for hit in match(rules, data, name, math.ceil(left), warned):
             found[f"{source}/{hit.rule}"] = _points(hit.meta)
-    return found
+    return bool(warned)
