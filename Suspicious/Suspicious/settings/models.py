@@ -311,3 +311,24 @@ class SettingChange(models.Model):
 
     def __str__(self):
         return f"{self.key} at {self.created_at:%Y-%m-%d %H:%M}"
+
+
+class Mailbox(models.Model):
+    """One mailbox the email feeder reads. Its password and client key are in the secret store, never here."""
+
+    ENCRYPTION = (("tls", "TLS"), ("none", "None"))
+
+    name = models.CharField(max_length=100, unique=True)
+    enabled = models.BooleanField(default=True)
+    host = models.CharField(max_length=253)
+    port = models.PositiveIntegerField()
+    encryption = models.CharField(max_length=4, choices=ENCRYPTION, default="tls")
+    login = models.CharField(max_length=320)
+    folder = models.CharField(max_length=200, default="INBOX")
+    ca_cert = models.TextField(blank=True, default="")
+    client_cert = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.name

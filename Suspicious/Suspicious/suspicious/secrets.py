@@ -235,3 +235,14 @@ def set_secret(key: str, value: str) -> None:
         path=key, secret={"value": value}, mount_point=_VAULT_MOUNT,
     ))
     _cache_set(key, value)
+
+
+def delete_secret(key: str) -> None:
+    """Forget a secret saved by ``set_secret``."""
+    if os.environ.get("VAULT_ADDR"):
+        set_secret(key, "")  # the shipped policy lets the backend write a secret, not delete one
+        return
+    from settings.models import StoredSecret
+
+    StoredSecret.objects.filter(key=key).delete()
+    _CACHE.pop(key, None)

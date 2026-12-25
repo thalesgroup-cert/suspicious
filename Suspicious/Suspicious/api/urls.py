@@ -97,6 +97,7 @@ from api.views.connectors import (
     EnabledConnectorsView,
 )
 from api.views.lookup import ObservableLookupView
+from api.views.mailboxes import FeederOptionsView, MailboxListView, MailboxView
 from api.views.url_analysis import SubmissionUrlAnalyzeView
 from api.views.workflow_run import WorkflowRunView
 from api.views.yara_rules import YaraRuleDetailView, YaraRuleListView, YaraRuleTryView
@@ -182,6 +183,9 @@ urlpatterns = [
     path("settings/list/<str:section>/", SettingsListView.as_view(), name="settings-list"),
     path("settings/list/<str:section>/history/", SettingsListHistoryView.as_view(), name="settings-list-history"),
     path("settings/list/<str:section>/<int:item_id>/", SettingsListItemDeleteView.as_view(), name="settings-list-delete"),
+    path("settings/mailboxes/", MailboxListView.as_view(), name="settings-mailboxes"),
+    path("settings/mailboxes/<int:pk>/", MailboxView.as_view(), name="settings-mailbox"),
+    path("settings/feeder-options/", FeederOptionsView.as_view(), name="settings-feeder-options"),
     path("settings/analysis/", AnalysisOptionListView.as_view(), name="settings-analysis"),
     path("settings/analysis/<str:key>/", AnalysisOptionView.as_view(), name="settings-analysis-option"),
     path("settings/branding/", BrandingListView.as_view(), name="settings-branding"),
