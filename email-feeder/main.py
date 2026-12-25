@@ -533,11 +533,14 @@ def main() -> int:
             try:
                 config = load()
             except Exception as e:  # noqa: BLE001
-                if not from_backend:
+                if from_backend:
+                    # A new install starts the feeder before the backend has registered its token.
+                    logger.warning("Waiting for the backend's configuration: %s", e)
+                elif isinstance(e, FileNotFoundError):
+                    logger.warning("No FEEDER_API_TOKEN and no config.json: run `make up`, which creates the token.")
+                else:
                     logger.critical(f"Failed to load configuration: {e}")
                     return 1
-                # A new install starts the feeder before the backend has registered its token.
-                logger.warning("Waiting for the backend's configuration: %s", e)
                 time.sleep(10)
         try:
             config.working_path.mkdir(parents=True, exist_ok=True)

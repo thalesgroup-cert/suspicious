@@ -152,3 +152,13 @@ def test_the_loop_waits_instead_of_exiting_when_nothing_is_configured(monkeypatc
     monkeypatch.setattr(main, "_wait_for_next_cycle", mock.Mock(side_effect=KeyboardInterrupt))
     assert main.main() == 0
     assert answers.call_count == 2
+
+
+def test_with_neither_a_token_nor_a_file_it_waits(monkeypatch, caplog):
+    monkeypatch.delenv("BACKEND_URL", raising=False)
+    monkeypatch.delenv("FEEDER_API_TOKEN", raising=False)
+    monkeypatch.setattr(main, "_start_health_server", lambda: None)
+    monkeypatch.setattr(main.classes.services.config_service, "load_config",
+                        mock.Mock(side_effect=FileNotFoundError()))
+    monkeypatch.setattr(main.time, "sleep", mock.Mock(side_effect=KeyboardInterrupt))
+    assert main.main() == 0
