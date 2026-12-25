@@ -6,6 +6,8 @@ Mail configuration will be used to both template the email response and send it
 using an SMTP client.
 """
 
+import logging
+
 import pydantic
 
 
@@ -57,3 +59,11 @@ class MailConfig(pydantic.BaseModel):
 
     security_msg: str = "yoursecuritymail@yourcompany.com"
     """The label text for the security email address button."""
+
+    @pydantic.model_validator(mode="before")
+    @classmethod
+    def _name_the_logos_no_longer_read(cls, data):
+        if isinstance(data, dict) and data.get("logos"):
+            logging.getLogger("email-feeder").warning(
+                "mail.logos in config.json is no longer read: upload the images on the Settings page")
+        return data

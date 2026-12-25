@@ -64,5 +64,34 @@ def test_read_bytes_never_raises():
     assert service.read_bytes("media", "x") is None  # not connected
     client = mock.Mock()
     client.get_object.side_effect = OSError("down")
-    service._MinioService__minio_client = client
+    service._MinioService__image_client = client
     assert service.read_bytes("media", "x") is None
+
+
+def test_an_image_read_gives_up_fast_so_a_hanging_store_does_not_hold_mails():
+    config = mock.Mock(endpoint="rustfs:9000", access_key="a", secret_key="s", secure=False)
+    service = MinioService(config)
+    service.connect()
+    pool = service._MinioService__image_client._http.connection_pool_kw
+    assert pool["timeout"].connect_timeout <= 3 and pool["timeout"].read_timeout <= 5
+    assert pool["retries"].total is False and pool["cert_reqs"] == "CERT_REQUIRED"
+
+
+def test_a_missing_bucket_is_logged_and_a_missing_image_is_not(caplog):
+    service = MinioService(mock.Mock())
+    client = mock.Mock()
+    service._MinioService__image_client = client
+    for code, logged in (("NoSuchKey", False), ("NoSuchBucket", True)):
+        error = OSError("no")
+        error.code = code
+        client.get_object.side_effect = error
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="email-feeder.minio"):
+            assert service.read_bytes("media", "x") is None
+        assert bool(caplog.records) is logged
+
+
+def test_logos_left_in_the_local_config_are_named_at_start(caplog):
+    with caplog.at_level(logging.WARNING, logger="email-feeder"):
+        MailConfig(tls=False, server="s", password="p", logos={"company": "SECRET-VALUE"})
+    assert "mail.logos" in caplog.text and "SECRET-VALUE" not in caplog.text

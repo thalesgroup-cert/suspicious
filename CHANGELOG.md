@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Upgrading
 
-- **Mail logos moved to the object store.** `email.logos` and `branding.assets` are no longer read. `make up` and `make deploy` run `import_logos`, which moves an existing company logo and reply banner once and names any it could not move (a web address is not downloaded). Upload those on Settings > Branding. Roll out the backend and the feeder together.
+- **Mail logos moved to the object store.** `email.logos` and `branding.assets` are no longer read. `make up`, `make deploy` and the Helm migrate job run `import_logos`, which moves an existing company logo and reply banner once and names any it could not move (a web address is not downloaded). Upload those on Settings > Branding. Roll out the backend and the feeder together. A feeder run from its own `config.json` (no `FEEDER_API_TOKEN`) no longer reads `mail.logos`: upload those images on the page, and set `s3.media_bucket` there if the backend uses another bucket than `suspicious-media`. An external Helm chart must run `python manage.py import_logos` after `migrate`.
 - **Old workflow runs are now deleted as documented.** With `workflows.retention_days` unset, the monthly task could read it as "keep everything" and delete nothing. It now applies the documented 180 days. Set it to `0` to keep every run.
 - **`make up` now applies pending migrations** and adds configuration sections the database does not have yet; it changes none that exist. Back up the database before the first `make up` of a new release, as before `make deploy`.
 - **A new install needs no file edited:** `make init`, `make up`, `make createsuperuser`. `settings.json` is optional for it; existing files are read as before.

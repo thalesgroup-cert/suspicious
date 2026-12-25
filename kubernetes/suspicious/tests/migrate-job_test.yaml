@@ -16,7 +16,10 @@ tests:
     asserts:
       - equal:
           path: spec.template.spec.containers[0].command
-          value: ["python", "manage.py", "migrate", "--no-input"]
+          value:
+            - sh
+            - -c
+            - python manage.py migrate --no-input && { python manage.py import_logos || echo "import_logos failed"; }
       - equal:
           path: spec.template.spec.containers[0].image
           value: "ghcr.io/thalesgroup-cert/suspicious:1.9.0"

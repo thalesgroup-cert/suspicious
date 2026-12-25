@@ -779,7 +779,7 @@ Controls SMTP settings, email content, links and social icons.
 
 #### Mail images
 
-CERT and Admin users upload them on **Settings > Branding**: the company logo (top of the mails) and the Suspicious logo (only the reply to a submission without an attached mail). PNG, JPEG, GIF or WebP up to 1 MB, stored as PNG within 600 by 400 pixels in `storage.s3.media_bucket` and sent as inline attachments. `email.logos` is no longer read: `make up` and `make deploy` move an existing company logo (`company-png`, `company-svg` or `company`) and reply banner (`acknowledge-badmail`) into the object store once. A logo given as a web address is not downloaded; upload the file.
+CERT and Admin users upload them on **Settings > Branding**: the company logo (top of the mails) and the Suspicious logo (only the reply to a submission without an attached mail). PNG, JPEG, GIF or WebP up to 1 MB, stored as PNG within 600 by 400 pixels in `storage.s3.media_bucket` and sent as inline attachments. `email.logos` is no longer read: `make up`, `make deploy` and the Helm migrate job move an existing company logo (`company-png`, `company-svg` or `company`) and reply banner (`acknowledge-badmail`) into the object store once. A logo given as a web address is not downloaded; upload the file. After a Reset or an upload the old value is never moved again. A feeder run from its own `config.json` no longer reads `mail.logos`: upload the images, and set `s3.media_bucket` in that file if the backend uses another bucket than `suspicious-media`. With `storage.provider` set to `gcs` the feeder still reads `storage.s3`, so an uploaded image does not reach its reply.
 
 ### 2.11 Observability
 
