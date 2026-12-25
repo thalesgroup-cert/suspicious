@@ -153,6 +153,7 @@ INSTALLED_APPS = [
     "connectors.apps.ConnectorsConfig",
     "ai_model.apps.AiModelConfig",
     "workflows.apps.WorkflowsConfig",
+    "ioc_extract.apps.IocExtractConfig",
 ]
 
 MIDDLEWARE = [
@@ -558,7 +559,7 @@ APP_LOGGERS = [
     "api", "case_handler", "cortex_job", "score_process", "connectors",
     "mail_feeder", "email_process", "url_process", "ip_process",
     "hash_process", "file_process", "domain_process", "dashboard",
-    "settings", "profiles", "tasp", "suspicious", "common", "ai_model", "workflows",
+    "settings", "profiles", "tasp", "suspicious", "common", "ai_model", "workflows", "ioc_extract",
 ]
 assert len(APP_LOGGERS) == len(set(APP_LOGGERS)), "duplicate name in APP_LOGGERS"  # noqa: S101  # developer guard at import time
 

@@ -40,6 +40,8 @@ class EmailObservablesService:
             if rich_observables.artifacts:
                 artifact_service = ArtifactService()
                 artifact_service.handle_artifacts(rich_observables.artifacts, mail_instance)
+            if rich_observables.findings is not None:
+                self._save_sightings(mail_instance, rich_observables.findings)
             if rich_observables.files:
                 attachment_service = AttachmentService()
                 attachment_service.handle_attachments(rich_observables.files,mail_instance)
@@ -59,7 +61,9 @@ class EmailObservablesService:
             self.logger.error(f"email_analysis failed: {e}")
             iocextract = {}
 
-        self._extract_basic_observables(iocextract, artifacts)
+        findings = self._new_observables(filepath, artifacts)
+        if findings is None:
+            self._extract_basic_observables(iocextract, artifacts)
 
         if mail.get("mailFormat") == "msg":
             os.remove(filepath)
@@ -70,7 +74,32 @@ class EmailObservablesService:
         attachment_id = self._process_related_attachments(workdir, mail, attachment_id, artifacts, files, processed_files)
 
         return ObservablesResult(artifacts=artifacts, files=files, link_mismatches=iocextract.get("link_mismatches") or [],
-                                 content_flags=iocextract.get("content_flags") or [])
+                                 content_flags=iocextract.get("content_flags") or [], findings=findings)
+
+    def _new_observables(self, filepath: str, artifacts: list):
+        """With ``ioc.extractor = new``: add its artifacts and return what it found. None keeps the old reading."""
+        try:
+            from ioc_extract import store
+
+            if not store.enabled():
+                return None
+            with open(filepath, "rb") as handle:
+                result = store.run(handle.read())
+            found = store.artifacts(result)
+        except Exception as e:
+            self.logger.error(f"new IOC extraction failed, using the old one: {type(e).__name__}")
+            return None
+        for data_type, value, places in found:
+            add_artifact(artifacts, data_type, value, places)
+        return result.findings
+
+    def _save_sightings(self, mail_instance: Any, findings: list) -> None:
+        try:
+            from ioc_extract import store
+
+            store.save(mail_instance, findings)
+        except Exception as e:  # the record must not stop the analysis
+            self.logger.error(f"IOC sightings not saved: {type(e).__name__}")
 
     def _resolve_file_path(self, filename: str, workdir: str) -> str:
         for ext in [".eml", ".msg"]:

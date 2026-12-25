@@ -21,3 +21,4 @@ class ObservablesResult(BaseModel):
     files: Dict[str, Any] = Field(default_factory=dict)
     link_mismatches: List[Dict[str, str]] = Field(default_factory=list)
     content_flags: List[Dict[str, str]] = Field(default_factory=list)
+    findings: Optional[List[Any]] = None  # of the new IOC extractor, when it is on

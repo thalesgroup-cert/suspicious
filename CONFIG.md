@@ -291,6 +291,14 @@ Assets accept either a `data:image/...;base64,...` string or an `https://` URL. 
 
 While `scoring.trusted_authserv_ids` is empty, the workflow calls no mail Safe. See [analysis workflows](docs/components/backend/workflows.md).
 
+### IOC extraction
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `ioc.extractor` | string | `old` | `old` or `new`. With `new`, a reported mail's indicators come from the new extractor: it also reads headers, markup and attachments, undoes defanging and drops many false hashes, and it records where each value was seen. **Verdicts can change**, because what is analyzed changes: more domains and addresses (including the sender's), fewer hashes. Received server addresses are recorded, not analyzed. Any other value counts as `old`. |
+
+Run `python manage.py ioc_compare --limit 50` before switching: it runs both extractors on the newest stored mails and reports, per type, what differs and how many analyzer runs the switch would add. It changes nothing; `--values` also prints the values that differ. The key can be set as a runtime config entry (Django admin) or in `settings.json` (`"ioc": {"extractor": "new"}`, needs a restart).
+
 ### 2.4 URL Analysis
 
 ```json

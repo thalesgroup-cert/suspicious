@@ -197,6 +197,13 @@ class EmailHandlerService:
 
             ArtifactService().handle_artifacts(
                 [Artifact(dataType="url", data=u, tags=["QR code in the mail"]) for u in urls], mail_instance)
+        try:
+            from ioc_extract import store
+
+            if store.enabled():
+                store.save_qr(mail_instance, texts)
+        except Exception as e:  # the record must not stop the flag below
+            fetch_mail_logger.error("preview: QR sightings not saved: %s", type(e).__name__)
         flags = [f for f in (mail_instance.content_flags or []) if f.get("flag") != "qr_code"]
         flags.append({"flag": "qr_code", "detail": " | ".join(texts)[:500]})
         mail_instance.content_flags = flags
