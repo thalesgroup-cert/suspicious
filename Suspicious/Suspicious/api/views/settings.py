@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 from types import SimpleNamespace
 
 from django.db import transaction
@@ -7,6 +8,7 @@ from django.db.models import Count, Max, Q
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.parsers import MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -26,6 +28,7 @@ from api.serializers.settings import (
     SettingsListItemPatchSerializer,
 )
 from api.utils.settings_service import SettingsListSectionService
+from common import branding
 from case_handler.models import Case
 from connectors.contrib.pattern_watch.matcher import case_texts, match_rule
 from cortex_job.models import Analyzer, AnalyzerReport
@@ -380,3 +383,78 @@ class AnalysisOptionView(APIView):
                                              new_value=default_of(option), user=request.user)
             transaction.on_commit(lambda: invalidate_cache(key))
         return Response(_option_states([key])[0])
+
+
+BRANDING_TEXT = {
+    "company": ("Company logo",
+                "Shown at the top of the mails Suspicious sends. Without one, the company name is written instead."),
+    "suspicious": ("Suspicious logo", "Shown only in the reply sent when a submission has no attached mail."),
+}
+STORE_DOWN = {"error": "The image storage cannot be reached. Try again."}
+
+
+def _branding_state(slot: str) -> dict:
+    """One mail image as the page shows it. StoreUnavailable when the store fails."""
+    uploaded = branding.read_image(slot)
+    shown = uploaded or branding.default_image(slot)
+    change = SettingChange.objects.filter(key=f"branding.{slot}").select_related("user").order_by("-id").first()
+    label, help_text = BRANDING_TEXT[slot]
+    return {
+        "slot": slot, "label": label, "help": help_text, "uploaded": uploaded is not None,
+        "image": "data:image/png;base64," + base64.b64encode(shown).decode("ascii") if shown else "",
+        "last_change": None if change is None else {
+            "user": change.user.get_username() if change.user else None,
+            "at": change.created_at.isoformat(), "reset": change.reset,
+        },
+    }
+
+
+class BrandingListView(APIView):
+    """GET /api/settings/branding/"""
+
+    permission_classes = [IsAuthenticated, IsAdminOrCERT]
+
+    def get(self, request):
+        try:
+            return Response({"images": [_branding_state(slot) for slot in branding.SLOTS]})
+        except branding.StoreUnavailable:
+            return Response(STORE_DOWN, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
+class BrandingImageView(APIView):
+    """
+    PUT    /api/settings/branding/<slot>/   multipart, field "file"
+    DELETE /api/settings/branding/<slot>/   back to the default
+    """
+
+    permission_classes = [IsAuthenticated, IsAdminOrCERT]
+    parser_classes = [MultiPartParser]
+
+    def put(self, request, slot: str):
+        if slot not in branding.SLOTS:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        upload = request.FILES.get("file")
+        if upload is None:
+            return Response({"error": "Choose an image file."}, status=status.HTTP_400_BAD_REQUEST)
+        # the size is checked before the file is read into memory
+        if upload.size > branding.MAX_UPLOAD_BYTES:
+            return Response({"error": "The file is larger than 1 MB."}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            digest = branding.save_image(slot, upload.read())
+            SettingChange.objects.create(key=f"branding.{slot}", new_value=digest, user=request.user)
+            return Response(_branding_state(slot))
+        except ValueError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except branding.StoreUnavailable:
+            return Response(STORE_DOWN, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+    def delete(self, request, slot: str):
+        if slot not in branding.SLOTS:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        try:
+            if branding.read_image(slot) is not None:
+                branding.delete_image(slot)
+                SettingChange.objects.create(key=f"branding.{slot}", reset=True, user=request.user)
+            return Response(_branding_state(slot))
+        except branding.StoreUnavailable:
+            return Response(STORE_DOWN, status=status.HTTP_503_SERVICE_UNAVAILABLE)

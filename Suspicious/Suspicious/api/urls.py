@@ -55,6 +55,8 @@ from api.views.profile import (
 from api.views.settings import (
     AnalysisOptionListView,
     AnalysisOptionView,
+    BrandingImageView,
+    BrandingListView,
     AnalyzerSettingsDetailView,
     AnalyzerSettingsListView,
     EmailFeederSettingsView,
@@ -182,6 +184,8 @@ urlpatterns = [
     path("settings/list/<str:section>/<int:item_id>/", SettingsListItemDeleteView.as_view(), name="settings-list-delete"),
     path("settings/analysis/", AnalysisOptionListView.as_view(), name="settings-analysis"),
     path("settings/analysis/<str:key>/", AnalysisOptionView.as_view(), name="settings-analysis-option"),
+    path("settings/branding/", BrandingListView.as_view(), name="settings-branding"),
+    path("settings/branding/<str:slot>/", BrandingImageView.as_view(), name="settings-branding-image"),
     path("settings/email-feeder/", EmailFeederSettingsView.as_view(), name="settings-email-feeder"),
     path("feeder/health/", FeederHealthView.as_view(), name="feeder-health"),
     path("operations/analyzers/", OperationsAnalyzersView.as_view(), name="operations-analyzers"),
