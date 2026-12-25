@@ -76,7 +76,7 @@ CASES = [
     ("hash in url path", f"https://cdn.{E}/i/{MD5}/l.png", url(f"https://cdn.{E}/i/{MD5}/l.png", E)),
     ("token in url query", f"https://{E}/t?uid={MD5}&s={SHA1}", url(f"https://{E}/t?uid={MD5}&s={SHA1}", E)),
     ("html tracking pixel", f'html:<p>Hi</p><img src="https://t.shop.com/o/{MD5}.gif">',
-     url(f"https://t.shop.com/o/{MD5}.gif", "shop.com")),
+     set()),  # drawn, not followed: recorded only
     ("html link with token", f'html:<a href="https://shop.com/c?k={MD5}">offer</a>',
      url(f"https://shop.com/c?k={MD5}", "shop.com")),
     ("html class hash", f'html:<div class="c-{MD5}" id="x{SHA1}">hi</div>', set()),
@@ -298,7 +298,7 @@ class HostileMailTests(SimpleTestCase):
             (f'<a href="https:/{E}/x">c</a>', U), (f'<a href="https:\\\\{E}/x">c</a>', U),
             (f'<base href="https://{E}/"><a href="x">c</a>', U),
             (f'<meta http-equiv="refresh" content="0;{U}">', U), (f'<a href="//{E}/x">c</a>', U),
-            (f'<table background="{U}"></table>', U), (f'<object data="{U}"></object>', U),
+            (f'<object data="{U}"></object>', U),
         ):
             with self.subTest(markup):
                 self.assertIn(url, values(raw_mail(markup, "text/html")))
@@ -451,3 +451,18 @@ class SecondReviewTests(SimpleTestCase):
         crowd = " ".join(f"https://n{n}.example.com/" for n in range(60))
         ics = f"BEGIN:VCALENDAR\nBEGIN:VEVENT\nDESCRIPTION:{crowd}\nURL:{U}\nEND:VEVENT\nEND:VCALENDAR\n"
         self.assertIn(U, values(raw_mail(ics, "text/calendar")))
+
+
+class ImageAndStyleTests(SimpleTestCase):
+    def test_what_only_draws_the_mail_is_recorded_not_analyzed(self):
+        for markup in (f'<img src="{U}">', f'<table background="{U}"></table>', f'<div style="background:url({U})">x</div>',
+                       f'<style>p {{ background: url({U}) }}</style>', f'<svg><image href="{U}"/></svg>'):
+            with self.subTest(markup):
+                raw = raw_mail(markup, "text/html")
+                self.assertEqual(values(raw), set())
+                self.assertEqual({(f.kind, f.decision, f.reason) for f in found(raw) if f.value in (U, E)},
+                                 {("url", "record", "image or style"), ("domain", "record", "image or style")})
+
+    def test_a_value_also_linked_is_still_analyzed(self):
+        self.assertLessEqual({U, E}, values(raw_mail(f'<img src="{U}">{A}', "text/html")))
+        self.assertIn(E, values(raw_mail(f'<img src="{U}">', "text/html", headers=f"From: x@{E}\n")))

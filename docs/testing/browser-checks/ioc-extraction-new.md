@@ -25,7 +25,9 @@ Build 16.0.5.2, contact 10.0.0.1 internally.
    PASS: the sender is analyzed.   FAIL: no sender domain or address.
 4. Look for hash, private-address and version reports. Expect: nothing for `9e107d9d372bb6826bd81d3542a419d6`, `10.0.0.1` or `16.0.5.2`.
    PASS: none of the three.   FAIL: any of them analyzed.
-5. Submit one real-world shaped test of your own (an attached HTML file with a link). Expect: the link from the attachment is in the URLs section.
+5. Submit a mail saved in HTML whose only content is `<img src="https://pixel.example.com/o.gif">`. Expect: no `pixel.example.com` link or report on the case.
+   PASS: not listed.   FAIL: the image address is analyzed.
+6. Submit one real-world shaped test of your own (an attached HTML file with a link). Expect: the link from the attachment is in the URLs section.
    PASS / FAIL.
 
 Operator, to see what was recorded for the mail (values stay on the server):

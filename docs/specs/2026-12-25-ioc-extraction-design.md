@@ -65,6 +65,8 @@ codes from the mail preview.
    attachments, and the result says when something was left unread.
 10. Under the cap, the places a value can come from take turns, so one flooded place cannot push out the others.
 11. In a sender header, an address written in the sender's name, before the address proper, is recorded only.
+12. A URL, domain or IP seen only as an image or in a style is recorded, not analyzed (decided 2026-12-25 after
+    the first comparison: they were over a third of the new values).
 
 Known limit: a bare hex string in readable text (a commit ID, an ID without dashes) is still taken
 as a hash. Nothing in the text tells them apart.

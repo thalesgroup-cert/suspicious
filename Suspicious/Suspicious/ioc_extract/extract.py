@@ -31,7 +31,7 @@ from workflows.unpack import Budget, archive_kind, unpack
 
 logger = logging.getLogger(__name__)
 
-VERSION = 1
+VERSION = 2
 MAX_VALUES = 500  # per mail
 MAX_CHARS = 4 * 1024 * 1024  # read per mail, all parts together
 MAX_SECONDS = 10  # per mail
@@ -40,6 +40,7 @@ MAX_ADDRESSES = 20  # of one sender header
 MAX_URL = 4096
 ANALYZE, RECORD, REJECTED = "analyze", "record", "rejected"
 _RANK = {ANALYZE: 0, RECORD: 1, REJECTED: 2}
+_DRAWN = ("image", "css")  # places that only draw the mail
 _ANALYZED_KINDS = {"url", "domain", "ipv4", "ipv6", "md5", "sha1", "sha256", "email"}
 _HASH_KINDS = {32: "md5", 40: "sha1", 64: "sha256", 128: "sha512"}
 # a bare name ending like this is a file, also where the ending is a real top level domain (.zip, .mov, .sh, .py, .md)
@@ -269,6 +270,8 @@ class _Extractor:
         if not value:
             return
         decision = decision or (ANALYZE if kind in _ANALYZED_KINDS else RECORD)
+        if decision == ANALYZE and place in _DRAWN:  # logos, pixels, layout files: kept, not analyzed
+            decision, reason = RECORD, "image or style"
         if decision == ANALYZE:
             host = {"url": lambda: urlsplit(value).hostname or "", "domain": lambda: value,
                     "email": lambda: value.rsplit("@", 1)[-1]}.get(kind, lambda: "")().lower()
