@@ -191,11 +191,54 @@ def test_the_page_wins_over_the_file_once_configured(tmp_path):
     assert (mc.timer_inbox_emails, str(mc.working_path)) == (10, "/srv/case")
 
 
-@pytest.mark.parametrize("content", [None, "{broken"])
-def test_no_file_or_a_broken_one_is_not_an_error(tmp_path, content):
-    path = tmp_path / "config.json"
-    if content:
-        path.write_text(content)
+def test_no_local_file_is_not_an_error(tmp_path):
     api = {k: v for k, v in answer().items() if k in ("storage", "email")}
-    mc = fetched(tmp_path, api, path)
+    mc = fetched(tmp_path, api, tmp_path / "config.json")
     assert not mc.mail_connectors.imaps and not mc.mail_connectors.imap
+
+
+def test_a_broken_local_file_keeps_the_last_good_configuration(tmp_path):
+    api = {k: v for k, v in answer().items() if k in ("storage", "email")}
+    path = local_file(tmp_path)
+    fetched(tmp_path, api, path)
+    path.write_text("{broken")
+    assert list(fetched(tmp_path, api, path).mail_connectors.imaps) == ["from-file"]
+
+
+def test_a_broken_local_file_does_not_matter_once_the_page_is_used(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text("{broken")
+    assert list(fetched(tmp_path, answer(imaps={"page": box()}), path).mail_connectors.imaps) == ["page"]
+
+
+def test_a_mailbox_that_stops_answering_is_logged_in_again(runtime):
+    old = {m.config.host: m for m in runtime.mailboxes}
+    main._mailbox_failed("a", "MailboxOperationError")
+    assert runtime.refresh(lambda: runtime.config) is True  # the loop reads it without waiting out the interval
+    assert hosts(runtime) == ["a.example", "b.example"]
+    new = {m.config.host: m for m in runtime.mailboxes}
+    assert old["a.example"].logged_out and new["a.example"] is not old["a.example"]
+    assert new["b.example"] is old["b.example"]
+
+
+def test_in_file_mode_a_mailbox_unreachable_at_start_is_retried(monkeypatch, runtime):
+    FakeMailbox.fail = {"a.example"}
+    monkeypatch.delenv("BACKEND_URL", raising=False)
+    monkeypatch.delenv("FEEDER_API_TOKEN", raising=False)
+    monkeypatch.setattr(main, "_start_health_server", lambda: None)
+    monkeypatch.setattr(main.pathlib.Path, "mkdir", lambda *a, **k: None)
+    load = mock.Mock(return_value=config(imaps={"a": box("a.example")}))
+    monkeypatch.setattr(main.classes.services.config_service, "load_config", load)
+    monkeypatch.setattr(main, "process_emails_from_mailboxes", mock.Mock())
+    monkeypatch.setattr(main, "_probe_minio_if_due", lambda s: None)
+    started = []
+
+    def wait(config, mailboxes, interval, logger, refresh=None):
+        FakeMailbox.fail = set()
+        started.append(refresh())
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(main, "_wait_for_next_cycle", wait)
+    assert main.main() == 0
+    assert started == [True]
+    assert load.call_count == 1  # the file is read again on SIGHUP only

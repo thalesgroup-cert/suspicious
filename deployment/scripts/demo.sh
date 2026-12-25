@@ -83,7 +83,7 @@ done
 "${COMPOSE[@]}" exec -T "$WEB" python manage.py migrate --no-input >/dev/null
 "${COMPOSE[@]}" exec -T "$WEB" python manage.py seed_config >/dev/null
 "${COMPOSE[@]}" exec -T "$WEB" python manage.py register_feeder_token >/dev/null
-[ ! -f ../email-feeder/config.json ] || "${COMPOSE[@]}" exec -T "$WEB" python manage.py import_feeder_config < ../email-feeder/config.json
+bash scripts/import-feeder-config.sh ../email-feeder/config.json "${COMPOSE[@]}"
 DEMO_USER="${DEMO_USER:-elena.voss@meridian.example}"
 DEMO_PASSWORD="${DEMO_PASSWORD:-}"
 created=$("${COMPOSE[@]}" exec -T -e DEMO_USER="$DEMO_USER" -e DEMO_PASSWORD="$DEMO_PASSWORD" "$WEB" python manage.py shell -c '

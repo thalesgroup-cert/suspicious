@@ -162,7 +162,7 @@ secrets-init:
 
 ## The feeder's token, and the key that encrypts the passwords saved on the Settings page (never overwrites)
 feeder-keys:
-	@if [ -f .env ]; then bash $(SCRIPTS)/gen-service-secrets.sh .env; \
+	@if [ -f .env ]; then ONLY=FEEDER_API_TOKEN bash $(SCRIPTS)/gen-service-secrets.sh .env; \
 		if ! grep -qE '^VAULT_ADDR=.+' .env; then bash $(SCRIPTS)/new-env.sh --keys .env; fi; fi
 
 ## Check every data service rejects anonymous access and accepts the credential
@@ -208,7 +208,7 @@ up: feeder-keys check-secrets
 	@$(COMPOSE) exec -T suspicious python3 manage.py seed_config --missing
 	@$(COMPOSE) exec -T suspicious python3 manage.py import_logos
 	@$(COMPOSE) exec -T suspicious python3 manage.py register_feeder_token
-	@if [ -f "$(FEEDER_CONFIG)" ]; then $(COMPOSE) exec -T suspicious python3 manage.py import_feeder_config < "$(FEEDER_CONFIG)"; fi
+	@bash $(SCRIPTS)/import-feeder-config.sh "$(FEEDER_CONFIG)" $(COMPOSE)
 	$(OK) "Services started."
 
 ## Unseal the Vault container: type the keys at the hidden prompt (needs a

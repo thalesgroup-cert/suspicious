@@ -314,6 +314,12 @@ class Runtime:
         if old is None or (old.minio, old.mail) != (config.minio, config.mail):
             self._services(config)
         to_stop = setup.diff_mailbox_configs(old, config)[1] if old is not None else []
+        before = list(self.mailboxes)
+        # A mailbox whose last read failed may have lost its connection for good: log it in again.
+        with _stats_lock:
+            broken = set(_stats["mailbox_errors"])
+        if old is not None:
+            to_stop += [(name, c) for name, c in setup.connector_items(old).items() if name in broken and c.enable]
         self.mailboxes = setup.apply_mailbox_diff(self.mailboxes, [], to_stop, config.working_path, logger)
         wanted = [(name, c) for name, c in setup.connector_items(config).items() if c.enable]
         live = {setup._mailbox_identity(m.config) for m in self.mailboxes}
@@ -330,15 +336,16 @@ class Runtime:
         for mailbox in self.mailboxes:
             if _box_name(mailbox.config) in {name for name, _ in missing}:
                 _mark_mailbox_ok(_box_name(mailbox.config))
+        return any(m not in before for m in self.mailboxes)
 
     def refresh(self, load) -> bool:
         """Read the configuration again and apply it; a failure keeps what is running.
-        True when it changed."""
+        True when it changed, or a mailbox was (re)started."""
         try:
             config = load()
             changed = config != self.config
-            self.apply(config)
-            return changed
+            started = self.apply(config)
+            return changed or started
         except Exception as e:  # noqa: BLE001
             logger.error("Config reload failed; keeping current config: %s", e)
             return False
@@ -566,17 +573,20 @@ def main() -> int:
 
         fetched = time.monotonic()
 
-        def refresh() -> bool:
+        def refresh(reread: bool = from_backend) -> bool:
+            # Without a backend the file is read on SIGHUP only; failed mailboxes are still retried.
             nonlocal fetched
             fetched = time.monotonic()
+            if not reread:
+                return runtime.refresh(lambda: runtime.config)
             return runtime.refresh(lambda: load(retries=1) if from_backend else load())
 
         while True:
             if _reload_requested.is_set():
                 _reload_requested.clear()
                 logger.info("SIGHUP received — reloading configuration...")
-                refresh()
-            elif from_backend and time.monotonic() - fetched >= CONFIG_REFRESH_S:
+                refresh(reread=True)
+            elif time.monotonic() - fetched >= CONFIG_REFRESH_S:
                 refresh()
 
             _probe_minio_if_due(runtime.minio_service)
@@ -592,7 +602,7 @@ def main() -> int:
             if interval <= 0:
                 interval = classes.models.configs.main_config.DEFAULT_SLEEP_INTERVAL
             _wait_for_next_cycle(runtime.config, runtime.mailboxes, interval, logger,
-                                 refresh=refresh if from_backend else None)
+                                 refresh=refresh)
     except KeyboardInterrupt:
         logger.info("Keyboard interrupt received. Shutting down application...")
     except Exception as e:

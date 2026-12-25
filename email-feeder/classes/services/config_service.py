@@ -98,15 +98,27 @@ def _api_to_feeder_json(api: dict) -> dict:
 
 
 def _local_json(path: pathlib.Path | None) -> dict:
-    """The local config file as it is, empty when there is none or it cannot be read."""
+    """The local config file as it is, empty when there is none. One that cannot be read or parsed raises."""
     try:
         found = json.loads(path.read_text()) if path else {}
     except FileNotFoundError:
         return {}
+    if not isinstance(found, dict):
+        raise ValueError("the local config file is not a JSON object")
+    return found
+
+
+def _over_local(path: pathlib.Path | None, api: dict) -> dict:
+    """The backend's answer over the local file. A broken file is an error while its mailboxes are the ones in
+    use (the answer names none), so the last good configuration stays; otherwise it is left out."""
+    try:
+        local = _local_json(path)
     except (OSError, ValueError) as exc:
+        if "mail-connectors" not in api:
+            raise
         logging.getLogger("email-feeder").warning("local config file ignored: %s", type(exc).__name__)
-        return {}
-    return found if isinstance(found, dict) else {}
+        local = {}
+    return {**local, **api}
 
 
 def load_config_from_api(
@@ -130,7 +142,7 @@ def load_config_from_api(
             resp = requests.get(url, headers=headers, timeout=10)
             resp.raise_for_status()
             api = resp.json()
-            merged = {**_local_json(local_path), **_api_to_feeder_json(api)}
+            merged = _over_local(local_path, _api_to_feeder_json(api))
             try:
                 fd = os.open(cache_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
                 with os.fdopen(fd, "w") as _f:
