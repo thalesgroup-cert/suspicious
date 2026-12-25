@@ -180,7 +180,7 @@ deploy: check-secrets
 ## Alias — communicates intent more clearly in upgrade contexts
 upgrade: deploy
 
-## Start all services (no pull or migration)
+## Start all services, apply migrations and load the default settings (no pull)
 up: check-secrets
 	@bash $(SCRIPTS)/check-profiles.sh .env
 	$(call require_script,$(SCRIPTS)/check-mounts.sh)
@@ -192,11 +192,14 @@ up: check-secrets
 	@echo "Starting services…"
 	@$(SCRIPTS)/gen-vault-tls.sh
 	@$(COMPOSE) up -d vault --remove-orphans
-	@$(SCRIPTS)/unseal-vault.sh
+	@if grep -qE '^VAULT_ADDR=.+' .env; then $(SCRIPTS)/unseal-vault.sh; fi
 	@if $(COMPOSE) config --services | grep -x elasticsearch >/dev/null; then \
 		$(COMPOSE) up -d elasticsearch && bash $(SCRIPTS)/es-security-bootstrap.sh; \
 	fi
 	@$(COMPOSE) up -d --remove-orphans
+	@$(SCRIPTS)/health-wait.sh suspicious 300
+	@$(COMPOSE) exec -T suspicious python3 manage.py migrate --no-input
+	@$(COMPOSE) exec -T suspicious python3 manage.py seed_config
 	$(OK) "Services started."
 
 ## Unseal the Vault container: type the keys at the hidden prompt (needs a
