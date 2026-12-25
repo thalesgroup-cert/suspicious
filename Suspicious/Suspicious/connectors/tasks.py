@@ -36,16 +36,21 @@ def run_connector_sync(self, connector_name: str):
         raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries)
 
 
-@shared_task(acks_late=True, autoretry_for=(Exception,), retry_backoff=60, max_retries=5)
-def forget_case_mail(case_id: int):
+@shared_task(bind=True, acks_late=True, max_retries=5)
+def forget_case_mail(self, case_id: int):
     """Remove a deleted case's mail from the vector store: left there it still counts towards campaigns.
     Every collection, by the id stored with the document: the names are settings and have changed."""
     from common.clients import get_chroma_client
 
-    client = get_chroma_client()
-    for listed in client.list_collections():
-        name = getattr(listed, "name", listed)  # chromadb lists names or objects, by version
-        client.get_collection(name=name).delete(where={"suspicious_case_id": str(case_id)})
+    try:
+        client = get_chroma_client()
+        for listed in client.list_collections():
+            client.get_collection(name=listed.name).delete(where={"suspicious_case_id": str(case_id)})
+    except Exception as exc:  # noqa: BLE001 — a store outage arrives as any type
+        if self.request.retries < self.max_retries:
+            raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries)
+        # Ends without failing: a stack with no ChromaDB would otherwise store one failure per deleted case.
+        logger.error("Mail of deleted case %s not removed from the vector store: %s", case_id, type(exc).__name__)
 
 
 @shared_task(bind=True, acks_late=True, reject_on_worker_lost=True, max_retries=2)
@@ -211,7 +216,12 @@ def run_campaign_detection(self, case_id: int) -> None:
             # Retried for the store and tag steps; the retry announces it once more.
             failure, retryable = type(exc).__name__, True
         else:
-            campaign = detect_campaign(case, assessment, material.text, headers, profile, collection)
+            try:
+                campaign = detect_campaign(case, assessment, material.text, headers, profile, collection)
+            finally:
+                # Deleted while this ran: its removal may have run before the mail was written here.
+                if not Case.objects.using("default").filter(pk=case_id).exists():
+                    forget_case_mail.delay(case_id)
             if campaign is not None:
                 emit(EVENT_CAMPAIGN_UPDATED, case, campaign_id=campaign.id)
             return

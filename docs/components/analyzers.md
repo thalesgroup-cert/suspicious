@@ -243,7 +243,8 @@ the worker log (`suspicious_celery`), not in the connector's deliveries.
 
 **Deleted cases.** Deleting a case (admin, or any cascade) queues `connectors.tasks.forget_case_mail`,
 which removes the case's mail from every ChromaDB collection, so it no longer counts towards campaigns.
-It retries 5 times with growing delays while ChromaDB is down. If it still fails, the document stays:
+It retries 5 times (after 1, 2, 4, 8 and 16 minutes) while ChromaDB is down. If it still fails, or the broker
+was down when the case was deleted, the document stays:
 the Campaigns page leaves it out, but detection can still count it until the age cleanup below removes it.
 
 **Collection cleanup.** The `chromadb` connector deletes items older than 15 days by default (its

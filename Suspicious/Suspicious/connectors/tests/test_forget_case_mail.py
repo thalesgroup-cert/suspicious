@@ -23,7 +23,10 @@ class ForgetCaseMailTests(TestCase):
     def test_the_mail_is_removed_from_every_collection_by_case_id(self):
         collections = {"suspicious": mock.Mock(), "suspicious_mails": mock.Mock()}
         client = mock.Mock()
-        client.list_collections.return_value = list(collections)  # chromadb lists names
+        listed = [mock.Mock() for _ in collections]
+        for item, name in zip(listed, collections):
+            item.name = name  # the pinned chromadb lists objects; Mock(name=...) would not set it
+        client.list_collections.return_value = listed
         client.get_collection.side_effect = lambda name: collections[name]
         with mock.patch("common.clients.get_chroma_client", return_value=client):
             forget_case_mail(7)
@@ -35,4 +38,11 @@ class ForgetCaseMailTests(TestCase):
                 mock.patch.object(forget_case_mail, "retry", side_effect=RuntimeError("retry")) as retry:
             with self.assertRaisesMessage(RuntimeError, "retry"):
                 forget_case_mail(7)
-        self.assertIsInstance(retry.call_args.kwargs["exc"], ConnectionError)
+        self.assertEqual(retry.call_args.kwargs["countdown"], 60)  # no jitter: the waits add up to 31 minutes
+
+    def test_the_last_retry_logs_and_ends(self):
+        # a stack with no ChromaDB must not fill the result store with failed tasks
+        with mock.patch("common.clients.get_chroma_client", side_effect=ConnectionError("down")), \
+                self.assertLogs("connectors.tasks", "ERROR") as logs:
+            self.assertIsNone(forget_case_mail.apply(args=(7,), retries=forget_case_mail.max_retries).get())
+        self.assertIn("ConnectionError", logs.output[0])
