@@ -342,3 +342,32 @@ export async function resetAnalysisOption(key: string): Promise<AnalysisOption> 
   const res = await api.delete<AnalysisOption>(`/settings/analysis/${key}/`);
   return res.data;
 }
+
+/** One image of the outgoing mails; `image` is a data URI of what is used now, empty when there is none. */
+export type BrandingImage = {
+  slot: string;
+  label: string;
+  help: string;
+  image: string;
+  uploaded: boolean;
+  last_change: { user: string | null; at: string; reset: boolean } | null;
+};
+
+export async function fetchBrandingImages(): Promise<BrandingImage[]> {
+  const res = await api.get<{ images: BrandingImage[] }>(`/settings/branding/`);
+  return res.data.images;
+}
+
+export async function uploadBrandingImage(slot: string, file: File): Promise<BrandingImage> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await api.put<BrandingImage>(`/settings/branding/${slot}/`, form, {
+    headers: { "Content-Type": "multipart/form-data" },
+  });
+  return res.data;
+}
+
+export async function resetBrandingImage(slot: string): Promise<BrandingImage> {
+  const res = await api.delete<BrandingImage>(`/settings/branding/${slot}/`);
+  return res.data;
+}

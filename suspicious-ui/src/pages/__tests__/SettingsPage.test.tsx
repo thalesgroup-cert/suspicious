@@ -25,6 +25,11 @@ vi.mock("@/features/settings/api", () => ({
       choices: ["off", "enforce"], minimum: null, maximum: null, confirm: ["enforce"], value: "off", default: "off",
       changed: false, last_change: null },
   ]),
+  fetchBrandingImages: vi.fn(async () => [
+    { slot: "company", label: "Company logo", help: "Help.", image: "", uploaded: false, last_change: null },
+  ]),
+  uploadBrandingImage: vi.fn(),
+  resetBrandingImage: vi.fn(),
   saveAnalysisOption: vi.fn(),
   resetAnalysisOption: vi.fn(),
   listItems: vi.fn(),
