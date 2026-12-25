@@ -61,6 +61,10 @@ codes from the mail preview.
 6. IBAN must pass the mod-97 check. A phone number must be written in international form (`+…`).
 7. Allow-listed values and the organisation's own domains are recorded as such and not analyzed.
 8. At most 500 values per mail; the rest are counted and logged.
+9. Per mail: at most 4 MB of text is read and 10 seconds spent. The text of the mail is read before its
+   attachments, and the result says when something was left unread.
+10. Under the cap, the places a value can come from take turns, so one flooded place cannot push out the others.
+11. In a sender header, an address written in the sender's name, before the address proper, is recorded only.
 
 Known limit: a bare hex string in readable text (a commit ID, an ID without dashes) is still taken
 as a hash. Nothing in the text tells them apart.

@@ -397,3 +397,57 @@ class HostileMailTests(SimpleTestCase):
                 began = time.monotonic()
                 extract(raw)
                 self.assertLess(time.monotonic() - began, 15)
+
+
+class SecondReviewTests(SimpleTestCase):
+    def test_real_sender_forms(self):
+        decoys = " ".join(f"a{n}@example.com" for n in range(20))
+        for header, address in (
+            (f"x@{E} <", f"x@{E}"), (f"x@{E} <>", f"x@{E}"), (f"x@{E} (<)", f"x@{E}"),
+            (f'"{decoys}" <x@{E}>', f"x@{E}"), ('"' + "a" * 9000 + f'" <x@{E}>', f"x@{E}"),
+            (f'<"x y"@{E}>', f"x y@{E}"), (f"<x!@{E}>", f"x!@{E}"), (f"<x @ {E}>", f"x@{E}"), (f"x@(c){E}", f"x@{E}"),
+            (f"<{'a' * 70}@{E}>", f"{'a' * 70}@{E}"), (f"<o'brien@{E}>", f"o'brien@{E}"),
+            (f"<SRS0=ab/c=XY=example.com=user@{E}>", f"srs0=ab/c=xy=example.com=user@{E}"),
+        ):
+            with self.subTest(header[:40]):
+                self.assertLessEqual({address, E}, values(raw_mail("hi", headers=f"From: {header}\n")))
+
+    def test_marks_and_labels_do_not_hide_a_body(self):
+        inner = f"From: boss@evil-two.com\n\n{U}\n"
+        for name, raw in (
+            ("false bom", raw_mail(b"\xff\xfe" + A.encode(), "text/html; charset=utf-8")),
+            ("punycode", raw_mail(A, "text/html; charset=punycode")),
+            ("ics name", raw_mail("<!--BEGIN:VCALENDAR-->" + A, 'text/html; name="a.ics"')),
+            ("false base64", raw_mail(inner, "message/rfc822", headers="Content-Transfer-Encoding: base64\n")),
+        ):
+            with self.subTest(name):
+                self.assertIn(U, values(raw))
+
+    def test_attachments_do_not_use_up_the_body(self):
+        big, bad = io.BytesIO(), io.BytesIO()
+        with zipfile.ZipFile(big, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("a.txt", " " * 5_000_000)
+        nest = "".join(f"--b{i}\nContent-Type: multipart/mixed; boundary=b{i + 1}\n\n" for i in range(1500))
+        with zipfile.ZipFile(bad, "w") as archive:
+            archive.writestr("a.eml", "Content-Type: multipart/mixed; boundary=b0\n\n" + nest)
+            archive.writestr("b.html", A)
+        first = (b"Content-Type: multipart/mixed; boundary=b\n\n--b\nContent-Type: application/zip; name=a.zip\n"
+                 b"Content-Transfer-Encoding: base64\n\n" + base64.encodebytes(big.getvalue())
+                 + f"--b\nContent-Type: text/html\n\n{A}\n--b--\n".encode())
+        self.assertIn(U, values(first))
+        self.assertIn(U, values(mail(attachments=[(bad.getvalue(), "application", "zip", "a.zip")])))
+
+    def test_link_forms(self):
+        for markup, url in ((f'<a href="/\\{E}/x">c</a>', U),
+                            (f'<base href="https://{E}/"><a href="x?next=https://example.com">c</a>',
+                             f"{U}?next=https://example.com"),
+                            (f'<script>a="https:\\/\\/{E}\\/x"</script>', U)):
+            with self.subTest(markup):
+                self.assertIn(url, values(raw_mail(markup, "text/html")))
+        self.assertIn(E, values(mail(f"https://{E}请点击")))
+        self.assertIn("BE68539007547034", values(mail("BE68 5390 0754 7034 PAID NOW"), "record"))
+
+    def test_a_calendar_url_line_is_not_crowded_out(self):
+        crowd = " ".join(f"https://n{n}.example.com/" for n in range(60))
+        ics = f"BEGIN:VCALENDAR\nBEGIN:VEVENT\nDESCRIPTION:{crowd}\nURL:{U}\nEND:VEVENT\nEND:VCALENDAR\n"
+        self.assertIn(U, values(raw_mail(ics, "text/calendar")))

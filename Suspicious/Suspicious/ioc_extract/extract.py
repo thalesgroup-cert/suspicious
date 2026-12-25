@@ -6,6 +6,7 @@ Design: docs/specs/2026-12-25-ioc-extraction-design.md
 from __future__ import annotations
 
 import base64
+import codecs
 import hashlib
 import ipaddress
 import logging
@@ -84,6 +85,12 @@ _HASH_ANYWHERE = re.compile(r"(?<![0-9a-fA-F])(?:[0-9a-fA-F]{128}|[0-9a-fA-F]{64
 _CSS_URL = re.compile(r"url\(\s*['\"]?([^'\")\s]{1,4096})", re.IGNORECASE)
 _REFRESH_URL = re.compile(r"^\s*[\d.]*\s*[;,]\s*(?:url\s*=\s*)?['\"]?([^'\"]+)", re.IGNORECASE)
 _NUMERIC_HOST = re.compile(r"(?:(?:0x[0-9a-f]+|\d+)\.){0,3}(?:0x[0-9a-f]+|\d+)\.?")
+# any local part a header carries: o'brien, SRS0=a/b=...
+_HEADER_ADDRESS = re.compile(r'(?<![^\s<>()\[\],;:"@])[^\s<>()\[\],;:"@]+@[\w.-]+')
+_BRACKETED = re.compile(r"<([^<>]*@[^<>]*)>")
+_HOST_THEN_CJK = re.compile(r"([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})(?=[\u3040-\u30ff\u4e00-\u9fff])")
+# charsets mail is written in; "punycode" or "idna" decode nothing a reader sees, slowly
+_CHARSETS = ("utf", "iso8859", "iso2022", "cp", "koi8", "gb", "big5", "euc", "shift_jis", "ascii", "mac", "tis", "hz")
 _MARKUP_HEAD = re.compile(rb"<(?:!doctype html|html|head|body|a\s|script|svg|form|meta|iframe)", re.IGNORECASE)
 
 
@@ -152,9 +159,27 @@ class _Text:
             self.text = "".join(pieces) + self.text[at:]
 
 
+def _decode(data: bytes, charset) -> str:
+    try:
+        name = codecs.lookup(charset or "utf-8").name
+        return data.decode(name if name.startswith(_CHARSETS) else "utf-8", errors="replace")
+    except (LookupError, ValueError):
+        return data.decode("utf-8", errors="replace")
+
+
+def _mailbox(written: str) -> str:
+    """``local@domain`` when the domain is real, else nothing."""
+    local, _, domain = written.strip().rpartition("@")
+    local, domain = local.strip(' "'), domain.strip().rstrip(".")
+    return f"{local}@{domain}" if local and re.fullmatch(r"[\w.-]+", domain) and _registered(domain) else ""
+
+
 def _header(value) -> str:
     """One header as text: capped, unfolded, encoded words read."""
-    value = str(value)[:MAX_HEADER].encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+    value = str(value)
+    if len(value) > MAX_HEADER:  # both ends: a sender's address follows its name
+        value = value[:MAX_HEADER // 2] + value[-MAX_HEADER // 2:]
+    value = value.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
     value = re.sub(r"[\r\n]+", "", value)
     if "=?" in value:
         try:
@@ -171,9 +196,9 @@ def _link(value: str, base: str) -> str:
     if colon and scheme.lower() in ("http", "https"):
         head, mark, query = rest.partition("?")
         return f"{scheme}://{head.replace(chr(92), '/').lstrip('/')}{mark}{query}"
-    if target.startswith(("//", chr(92) * 2)):
+    if re.match(r"[\\/]{2}", target):
         return "https://" + target[2:]
-    if base and target and not colon and not target.startswith("#"):
+    if base and target and not re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", target) and not target.startswith("#"):
         try:
             return urljoin(base, target)
         except ValueError:
@@ -220,6 +245,7 @@ class _Extractor:
         self.allowed = allowed
         self.found: dict[tuple[str, str, str], Finding] = {}
         self.queue: deque = deque()  # (message or part, attached)
+        self.later: deque = deque()  # attachments, read once the text of the mail is
         self.chars_left = MAX_CHARS
         self.deadline = time.monotonic() + MAX_SECONDS
         self.truncated = False
@@ -297,6 +323,10 @@ class _Extractor:
             return
         if not host:
             return
+        glued = _HOST_THEN_CJK.match(host)  # Chinese text written right after an address
+        if glued:
+            host = glued.group(1)
+            address = address[:address.lower().index(host) + len(host)]
         if not self.ip(host, place, raw):
             numeric = ""
             if _NUMERIC_HOST.fullmatch(host):  # 760024073, 0x2d.0x4d.0xc.0x9: a browser opens an address
@@ -351,10 +381,13 @@ class _Extractor:
             self.urls(value, place, raw)
 
         def iban(value, raw, _):
-            value = value.replace(" ", "")
-            if not _iban_ok(value):
-                return False
-            self.add("iban", value, place, raw)
+            groups = value.split(" ")
+            for end in range(len(groups), 0, -1):  # capitals written after it look like more of it
+                number = "".join(groups[:end])
+                if _iban_ok(number):
+                    self.add("iban", number, place, raw)
+                    return end == len(groups)
+            return False
 
         def wallet(value, raw, _):
             if value[0] in "13" and not _base58_ok(value):
@@ -412,7 +445,7 @@ class _Extractor:
             elif lower.startswith("tel:"):
                 self.phone(target[4:], place, value)
         # script is code, full of dotted names: only its addresses are read
-        for match in _URL.finditer("\n".join(parser.scripts)):
+        for match in _URL.finditer("\n".join(parser.scripts).replace("\\/", "/")):
             if self.late():
                 return
             self.urls(match.group(), text_place, match.group())
@@ -448,15 +481,25 @@ class _Extractor:
 
     def sender(self, value, place):
         """Read by hand: the standard parsers lose the real address of a broken or spoofed header."""
-        for number, match in enumerate(_EMAIL.finditer(value)):
+        value = re.sub(r"\([^()<>@]*\)", "", value)  # comments
+        value = re.sub(r"\s*@\s*", "@", value)
+        bracketed = []
+        for match in reversed(list(_BRACKETED.finditer(value))):  # the address proper comes last
+            address = _mailbox(match.group(1))
+            if address and len(bracketed) < MAX_ADDRESSES:
+                bracketed.append(address)
+                self.email(address, place, match.group(1), with_domain=True)
+        for number, match in enumerate(_HEADER_ADDRESS.finditer(value)):
             if number == MAX_ADDRESSES:
                 break
-            before = value[:match.start()]
-            bracketed = before.rfind("<") > before.rfind(">")
-            if not bracketed and re.compile(r"[^,<]*<").match(value, match.end()):
-                self.add("email", match.group().lower(), place, match.group(), RECORD, "in the sender name")
+            address = _mailbox(match.group())
+            if not address or any(a.endswith(address) for a in bracketed):
+                continue
+            follows = re.compile(r"[^,<]*<([^<>]*@[^<>]*)>").match(value, match.end())
+            if follows and _mailbox(follows.group(1)):
+                self.add("email", address.lower(), place, address, RECORD, "in the sender name")
             else:
-                self.email(match.group(), place, match.group(), with_domain=True)
+                self.email(address, place, address, with_domain=True)
         display, angle, _ = value.partition("<")
         if place == "from" and angle and display.strip(' "\''):
             self.add("display_name", display.strip(' "\'')[:2048], place, display)
@@ -468,14 +511,14 @@ class _Extractor:
         self.queue.append((message, True))
 
     def calendar(self, data):
-        invite = parse_ics(data)
+        invite = parse_ics(data)  # its own cap of 50 links is made up for by reading the URL lines below
         for address in invite.urls:
             self.url(address, "calendar", address)
         for address in invite.emails:
             self.email(address, "calendar", address)
         unfolded = re.sub(r"\r?\n[ \t]", "", self.take_chars(data).decode("utf-8", errors="replace"))
         written = [line.partition(":")[2] for line in unfolded.splitlines()
-                   if line.upper().startswith(("DESCRIPTION", "LOCATION", "SUMMARY", "COMMENT"))]
+                   if line.upper().startswith(("DESCRIPTION", "LOCATION", "SUMMARY", "COMMENT", "URL"))]
         self.text(re.sub(r"\\[nN]|\\(?=[,;\\])", " ", "\n".join(written)), "calendar")
 
     def content(self, data, name, mime, charset, place, budget):
@@ -483,7 +526,8 @@ class _Extractor:
         if self.late():
             return
         lower = name.lower()
-        calendar = mime in ("text/calendar", "application/ics") or lower.endswith(".ics")
+        calendar = mime in ("text/calendar", "application/ics") or (lower.endswith(".ics")
+                                                                     and not mime.startswith("text/"))
         if calendar and b"BEGIN:VCALENDAR" in data[:4096].upper():
             self.calendar(data)
             return
@@ -498,21 +542,22 @@ class _Extractor:
                 self.add("filename", member, "attachment-name", member)
             for member, inner in unpacked.files:
                 self.add("filename", member, "attachment-name", member)
-                self.content(inner, member, "", None, "attachment", None)
+                try:
+                    self.content(inner, member, "", None, "attachment", None)
+                except Exception as exc:  # noqa: BLE001  # one broken member must not lose the others
+                    logger.warning("archive member not read (%s)", type(exc).__name__)
         # a text part is read whatever it also looks like: an archive mark must not hide it
         if not (is_markup or mime.startswith(("text/", "message/")) or lower.endswith((".txt", ".csv"))):
             return
         data = self.take_chars(data)
-        if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
-            charset = "utf-16"
-        try:
-            text = data.decode(charset or "utf-8", errors="replace")
-        except (LookupError, ValueError):
-            text = data.decode("utf-8", errors="replace")
-        if is_markup:
-            self.markup(text, "html" if place == "text" else place)
-        else:
-            self.text(text, place)
+        readings = [_decode(data, charset)]
+        if data[:2] in (b"\xff\xfe", b"\xfe\xff"):  # a browser believes the mark, a mail client the charset
+            readings.append(data.decode("utf-16", errors="replace"))
+        for text in readings:
+            if is_markup:
+                self.markup(text, "html" if place == "text" else place)
+            else:
+                self.text(text, place)
 
     def part(self, part, attached, budget):
         # the parameter parsers of the standard library are quadratic on a huge header
@@ -522,9 +567,13 @@ class _Extractor:
             children = part.get_payload()
             if mime == "message/rfc822":
                 if str(part.get("content-transfer-encoding", "")).strip().lower() == "base64":
-                    encoded = str(children[0].get_payload()).encode("ascii", "ignore")
-                    self.eml(base64.b64decode(encoded))
-                    return
+                    try:
+                        inner = base64.b64decode(str(children[0].get_payload()).encode("ascii", "ignore"))
+                    except ValueError:
+                        inner = b""
+                    if re.match(rb"\s*[A-Za-z0-9-]+:", inner):  # else the label is false
+                        self.eml(inner)
+                        return
                 attached = True
                 for child in children:
                     self.headers(child)
@@ -534,24 +583,31 @@ class _Extractor:
         if name:
             self.add("filename", name, "attachment-name", name)
         attached = attached or bool(name) or part.get_content_disposition() == "attachment"
-        self.content(part.get_payload(decode=True) or b"", name, mime, part.get_content_charset(),
-                     "attachment" if attached else "text", budget)
+        found = (part.get_payload(decode=True) or b"", name, mime, part.get_content_charset(),
+                 "attachment" if attached else "text", budget)
+        if attached:
+            self.later.append(found)
+        else:
+            self.content(*found)
 
     def mail(self, raw_mail):
         try:
             message = message_from_bytes(raw_mail)
         except Exception as exc:  # noqa: BLE001  # nesting too deep to parse: headers and the bytes as text
             logger.warning("mail not parsed (%s)", type(exc).__name__)
+            self.truncated = True
             self.headers(BytesHeaderParser().parsebytes(raw_mail))
             self.text(self.take_chars(raw_mail).decode("utf-8", errors="replace"), "text")
             return
         self.headers(message)
         budget = Budget()
         self.queue.append((message, False))
-        while self.queue and not self.late():
-            part, attached = self.queue.popleft()
+        while (self.queue or self.later) and not self.late():
             try:
-                self.part(part, attached, budget)
+                if self.queue:
+                    self.part(*self.queue.popleft(), budget)
+                else:
+                    self.content(*self.later.popleft())
             except Exception as exc:  # noqa: BLE001  # one broken part must not lose the others
                 logger.warning("mail part not read (%s)", type(exc).__name__)
 
