@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import ssl
+import uuid
 
 from django.db import transaction
 from rest_framework import serializers, status
@@ -17,6 +18,7 @@ from api.permissions.feeder import CanManageFeeder
 from api.views.settings import _option_states
 from settings.config import invalidate_cache
 from settings.feeder import FEEDER_OPTIONS, feeder_option, secret_name
+from settings.mailbox_check import check_mailbox
 from settings.models import Mailbox, RuntimeConfig, SettingChange
 from settings.options import clean
 from suspicious.secrets import delete_secret, get_secret, set_secret
@@ -145,6 +147,35 @@ class MailboxView(APIView):
             logger.warning("mailbox not deleted: %s", type(exc).__name__)
             return Response(STORE_DOWN, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MailboxTestView(APIView):
+    """POST /api/settings/mailboxes/test/: the form's values, over a saved mailbox's when ``id`` is given."""
+
+    permission_classes = [IsAuthenticated, CanManageFeeder]
+
+    def post(self, request):
+        sent = dict(request.data) if isinstance(request.data, dict) else {}
+        pk = sent.pop("id", None)
+        box = Mailbox.objects.filter(pk=pk).first() if isinstance(pk, int) else None
+        if pk is not None and box is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        sent["name"] = uuid.uuid4().hex  # a test needs no name, and must not clash with one
+        serializer = MailboxSerializer(box, data=sent, partial=box is not None)
+        if not serializer.is_valid():
+            return Response({"error": _first_error(serializer.errors)}, status=status.HTTP_400_BAD_REQUEST)
+        data = serializer.validated_data
+
+        def value(field, default=""):
+            return data[field] if field in data else getattr(box, field, default)
+
+        try:
+            secret = {f: data.get(f) or (get_secret(secret_name(box.pk, f)) if box else "") or "" for f in SECRETS}
+        except RuntimeError:
+            return Response(STORE_DOWN, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response(check_mailbox(
+            host=value("host"), port=value("port"), encryption=value("encryption", "tls"), login=value("login"),
+            folder=value("folder", "INBOX"), ca_cert=value("ca_cert"), client_cert=value("client_cert"), **secret))
 
 
 class FeederOptionsView(APIView):
