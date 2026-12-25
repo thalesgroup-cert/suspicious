@@ -65,7 +65,8 @@ function Editor({ rule, asking, onDirty, onClose, onCancel, onKeep }: EditorProp
     mutationFn: () => read
       ? updateRule(read.id, { revision: read.revision, name, text, enabled })
       : createRule({ name, text, enabled }),
-    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["yara-rules"] }); onClose(); },
+    // the list only: a detail refetched as the dialog closes could be taken for current when it is opened again
+    onSuccess: () => { void qc.invalidateQueries({ queryKey: ["yara-rules"], exact: true }); onClose(); },
   });
   const attempt = useMutation({ mutationFn: () => tryRule(text, caseId) });
   // a result belongs to the text and the case it came from
@@ -79,7 +80,7 @@ function Editor({ rule, asking, onDirty, onClose, onCancel, onKeep }: EditorProp
           <TextField required label="Name" value={name} onChange={(e) => setName(e.target.value)}
             helperText="Letters, digits, spaces, dots, dashes and underscores. A match shows as web/name/rule." />
           <TextField required multiline minRows={10} maxRows={24} label="Rule text" value={text}
-            onChange={(e) => { setText(e.target.value); setBefore(null); }} spellCheck={false}
+            onChange={(e) => setText(e.target.value)} spellCheck={false}
             slotProps={{ htmlInput: { style: { fontFamily: "monospace" } } }} />
           {before !== null && (
             <Alert severity="info" action={<Button size="small" onClick={() => { setText(before); setBefore(null); }}>Undo</Button>}>
@@ -113,7 +114,7 @@ function Editor({ rule, asking, onDirty, onClose, onCancel, onKeep }: EditorProp
                   <ListItem key={i} disableGutters
                     secondaryAction={h.text !== text && (
                       <Button size="small" aria-label={`Use the text of ${when(h.at)}, ${h.action}`}
-                        onClick={() => { setBefore(text); setText(h.text); }}>Use this text</Button>
+                        onClick={() => { setBefore(before ?? text); setText(h.text); }}>Use this text</Button>
                     )}>
                     <ListItemText primary={`${h.action} by ${h.by ?? "a removed account"}`} secondary={when(h.at)} />
                   </ListItem>

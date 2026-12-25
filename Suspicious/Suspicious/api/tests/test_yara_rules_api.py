@@ -84,6 +84,21 @@ class YaraRuleApiTests(TestCase):
             self.assertLess(time.monotonic() - began, 8)
         self.assertEqual(YaraRule.objects.count(), 0)
 
+    def test_ordinary_long_run_patterns_are_saved(self):
+        for n, pattern in enumerate((r"[A-Za-z0-9+\/]{100,}", r"[A-Za-z0-9+\/=]{200,}", r"\w{50,}")):
+            response = self.make(name=f"p{n}", text=f"rule p {{ strings: $a = /{pattern}/ condition: $a }}")
+            self.assertEqual(response.status_code, 201, response.data)
+        quoted = "rule q { strings:" + "".join(f' $a{n} = "$pass{n} = \\" // x"' for n in range(60)) + " condition: any of them }"
+        self.assertEqual(self.make(name="quoted", text=quoted).status_code, 201)
+
+    def test_a_comment_hides_no_string_from_the_cap(self):
+        text = "rule c { strings:" + "".join(f" $a{n}/**/=/b{{1,{9100 + n}}}/" for n in range(120)) + " condition: any of them }"
+        response = self.make(text=text)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("at most 100 strings", response.data["detail"])
+        fewer = "rule c { strings:" + "".join(f" $a{n}/**/=/b{{1,{9100 + n}}}/" for n in range(90)) + " condition: any of them }"
+        self.assertEqual(self.make(text=fewer).status_code, 400)  # and a run of another character shows the overrun
+
     def test_history_names_the_rule_and_the_author_after_both_are_gone(self):
         pk = self.make().data["id"]
         self.client.delete(self.one(pk))

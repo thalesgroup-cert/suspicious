@@ -113,6 +113,7 @@ describe("YaraRulesPage", () => {
     expect(within(dialog).getByText("Discard your changes?")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
     await userEvent.click(within(dialog).getByRole("button", { name: /^Use the text of/ }));
+    await userEvent.type(text, "x"); // typing on the loaded text keeps the draft it replaced
     await userEvent.click(within(dialog).getByRole("button", { name: "Undo" }));
     expect(text).toHaveValue(`${TEXT} `);
   });

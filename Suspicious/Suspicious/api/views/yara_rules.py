@@ -35,8 +35,10 @@ MAX_TEXT = 20 * 1024  # bytes of one rule text
 HISTORY = 50
 MAX_STRINGS = 100  # patterns of one rule text
 _STRING = re.compile(r"\$\w*\s*=(?!=)")
+# comments, quoted text and regexes, in the order YARA reads them: none of them defines a string
+_LITERAL = re.compile(r'(//[^\n]*|/\*.*?\*/)|"(?:\\.|[^"\\\n])*"|/(?:\\.|[^/\\\n])+/', re.DOTALL)
 TRIAL = Path(__file__).resolve().parents[2] / "workflows" / "yara_trial.py"
-TRIAL_SECONDS = 5  # the whole trial process, its start included
+TRIAL_SECONDS = 6  # the whole trial process, its start included
 
 
 def _refuse(detail: str):
@@ -49,7 +51,8 @@ def _compiled(text: str):
     data = text.encode("utf-8", "replace")
     if len(data) > MAX_TEXT:
         _refuse(f"A rule text is at most {MAX_TEXT // 1024} KB.")
-    if len(_STRING.findall(text)) > MAX_STRINGS:
+    bare = _LITERAL.sub(lambda m: " " if m[1] else '""', text)
+    if len(_STRING.findall(bare)) > MAX_STRINGS:
         _refuse(f"A rule text holds at most {MAX_STRINGS} strings. Split it into several rules.")
     try:
         trial = subprocess.run([sys.executable, "-I", str(TRIAL)], input=data, capture_output=True, timeout=TRIAL_SECONDS)
