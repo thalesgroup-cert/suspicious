@@ -22,6 +22,7 @@ class SeedConfigTest(TestCase):
 
     def _write(self, tmp_path):
         data = {
+            "database": {"name": "d"},  # as in any settings.json that boots: the file is read alone
             "integrations": {"cortex": {"url": "http://cx", "api_key": "SECRET",
                                          "analyzers": {"ai": "AI"}}},
             "email": {"smtp": {"server": "mail", "port": 587, "password": "PW", "tls": True}},
@@ -90,3 +91,19 @@ class SeedConfigTest(TestCase):
         self.assertEqual(RuntimeConfig.objects.get(key="branding").scope, "shared")
         self.assertEqual(RuntimeConfig.objects.get(key="integrations.cortex").scope, "backend")
         self.assertNotIn("secret_key", RuntimeConfig.objects.get(key="storage.s3").value)
+
+    def test_without_a_file_seeding_again_keeps_what_was_changed_in_the_interface(self):
+        from suspicious import _config_common as cc
+        path = pathlib.Path(tempfile.mkdtemp()) / "settings.json"
+        path.write_text("{}")
+        os.environ["SUSPICIOUS_CONFIG_PATH"] = str(path)
+        cc.load_settings.cache_clear()
+
+        call_command("seed_config")
+        row = RuntimeConfig.objects.get(key="integrations.cortex")
+        self.assertEqual(row.value["url"], "http://cortex:9001")
+        row.value = {**row.value, "url": "http://mine:9001"}
+        row.save()
+        call_command("seed_config")
+
+        self.assertEqual(RuntimeConfig.objects.get(key="integrations.cortex").value["url"], "http://mine:9001")

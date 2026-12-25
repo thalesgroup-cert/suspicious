@@ -11,7 +11,7 @@ import copy
 
 from django.core.management.base import BaseCommand
 
-from suspicious._config_common import load_settings, settings_get
+from suspicious._config_common import dotted_get, load_file, load_settings, load_shipped_defaults, settings_get
 from settings import page_values
 from settings.config import SECRET_FIELDS
 from settings.models import RuntimeConfig
@@ -36,6 +36,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         from settings.config import SCOPE_SECTIONS, _scope_for_section
         load_settings.cache_clear()
+        given, shipped = load_file(), load_shipped_defaults()
         sections = [s for group in SCOPE_SECTIONS.values() for s in group]
         seeded = 0
         for section in sections:
@@ -47,11 +48,10 @@ class Command(BaseCommand):
             row = RuntimeConfig.objects.filter(scope=scope, key=section).first()
             value = copy.deepcopy(value)  # not the process-wide loaded settings
             kept = page_values.apply(value, row.page_values if row else {})
-            RuntimeConfig.objects.update_or_create(
-                scope=scope,
-                key=section,
-                defaults={"value": value, "page_values": kept},
-            )
+            # a section the file does not give is only a default: it never replaces a saved one
+            default_only = dotted_get(given, section) is None and dotted_get(shipped, section) is not None
+            write = RuntimeConfig.objects.get_or_create if default_only else RuntimeConfig.objects.update_or_create
+            write(scope=scope, key=section, defaults={"value": value, "page_values": kept})
             if kept:  # names only: a value may be an internal address
                 self.stdout.write(f"Kept what was saved on the connector page over settings.json, "
                                   f"{section}: {', '.join(sorted(kept))}")

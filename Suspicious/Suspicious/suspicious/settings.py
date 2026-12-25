@@ -1,5 +1,4 @@
 
-import json
 import sys
 import warnings
 from datetime import timedelta
@@ -20,8 +19,9 @@ _is_test = (
     or not _os.path.isdir("/app/log")
 )
 
-with open(CONFIG_PATH) as _f:
-    _config = json.load(_f)
+from suspicious._config_common import load_settings
+
+_config = load_settings()
 
 from suspicious.config_schema import validate_config, ConfigValidationError
 
