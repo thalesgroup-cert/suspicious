@@ -1,5 +1,6 @@
 import ipaddress
 import logging
+import re
 import socket
 from urllib.parse import urlparse
 from typing import Optional, Tuple
@@ -30,6 +31,9 @@ class URLHandler:
         """
         domain_handler = DomainHandler()
         domain_type = domain_handler.validate_domain(url)
+        # "validators" calls a web link with a bare query ("?token") no URL: it is one all the same
+        if domain_type != "Url" and re.fullmatch(r"https?://\S+", url, re.IGNORECASE) and self.get_domain(url):
+            domain_type = "Url"
 
         if domain_type == "Domain":
             domain_instance = domain_handler.handle_domain(url)
