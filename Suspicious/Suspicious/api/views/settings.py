@@ -304,7 +304,7 @@ class WatchRuleDetailView(generics.RetrieveUpdateDestroyAPIView):
 
 def _option_states(keys) -> list[dict]:
     """What the Settings page shows for each analysis option: value, default, and who changed it last."""
-    changed = set(RuntimeConfig.objects.filter(key__in=keys).values_list("key", flat=True))
+    rows = dict(RuntimeConfig.objects.filter(key__in=keys).order_by("id").values_list("key", "value"))
     last_ids = SettingChange.objects.filter(key__in=keys).values("key").annotate(last=Max("id")).values("last")
     last = {c.key: c for c in SettingChange.objects.filter(id__in=last_ids).select_related("user")}
     states = []
@@ -313,6 +313,9 @@ def _option_states(keys) -> list[dict]:
         default = default_of(option)
         value = get_config(key, default)
         value = default if value is None else value
+        # The record names someone only while the stored value is still what they left.
+        if change is not None and (change.reset == (key in rows) or (key in rows and rows[key] != change.new_value)):
+            change = None
         if option.kind == "hours":
             try:
                 value = clean(option, value)  # a partial dict reads as zeros for the missing types
@@ -321,9 +324,8 @@ def _option_states(keys) -> list[dict]:
         states.append({
             "key": key, "group": option.group, "label": option.label, "help": option.help, "kind": option.kind,
             "choices": option.choices, "minimum": option.minimum, "maximum": option.maximum,
-            "confirm": option.confirm, "value": value, "default": default, "changed": key in changed,
-            # A row with no record, or whose record is a reset, was written outside this page.
-            "last_change": None if change is None or (change.reset and key in changed) else {
+            "confirm": option.confirm, "value": value, "default": default, "changed": key in rows,
+            "last_change": None if change is None else {
                 "user": change.user.get_username() if change.user else None,
                 "at": change.created_at.isoformat(), "reset": change.reset,
             },

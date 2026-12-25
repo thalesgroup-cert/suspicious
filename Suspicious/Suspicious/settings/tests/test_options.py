@@ -26,7 +26,8 @@ class OptionTests(SimpleTestCase):
             ("url_analysis.max_per_domain", 2.5), ("scoring.ai_recovery_days", float("nan")),
             ("scoring.ai_recovery_days", float("inf")), ("scoring.recheck_mode", "on"),
             ("scoring.recheck_stages_hours", []), ("scoring.recheck_stages_hours", [1, 2, 3, 4, 5, 6]),
-            ("scoring.recheck_stages_hours", [0]), ("analysis.reuse_hours", {"url": 8761}),
+            ("scoring.recheck_stages_hours", [0]), ("scoring.recheck_stages_hours", [100000000]),
+            ("url_analysis.suspicious_tlds", ["co.uk"]), ("analysis.reuse_hours", {"url": 8761}),
             ("analysis.reuse_hours", {"file": 1}), ("url_analysis.suspicious_tlds", "zip"),
             ("url_analysis.suspicious_tlds", ["two words"]), ("url_analysis.suspicious_tlds", [1]),
             ("url_analysis.shortener_domains", ["a" * 254]),
@@ -38,6 +39,9 @@ class OptionTests(SimpleTestCase):
     def test_a_typed_list_is_cleaned(self):
         self.assertEqual(clean(OPTIONS["url_analysis.suspicious_tlds"], [" .ZIP ", "", "mov", "zip"]), ["zip", "mov"])
         self.assertEqual(clean(OPTIONS["scoring.trusted_authserv_ids"], [" MX.Example.com "]), ["MX.Example.com"])
+
+    def test_zero_keeps_every_workflow_run(self):
+        self.assertEqual(clean(OPTIONS["workflows.retention_days"], 0), 0)
 
     def test_missing_reuse_types_are_zero(self):
         self.assertEqual(clean(OPTIONS["analysis.reuse_hours"], {"url": 24}),

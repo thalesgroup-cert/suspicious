@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Upgrading
 
+- **Old workflow runs are now deleted as documented.** With `workflows.retention_days` unset, the monthly task could read it as "keep everything" and delete nothing. It now applies the documented 180 days. Set it to `0` to keep every run.
 - **`make up` now applies pending migrations** and adds configuration sections the database does not have yet; it changes none that exist. Back up the database before the first `make up` of a new release, as before `make deploy`.
 - **A new install needs no file edited:** `make init`, `make up`, `make createsuperuser`. `settings.json` is optional for it; existing files are read as before.
 

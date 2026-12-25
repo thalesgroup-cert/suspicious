@@ -99,6 +99,15 @@ class AnalysisOptionApiTests(TestCase):
         state = self._state(KEY)
         self.assertEqual((state["value"], state["changed"], state["last_change"]), (7, True, None))
 
+    def test_nobody_is_named_for_a_value_changed_outside_the_page(self):
+        self._put(3)
+        row = RuntimeConfig.objects.get(key=KEY)
+        row.value = 50
+        row.save()
+        self.assertIsNone(self._state(KEY)["last_change"])
+        row.delete()
+        self.assertIsNone(self._state(KEY)["last_change"])
+
     def test_seeding_keeps_a_saved_option(self):
         self._put(3)
         call_command("seed_config", verbosity=0, stdout=open("/dev/null", "w"))

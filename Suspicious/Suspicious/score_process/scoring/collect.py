@@ -54,8 +54,7 @@ def collect_signals(case):
         if mail:
             off = len(scores)
             # Default ON: only an explicitly stored False keeps embedded IOCs
-            # voting here. get_config returns None (not the default arg) for an
-            # unset key once the cache is warm, so compare against False directly.
+            # voting here.
             score_artifacts = get_config("scoring.mail_embedded_categorical") is False
             failures += process_mail(mail, reports, scores, confidences, 0, case.id,
                                      score_artifacts=score_artifacts)

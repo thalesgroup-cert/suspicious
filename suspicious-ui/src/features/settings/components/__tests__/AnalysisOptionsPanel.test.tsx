@@ -123,4 +123,23 @@ describe("AnalysisOptionsPanel", () => {
     renderWithProviders(<AnalysisOptionsPanel />);
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the analysis options.");
   });
+
+  it("locks the field while its save is running", async () => {
+    vi.mocked(saveAnalysisOption).mockReturnValue(new Promise(() => {}));
+    renderWithProviders(<AnalysisOptionsPanel />);
+    await type("Suspicious domain endings", "zip");
+    await userEvent.click(button("Save Suspicious domain endings"));
+    await waitFor(async () => expect(await field("Suspicious domain endings")).toBeDisabled());
+  });
+
+  it("asks before a reset that turns enforcing back on", async () => {
+    vi.mocked(fetchAnalysisOptions).mockResolvedValue([{ ...RECHECK, default: "enforce", changed: true }]);
+    vi.mocked(resetAnalysisOption).mockResolvedValue({ ...RECHECK, value: "enforce", default: "enforce" });
+    renderWithProviders(<AnalysisOptionsPanel />);
+    await userEvent.click(await screen.findByRole("button", { name: "Reset Verdict re-checks to default" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("closed cases");
+    expect(resetAnalysisOption).not.toHaveBeenCalled();
+    await userEvent.click(button("Reset"));
+    await waitFor(() => expect(resetAnalysisOption).toHaveBeenCalledWith("scoring.recheck_mode"));
+  });
 });

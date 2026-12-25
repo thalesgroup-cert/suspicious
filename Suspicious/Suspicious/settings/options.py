@@ -41,9 +41,11 @@ OPTIONS: dict[str, Option] = {o.key: o for o in (
            "When grouping is on, the most links analyzed for one domain in one submission.",
            "int", 5, minimum=1, maximum=100),
     Option("url_analysis.shortener_domains", URLS, "Link shorteners",
-           "Links on these domains are analyzed first. An empty list means the built-in list.", "list", []),
+           "With grouping on, links on these domains are kept first within the limit per domain. "
+           "An empty list means the built-in list.", "list", []),
     Option("url_analysis.suspicious_tlds", URLS, "Suspicious domain endings",
-           "Links with these endings are analyzed first. An empty list means the built-in list.", "list", []),
+           "With grouping on, links with these endings (the last part, such as zip) are kept first. "
+           "An empty list means the built-in list.", "list", []),
     Option("analysis.reuse_hours", VOLUME, "Reuse results for (hours)",
            "A finished analysis of the same value is reused for this long instead of started again. 0 turns it off. "
            "A site that turns bad inside the window is missed until it ends.",
@@ -51,19 +53,23 @@ OPTIONS: dict[str, Option] = {o.key: o for o in (
     Option("derived_observables.enabled", VOLUME, "Analyze observables found in results",
            "Addresses, domains and links found by an analyzer are analyzed too.", "bool", True),
     Option("scoring.recheck_mode", RECHECKS, "Verdict re-checks",
-           "Analyze closed cases again later. Log records what would change; enforce changes verdicts.",
+           "Analyze closed cases again later. Log records what would change; enforce raises verdicts, never lowers "
+           "them. Applies to cases closed after the change.",
            "choice", "off", choices=("off", "log", "enforce"), confirm=("enforce",)),
     Option("scoring.recheck_stages_hours", RECHECKS, "Re-check after (hours)",
-           "Up to five delays after a case closes, for example 1, 24, 72.", "numbers", [1, 24, 72]),
-    Option("scoring.recheck_daily_cap", RECHECKS, "Re-checks per day",
-           "The most re-checks started in one day.", "int", 2000, minimum=0, maximum=1_000_000),
+           "Up to five delays after a case closes, for example 1, 24, 72. Applies to cases closed after the change.",
+           "numbers", [1, 24, 72], maximum=8760),
+    Option("scoring.recheck_daily_cap", RECHECKS, "Re-check analyzer jobs per day",
+           "The most analyzer jobs re-checks start in 24 hours. A case with many links uses many.", "int", 2000, minimum=0, maximum=1_000_000),
     Option("scoring.ai_recovery_mode", RECHECKS, "AI recovery",
            "Ask the mail AI again for cases that finished without its answer. Log only records them.",
            "choice", "off", choices=("off", "log", "on"), confirm=("on",)),
     Option("scoring.ai_recovery_days", RECHECKS, "AI recovery window (days)",
            "How far back AI recovery looks.", "number", 3, minimum=0, maximum=3650),
     Option("scoring.trusted_authserv_ids", MAIL, "Trusted mail servers",
-           "Names of your own mail servers, as they appear in Authentication-Results. Only their checks are believed.",
+           "Names of your own mail gateways, as written in Authentication-Results. Their DMARC result is believed: it "
+           "can let the allow list overrule the mail AI, and lets the workflow call a mail Safe. Add a gateway only if "
+           "it removes incoming headers that carry its name.",
            "list", []),
     Option("scoring.young_domain_clean_is_unknown", MAIL, "New domain with no detections is unknown",
            "A recently registered domain that no analyzer flags counts as unknown, not as clean.", "bool", True),
@@ -73,7 +79,7 @@ OPTIONS: dict[str, Option] = {o.key: o for o in (
            "Run the analysis workflow beside the verdict and record the difference. The verdict does not change.",
            "choice", "off", choices=("off", "compare")),
     Option("workflows.retention_days", MAIL, "Keep workflow runs (days)",
-           "Older workflow runs are deleted.", "int", 180, minimum=1, maximum=3650),
+           "Older workflow runs are deleted each month. 0 keeps every run.", "int", 180, minimum=0, maximum=3650),
     Option("workflows.yara.shipped_rules", MAIL, "Use the shipped YARA rules",
            "Run the rules delivered with Suspicious in the workflow YARA block, as well as your own.", "bool", True),
 )}
@@ -107,6 +113,8 @@ def _entries(option: Option, value: Any) -> list[str]:
             continue
         if len(entry) > MAX_ENTRY_LENGTH or len(entry.split()) > 1:
             raise ValueError(f"Each value is one name, without spaces, of at most {MAX_ENTRY_LENGTH} characters.")
+        if option.key == "url_analysis.suspicious_tlds" and "." in entry:
+            raise ValueError("Each ending is the last part only, such as uk.")
         out.append(entry)
     if len(out) > MAX_ENTRIES:
         raise ValueError(f"At most {MAX_ENTRIES} values.")

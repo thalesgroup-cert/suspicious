@@ -61,7 +61,7 @@ function attribution({ changed, last_change: change }: AnalysisOption): string |
 function OptionRow({ option, onDirty }: { option: AnalysisOption; onDirty(key: string, dirty: boolean): void }) {
   const qc = useQueryClient();
   const [draft, setDraft] = React.useState<Draft | null>(null); // null: nothing edited
-  const [confirming, setConfirming] = React.useState(false);
+  const [confirming, setConfirming] = React.useState<"save" | "reset" | null>(null);
   const saved = toDraft(option, option.value);
   const shown = draft ?? saved;
   const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
@@ -88,8 +88,13 @@ function OptionRow({ option, onDirty }: { option: AnalysisOption; onDirty(key: s
   };
   const submit = () => {
     const value = fromDraft(option, shown);
-    if (option.confirm.includes(value as string)) setConfirming(true);
+    if (option.confirm.includes(value as string)) setConfirming("save");
     else save.mutate(value);
+  };
+  // A reset can turn a confirmed value back on, when the settings file holds it.
+  const resetToDefault = () => {
+    if (option.confirm.includes(option.default as string)) setConfirming("reset");
+    else reset.mutate();
   };
 
   let field: React.ReactNode;
@@ -97,6 +102,7 @@ function OptionRow({ option, onDirty }: { option: AnalysisOption; onDirty(key: s
     field = (
       <Switch
         checked={shown === true}
+        disabled={busy}
         onChange={(e) => edit(e.target.checked)}
         slotProps={{ input: { "aria-label": option.label } }}
       />
@@ -111,6 +117,7 @@ function OptionRow({ option, onDirty }: { option: AnalysisOption; onDirty(key: s
             size="small"
             label={label}
             value={hours[type]}
+            disabled={busy}
             onChange={(e) => edit({ ...hours, [type]: e.target.value })}
             slotProps={{ htmlInput: { inputMode: "numeric", "aria-label": `${option.label}: ${label}` } }}
             sx={{ width: 100 }}
@@ -122,6 +129,7 @@ function OptionRow({ option, onDirty }: { option: AnalysisOption; onDirty(key: s
     field = (
       <TextField
         select
+        disabled={busy}
         size="small"
         value={shown}
         onChange={(e) => edit(e.target.value)}
@@ -137,6 +145,7 @@ function OptionRow({ option, onDirty }: { option: AnalysisOption; onDirty(key: s
       <TextField
         size="small"
         fullWidth={list}
+        disabled={busy}
         multiline={list}
         minRows={list ? 2 : undefined}
         maxRows={list ? 8 : undefined}
@@ -163,7 +172,7 @@ function OptionRow({ option, onDirty }: { option: AnalysisOption; onDirty(key: s
         <Button
           size="small"
           disabled={!option.changed || busy}
-          onClick={() => reset.mutate()}
+          onClick={resetToDefault}
           aria-label={`Reset ${option.label} to default`}
         >
           Reset
@@ -175,15 +184,16 @@ function OptionRow({ option, onDirty }: { option: AnalysisOption; onDirty(key: s
       {who && <Typography variant="caption" color="text.secondary">{who}</Typography>}
       {failed && <Alert severity="error">{reason ?? "Could not save. Try again."}</Alert>}
       <ConfirmDialog
-        open={confirming}
-        title={`Set "${option.label}" to ${String(shown)}?`}
+        open={confirming !== null}
+        title={`Set "${option.label}" to ${String(confirming === "reset" ? option.default : shown)}?`}
         body="This can change the verdicts of closed cases."
-        confirmLabel="Save"
+        confirmLabel={confirming === "reset" ? "Reset" : "Save"}
         onConfirm={() => {
-          setConfirming(false);
-          save.mutate(fromDraft(option, shown));
+          if (confirming === "reset") reset.mutate();
+          else save.mutate(fromDraft(option, shown));
+          setConfirming(null);
         }}
-        onCancel={() => setConfirming(false)}
+        onCancel={() => setConfirming(null)}
       />
     </Stack>
   );

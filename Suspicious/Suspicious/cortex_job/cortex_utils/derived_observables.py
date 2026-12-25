@@ -266,8 +266,7 @@ def ingest_derived_observables(case) -> int:
     (source_report, child_type, child_id) via get_or_create, so a sibling value
     that failed transiently is retried on the next pass.
     """
-    # Default-on: only an explicit `false` disables. get_config's cache returns
-    # None (not the passed default) for an unset key, so `not ...` can't be used.
+    # Default-on: only an explicit `false` disables, not any falsy stored value.
     if get_config("derived_observables.enabled", True) is False:
         return 0
 
