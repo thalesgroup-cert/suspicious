@@ -51,7 +51,7 @@ export default function YaraRulesPage() {
                 <TableRow key={r.id}>
                   <TableCell>{r.name}</TableCell>
                   <TableCell>
-                    <Switch checked={r.enabled} disabled={toggle.isPending} onChange={() => toggle.mutate(r)}
+                    <Switch checked={r.enabled} disabled={toggle.isPending} onChange={() => { remove.reset(); toggle.mutate(r); }}
                       slotProps={{ input: { role: "switch", "aria-label": `Rule ${r.name} is on` } }} />
                   </TableCell>
                   <TableCell>{`${r.updated_by ?? "a removed account"}, ${when(r.updated_at)}`}</TableCell>
@@ -74,7 +74,7 @@ export default function YaraRulesPage() {
           </DialogContent>
           <DialogActions>
             <Button onClick={() => setRemoving(null)}>Cancel</Button>
-            <Button color="error" variant="contained" onClick={() => { remove.mutate(removing.id); setRemoving(null); }}>Delete</Button>
+            <Button color="error" variant="contained" onClick={() => { toggle.reset(); remove.mutate(removing.id); setRemoving(null); }}>Delete</Button>
           </DialogActions>
         </Dialog>
       )}

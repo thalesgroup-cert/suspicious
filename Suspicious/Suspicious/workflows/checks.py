@@ -759,6 +759,11 @@ def _guarded(run, needs_msg: bool, reads_mail: bool):
     return guarded
 
 
+def yara_run(m: Material, sources) -> list[CheckResult]:
+    """``base.yara`` with these rules only, with what a run says of a mail that was cut or a check that raised."""
+    return _guarded(lambda material: yara_results(material, sources, []), needs_msg=True, reads_mail=True)(m)
+
+
 def _check(key, label, layer, outputs, run, description, needs_msg=False, reads_mail=True) -> Check:
     return Check(key, label, layer, outputs, _guarded(run, needs_msg, reads_mail), description=description)
 

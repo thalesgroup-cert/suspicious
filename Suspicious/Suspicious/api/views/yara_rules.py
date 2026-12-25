@@ -1,14 +1,19 @@
 """The YARA rules written in the web interface: list, save, try on a case. The check reads them in workflows."""
 from __future__ import annotations
 
-import yara
+import re
+import subprocess
+import sys
+from contextlib import contextmanager
+from pathlib import Path
+
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import extend_schema
 from rest_framework import serializers
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import Throttled, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -20,7 +25,7 @@ from api.views.downloads import get_request_ip
 from case_handler.models import Case
 from profiles.profiles_utils.scope import scoped_case_queryset
 from score_process.replay import road_of
-from workflows.checks import yara_results
+from workflows.checks import yara_run
 from workflows.material import from_case
 from workflows.models import YaraRule, YaraRuleChange
 from workflows.yara_scan import compile_rules
@@ -28,19 +33,47 @@ from workflows.yara_scan import compile_rules
 MAX_RULES = 200
 MAX_TEXT = 20 * 1024  # bytes of one rule text
 HISTORY = 50
+MAX_STRINGS = 100  # patterns of one rule text
+_STRING = re.compile(r"\$\w*\s*=(?!=)")
+TRIAL = Path(__file__).resolve().parents[2] / "workflows" / "yara_trial.py"
+TRIAL_SECONDS = 5  # the whole trial process, its start included
+
+
+def _refuse(detail: str):
+    raise ValidationError({"detail": detail[:300]})
 
 
 def _compiled(text: str):
-    """The rules of a text, or the reason it cannot be saved. The reason quotes only what its writer sent."""
-    if len(text.encode("utf-8", "replace")) > MAX_TEXT:
-        raise ValidationError({"detail": f"A rule text is at most {MAX_TEXT // 1024} KB."})
+    """The rules of a text, or the reason it cannot be saved. The reason quotes only what its writer sent. They are
+    tried in a process that can be killed first: this one has no way to stop a compile."""
+    data = text.encode("utf-8", "replace")
+    if len(data) > MAX_TEXT:
+        _refuse(f"A rule text is at most {MAX_TEXT // 1024} KB.")
+    if len(_STRING.findall(text)) > MAX_STRINGS:
+        _refuse(f"A rule text holds at most {MAX_STRINGS} strings. Split it into several rules.")
     try:
-        rules = compile_rules(text)
-    except (yara.Error, UnicodeError) as exc:
-        raise ValidationError({"detail": f"The rule does not compile: {exc}"[:300]}) from None
-    if not any(True for _ in rules):
-        raise ValidationError({"detail": "The text holds no rule."})
-    return rules
+        trial = subprocess.run([sys.executable, "-I", str(TRIAL)], input=data, capture_output=True, timeout=TRIAL_SECONDS)
+    except subprocess.TimeoutExpired:
+        trial = None
+    if trial is not None and trial.returncode == 2:
+        _refuse("The rule does not compile: " + trial.stdout.decode("utf-8", "replace").strip())
+    if trial is None or trial.returncode != 0:
+        _refuse("The rule needs too much time or memory. Shorten its patterns or use fewer of them.")
+    if trial.stdout.strip() == b"0":
+        _refuse("The text holds no rule.")
+    return compile_rules(text)
+
+
+@contextmanager
+def _one_at_a_time(user):
+    """A trial holds a web worker: one per user."""
+    key = f"yara_try:pending:{user.pk}"
+    if not cache.add(key, 1, 120):  # expires if the worker is killed
+        raise Throttled(detail="Your previous rule is still being checked.")
+    try:
+        yield
+    finally:
+        cache.delete(key)
 
 
 class RuleSerializer(serializers.Serializer):
@@ -68,9 +101,9 @@ def _summary(rule: YaraRule) -> dict:
 
 
 def _detail(rule: YaraRule) -> dict:
-    changes = rule.changes.select_related("by").order_by("-id")[:HISTORY]
+    changes = rule.changes.order_by("-id")[:HISTORY]
     return {**_summary(rule), "text": rule.text, "history": [
-        {"action": c.action, "by": c.by.username if c.by else None, "at": c.at, "name": c.name, "text": c.text,
+        {"action": c.action, "by": c.by_name or None, "at": c.at, "name": c.name, "text": c.text,
          "enabled": c.enabled} for c in changes]}
 
 
@@ -83,7 +116,7 @@ class _RuleView(APIView):
         return serializer.validated_data
 
     def record(self, rule: YaraRule, action: str) -> None:
-        YaraRuleChange.objects.create(rule=rule, name=rule.name, text=rule.text, enabled=rule.enabled,
+        YaraRuleChange.objects.create(rule=rule, rule_number=rule.pk, by_name=self.request.user.username, name=rule.name, text=rule.text, enabled=rule.enabled,
                                       action=action, by=self.request.user)
         log_yara_rule_change(user=self.request.user, action=action, rule_id=rule.pk, ip=get_request_ip(self.request))
 
@@ -101,7 +134,9 @@ class YaraRuleListView(_RuleView):
     @extend_schema(request=RuleSerializer, responses={201: OpenApiTypes.OBJECT})
     def post(self, request):
         data = self.body(RuleSerializer)
-        _compiled(data["text"])
+        with _one_at_a_time(request.user):
+            _compiled(data["text"])
+        # ponytail: two saves at once can pass the cap by one; a lock row if it ever matters
         if YaraRule.objects.count() >= MAX_RULES:
             return Response({"detail": f"There are {MAX_RULES} rules already."}, status=400)
         try:
@@ -123,7 +158,8 @@ class YaraRuleDetailView(_RuleView):
         data = self.body(ChangeSerializer)
         revision = data.pop("revision")
         if "text" in data:
-            _compiled(data["text"])
+            with _one_at_a_time(request.user):
+                _compiled(data["text"])
         try:
             with transaction.atomic():
                 rule = get_object_or_404(YaraRule.objects.select_for_update(), pk=pk)
@@ -157,22 +193,17 @@ class YaraRuleTryView(_RuleView):
     @extend_schema(request=TrySerializer, responses={200: OpenApiTypes.OBJECT})
     def post(self, request):
         data = self.body(TrySerializer)
-        rules = _compiled(data["text"])
         cases = Case.objects.select_related("fileOrMail", "nonFileIocs")
         case = scoped_case_queryset(cases, request.user).filter(pk=data["case_id"]).first()
         # as trying a workflow: a user on their own submission is its reporter, one answer for all three
         if case is None or not has_elevated_view(request.user, case) or road_of(case) != "mail":
             return Response({"detail": "Investigation not found."}, status=404)
-        pending = f"yara_try:pending:{request.user.pk}"
-        if not cache.add(pending, 1, 120):  # expires if the worker is killed
-            return Response({"detail": "Your previous try is still running."}, status=429)
-        try:
+        with _one_at_a_time(request.user):
+            rules = _compiled(data["text"])
             material = from_case(case)
             if material.msg is None:
                 return Response({"detail": f"The mail could not be read: {material.error}."}, status=400)
-            results = yara_results(material, [("draft", rules)], [])
-        finally:
-            cache.delete(pending)
+            results = yara_run(material, [("draft", rules)])
         return Response({
             "matched": any(r.outputs.get("matches") for r in results),
             "results": [{"item": r.item.label if r.item else "", "status": r.status, "detail": r.detail,

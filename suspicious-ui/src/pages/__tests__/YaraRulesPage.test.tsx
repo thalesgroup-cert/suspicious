@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router";
 import { renderWithProviders, mockMe } from "@/test/utils";
@@ -83,8 +84,49 @@ describe("YaraRulesPage", () => {
     await userEvent.click(within(dialog).getByRole("button", { name: "Try" }));
     expect(tryRule).toHaveBeenCalledWith(TEXT, 12);
     expect(await within(dialog).findByText("text body: draft/a")).toBeInTheDocument();
-    await userEvent.click(within(dialog).getByRole("button", { name: "Use this text" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: /^Use the text of/ }));
     expect(within(dialog).getByLabelText(/^Rule text/)).toHaveValue("rule old { condition: true }");
+  });
+
+  it("opens a rule from the server each time, never from what it held before", async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, gcTime: 300_000, retry: false } } });
+    renderWithProviders(<QueryClientProvider client={client}>{app}</QueryClientProvider>, { initialPath: "/workflows/yara" });
+    await userEvent.click(await screen.findByRole("button", { name: "Edit invoices" }));
+    await within(await screen.findByRole("dialog")).findByLabelText(/^Rule text/);
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    vi.mocked(getRule).mockResolvedValue({ ...DETAIL, enabled: false, revision: 3, text: "rule newer { condition: true }" });
+    await userEvent.click(screen.getByRole("button", { name: "Edit invoices" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByLabelText(/^Rule text/)).toHaveValue("rule newer { condition: true }");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+    expect(updateRule).toHaveBeenCalledWith(3, { revision: 3, name: "invoices", text: "rule newer { condition: true }", enabled: false });
+  });
+
+  it("asks before dropping typed text, and undoes a loaded earlier text", async () => {
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit invoices" }));
+    const dialog = await screen.findByRole("dialog");
+    const text = await within(dialog).findByLabelText(/^Rule text/);
+    await userEvent.type(text, " ");
+    await userEvent.keyboard("{Escape}");
+    expect(within(dialog).getByText("Discard your changes?")).toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Keep editing" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: /^Use the text of/ }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Undo" }));
+    expect(text).toHaveValue(`${TEXT} `);
+  });
+
+  it("drops the result of a try when the text changes", async () => {
+    vi.mocked(tryRule).mockResolvedValue({ matched: true, results: [] });
+    open();
+    await userEvent.click(await screen.findByRole("button", { name: "Edit invoices" }));
+    const dialog = await screen.findByRole("dialog");
+    await userEvent.type(await within(dialog).findByLabelText("Investigation number"), "12");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Try" }));
+    await within(dialog).findByText("The text in the editor matches.");
+    await userEvent.type(within(dialog).getByLabelText(/^Rule text/), " ");
+    await waitFor(() => expect(within(dialog).queryByText("The text in the editor matches.")).not.toBeInTheDocument());
   });
 
   it("deletes only after a confirmation", async () => {

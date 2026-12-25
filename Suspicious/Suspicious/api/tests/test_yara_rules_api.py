@@ -1,4 +1,5 @@
 """Rules written in the web interface: who may, what is saved, and that the check uses them."""
+import time
 from unittest import mock
 
 from django.contrib.auth.models import User
@@ -73,6 +74,22 @@ class YaraRuleApiTests(TestCase):
         last = YaraRuleChange.objects.order_by("-id").first()
         self.assertEqual((last.action, last.name, last.by.username), ("deleted", "mine", "yara_cert"))
 
+    def test_a_slow_or_hungry_rule_is_refused(self):
+        compile_heavy = "rule h { strings:" + "".join(f' $a{n}="0000" xor' for n in range(1100)) + " condition: any of them }"
+        scan_heavy = "rule s { strings:" + "".join(f" $a{n}=/a{{1,{9100 + n}}}/" for n in range(90)) + " condition: any of them }"
+        for text in (compile_heavy, scan_heavy):
+            began = time.monotonic()
+            response = self.make(text=text)
+            self.assertEqual(response.status_code, 400, response.data)
+            self.assertLess(time.monotonic() - began, 8)
+        self.assertEqual(YaraRule.objects.count(), 0)
+
+    def test_history_names_the_rule_and_the_author_after_both_are_gone(self):
+        pk = self.make().data["id"]
+        self.client.delete(self.one(pk))
+        User.objects.get(username="yara_cert").delete()
+        self.assertEqual({(c.rule_number, c.by_name) for c in YaraRuleChange.objects.all()}, {(pk, "yara_cert")})
+
     def test_the_number_of_rules_is_bounded(self):
         YaraRule.objects.bulk_create(YaraRule(name=f"r{n}", text=RULE) for n in range(200))
         self.assertEqual(self.make().status_code, 400)
@@ -106,6 +123,14 @@ class YaraRuleTryTests(CisoSubmissionScopeBase):
         self.assertEqual(self.post(self.in_scope.pk, "rule x {").status_code, 400)
         for case_id, road in ((999999, "mail"), (self.in_scope.pk, "ioc")):
             self.assertEqual(self.post(case_id, road=road).status_code, 404)
+
+    def test_a_cut_mail_is_failed_as_in_a_run(self):
+        material = from_bytes(MAIL)
+        material.headers_cut = True
+        with mock.patch("api.views.yara_rules.road_of", return_value="mail"), \
+                mock.patch("api.views.yara_rules.from_case", return_value=material):
+            got = self.client.post(reverse("yara-rule-try"), {"text": RULE, "case_id": self.in_scope.pk}, format="json")
+        self.assertIn("failed", [r["status"] for r in got.data["results"]])
 
     def test_one_try_at_a_time(self):
         user = User.objects.get(username="yara_try")

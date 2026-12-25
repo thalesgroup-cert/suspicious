@@ -104,9 +104,11 @@ class YaraRuleChange(models.Model):
     """What a rule was after each change, who made it and when. Kept after the rule is deleted."""
 
     rule = models.ForeignKey(YaraRule, null=True, blank=True, on_delete=models.SET_NULL, related_name="changes")
+    rule_number = models.PositiveIntegerField(default=0)  # the rule's id, still there when the rule is not
     name = models.CharField(max_length=100)
     text = models.TextField()
     enabled = models.BooleanField()
     action = models.CharField(max_length=10)  # created | changed | enabled | disabled | deleted
     by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    by_name = models.CharField(max_length=150, blank=True, default="")  # still there when the account is not
     at = models.DateTimeField(auto_now_add=True)
