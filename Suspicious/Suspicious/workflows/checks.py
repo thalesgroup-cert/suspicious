@@ -679,7 +679,11 @@ def _other_parts(msg, attached) -> tuple[list[tuple[str, bytes]], str]:
 
 
 def _yara(m: Material) -> list[CheckResult]:
-    sources, broken = load()
+    return yara_results(m, *load())
+
+
+def yara_results(m: Material, sources, broken: list[str]) -> list[CheckResult]:
+    """What ``sources`` match in a mail that was read."""
     failed = [CheckResult(FAILED, detail="rules not loaded: " + ", ".join(broken[:10]))] if broken else []
     if not sources:
         return failed or [CheckResult(SKIPPED, detail="there are no rules")]

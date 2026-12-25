@@ -1,4 +1,5 @@
-"""The YARA rules of the check: the shipped file and the folder Cortex also reads, each file compiled on its own.
+"""The YARA rules of the check: the shipped file, the folder Cortex also reads and the rules written in the web
+interface, each compiled on its own.
 
 A rule cannot ``include`` another file. A file that does not load is said, never dropped in silence.
 """
@@ -46,7 +47,7 @@ def _read(path: Path):
         try:
             text = path.read_bytes().decode("utf-8")  # read otherwise, a pattern would silently stop matching
             targets = _includes(text)
-            rules = targets if targets is not None else yara.compile(source=text, includes=False, externals=_EXTERNALS)
+            rules = targets if targets is not None else compile_rules(text)
         except (UnicodeDecodeError, yara.Error):
             rules = None
         kept = _compiled[str(path)] = (stamp, rules)
@@ -66,6 +67,32 @@ def _files(root: Path, broken: list[str]) -> list[Path]:
                    if os.path.islink(os.path.join(folder, f))]  # not followed: a link may loop
         found += [Path(folder, n) for n in names if Path(n).suffix.lower() in SUFFIXES]
     return sorted(found)
+
+
+def compile_rules(text: str):
+    """The compiled rules of one rule text; raises ``yara.Error``. A rule cannot include a file."""
+    return yara.compile(source=text, includes=False, externals=_EXTERNALS)
+
+
+def _web_rules(broken: list[str]) -> list[tuple[str, object]]:
+    """The rules written in the web interface, compiled once per revision in each process."""
+    from .models import YaraRule
+
+    sources = []
+    for rule in YaraRule.objects.filter(enabled=True).order_by("name"):
+        name, stamp = f"web/{rule.name}", (rule.revision, rule.updated_at)
+        kept = _compiled.get(f"web:{rule.pk}")
+        if kept is None or kept[0] != stamp:
+            try:
+                rules = compile_rules(rule.text)
+            except yara.Error:  # compiled when saved: another yara version may refuse it
+                rules = None
+            kept = _compiled[f"web:{rule.pk}"] = (stamp, rules)
+        if kept[1] is None:
+            broken.append(name)
+        else:
+            sources.append((name, kept[1]))
+    return sources
 
 
 def load() -> tuple[list[tuple[str, object]], list[str]]:
@@ -89,6 +116,7 @@ def load() -> tuple[list[tuple[str, object]], list[str]]:
         read = {os.path.normpath(p) for p in files}
         broken += [f"{name} includes a file that is not read" for name, target in includes
                    if os.path.normpath(target) not in read]
+    sources += _web_rules(broken)
     return sources, broken
 
 

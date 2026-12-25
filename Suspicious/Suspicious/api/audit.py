@@ -47,6 +47,14 @@ def log_case_question(*, user, case_id, outcome, ip):
 workflow_audit_logger = logging.getLogger("audit.workflows")
 
 
+def log_yara_rule_change(*, user, action, rule_id, ip):
+    """One line per YARA rule created, changed, enabled, disabled or deleted. Never the rule's text."""
+    workflow_audit_logger.info(
+        "YARA_RULE_CHANGE",
+        extra={"username": user.username, "action": action, "rule_id": rule_id, "ip_address": ip},
+    )
+
+
 def log_workflow_change(*, user, action, workflow_id, version, ip):
     """One line per workflow created, renamed, deleted, published or chosen
     (action: create | rename | describe |

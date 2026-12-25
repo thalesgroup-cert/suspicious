@@ -86,3 +86,27 @@ class WorkflowStep(models.Model):
     sources = models.JSONField(default=list, blank=True)
     detail = models.CharField(max_length=300, blank=True)
     duration_ms = models.PositiveIntegerField(default=0)
+
+
+class YaraRule(models.Model):
+    """A rule file written in the web interface. The check ``base.yara`` uses the enabled ones."""
+
+    name = models.CharField(max_length=100, unique=True)
+    text = models.TextField()
+    enabled = models.BooleanField(default=True)
+    revision = models.PositiveIntegerField(default=1)  # a save names the revision it started from
+    updated_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class YaraRuleChange(models.Model):
+    """What a rule was after each change, who made it and when. Kept after the rule is deleted."""
+
+    rule = models.ForeignKey(YaraRule, null=True, blank=True, on_delete=models.SET_NULL, related_name="changes")
+    name = models.CharField(max_length=100)
+    text = models.TextField()
+    enabled = models.BooleanField()
+    action = models.CharField(max_length=10)  # created | changed | enabled | disabled | deleted
+    by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    at = models.DateTimeField(auto_now_add=True)

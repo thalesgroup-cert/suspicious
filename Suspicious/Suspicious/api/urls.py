@@ -95,6 +95,7 @@ from api.views.connectors import (
 from api.views.lookup import ObservableLookupView
 from api.views.url_analysis import SubmissionUrlAnalyzeView
 from api.views.workflow_run import WorkflowRunView
+from api.views.yara_rules import YaraRuleDetailView, YaraRuleListView, YaraRuleTryView
 from api.views.workflows import (
     WorkflowBlocksView,
     WorkflowDetailView,
@@ -195,6 +196,10 @@ urlpatterns = [
 
     path("investigations/<int:case_id>/ask/", CaseQuestionView.as_view(), name="investigation-ask"),
     path("investigations/<int:case_id>/workflow-run/", WorkflowRunView.as_view(), name="investigation-workflow-run"),
+
+    path("yara-rules/", YaraRuleListView.as_view(), name="yara-rules"),
+    path("yara-rules/try/", YaraRuleTryView.as_view(), name="yara-rule-try"),
+    path("yara-rules/<int:pk>/", YaraRuleDetailView.as_view(), name="yara-rule"),
 
     path("workflows/", WorkflowListView.as_view(), name="workflows"),
     path("workflows/blocks/", WorkflowBlocksView.as_view(), name="workflow-blocks"),
