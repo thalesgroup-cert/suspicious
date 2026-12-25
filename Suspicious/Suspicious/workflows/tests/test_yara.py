@@ -1,4 +1,5 @@
 """The YARA check. Every sample is made up."""
+import base64
 import ctypes
 import io
 import os
@@ -213,3 +214,44 @@ class YaraTests(TestCase):
         self.rule("mine.yar", MARKER)
         results = self.run_check(mail(("big.bin", b"a" * (25 * 1024 * 1024 + 1)), ("b.txt", b"zebra-marker")), shipped=False)
         self.assertIn(("attachment 1", "folder/mine.yar/marker"), self.matched(results))
+
+    def raw_part(self, content_type, body, extra=b""):
+        return (b"From: a@b.example\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=X\n\n--X\n"
+                b"Content-Type: text/plain\n\nhi\n--X\nContent-Type: " + content_type + b"\n" + extra + b"\n" + body + b"\n--X--\n")
+
+    def test_nameless_parts_of_any_type_and_nameless_archives_are_scanned(self):
+        self.rule("mine.yar", MARKER)
+        for content_type in (b"text/calendar", b"text/xml", b"text/rtf"):
+            self.assertTrue(self.matched(self.run_check(self.raw_part(content_type, b"zebra-marker"), shipped=False)),
+                            content_type)
+        archive = base64.b64encode(zipped("in.txt", "zebra-marker"))
+        raw = self.raw_part(b"application/zip", archive, b"Content-Transfer-Encoding: base64\n")
+        self.assertTrue(self.matched(self.run_check(raw, shipped=False)))
+        shut = base64.b64encode(b"7z\xbc\xaf\x27\x1c" + b"\0" * 32)
+        raw = self.raw_part(b"application/x-7z-compressed", shut, b"Content-Transfer-Encoding: base64\n")
+        self.assertIn(FAILED, [r.status for r in self.run_check(raw, shipped=False)])
+
+    def test_an_encoded_attached_mail_is_failed(self):
+        self.rule("mine.yar", MARKER)
+        inner = base64.b64encode(b"Subject: x\n\nzebra-marker\n")
+        raw = self.raw_part(b"message/rfc822", inner, b"Content-Transfer-Encoding: base64\n")
+        self.assertIn(FAILED, [r.status for r in self.run_check(raw, shipped=False)])
+
+    def test_many_other_parts_are_one_result(self):
+        self.rule("mine.yar", MARKER)
+        part = b"--X\nContent-Type: application/octet-stream\n\nq\n"
+        raw = (b"From: a@b.example\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary=X\n\n" + part * 300 + b"--X--\n")
+        self.assertLess(len(self.run_check(raw, shipped=False)), 60)
+
+    def test_a_configmap_folder_counts_once_and_a_linked_folder_is_said(self):
+        data = self.folder / "..2026_12_25"
+        data.mkdir()
+        (data / "mine.yar").write_text(MARKER)
+        (self.folder / "..data").symlink_to(data.name)
+        (self.folder / "mine.yar").symlink_to("..data/mine.yar")
+        sources, broken = load()
+        self.assertEqual(([s for s, _ in sources if s != "shipped"], broken), (["folder/mine.yar"], []))
+        elsewhere = tempfile.TemporaryDirectory()
+        self.addCleanup(elsewhere.cleanup)
+        (self.folder / "linked").symlink_to(elsewhere.name)
+        self.assertEqual(len(load()[1]), 1)

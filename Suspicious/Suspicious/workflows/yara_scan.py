@@ -57,9 +57,15 @@ def _files(root: Path, broken: list[str]) -> list[Path]:
     def unread(error):
         broken.append(f"folder/{os.path.relpath(error.filename, root)}")
 
+    found = []
     # os.walk, not rglob: a folder that cannot be read must be said, not passed over
-    return sorted(Path(d, n) for d, _, names in os.walk(root, onerror=unread) for n in names
-                  if Path(n).suffix.lower() in SUFFIXES)
+    for folder, folders, names in os.walk(root, onerror=unread):
+        # Kubernetes mounts a ConfigMap as "..<date>/" with links to its files at the top: read each once
+        folders[:] = [f for f in folders if not f.startswith("..")]
+        broken += [f"folder/{os.path.relpath(os.path.join(folder, f), root)} is a link" for f in folders
+                   if os.path.islink(os.path.join(folder, f))]  # not followed: a link may loop
+        found += [Path(folder, n) for n in names if Path(n).suffix.lower() in SUFFIXES]
+    return sorted(found)
 
 
 def load() -> tuple[list[tuple[str, object]], list[str]]:

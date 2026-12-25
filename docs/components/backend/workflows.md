@@ -156,14 +156,14 @@ Points are per item and the worst item of each kind is added, so a listed link a
 
 ## YARA rules check
 
-`base.yara` scans the text and HTML bodies, each attachment, the files inside attached archives, and any other part of the mail. Office files are not opened: a rule cannot see text inside a `.docx` or `.xlsx`, nor compressed macro code. It is not in the starter workflow: add it in the editor. It needs no Cortex.
+`base.yara` scans the text and HTML bodies, each attachment, the files inside attached archives, and any other part of the mail (together, as `other parts`). Office files are not opened: a rule cannot see text inside a `.docx` or `.xlsx`, nor compressed macro code. It is not in the starter workflow: add it in the editor. It needs no Cortex.
 
 Rules come from two places:
 
 - the shipped file `workflows/yara/shipped.yar` (program named like a document, HTML smuggling, password form posting to a site, auto-run macro in old Office files). Turn it off with `workflows.yara.shipped_rules`.
 - the `rules/` folder of `YARA_PATH`, which Cortex's YARA analyzer also reads, mounted read-only in the web and worker containers. `.yar`, `.yara` and `.yas` files in UTF-8; a changed file is read at the next run.
 
-Each file is compiled on its own and cannot `include` another, so a rule cannot use one from another file. A file that only includes, such as Cortex's `index.yar`, is passed over, and a file it includes that is not read is reported. Every rule file is read, also one commented out of an index. A scan gets two external variables, `filename` (lower case, empty for a body) and `extension`; a file that needs others does not load.
+Each file is compiled on its own and cannot `include` another, so a rule cannot use one from another file. Linked folders are not followed, and are reported. A file that only includes, such as Cortex's `index.yar`, is passed over, and a file it includes that is not read is reported. Every rule file is read, also one commented out of an index. A scan gets two external variables, `filename` (lower case, empty for a body) and `extension`; a file that needs others does not load.
 
 A matching rule gives `meta: points` (0 to 15, default 4), at most 15 per item. Outputs: `matches`, `points`. The detail names the rules (`folder/my.yar/my_rule`), never the matched text or an attachment's name.
 

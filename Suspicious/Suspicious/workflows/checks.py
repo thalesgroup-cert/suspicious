@@ -663,11 +663,19 @@ def _yara_item(item: Item, targets, sources, deadline: float, unread: str = "") 
     return results
 
 
-def _other_parts(msg, attached) -> list[bytes]:
-    """What is neither an attachment nor a body: a nameless part, the text of a mail attached to this one."""
-    covered = {id(p) for p in attached} | {id(p) for p in mat.body_parts(msg)}
-    parts = (p for p in msg.walk() if not p.is_multipart() and id(p) not in covered)
-    return [data for p in parts if (data := p.get_payload(decode=True))]
+def _other_parts(msg, attached) -> tuple[list[tuple[str, bytes]], str]:
+    """What is neither an attachment nor a text or HTML body: a nameless part, a calendar, the text of a mail attached
+    to this one. With why some of it could not be read, if so."""
+    covered = {id(p) for p in attached}
+    covered |= {id(p) for p in mat.body_parts(msg) if p.get_content_subtype() in ("plain", "html")}
+    found, unread = [], ""
+    for part in msg.walk():
+        if (part.get_content_maintype() == "message"
+                and str(part.get("Content-Transfer-Encoding", "")).strip().lower() in ("base64", "quoted-printable")):
+            unread = "an attached mail is encoded and was not read"  # not allowed, so the parser does not decode it
+        if not part.is_multipart() and id(part) not in covered and (data := part.get_payload(decode=True)):
+            found.append((part.get_filename() or "", data))
+    return found, unread
 
 
 def _yara(m: Material) -> list[CheckResult]:
@@ -710,8 +718,19 @@ def _yara(m: Material) -> list[CheckResult]:
             raise
         except Exception as exc:  # noqa: BLE001 -- one attachment costs its own result
             results.append(CheckResult(FAILED, item=item, detail=type(exc).__name__))
-    for n, data in enumerate(_other_parts(m.msg, parts), 1):
-        results += _yara_item(Item("body", f"other part {n}"), [("", data)], sources, deadline)
+    # one item, however many parts a mail holds
+    others, unread = _other_parts(m.msg, parts)
+    targets = list(others)
+    for name, data in others:
+        if archive_kind(data, name):
+            if passwords is None:
+                passwords = _passwords(m.msg)
+            opened = unpack(data, name, passwords, budget)
+            targets += [(path.rsplit("/", 1)[-1], inner) for path, inner in opened.files]
+            if opened.shut:
+                unread = unread or "a part of an archive stayed shut"
+    if targets or unread:
+        results += _yara_item(Item("body", "other parts"), targets, sources, deadline, unread)
     if unreadable:
         failed.append(CheckResult(FAILED, detail=f"{unreadable} attachments could not be read"))
     if len(parts) >= MAX_ATTACHMENTS:
