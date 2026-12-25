@@ -10,7 +10,13 @@ This document describes every configuration file and environment variable requir
 | `settings.json` | `Suspicious/` | Main application: branding, behavior, integrations, mail |
 | `config.json` | `email-feeder/` | Email ingestion: mailbox connectors, storage, polling, notifications |
 
-> **`make init`** checks for these files and — if missing — creates them from sample templates (`.env.example`, `settings-sample.json`, `config-sample.json`). It also verifies directory structure, permissions, and certificates.
+> **A new install edits none of them.** `make init` creates `.env` with random passwords, then `make up` and
+> `make createsuperuser`. Without a `settings.json` (or with an empty one) the application uses
+> `suspicious/defaults.json` and takes `DJANGO_SECRET_KEY`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE`,
+> `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` and `DOMAIN_CORP` from `.env`. A file without a `database` section
+> overrides those defaults value by value; a file with one is read alone, as before. Secrets saved on the
+> Settings page are encrypted with `SECRETS_MASTER_KEY` (no Vault needed): losing that key loses them.
+> An existing `.env` is never rewritten.
 
 > **Tested baseline.** The full 13-service stack was brought up end-to-end with
 > the image versions in [§1.1](#11-application-versions). Four settings decide

@@ -70,32 +70,27 @@ Requires Docker and Docker Compose v2.
 
 ```bash
 git clone https://github.com/thalesgroup-cert/suspicious.git
-cd suspicious
+cd suspicious/deployment
 
-# Example configs that run as-is for local development
-cp docs/getting-started/examples/deployment-env.example          deployment/.env
-cp docs/getting-started/examples/Suspicious-settings.example.json Suspicious/settings.json
-
-cd deployment
-bash scripts/gen-service-secrets.sh .env .env.data   # fills the data-service passwords
-docker network create suspicious_net
-docker compose build suspicious
-docker compose up -d db_suspicious redis_cache redis_broker chromadb chromadb_proxy
-docker compose up -d --no-deps suspicious
-make migrate
-make seed-config
-make createsuperuser
+make init              # creates .env with random passwords, certificates, folders, the network
+make up                # starts the services, applies migrations, loads the default settings
+make createsuperuser   # the administrator account (Admin role)
 ```
 
-Open <http://localhost:9020/admin/> and sign in.
+Then open <https://suspicious.localhost/> (self-signed certificate) and sign in. No file needs to be edited:
+connectors and their secrets are set on the Settings page. Optional services (Cortex, search, AI, mail feeder)
+are off; list them in `COMPOSE_PROFILES` in `deployment/.env` to add them.
 
-> The example configs use throwaway local credentials. Change every secret
-> before exposing the app. Full guide, the complete stack (UI, HTTPS, Cortex),
-> and configuration reference: **[INSTALL.md](INSTALL.md)** and **[CONFIG.md](CONFIG.md)**.
+> Until the next release the published images do not start this way: run `make build` between `make init`
+> and `make up`.
+
+Keep `deployment/.env`: `SECRETS_MASTER_KEY` decrypts the secrets saved in the web interface. Full guide, Vault
+and configuration reference: **[INSTALL.md](INSTALL.md)** and **[CONFIG.md](CONFIG.md)**.
 
 ## Configuration
 
-Three files hold all configuration. Templates ship in the repo.
+A new install needs none of these edited. `settings.json` and the feeder's `config.json` override the defaults
+when they hold something (the feeder's mailboxes are still set in its file).
 
 | File | Purpose |
 |------|---------|
