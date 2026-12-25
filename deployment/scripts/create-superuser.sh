@@ -19,6 +19,6 @@ fi
 
 # Create Suspicious superuser interactively
 log "Launching Suspicious superuser creation..."
-docker compose exec "$WEB_CONTAINER" python manage.py createsuperuser
+docker compose exec "$WEB_CONTAINER" python manage.py create_admin
 
 log "Superuser creation completed successfully."
