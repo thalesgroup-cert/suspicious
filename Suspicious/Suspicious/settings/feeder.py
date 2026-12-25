@@ -4,11 +4,12 @@ from __future__ import annotations
 from typing import Any
 
 from settings.config import get_config
-from settings.models import Mailbox
+from settings.models import Mailbox, SettingChange
 from settings.options import Option, default_of
 from suspicious.secrets import get_secret
 
 FEEDER = "Feeder"
+IMPORT_MARKER = "feeder-import"  # the SettingChange an import of a config.json leaves
 
 FEEDER_OPTIONS: dict[str, Option] = {o.key: o for o in (
     Option("feeder.check_interval_seconds", FEEDER, "Check interval (seconds)",
@@ -46,8 +47,16 @@ def _connector(box: Mailbox) -> dict:
     }
 
 
+def _configured_here() -> bool:
+    """Whether mailboxes were ever set up in the backend. Until then a feeder keeps those of its own config.json."""
+    return (Mailbox.objects.exists() or SettingChange.objects.filter(key=IMPORT_MARKER).exists()
+            or SettingChange.objects.filter(key__startswith="mailbox.").exists())
+
+
 def feeder_payload() -> dict:
     """What GET /api/config/feeder/ adds for the feeder itself."""
+    if not _configured_here():
+        return {}
     connectors: dict = {"imap": {}, "imaps": {}}
     for box in Mailbox.objects.order_by("name"):
         connectors["imaps" if box.encryption == "tls" else "imap"][box.name] = _connector(box)

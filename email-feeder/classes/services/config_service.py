@@ -97,6 +97,18 @@ def _api_to_feeder_json(api: dict) -> dict:
     return merged
 
 
+def _local_json(path: pathlib.Path | None) -> dict:
+    """The local config file as it is, empty when there is none or it cannot be read."""
+    try:
+        found = json.loads(path.read_text()) if path else {}
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError) as exc:
+        logging.getLogger("email-feeder").warning("local config file ignored: %s", type(exc).__name__)
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
 def load_config_from_api(
     backend_url: str,
     token: str,
@@ -104,8 +116,11 @@ def load_config_from_api(
     *,
     retries: int = 5,
     backoff: float = 2.0,
+    local_path: pathlib.Path | None = None,
 ) -> "classes.models.configs.main_config.MainConfig":
     """Fetch the whole configuration from the backend and build a MainConfig.
+    The answer is laid over ``local_path``: a backend where no mailbox was ever configured sends none, and the
+    ones in that file stay in use.
     On backend failure, fall back to the last-good cache; if there is no cache, raise."""
     url = backend_url.rstrip("/") + "/api/config/feeder/"
     headers = {"Authorization": f"Token {token}"}
@@ -115,7 +130,7 @@ def load_config_from_api(
             resp = requests.get(url, headers=headers, timeout=10)
             resp.raise_for_status()
             api = resp.json()
-            merged = _api_to_feeder_json(api)
+            merged = {**_local_json(local_path), **_api_to_feeder_json(api)}
             try:
                 fd = os.open(cache_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
                 with os.fdopen(fd, "w") as _f:

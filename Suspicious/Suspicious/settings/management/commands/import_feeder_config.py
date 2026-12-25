@@ -15,12 +15,11 @@ from django.db import transaction
 from api.views.mailboxes import MailboxSerializer
 from settings import page_values
 from settings.config import get_section, invalidate_cache
-from settings.feeder import FEEDER_OPTIONS, secret_name
+from settings.feeder import FEEDER_OPTIONS, IMPORT_MARKER, secret_name
 from settings.models import Mailbox, RuntimeConfig, SettingChange
 from suspicious._config_common import dotted_get, load_shipped_defaults
 from suspicious.secrets import set_secret
 
-MARKER = "feeder-import"
 MIB = 1024 * 1024
 
 # config.json "mail" field -> the backend section and field (the inverse of the feeder's _api_to_feeder_json)
@@ -39,7 +38,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         text = sys.stdin.read().strip()
-        if not text or SettingChange.objects.filter(key=MARKER).exists():
+        if not text or SettingChange.objects.filter(key=IMPORT_MARKER).exists():
             return
         try:
             config = json.loads(text)
@@ -58,7 +57,7 @@ class Command(BaseCommand):
                 self._mailbox(name, conf, encryption)
             self._options(config)
             self._mail(config.get("mail") or {})
-            SettingChange.objects.create(key=MARKER)
+            SettingChange.objects.create(key=IMPORT_MARKER)
 
     def _mailbox(self, name, conf, encryption):
         if not isinstance(conf, dict) or (conf.get("host"), conf.get("password")) == ("localhost", "imap_password"):

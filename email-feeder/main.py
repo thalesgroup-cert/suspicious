@@ -522,7 +522,7 @@ def main() -> int:
     def load(**retry):
         if from_backend:
             return classes.services.config_service.load_config_from_api(
-                _backend_url, _api_token, _cache_path, **retry)
+                _backend_url, _api_token, _cache_path, local_path=_config_path, **retry)
         return classes.services.config_service.load_config(_config_path, logger)
 
     _start_health_server()

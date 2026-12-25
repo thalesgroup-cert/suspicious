@@ -7,6 +7,7 @@ from django.test import TestCase
 from rest_framework.test import APIClient
 
 from api.tests.test_mailboxes import BASE, FORM, SecretStoreMixin, client_for
+from settings.models import SettingChange
 
 URL = "/api/config/feeder/"
 TOKEN = "a1b2c3d4" * 6
@@ -66,3 +67,28 @@ class FeederConfigTests(SecretStoreMixin, TestCase):
         self.assertEqual(AuthToken.objects.count(), 1)
         self.assertEqual(with_token("short").get(URL).status_code, 401)
         self.assertEqual(list(User.objects.get(username="svc-feeder").groups.all()), [Group.objects.get(name="feeder")])
+
+
+class UntouchedFeederConfigTests(SecretStoreMixin, TestCase):
+    """Until someone configures mailboxes here, a feeder keeps the ones in its own config.json."""
+
+    def answer(self):
+        client = APIClient()
+        client.force_authenticate(User.objects.get_or_create(username="svc-feeder")[0])
+        User.objects.get(username="svc-feeder").groups.add(Group.objects.get_or_create(name="feeder")[0])
+        return client.get(URL).data
+
+    def test_nothing_configured_says_nothing_about_mailboxes(self):
+        data = self.answer()
+        for key in ("mail-connectors", "timer-inbox-emails", "imap-idle", "caps"):
+            self.assertNotIn(key, data)
+
+    def test_the_last_deleted_mailbox_leaves_an_empty_list(self):
+        admin = client_for("adm", "Admin")
+        box = admin.post(BASE, FORM, format="json").data
+        admin.delete(f"{BASE}{box['id']}/")
+        self.assertEqual(self.answer()["mail-connectors"], {"imap": {}, "imaps": {}})
+
+    def test_an_import_counts_as_configured(self):
+        SettingChange.objects.create(key="feeder-import")
+        self.assertEqual(self.answer()["mail-connectors"], {"imap": {}, "imaps": {}})

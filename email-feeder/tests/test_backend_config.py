@@ -162,3 +162,40 @@ def test_with_neither_a_token_nor_a_file_it_waits(monkeypatch, caplog):
                         mock.Mock(side_effect=FileNotFoundError()))
     monkeypatch.setattr(main.time, "sleep", mock.Mock(side_effect=KeyboardInterrupt))
     assert main.main() == 0
+
+
+def local_file(tmp_path):
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps({
+        "mail-connectors": {"imap": {}, "imaps": {"from-file": box("file.example")}},
+        "working-path": "/srv/case", "timer-inbox-emails": 77,
+        "s3": {"endpoint": "stale:9000", "access_key": "x", "secret_key": "y"}}))
+    return path
+
+
+def fetched(tmp_path, api, local):
+    with mock.patch.object(cs.requests, "get", return_value=mock.Mock(**{"json.return_value": api})):
+        return cs.load_config_from_api("http://b", "t", tmp_path / "cache.json", retries=1, local_path=local)
+
+
+def test_the_file_keeps_its_mailboxes_while_the_page_has_none_configured(tmp_path):
+    api = {k: v for k, v in answer().items() if k in ("storage", "email")}
+    mc = fetched(tmp_path, api, local_file(tmp_path))
+    assert list(mc.mail_connectors.imaps) == ["from-file"]
+    assert (mc.timer_inbox_emails, str(mc.working_path), mc.minio.endpoint) == (77, "/srv/case", "rustfs:9000")
+
+
+def test_the_page_wins_over_the_file_once_configured(tmp_path):
+    mc = fetched(tmp_path, answer(imaps={"page": box()}), local_file(tmp_path))
+    assert list(mc.mail_connectors.imaps) == ["page"]
+    assert (mc.timer_inbox_emails, str(mc.working_path)) == (10, "/srv/case")
+
+
+@pytest.mark.parametrize("content", [None, "{broken"])
+def test_no_file_or_a_broken_one_is_not_an_error(tmp_path, content):
+    path = tmp_path / "config.json"
+    if content:
+        path.write_text(content)
+    api = {k: v for k, v in answer().items() if k in ("storage", "email")}
+    mc = fetched(tmp_path, api, path)
+    assert not mc.mail_connectors.imaps and not mc.mail_connectors.imap
