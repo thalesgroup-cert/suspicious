@@ -1,6 +1,6 @@
 # IOC extraction redesign: design
 
-Date: 2026-12-25. Status: awaiting approval.
+Date: 2026-12-25. Status: approved 2026-12-25.
 
 ## Why
 
@@ -47,7 +47,9 @@ codes from the mail preview.
 
 ## Rules
 
-1. Defanging is undone first (`ioc-fanger`, MIT). The text as written is kept.
+1. Defanging is undone first, by a few strict rules: brackets count only when they touch the text on
+   both sides. The `ioc-fanger` library was tried and rejected: it turns `noon (at) the` into an
+   address and `f(.)` into `f.`. The text as written is kept.
 2. A hash counts only in readable text or a file. One inside a URL, an HTML attribute, CSS or a
    message ID is rejected with that reason.
 3. An IP must parse with `ipaddress` and be public. A dotted number after "version", "build",

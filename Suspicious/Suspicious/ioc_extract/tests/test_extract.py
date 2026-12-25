@@ -1,0 +1,228 @@
+import io
+import time
+import zipfile
+from email.message import EmailMessage
+
+from django.test import SimpleTestCase
+
+from ioc_extract.extract import MAX_VALUES, extract
+
+MD5 = "9e107d9d372bb6826bd81d3542a419d6"
+SHA1 = "2fd4e1c67a2d28fced849ee1bb76e7391b93eb12"
+SHA256 = "d7a8fbb307d7809469ca9abcb0082e4f8d5651e46d3cdb762d02d0bf37c9e592"
+
+
+def mail(body="hello", *, html=False, headers=None, attachments=()):
+    msg = EmailMessage()
+    for name, value in (headers or {}).items():
+        msg[name] = value
+    msg.set_content(body, subtype="html" if html else "plain")
+    for data, main, sub, name in attachments:
+        msg.add_attachment(data, maintype=main, subtype=sub, filename=name)
+    return msg.as_bytes()
+
+
+def found(raw, **options):
+    return extract(raw, **options).findings
+
+
+def analyzed(raw, **options):
+    return {(f.kind, f.value) for f in found(raw, **options) if f.decision == "analyze"}
+
+
+def url(address, domain):
+    return {("url", address), ("domain", domain)}
+
+
+E = "evil-bank.com"
+# name, body ("html:" for an HTML mail), what an analyst wants analyzed
+CASES = [
+    ("plain url", f"Go to https://login.{E}/verify now", url(f"https://login.{E}/verify", E)),
+    ("trailing period", f"See https://{E}/a.", url(f"https://{E}/a", E)),
+    ("in parentheses", f"(see https://{E}/a) today", url(f"https://{E}/a", E)),
+    ("in square brackets", f"[https://{E}/a]", url(f"https://{E}/a", E)),
+    ("own parentheses", "https://en.wikipedia.org/wiki/Foo_(bar)",
+     url("https://en.wikipedia.org/wiki/Foo_(bar)", "wikipedia.org")),
+    ("markdown link", f"[click](https://{E}/md)", url(f"https://{E}/md", E)),
+    ("followed by comma", f"https://{E}/a, then", url(f"https://{E}/a", E)),
+    ("www without scheme", f"visit www.{E}/x", url(f"http://www.{E}/x", E)),
+    ("bare domain", f"Our partner {E} asked", {("domain", E)}),
+    ("punycode url", "https://xn--pypal-4ve.com/s", url("https://xn--pypal-4ve.com/s", "xn--pypal-4ve.com")),
+    ("unicode domain url", "https://pаypal.com/s", url("https://pаypal.com/s", "pаypal.com")),
+    ("ip url", "http://203.0.114.9/p.exe", {("url", "http://203.0.114.9/p.exe"), ("ipv4", "203.0.114.9")}),
+    ("ipv6 url", "http://[2606:4700::1111]/x", {("url", "http://[2606:4700::1111]/x"), ("ipv6", "2606:4700::1111")}),
+    ("defang hxxp", "hxxps://evil-bank[.]com/login", url(f"https://{E}/login", E)),
+    ("defang (.)", "http://evil-bank(.)com/x", url(f"http://{E}/x", E)),
+    ("defang [://]", f"https[://]{E}/x", url(f"https://{E}/x", E)),
+    ("defang domain", "C2: evil-bank[.]com", {("domain", E)}),
+    ("defang ip", "beacon to 45.77.12[.]9", {("ipv4", "45.77.12.9")}),
+    ("defang mail", "from boss[at]evil-bank[.]com", {("email", f"boss@{E}")}),
+    ("plain ipv4", "Connection from 45.77.12.9 refused", {("ipv4", "45.77.12.9")}),
+    ("ipv4 with port", "C2 at 45.77.12.9:8443.", {("ipv4", "45.77.12.9")}),
+    ("private ip", "gateway 192.168.1.1", set()),
+    ("version string", "Update to version 6.1.7601.17514 today", set()),
+    ("version 4 parts", "Office build 16.0.5.2", set()),
+    ("impossible ip", "ref 999.300.1.2", set()),
+    ("section number", "See section 2.4.1.3 of the policy", set()),
+    ("plain ipv6", "source 2606:4700:4700::1111 seen", {("ipv6", "2606:4700:4700::1111")}),
+    ("md5", f"File hash: {MD5}", {("md5", MD5)}),
+    ("sha1", f"SHA1 {SHA1}", {("sha1", SHA1)}),
+    ("sha256", f"sha256={SHA256}", {("sha256", SHA256)}),
+    ("sha512 recorded only", f"sha512 {SHA256 * 2}", set()),
+    ("uppercase sha256", SHA256.upper(), {("sha256", SHA256)}),
+    ("hash in url path", f"https://cdn.{E}/i/{MD5}/l.png", url(f"https://cdn.{E}/i/{MD5}/l.png", E)),
+    ("token in url query", f"https://{E}/t?uid={MD5}&s={SHA1}", url(f"https://{E}/t?uid={MD5}&s={SHA1}", E)),
+    ("html tracking pixel", f'html:<p>Hi</p><img src="https://t.shop.com/o/{MD5}.gif">',
+     url(f"https://t.shop.com/o/{MD5}.gif", "shop.com")),
+    ("html link with token", f'html:<a href="https://shop.com/c?k={MD5}">offer</a>',
+     url(f"https://shop.com/c?k={MD5}", "shop.com")),
+    ("html class hash", f'html:<div class="c-{MD5}" id="x{SHA1}">hi</div>', set()),
+    ("html css hex", f'html:<style>.a_{MD5} {{color:red}}</style><p>hi</p>', set()),
+    ("message id quoted", f"Message-ID: <{MD5}@mail.shop.com>", set()),
+    ("mail address", f"write to help@{E}", {("email", f"help@{E}")}),
+    ("image at 2x", "asset logo@2x.png attached", set()),
+    ("file names", "Please open invoice.zip and report.pdf", set()),
+    ("cid image", 'html:<img src="cid:image001.png@01DB.1234"><p>hi</p>', set()),
+    ("mailto link", f'html:<a href="mailto:ceo@{E}">mail</a>', {("email", f"ceo@{E}")}),
+    ("data uri", 'html:<a href="data:text/html;base64,PGI+aGk8L2I+">x</a>', set()),
+    ("anchor and relative", 'html:<a href="#top">top</a><a href="/terms">t</a>', set()),
+    ("tel link", 'html:<a href="tel:+33123456789">call</a>', set()),
+    ("javascript link", 'html:<a href="javascript:void(0)">x</a>', set()),
+    ("two urls glued", f"https://{E}/a<https://{E}/b>",
+     {("url", f"https://{E}/a"), ("url", f"https://{E}/b"), ("domain", E)}),
+    ("sentence without a space", "That is the end.It works", set()),
+    ("code and time", "std::vector at 12:34:56 on aa:bb:cc:dd:ee:ff", set()),
+    ("prose at and dot", "meet me at noon (at) the dot, call f(.) then x[at] home", set()),
+]
+
+
+class CaseTests(SimpleTestCase):
+    def test_what_is_analyzed(self):
+        for name, body, want in CASES:
+            with self.subTest(name):
+                raw = mail(body.removeprefix("html:"), html=body.startswith("html:"))
+                self.assertEqual(analyzed(raw), want)
+
+    def test_a_safelinks_target_is_analyzed(self):
+        raw = mail("https://eur01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fevil-bank.com%2Fp&data=05")
+        self.assertIn(("url", f"https://{E}/p"), analyzed(raw))
+
+
+class PlaceTests(SimpleTestCase):
+    X = "https://probe.evil-bank.com/x"
+
+    def places(self, raw, **options):
+        return {f.place for f in found(raw, **options) if f.value == self.X and f.kind == "url"}
+
+    def test_html_places(self):
+        X = self.X
+        for place, body in (
+            ("link", f'<a href="{X}">x</a>'), ("link", f'<map><area href="{X}"></map>'),
+            ("html", f"<p>go to {X}</p>"), ("form", f'<form action="{X}"><input></form>'),
+            ("refresh", f'<meta http-equiv="refresh" content="0;url={X}">'), ("frame", f'<iframe src="{X}"></iframe>'),
+            ("image", f'<img src="{X}">'), ("css", f'<div style="background:url({X})">x</div>'),
+            ("css", f"<style>b {{background: url('{X}')}}</style>"),
+        ):
+            with self.subTest(body):
+                self.assertEqual(self.places(mail(body, html=True)), {place})
+
+    def test_subject_calendar_and_qr(self):
+        self.assertEqual(self.places(mail(headers={"Subject": f"see {self.X}"})), {"subject"})
+        ics = f"BEGIN:VCALENDAR\nBEGIN:VEVENT\nLOCATION:{self.X}\nEND:VEVENT\nEND:VCALENDAR\n".encode()
+        self.assertEqual(self.places(mail(attachments=[(ics, "text", "calendar", "i.ics")])), {"calendar"})
+        self.assertEqual(self.places(mail(), qr_texts=[self.X]), {"qr"})
+
+    def test_attachments_by_content(self):
+        link = f'<a href="{self.X}">x</a>'.encode()
+        svg = f'<svg xmlns="http://www.w3.org/2000/svg"><a href="{self.X}"/></svg>'.encode()
+        zipped = io.BytesIO()
+        with zipfile.ZipFile(zipped, "w") as archive:
+            archive.writestr("inner.txt", self.X)
+        for part in ((link, "text", "html", "a.html"), (link, "application", "octet-stream", "a.html"),
+                     (svg, "image", "svg+xml", "a.svg"), (self.X.encode(), "text", "plain", "a.txt"),
+                     (zipped.getvalue(), "application", "zip", "a.zip")):
+            with self.subTest(part[3] + part[2]):
+                findings = found(mail(attachments=[part]))
+                self.assertTrue([f for f in findings if f.value == self.X and f.place in ("attachment", "link")])
+                self.assertIn(("filename", part[3]), {(f.kind, f.value) for f in findings})
+        self.assertIn("inner.txt", {f.value for f in found(mail(attachments=[(zipped.getvalue(), "application", "zip", "a.zip")]))})
+
+    def test_headers(self):
+        raw = mail(headers={
+            "From": '"Bank Support" <a@sender-bad.com>', "Reply-To": "x@reply-bad.com", "Return-Path": "<y@bounce-bad.com>",
+            "Received": "from mx.bad.net (mx.bad.net [45.77.12.9]) by mx.corp.com with ESMTP id 1;",
+            "X-Originating-IP": "[45.77.12.10]", "User-Agent": "Mailer 1.0", "Message-ID": "<abc@bad.net>",
+            "To": "victim@corp.com", "Subject": "Urgent",
+        })
+        got = {(f.kind, f.value, f.place, f.decision) for f in found(raw)}
+        self.assertLessEqual({
+            ("email", "a@sender-bad.com", "from", "analyze"), ("domain", "sender-bad.com", "from", "analyze"),
+            ("domain", "reply-bad.com", "reply-to", "analyze"), ("domain", "bounce-bad.com", "return-path", "analyze"),
+            ("ipv4", "45.77.12.9", "received", "record"), ("ipv4", "45.77.12.10", "x-originating-ip", "record"),
+            ("display_name", "Bank Support", "from", "record"), ("user_agent", "Mailer 1.0", "user-agent", "record"),
+            ("message_id", "<abc@bad.net>", "message-id", "record"), ("subject", "Urgent", "subject", "record"),
+        }, got)
+        self.assertNotIn("victim@corp.com", {value for _, value, _, _ in got})  # recipients are not indicators
+
+
+class RuleTests(SimpleTestCase):
+    def one(self, raw, kind, value, **options):
+        return [f for f in found(raw, **options) if (f.kind, f.value) == (kind, value)]
+
+    def test_a_rejected_value_is_kept_with_its_reason(self):
+        for body, kind, value, reason in (
+            (f"https://{E}/i/{MD5}", "md5", MD5, "inside a URL"),
+            ("gateway 192.168.1.1", "ipv4", "192.168.1.1", "not a public address"),
+            ("build 16.0.5.2", "ipv4", "16.0.5.2", "version or section number"),
+        ):
+            with self.subTest(body):
+                (finding,) = self.one(mail(body), kind, value)
+                self.assertEqual((finding.decision, finding.reason), ("rejected", reason))
+        (finding,) = self.one(mail(f'<p class="c{MD5} {MD5}">x</p>', html=True), "md5", MD5)
+        self.assertEqual(finding.reason, "in HTML markup")
+
+    def test_what_was_written_is_kept(self):
+        (finding,) = self.one(mail("see hxxps://evil-bank[.]com/a"), "url", f"https://{E}/a")
+        self.assertEqual(finding.raw, "hxxps://evil-bank[.]com/a")
+
+    def test_recorded_only_kinds(self):
+        body = (f"host login.{E} CVE-2026-12345 call +33 1 23 45 67 89 pay GB82 WEST 1234 5698 7654 32 "
+                f"send 1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2 or 0x52908400098527886E0F7030069857D2E4169EE7 "
+                f"ssdeep 96:s4Ud1Lj96aoNHqSnGx+NlqzGDI:s4EBp96aoFSzqzy open invoice.zip")
+        got = {(f.kind, f.value) for f in found(mail(body)) if f.decision == "record"}
+        self.assertLessEqual({
+            ("hostname", f"login.{E}"), ("cve", "CVE-2026-12345"), ("phone", "+33123456789"),
+            ("iban", "GB82WEST12345698765432"), ("wallet", "1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2"),
+            ("wallet", "0x52908400098527886E0F7030069857D2E4169EE7"),
+            ("ssdeep", "96:s4Ud1Lj96aoNHqSnGx+NlqzGDI:s4EBp96aoFSzqzy"), ("filename", "invoice.zip"),
+        }, got)
+
+    def test_a_wrong_checksum_is_not_an_iban_or_a_wallet(self):
+        kinds = {f.kind for f in found(mail("GB00 WEST 1234 5698 7654 32 and 1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN3"))}
+        self.assertFalse({"iban", "wallet"} & kinds)
+
+    def test_allow_listed_and_own_domains_are_recorded_not_analyzed(self):
+        raw = mail(f"https://{E}/a and https://intranet.corp.com/b")
+        options = {"own_domains": ["corp.com"], "allowed": lambda kind, value: (kind, value) == ("domain", E)}
+        self.assertEqual(analyzed(raw, **options), {("url", f"https://{E}/a")})
+        reasons = {(f.kind, f.value): f.reason for f in found(raw, **options)}
+        self.assertEqual(reasons["domain", E], "allow-listed")
+        self.assertEqual(reasons["url", "https://intranet.corp.com/b"], "own domain")
+
+    def test_the_cap_keeps_the_analyzed_values_first(self):
+        body = " ".join(f"192.168.{n // 250}.{n % 250 + 1}" for n in range(MAX_VALUES + 5)) + f" https://{E}/z"
+        result = extract(mail(body))
+        self.assertIn(f"https://{E}/z", {f.value for f in result.findings})
+        self.assertEqual(len({(f.kind, f.value) for f in result.findings}), MAX_VALUES)
+        self.assertEqual(result.dropped, 7)
+
+    def test_hostile_text_stays_fast(self):
+        began = time.monotonic()
+        for body in ("a" * 300_000, "a." * 150_000, "a@" * 100_000, "1:" * 150_000, "http://" * 40_000,
+                     "+1 " * 100_000, "[" * 200_000):
+            extract(mail(body))
+        self.assertLess(time.monotonic() - began, 20)
+
+    def test_garbage_gives_nothing(self):
+        for raw in (b"", b"\x00\xff" * 100, b"Content-Type: multipart/mixed; boundary=x\n\n--x"):
+            extract(raw)
