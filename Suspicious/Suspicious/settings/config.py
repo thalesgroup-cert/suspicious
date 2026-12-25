@@ -73,7 +73,7 @@ def get_config(key: str, default: Any = None) -> Any:
     cache_key = _CACHE_PREFIX + key
     cached = cache.get(cache_key, _CACHE_NOT_SET)
     if cached is not _CACHE_NOT_SET:
-        return None if cached == _SENTINEL_MISS else cached
+        return default if cached == _SENTINEL_MISS else cached
 
     from settings.models import RuntimeConfig
 

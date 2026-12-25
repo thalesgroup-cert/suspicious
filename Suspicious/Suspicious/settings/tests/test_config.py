@@ -24,6 +24,11 @@ class GetConfigTest(TestCase):
         with mock.patch.object(cfg, "settings_get", return_value=None):
             self.assertEqual(cfg.get_config("nope", default="D"), "D")
 
+    def test_a_cached_miss_still_answers_with_the_callers_default(self):
+        cache.clear()
+        self.assertEqual(cfg.get_config("never.set", default=180), 180)
+        self.assertEqual(cfg.get_config("never.set", default=180), 180)
+
     def test_cache_hit_avoids_db(self):
         RuntimeConfig.objects.create(key="k", value="v1")
         self.assertEqual(cfg.get_config("k"), "v1")
