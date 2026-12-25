@@ -5,15 +5,22 @@ Design: docs/specs/2026-12-25-ioc-extraction-design.md
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import ipaddress
 import logging
 import re
+import socket
+import time
+from bisect import bisect_right
+from collections import deque
 from dataclasses import dataclass
-from email import message_from_bytes, policy
-from email.utils import getaddresses
+from email import message_from_bytes
+from email.header import decode_header, make_header
+from email.parser import BytesHeaderParser
+from functools import lru_cache
 from html.parser import HTMLParser
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urljoin, urlsplit
 
 from common.calendar_text import parse_ics
 from common.visible_text import html_to_visible
@@ -25,7 +32,10 @@ logger = logging.getLogger(__name__)
 
 VERSION = 1
 MAX_VALUES = 500  # per mail
-MAX_PART = 1024 * 1024  # characters of one part that are read
+MAX_CHARS = 4 * 1024 * 1024  # read per mail, all parts together
+MAX_SECONDS = 10  # per mail
+MAX_HEADER = 8000  # characters of one header
+MAX_ADDRESSES = 20  # of one sender header
 MAX_URL = 4096
 ANALYZE, RECORD, REJECTED = "analyze", "record", "rejected"
 _RANK = {ANALYZE: 0, RECORD: 1, REJECTED: 2}
@@ -35,6 +45,13 @@ _HASH_KINDS = {32: "md5", 40: "sha1", 64: "sha256", 128: "sha512"}
 _FILE_EXT = frozenset(
     "zip mov sh py md exe dll scr bat ps1 vbs js hta lnk iso img rar 7z pdf doc docx docm xls xlsx xlsm ppt pptx "
     "png jpg jpeg gif svg bmp webp html htm txt csv eml msg ics".split())
+
+_IMAGE_EXT = frozenset("png jpg jpeg gif svg bmp webp".split())
+_PLACE_ORDER = {p: n for n, p in enumerate(("link", "form", "refresh", "frame", "from", "reply-to", "return-path",
+                                            "sender", "subject", "qr", "calendar", "html", "image", "css",
+                                            "attachment", "text"))}
+_INVISIBLE = re.compile("[\u00ad\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]")
+_EDGE = "".join(map(chr, range(33)))  # what a browser drops around an address
 
 # Defanging. Every rule needs text touching on both sides, so prose like "noon (at) the" or "f(.)" stays.
 _DEFANG = [(re.compile(rx, re.IGNORECASE), to) for rx, to in (
@@ -46,8 +63,11 @@ _DEFANG = [(re.compile(rx, re.IGNORECASE), to) for rx, to in (
     (r"(?<=[\w-])(?:\[@\]|\[at\]|\(at\))(?=[\w-])", "@"),
 )]
 
-_MESSAGE_ID = re.compile(r"\b(?:message-id|in-reply-to|references)\s*:\s*(<[^<>\s]{1,300}>)", re.IGNORECASE)
-_URL = re.compile(r"(?<![\w.])(?:https?://|www\.)[^\s<>\"'`]+", re.IGNORECASE)
+_MESSAGE_ID = re.compile(r"\b(?:message-id|in-reply-to|references)\s*:\s*(<[^<>\s@/]{1,200}@[^<>\s@/]{1,200}>)",
+                         re.IGNORECASE)
+# may follow Chinese text or "_" directly; typographic punctuation ends it
+_URL = re.compile(r"(?<![A-Za-z0-9.])(?:https?://|www\.)[^\s<>\"'`“”‘’«»，。、；：！？（）《》「」『』【】–—…]+", re.IGNORECASE)
+_URL_GLUE = re.compile(r"\]\(|[,;|](?=https?://)", re.IGNORECASE)  # "[url](url)", "url,url"
 _EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]{1,64}@(?:[\w-]{1,63}\.){1,8}(?:xn--[\w-]{2,59}|[^\W\d_]{2,24})(?![\w-])")
 _DOMAIN = re.compile(r"(?<![\w@./\\-])(?:[\w-]{1,63}\.){1,10}(?:xn--[\w-]{2,59}|[^\W\d_]{2,24})(?![\w-])")
 _SSDEEP = re.compile(r"(?<![\w/+:])\d{1,10}:[A-Za-z0-9/+]{6,64}:[A-Za-z0-9/+]{6,64}(?![\w/+:])")
@@ -62,7 +82,8 @@ _HASH = re.compile(r"(?<!\w)(?:[0-9a-fA-F]{128}|[0-9a-fA-F]{64}|[0-9a-fA-F]{40}|
 # inside markup and URLs a hex run may touch letters ("c-<hex>", "x<hex>")
 _HASH_ANYWHERE = re.compile(r"(?<![0-9a-fA-F])(?:[0-9a-fA-F]{128}|[0-9a-fA-F]{64}|[0-9a-fA-F]{40}|[0-9a-fA-F]{32})(?![0-9a-fA-F])")
 _CSS_URL = re.compile(r"url\(\s*['\"]?([^'\")\s]{1,4096})", re.IGNORECASE)
-_REFRESH_URL = re.compile(r"url\s*=\s*['\"]?([^'\"\s]+)", re.IGNORECASE)
+_REFRESH_URL = re.compile(r"^\s*[\d.]*\s*[;,]\s*(?:url\s*=\s*)?['\"]?([^'\"]+)", re.IGNORECASE)
+_NUMERIC_HOST = re.compile(r"(?:(?:0x[0-9a-f]+|\d+)\.){0,3}(?:0x[0-9a-f]+|\d+)\.?")
 _MARKUP_HEAD = re.compile(rb"<(?:!doctype html|html|head|body|a\s|script|svg|form|meta|iframe)", re.IGNORECASE)
 
 
@@ -80,6 +101,12 @@ class Finding:
 class Result:
     findings: list[Finding]
     dropped: int = 0
+    truncated: bool = False  # part of the mail was not read
+
+
+@lru_cache(maxsize=4096)
+def _registered(name: str) -> str:
+    return tldcache(name).registered_domain
 
 
 def _defang(token: str) -> str:
@@ -92,27 +119,31 @@ class _Text:
     """A text with defanging undone, which still knows how each changed word was written."""
 
     def __init__(self, text: str):
-        parts, self.written, at = re.split(r"(\s+)", text[:MAX_PART]), [], 0
+        parts = re.split(r"(\s+)", _INVISIBLE.sub("", text))
+        self.starts, self.written, at = [], [], 0
         for i, part in enumerate(parts):
             clean = _defang(part)
             if clean != part:
-                self.written.append((at, at + len(clean), part))
+                self.starts.append(at)
+                self.written.append((at + len(clean), part))
                 parts[i] = clean
             at += len(clean)
         self.text = "".join(parts)
 
     def raw(self, start: int, end: int) -> str:
-        for first, last, original in self.written:
-            if first <= start < last:
-                return original
+        i = bisect_right(self.starts, start) - 1
+        if i >= 0 and start < self.written[i][0]:
+            return self.written[i][1]
         return self.text[start:end]
 
-    def take(self, rx: re.Pattern):
-        """Yield the matches and blank them, so a later pattern does not read them again."""
+    def take(self, rx: re.Pattern, handle, late):
+        """Hand over the matches and blank those not refused, so a later pattern does not read them again."""
         spans = []
         for match in rx.finditer(self.text):
-            spans.append(match.span())
-            yield match
+            if late():
+                break
+            if handle(match.group(), self.raw(*match.span()), match) is not False:
+                spans.append(match.span())
         if spans:
             pieces, at = [], 0
             for start, end in spans:
@@ -121,13 +152,42 @@ class _Text:
             self.text = "".join(pieces) + self.text[at:]
 
 
+def _header(value) -> str:
+    """One header as text: capped, unfolded, encoded words read."""
+    value = str(value)[:MAX_HEADER].encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+    value = re.sub(r"[\r\n]+", "", value)
+    if "=?" in value:
+        try:
+            return str(make_header(decode_header(value)))
+        except Exception as exc:  # noqa: BLE001  # a broken encoded word stays as written
+            logger.warning("header not decoded (%s)", type(exc).__name__)
+    return value
+
+
+def _link(value: str, base: str) -> str:
+    """A link target as a browser would open it."""
+    target = _defang(re.sub(r"[\t\r\n]", "", value.strip(_EDGE)))
+    scheme, colon, rest = target.partition(":")
+    if colon and scheme.lower() in ("http", "https"):
+        head, mark, query = rest.partition("?")
+        return f"{scheme}://{head.replace(chr(92), '/').lstrip('/')}{mark}{query}"
+    if target.startswith(("//", chr(92) * 2)):
+        return "https://" + target[2:]
+    if base and target and not colon and not target.startswith("#"):
+        try:
+            return urljoin(base, target)
+        except ValueError:
+            return target
+    return target
+
+
 def _trim(address: str) -> str:
     """Cut the punctuation and the unmatched closing bracket a sentence leaves on a URL."""
     end = len(address)
     extra = {close: address.count(close) - address.count(opening) for opening, close in ("()", "[]", "{}")}
     while end:
         last = address[end - 1]
-        if last in ".,;:!?'":
+        if last in ".,;:!?'*":
             end -= 1
         elif extra.get(last, 0) > 0:
             extra[last] -= 1
@@ -159,6 +219,23 @@ class _Extractor:
         self.own = [d.lower() for d in own_domains if d]
         self.allowed = allowed
         self.found: dict[tuple[str, str, str], Finding] = {}
+        self.queue: deque = deque()  # (message or part, attached)
+        self.chars_left = MAX_CHARS
+        self.deadline = time.monotonic() + MAX_SECONDS
+        self.truncated = False
+
+    def late(self) -> bool:
+        if time.monotonic() <= self.deadline:
+            return False
+        self.truncated = True
+        return True
+
+    def take_chars(self, data):
+        """As much of ``data`` as this mail may still spend."""
+        kept = data[:max(self.chars_left, 0)]
+        self.chars_left -= len(kept)
+        self.truncated = self.truncated or len(kept) < len(data)
+        return kept
 
     # ── one value ─────────────────────────────────────────────────────────
 
@@ -171,17 +248,24 @@ class _Extractor:
                     "email": lambda: value.rsplit("@", 1)[-1]}.get(kind, lambda: "")().lower()
             if host and any(host == d or host.endswith("." + d) for d in self.own):
                 decision, reason = RECORD, "own domain"
-            elif self.allowed(kind, value):
+            elif self.is_allowed(kind, value):
                 decision, reason = RECORD, "allow-listed"
         key = (kind, value, place)
         kept = self.found.get(key)
         if kept is None or _RANK[decision] < _RANK[kept.decision]:
             self.found[key] = Finding(kind, value, place, raw[:2048], decision, reason)
 
+    def is_allowed(self, kind, value):
+        try:
+            return self.allowed(kind, value)
+        except Exception as exc:  # noqa: BLE001  # a failing allow list means "not listed"
+            logger.warning("allow list not read (%s)", type(exc).__name__)
+            return False
+
     def host(self, name, place, raw):
         """A host name: its registered domain is analyzed, the full name recorded."""
         name = name.lower().rstrip(".")
-        domain = tldcache(name).registered_domain
+        domain = _registered(name)
         if not domain:
             return False
         self.add("domain", domain, place, raw)
@@ -202,17 +286,27 @@ class _Extractor:
         return True
 
     def url(self, address, place, raw, unwrap=True):
-        address = _trim(address[:MAX_URL])
+        address = address[:MAX_URL]
         if address.lower().startswith("www."):
             address = "http://" + address
+        head, mark, query = address.partition("?")
+        address = _trim(head.replace("\\", "/") + mark + query)
         try:
             host = urlsplit(address).hostname
         except ValueError:
             return
         if not host:
             return
-        if not self.ip(host, place, raw) and not self.host(host, place, raw):
-            return
+        if not self.ip(host, place, raw):
+            numeric = ""
+            if _NUMERIC_HOST.fullmatch(host):  # 760024073, 0x2d.0x4d.0xc.0x9: a browser opens an address
+                try:
+                    numeric = socket.inet_ntoa(socket.inet_aton(host.rstrip(".")))
+                except OSError:
+                    pass
+            if not (numeric and self.ip(numeric, place, raw)) and not self.host(host, place, raw):
+                self.add("url", address, place, raw, RECORD, "unrecognised host")
+                return
         self.add("url", address, place, raw)
         for match in _HASH_ANYWHERE.finditer(address):
             value = match.group().lower()
@@ -221,197 +315,278 @@ class _Extractor:
             for target in unwrap_url(address):
                 self.url(target, place, raw, unwrap=False)
 
-    def email(self, address, place, raw, with_domain=False):
+    def email(self, address, place, raw, with_domain=False, in_text=False):
         address = address.lower()
         domain = address.rsplit("@", 1)[-1]
-        if domain.rsplit(".", 1)[-1] in _FILE_EXT:  # logo@2x.png
+        if in_text and domain.rsplit(".", 1)[-1] in _IMAGE_EXT:  # logo@2x.png
             self.add("filename", address, place, raw)
-        elif tldcache(domain).registered_domain:
+        elif _registered(domain):
             self.add("email", address, place, raw)
             if with_domain:
                 self.host(domain, place, raw)
 
     def phone(self, written, place, raw):
-        digits = re.sub(r"\D", "", written)
+        digits = re.sub(r"\D", "", written.replace("(0)", ""))
         if 8 <= len(digits) <= 15:
             self.add("phone", "+" + digits, place, raw)
 
     # ── text and markup ───────────────────────────────────────────────────
 
+    def urls(self, value, place, raw):
+        for piece in _URL_GLUE.split(value):
+            self.url(piece, place, raw)
+
     def text(self, content, place):
         text = _Text(content)
 
-        def taken(rx):
-            for match in text.take(rx):
-                yield match, match.group(), text.raw(*match.span())
-
-        for match, _, raw in taken(_MESSAGE_ID):
+        def message_id(_, raw, match):
             self.add("message_id", match.group(1), place, raw)
             for found in _HASH_ANYWHERE.finditer(match.group(1)):
                 value = found.group().lower()
                 self.add(_HASH_KINDS[len(value)], value, place, raw, REJECTED, "in a message ID")
-        for _, value, raw in taken(_URL):
-            self.url(value, place, raw)
-        for _, value, raw in taken(_EMAIL):
-            self.email(value, place, raw)
-        for _, value, raw in taken(_SSDEEP):
-            self.add("ssdeep", value, place, raw)
-        for _, value, raw in taken(_CVE):
-            self.add("cve", value.upper(), place, raw)
-        for _, value, raw in taken(_IBAN):
-            if _iban_ok(value.replace(" ", "")):
-                self.add("iban", value.replace(" ", ""), place, raw)
-        for _, value, raw in taken(_WALLET):
-            if value[0] not in "13" or _base58_ok(value):
-                self.add("wallet", value, place, raw)
-        for _, value, raw in taken(_PHONE):
-            self.phone(value, place, raw)
-        for _, value, raw in taken(_IPV6):
-            if len(value) > 2:
-                self.ip(value, place, raw)
-        for match, value, raw in taken(_IPV4):
+
+        def url(value, raw, match):
+            if match.string[match.start() - 1:match.start()] == "_":
+                value = value.rstrip("_")
+            self.urls(value, place, raw)
+
+        def iban(value, raw, _):
+            value = value.replace(" ", "")
+            if not _iban_ok(value):
+                return False
+            self.add("iban", value, place, raw)
+
+        def wallet(value, raw, _):
+            if value[0] in "13" and not _base58_ok(value):
+                return False
+            self.add("wallet", value, place, raw)
+
+        def ipv6(value, raw, _):
+            return len(value) > 2 and self.ip(value, place, raw)
+
+        def ipv4(value, raw, match):
             if _VERSION_BEFORE.search(match.string, max(0, match.start() - 12), match.start()):
                 self.add("ipv4", value, place, raw, REJECTED, "version or section number")
             else:
                 self.ip(value, place, raw)
-        for _, value, raw in taken(_HASH):
-            self.add(_HASH_KINDS[len(value)], value.lower(), place, raw)
-        for _, value, raw in taken(_DOMAIN):
+
+        def domain(value, raw, _):
             ending = value.rsplit(".", 1)[1]
             if ending.lower() in _FILE_EXT:
                 self.add("filename", value, place, raw)
             elif not (ending[0].isupper() and not value.isupper()):  # "the end.It works"
                 self.host(value, place, raw)
 
+        for rx, handle in (
+            (_MESSAGE_ID, message_id), (_URL, url),
+            (_EMAIL, lambda v, r, _: self.email(v, place, r, in_text=True)),
+            (_SSDEEP, lambda v, r, _: self.add("ssdeep", v, place, r)),
+            (_CVE, lambda v, r, _: self.add("cve", v.upper(), place, r)),
+            (_IBAN, iban), (_WALLET, wallet),
+            (_PHONE, lambda v, r, _: self.phone(v, place, r)),
+            (_IPV6, ipv6), (_IPV4, ipv4),
+            (_HASH, lambda v, r, _: self.add(_HASH_KINDS[len(v)], v.lower(), place, r)),
+            (_DOMAIN, domain),
+        ):
+            text.take(rx, handle, self.late)
+
     def markup(self, source, text_place):
         parser = _Markup()
         try:
-            parser.feed(source[:MAX_PART])
+            parser.feed(source)
             parser.close()
         except Exception as exc:  # noqa: BLE001  # hostile markup must not stop the rest
             logger.warning("markup not fully read (%s)", type(exc).__name__)
+        base = _link(parser.base, "")
         for place, value in parser.targets:
-            target = _defang(value.strip())
+            if self.late():
+                return
+            target = _link(value, base)
             lower = target.lower()
             if lower.startswith(("http://", "https://", "www.")):
                 self.url(target, place, value)
             elif lower.startswith("mailto:"):
-                self.email(target[7:].split("?")[0], place, value)
+                for address in unquote(target[7:].split("?")[0]).split(",")[:MAX_ADDRESSES]:
+                    if _EMAIL.fullmatch(address.strip()):
+                        self.email(address.strip(), place, value)
             elif lower.startswith("tel:"):
                 self.phone(target[4:], place, value)
+        # script is code, full of dotted names: only its addresses are read
+        for match in _URL.finditer("\n".join(parser.scripts)):
+            if self.late():
+                return
+            self.urls(match.group(), text_place, match.group())
         for value in parser.other:
             for match in _HASH_ANYWHERE.finditer(value):
                 found = match.group().lower()
                 self.add(_HASH_KINDS[len(found)], found, text_place, found, REJECTED, "in HTML markup")
-        self.text(html_to_visible(source[:MAX_PART]).visible, text_place)
+        self.text(html_to_visible(source).visible, text_place)
 
     # ── the mail ──────────────────────────────────────────────────────────
 
     def headers(self, message):
         def values(name):
-            try:
-                return [str(v) for v in message.get_all(name, [])]
-            except Exception as exc:  # noqa: BLE001  # a malformed header is skipped
-                logger.warning("header %s unreadable (%s)", name, type(exc).__name__)
-                return []
+            return [_header(value) for key, value in message.raw_items() if key.lower() == name][:MAX_ADDRESSES]
 
-        for subject in values("Subject"):
-            self.add("subject", subject.strip(), "subject", subject)
+        for subject in values("subject"):
+            self.add("subject", subject.strip()[:2048], "subject", subject)
             self.text(subject, "subject")
-        for name in ("From", "Reply-To", "Return-Path", "Sender"):
-            place = name.lower()
-            for display, address in getaddresses(values(name)):
-                if "@" in address:
-                    self.email(address, place, address, with_domain=True)
-                if display and name == "From":
-                    self.add("display_name", display.strip(), place, display)
-        for name in ("Received", "X-Originating-IP"):
+        for name in ("from", "reply-to", "return-path", "sender"):
+            for value in values(name):
+                self.sender(value, name)
+        for name in ("received", "x-originating-ip"):
             for line in values(name):
+                line = line.replace("IPv6:", " ")
                 for rx in (_IPV4, _IPV6):
                     for match in rx.finditer(line):
-                        try:
-                            public = ipaddress.ip_address(match.group()).is_global
-                        except ValueError:
-                            continue
-                        if public:  # recorded only: a real mail passes several, and they can be forged
-                            self.ip(match.group(), name.lower(), match.group(), RECORD)
-        for name in ("User-Agent", "X-Mailer"):
-            for agent in values(name):
-                self.add("user_agent", agent.strip(), "user-agent", agent)
-        for message_id in values("Message-ID"):
-            self.add("message_id", message_id.strip(), "message-id", message_id)
+                        if len(match.group()) > 2:  # recorded only: a mail passes several, and they can be forged
+                            self.ip(match.group(), name, match.group(), RECORD)
+        for agent in values("user-agent") + values("x-mailer"):
+            self.add("user_agent", agent.strip()[:2048], "user-agent", agent)
+        for message_id in values("message-id"):
+            self.add("message_id", message_id.strip()[:2048], "message-id", message_id)
+
+    def sender(self, value, place):
+        """Read by hand: the standard parsers lose the real address of a broken or spoofed header."""
+        for number, match in enumerate(_EMAIL.finditer(value)):
+            if number == MAX_ADDRESSES:
+                break
+            before = value[:match.start()]
+            bracketed = before.rfind("<") > before.rfind(">")
+            if not bracketed and re.compile(r"[^,<]*<").match(value, match.end()):
+                self.add("email", match.group().lower(), place, match.group(), RECORD, "in the sender name")
+            else:
+                self.email(match.group(), place, match.group(), with_domain=True)
+        display, angle, _ = value.partition("<")
+        if place == "from" and angle and display.strip(' "\''):
+            self.add("display_name", display.strip(' "\'')[:2048], place, display)
+
+    def eml(self, data):
+        """A mail inside the mail: its sender and subject count like the outer ones."""
+        message = message_from_bytes(self.take_chars(data))
+        self.headers(message)
+        self.queue.append((message, True))
+
+    def calendar(self, data):
+        invite = parse_ics(data)
+        for address in invite.urls:
+            self.url(address, "calendar", address)
+        for address in invite.emails:
+            self.email(address, "calendar", address)
+        unfolded = re.sub(r"\r?\n[ \t]", "", self.take_chars(data).decode("utf-8", errors="replace"))
+        written = [line.partition(":")[2] for line in unfolded.splitlines()
+                   if line.upper().startswith(("DESCRIPTION", "LOCATION", "SUMMARY", "COMMENT"))]
+        self.text(re.sub(r"\\[nN]|\\(?=[,;\\])", " ", "\n".join(written)), "calendar")
 
     def content(self, data, name, mime, charset, place, budget):
         """One part, or one member of an archive (``budget`` None: already unpacked)."""
-        lower = name.lower()
-        if archive_kind(data, lower) and mime != "text/calendar":
-            if budget is not None:
-                for member, inner in unpack(data, name, [], budget).files:
-                    self.add("filename", member, "attachment-name", member)
-                    self.content(inner, member, "", None, "attachment", None)
+        if self.late():
             return
-        if mime in ("text/calendar", "application/ics") or lower.endswith(".ics"):
-            invite = parse_ics(data)
-            for address in invite.urls:
-                self.url(address, "calendar", address)
-            for address in invite.emails:
-                self.email(address, "calendar", address)
+        lower = name.lower()
+        calendar = mime in ("text/calendar", "application/ics") or lower.endswith(".ics")
+        if calendar and b"BEGIN:VCALENDAR" in data[:4096].upper():
+            self.calendar(data)
+            return
+        if lower.endswith(".eml") and not mime.startswith("text/"):
+            self.eml(data)
             return
         is_markup = (mime in ("text/html", "image/svg+xml") or lower.endswith((".html", ".htm", ".xhtml", ".svg"))
                      or (not mime.startswith("text/") and _MARKUP_HEAD.search(data[:2048])))
-        if not is_markup and not mime.startswith(("text/", "message/")) and not lower.endswith((".txt", ".csv")):
+        if budget is not None and archive_kind(data, lower):
+            unpacked = unpack(data, name, [], budget)
+            for member in unpacked.unopened:
+                self.add("filename", member, "attachment-name", member)
+            for member, inner in unpacked.files:
+                self.add("filename", member, "attachment-name", member)
+                self.content(inner, member, "", None, "attachment", None)
+        # a text part is read whatever it also looks like: an archive mark must not hide it
+        if not (is_markup or mime.startswith(("text/", "message/")) or lower.endswith((".txt", ".csv"))):
             return
+        data = self.take_chars(data)
+        if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+            charset = "utf-16"
         try:
-            text = data[:MAX_PART].decode(charset or "utf-8", errors="replace")
-        except LookupError:
-            text = data[:MAX_PART].decode("utf-8", errors="replace")
+            text = data.decode(charset or "utf-8", errors="replace")
+        except (LookupError, ValueError):
+            text = data.decode("utf-8", errors="replace")
         if is_markup:
             self.markup(text, "html" if place == "text" else place)
         else:
             self.text(text, place)
 
-    def parts(self, message):
+    def part(self, part, attached, budget):
+        # the parameter parsers of the standard library are quadratic on a huge header
+        part._headers = [(key, value[:MAX_HEADER]) for key, value in part._headers]
+        mime = part.get_content_type()
+        if part.is_multipart():
+            children = part.get_payload()
+            if mime == "message/rfc822":
+                if str(part.get("content-transfer-encoding", "")).strip().lower() == "base64":
+                    encoded = str(children[0].get_payload()).encode("ascii", "ignore")
+                    self.eml(base64.b64decode(encoded))
+                    return
+                attached = True
+                for child in children:
+                    self.headers(child)
+            self.queue.extend((child, attached) for child in children)
+            return
+        name = _header(part.get_filename() or "")
+        if name:
+            self.add("filename", name, "attachment-name", name)
+        attached = attached or bool(name) or part.get_content_disposition() == "attachment"
+        self.content(part.get_payload(decode=True) or b"", name, mime, part.get_content_charset(),
+                     "attachment" if attached else "text", budget)
+
+    def mail(self, raw_mail):
+        try:
+            message = message_from_bytes(raw_mail)
+        except Exception as exc:  # noqa: BLE001  # nesting too deep to parse: headers and the bytes as text
+            logger.warning("mail not parsed (%s)", type(exc).__name__)
+            self.headers(BytesHeaderParser().parsebytes(raw_mail))
+            self.text(self.take_chars(raw_mail).decode("utf-8", errors="replace"), "text")
+            return
+        self.headers(message)
         budget = Budget()
-        for part in message.walk():
-            if part.is_multipart():
-                continue
+        self.queue.append((message, False))
+        while self.queue and not self.late():
+            part, attached = self.queue.popleft()
             try:
-                name = part.get_filename() or ""
-                data = part.get_payload(decode=True) or b""
-                attached = bool(name) or part.get_content_disposition() == "attachment"
-                if name:
-                    self.add("filename", name, "attachment-name", name)
-                self.content(data, name, part.get_content_type(), part.get_content_charset(),
-                             "attachment" if attached else "text", budget)
+                self.part(part, attached, budget)
             except Exception as exc:  # noqa: BLE001  # one broken part must not lose the others
                 logger.warning("mail part not read (%s)", type(exc).__name__)
 
 
 class _Markup(HTMLParser):
-    """The addresses markup points at, by kind of place, and every other attribute and style text."""
+    """The addresses markup points at, by kind of place, script text, and every other attribute and style text."""
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.targets: list[tuple[str, str]] = []
+        self.scripts: list[str] = []
         self.other: list[str] = []
-        self._style = False
+        self.base = ""
+        self._inside = ""
 
     def handle_starttag(self, tag, attrs):
-        self._style = tag == "style"
-        values = {name: value or "" for name, value in attrs}
-        places = {}
+        self._inside = tag
+        values = {}
+        for name, value in attrs:
+            values.setdefault(name, value or "")  # a browser takes the first of two
+        places = {"background": "image"}
         if tag in ("a", "area"):
-            places = {"href": "link", "xlink:href": "link"}
+            places.update({"href": "link", "xlink:href": "link"})
+        elif tag == "base":
+            self.base = self.base or values.get("href", "")
         elif tag == "form":
-            places = {"action": "form"}
+            places["action"] = "form"
         elif tag in ("button", "input"):
-            places = {"formaction": "form"}
-        elif tag in ("iframe", "frame"):
-            places = {"src": "frame"}
-        elif tag == "img":
-            places = {"src": "image"}
-        elif tag == "image":  # SVG
-            places = {"href": "image", "xlink:href": "image"}
+            places.update({"formaction": "form", "src": "image"})
+        elif tag in ("iframe", "frame", "embed"):
+            places["src"] = "frame"
+        elif tag == "object":
+            places["data"] = "frame"
+        elif tag in ("img", "image"):  # image: SVG
+            places.update({"src": "image", "href": "image", "xlink:href": "image"})
         refresh = tag == "meta" and values.get("http-equiv", "").lower() == "refresh"
         for name, value in values.items():
             if name in places:
@@ -428,11 +603,13 @@ class _Markup(HTMLParser):
             self.other.append(value)
 
     def handle_endtag(self, tag):
-        if tag == "style":
-            self._style = False
+        if tag == self._inside:
+            self._inside = ""
 
     def handle_data(self, data):
-        if self._style:
+        if self._inside == "script":
+            self.scripts.append(data)
+        elif self._inside == "style":
             self.targets += [("css", found) for found in _CSS_URL.findall(data)]
             self.other.append(_CSS_URL.sub(" ", data))
 
@@ -441,18 +618,26 @@ def extract(raw_mail: bytes, *, own_domains=(), allowed=lambda kind, value: Fals
     """``allowed(kind, value)``: True for a value the caller's allow lists name."""
     extractor = _Extractor(own_domains, allowed)
     try:
-        message = message_from_bytes(raw_mail, policy=policy.default)
-        extractor.headers(message)
-        extractor.parts(message)
+        extractor.mail(raw_mail)
     except Exception as exc:  # noqa: BLE001  # hostile input gives what was read so far
         logger.warning("mail not fully read (%s)", type(exc).__name__)
     for text in qr_texts:
-        extractor.text(text, "qr")
+        try:
+            extractor.text(text, "qr")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("QR text not read (%s)", type(exc).__name__)
 
-    findings = sorted(extractor.found.values(), key=lambda f: _RANK[f.decision])
+    # analyzed values first; within that the places take turns, so one flooded place cannot push out the others
+    turns: dict[tuple[str, str], int] = {}
+    ranked = []
+    for finding in extractor.found.values():
+        group = (finding.decision, finding.place)
+        turns[group] = turns.get(group, -1) + 1
+        ranked.append(((_RANK[finding.decision], turns[group], _PLACE_ORDER.get(finding.place, 99)), finding))
+    findings = [finding for _, finding in sorted(ranked, key=lambda pair: pair[0])]
     values = list(dict.fromkeys((f.kind, f.value) for f in findings))
     kept = set(values[:MAX_VALUES])
     dropped = len(values) - len(kept)
     if dropped:
         logger.warning("%d values over the limit of %d were dropped", dropped, MAX_VALUES)
-    return Result([f for f in findings if (f.kind, f.value) in kept], dropped)
+    return Result([f for f in findings if (f.kind, f.value) in kept], dropped, extractor.truncated)

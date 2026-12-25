@@ -1,5 +1,8 @@
 import io
+import base64
+import io
 import time
+import zipfile
 import zipfile
 from email.message import EmailMessage
 
@@ -226,3 +229,171 @@ class RuleTests(SimpleTestCase):
     def test_garbage_gives_nothing(self):
         for raw in (b"", b"\x00\xff" * 100, b"Content-Type: multipart/mixed; boundary=x\n\n--x"):
             extract(raw)
+
+
+U = f"https://{E}/x"
+A = f'<a href="{U}">c</a>'
+
+
+def raw_mail(body, content_type="text/plain; charset=utf-8", headers=""):
+    body = body if isinstance(body, bytes) else body.encode()
+    return f"{headers}Content-Type: {content_type}\n\n".encode() + body
+
+
+def values(raw, decision="analyze", **options):
+    return {f.value for f in found(raw, **options) if f.decision == decision}
+
+
+class HostileMailTests(SimpleTestCase):
+    """One test per finding of the branch review."""
+
+    def test_an_archive_look_alike_does_not_hide_a_text_body(self):
+        empty_zip = b"PK\x05\x06" + bytes(18)
+        for body, content_type in ((b"MSCF " + A.encode(), "text/html"), (f"BZh hello {U}", "text/plain"),
+                                   ("x" * 257 + "ustar " + U, "text/plain"), (A.encode() + empty_zip, "text/html"),
+                                   (A, 'text/html; name="a.iso"'), (U, 'text/plain; name="a.zip"'),
+                                   (A, 'text/html; name="a.ics"')):
+            with self.subTest(content_type, body=body[:10]):
+                self.assertIn(U, values(raw_mail(body, content_type)))
+
+    def test_the_real_sender_is_found_behind_a_broken_or_spoofed_from(self):
+        for header in ("support@example.com <x@evil-bank.com>", "[Bank] <x@evil-bank.com>",
+                       "Bank (Support <x@evil-bank.com>", "x@evil-bank.com, a@["):
+            with self.subTest(header):
+                self.assertLessEqual({"x@evil-bank.com", E}, values(raw_mail("hi", headers=f"From: {header}\n")))
+        spoof = raw_mail("hi", headers="From: support@example.com <x@evil-bank.com>\n")
+        self.assertNotIn("support@example.com", values(spoof))
+        self.assertIn("support@example.com", values(spoof, "record"))
+
+    def test_deep_nesting_still_gives_the_headers_and_links(self):
+        parts = "".join(f"--b{i}\nContent-Type: multipart/mixed; boundary=b{i + 1}\n\n" for i in range(1500))
+        raw = (f"From: x@sender-bad.com\nContent-Type: multipart/mixed; boundary=b0\n\n--b0\n\n{U}\n{parts}").encode()
+        self.assertLessEqual({U, "x@sender-bad.com"}, values(raw))
+
+    def test_any_charset_name_is_survived(self):
+        for charset in ("idna", "undefined", '"a\x00b"', "nope"):
+            with self.subTest(charset):
+                self.assertIn(U, values(raw_mail(A, f"text/html; charset={charset}")))
+
+    def test_padding_does_not_hide_a_link(self):
+        self.assertIn(U, values(raw_mail("<!--" + "x" * 1_200_000 + "-->" + A, "text/html")))
+
+    def test_a_cut_mail_says_so(self):
+        result = extract(raw_mail("x " * 3_000_000 + U))
+        self.assertTrue(result.truncated)
+
+    def test_one_flooded_place_does_not_push_out_the_others(self):
+        plain = " ".join(f"https://n{n}.example.com/" for n in range(MAX_VALUES))
+        raw = (f"Content-Type: multipart/alternative; boundary=b\n\n--b\nContent-Type: text/plain\n\n{plain}\n"
+               f"--b\nContent-Type: text/html\n\n{A}\n--b--\n").encode()
+        self.assertIn(U, values(raw))
+        crowd = ", ".join(f"a{n}@n{n}.example.com" for n in range(400))
+        self.assertIn(U, values(raw_mail(A, "text/html", headers=f"From: {crowd}\n")))
+
+    def test_links_are_read_as_a_browser_reads_them(self):
+        for markup, url in (
+            (f'<a href="{U}" href="https://example.com/">c</a>', U),
+            (f'<a href="https://{E}\\@example.com/x">c</a>', f"https://{E}/@example.com/x"),
+            (f'<a href="ht\ntps://{E}/x">c</a>', U), (f'<a href="\x01{U}">c</a>', U),
+            (f'<a href="https:/{E}/x">c</a>', U), (f'<a href="https:\\\\{E}/x">c</a>', U),
+            (f'<base href="https://{E}/"><a href="x">c</a>', U),
+            (f'<meta http-equiv="refresh" content="0;{U}">', U), (f'<a href="//{E}/x">c</a>', U),
+            (f'<table background="{U}"></table>', U), (f'<object data="{U}"></object>', U),
+        ):
+            with self.subTest(markup):
+                self.assertIn(url, values(raw_mail(markup, "text/html")))
+                self.assertNotIn("example.com", values(raw_mail(markup, "text/html")))
+
+    def test_punctuation_and_script_around_a_url(self):
+        for body in (f"请访问{U}", f"{U}，谢谢", f"“{U}”", f"*{U}*", f"_{U}_", f"{U}– now", f"[{U}]({U})",
+                     U.replace("-bank", "​-bank")):
+            with self.subTest(body):
+                self.assertEqual({v for v in values(mail(body)) if "://" in v}, {U})
+        both = values(mail("https://a-evil.com,https://b-evil.com"))
+        self.assertLessEqual({"https://a-evil.com", "https://b-evil.com"}, both)
+
+    def test_a_country_domain_that_looks_like_a_file_is_still_a_sender(self):
+        for address in ("x@banco-evil.com.py", "x@evil.sh"):
+            with self.subTest(address):
+                self.assertIn(address, values(raw_mail("hi", headers=f"From: {address}\n")))
+                self.assertIn(address, values(mail(f"write {address}")))
+        self.assertNotIn("logo@2x.png", values(mail("see logo@2x.png")))
+
+    def test_a_references_line_with_a_link_is_a_link(self):
+        for name in ("References", "In-Reply-To", "Message-ID"):
+            with self.subTest(name):
+                self.assertIn(U, values(mail(f"{name}: <{U}>")))
+
+    def test_numeric_hosts_are_addresses(self):
+        for host in ("760024073", "0x2d.0x4d.0xc.0x9", "45.77.3081", "45.77.12.9."):
+            with self.subTest(host):
+                self.assertIn("45.77.12.9", values(mail(f"go http://{host}/x")))
+        self.assertIn("http://intranet/x", values(mail("go http://intranet/x"), "record"))
+
+    def test_received_lines(self):
+        raw = raw_mail("hi", headers="Received: from a ([IPv6:2606:4700:4700::1111]) by b [10.0.0.1];\n")
+        self.assertIn("2606:4700:4700::1111", values(raw, "record"))
+        self.assertIn("10.0.0.1", values(raw, "rejected"))
+
+    def test_mailto_values_are_checked(self):
+        got = values(raw_mail(f'<a href="mailto:a@{E},b@evil-two.com">m</a><a href="mailto:evil-three.com">n</a>'
+                              f'<a href="mailto:c%40{E}">o</a>', "text/html"))
+        self.assertLessEqual({f"a@{E}", "b@evil-two.com", f"c@{E}"}, got)
+        self.assertNotIn("evil-three.com", got)
+
+    def test_attachment_forms(self):
+        inner = f"From: boss@evil-two.com\nSubject: pay\n\n{U}\n".encode()
+        locked = io.BytesIO()
+        with zipfile.ZipFile(locked, "w") as archive:
+            archive.writestr("invoice.exe", "x")
+        data = bytearray(locked.getvalue())
+        data[6] |= 1
+        data[data.index(b"PK\x01\x02") + 8] |= 1  # mark the member encrypted
+        for name, part, expected in (
+            ("utf-16", (A.encode("utf-16"), "text", "html", "a.html"), U),
+            ("script", (f'<script>location.href="{U}"</script>'.encode(), "text", "html", "a.html"), U),
+            ("eml", (inner, "application", "octet-stream", "a.eml"), "boss@evil-two.com"),
+        ):
+            with self.subTest(name):
+                got = values(mail(attachments=[part]))
+                self.assertIn(expected, got)
+        attached = (b"Content-Type: multipart/mixed; boundary=b\n\n--b\nContent-Type: message/rfc822\n\n" + inner
+                    + b"\n--b--\n")
+        self.assertLessEqual({U, "boss@evil-two.com"}, values(attached))
+        encoded = base64.encodebytes(inner).decode()
+        self.assertIn(U, values(raw_mail(encoded, "message/rfc822", headers="Content-Transfer-Encoding: base64\n")))
+        self.assertIn("invoice.exe", values(mail(attachments=[(bytes(data), "application", "zip", "a.zip")]), "record"))
+
+    def test_a_calendar_description_is_read_as_text(self):
+        ics = f"BEGIN:VCALENDAR\nBEGIN:VEVENT\nDESCRIPTION:see hxxps://{E}[.]invalid\\, 45.77.12.9\nEND:VEVENT\nEND:VCALENDAR\n"
+        self.assertIn("45.77.12.9", values(raw_mail(ics, "text/calendar")))
+
+    def test_a_failing_caller_argument_loses_nothing(self):
+        def boom(kind, value):
+            raise RuntimeError
+        self.assertIn(U, {f.value for f in extract(mail(U), allowed=boom, qr_texts=[None]).findings})
+
+    def test_a_failed_checksum_does_not_erase_the_text_under_it(self):
+        self.assertIn("1e117d9d372bb6826bd81d3542a419d6", values(mail("1e117d9d372bb6826bd81d3542a419d6")))
+        self.assertIn("AB12CDEF0123456789ABCDEF01234567".lower(), values(mail("AB12CDEF0123456789ABCDEF01234567")))
+        self.assertIn("evil.com", values(mail("ORDER AB12 3456 EVIL.COM now")))
+
+    def test_small_things(self):
+        self.assertIn(("phone", "+33123456789"), {(f.kind, f.value) for f in found(mail("+33 (0)1 23 45 67 89"))})
+
+    def test_hostile_shapes_stay_fast(self):
+        zipped = io.BytesIO()
+        with zipfile.ZipFile(zipped, "w", zipfile.ZIP_DEFLATED) as archive:
+            for n in range(45):
+                archive.writestr(f"{n}.txt", "a.com " * 170_000)
+        for name, raw in (
+            ("defanged words", raw_mail(" ".join(f"a{n}[.]com" for n in range(40_000)))),
+            ("zip of text", mail(attachments=[(zipped.getvalue(), "application", "zip", "a.zip")])),
+            ("semicolons", raw_mail("hi", "text/plain" + ";" * 100_000)),
+            ("quotes", raw_mail("hi", headers="From: " + '"' * 100_000 + "\n")),
+            ("subject", raw_mail("hi", headers="Subject: " + "a " * 200_000 + "\n")),
+        ):
+            with self.subTest(name):
+                began = time.monotonic()
+                extract(raw)
+                self.assertLess(time.monotonic() - began, 15)
