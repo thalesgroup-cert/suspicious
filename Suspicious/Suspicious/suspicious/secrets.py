@@ -178,6 +178,10 @@ def get_secret(key: str, default: Any = None, *, fail_fast: bool = False) -> Any
 
     if not os.environ.get("VAULT_ADDR"):
         if key not in _BOOT_CRITICAL and _fernet() is not None:
+            from django.apps import apps
+
+            if not apps.models_ready:  # settings.py is still loading: no database yet, and nothing to remember
+                return settings_get(key, default)
             value = _db_secret(key, default)
         else:
             value = settings_get(key, default)

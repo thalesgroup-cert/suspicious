@@ -54,3 +54,20 @@ class SettingsWithoutFileTests(SimpleTestCase):
         text = json.dumps(self.read(None, env={}))
         for word in ("secret_key\":", "password\":", "api_key", "BASE64", "CHANGE"):
             self.assertNotIn(word, text)
+
+
+class SecretsWhileDjangoLoadsTests(SimpleTestCase):
+    def test_a_secret_read_before_the_database_is_usable_is_not_an_error_nor_remembered(self):
+        from django.apps import apps
+        from cryptography.fernet import Fernet
+
+        from suspicious import secrets
+
+        key = "integrations.cortex.webhook_secret"
+        secrets._CACHE.pop(key, None)
+        with mock.patch.dict(os.environ, {"SECRETS_MASTER_KEY": Fernet.generate_key().decode(), "VAULT_ADDR": ""}), \
+                mock.patch.object(apps, "models_ready", False), \
+                mock.patch.object(secrets, "_read_from_db") as read:
+            self.assertEqual(secrets.get_secret(key, "fallback"), "fallback")
+        read.assert_not_called()
+        self.assertNotIn(key, secrets._CACHE)
