@@ -11,7 +11,7 @@ from PIL import Image
 from common import branding
 from common.storage.base import StoreError
 from common.storage.fake import FakeObjectStore
-from settings.models import RuntimeConfig
+from settings.models import RuntimeConfig, SettingChange
 
 SVG = b'<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><rect width="10" height="10"/></svg>'
 
@@ -82,3 +82,17 @@ class ImportLogosTests(TestCase):
         self.file["email.logos"] = {"company": b64()}
         with mock.patch("common.branding.get_store", side_effect=StoreError("unavailable", "down")):
             self.assertIn("storage", self._run())
+
+    def test_a_reset_image_is_not_brought_back_by_the_next_deploy(self):
+        self.file["email.logos"] = {"company": b64()}
+        self._run()
+        branding.delete_image("company")  # what Reset does
+        cache.clear()
+        self._run()
+        self.assertIsNone(self._size("company"))
+
+    def test_a_reset_of_an_uploaded_image_stays_reset(self):
+        SettingChange.objects.create(key="branding.company", reset=True)
+        self.file["email.logos"] = {"company": b64()}
+        self._run()
+        self.assertIsNone(self._size("company"))

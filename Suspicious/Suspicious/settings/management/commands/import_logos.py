@@ -11,7 +11,7 @@ import binascii
 from django.core.management.base import BaseCommand
 
 from common import branding
-from settings.models import RuntimeConfig
+from settings.models import RuntimeConfig, SettingChange
 from suspicious._config_common import settings_get
 
 # slot -> the names it was known under, the first one set wins (the backend's, then the sample file's)
@@ -56,7 +56,9 @@ class Command(BaseCommand):
         logos = _old_logos()
         for slot, names in NAMES.items():
             name = next((n for n in names if isinstance(logos.get(n), str) and logos[n].strip()), None)
-            if name is None:
+            # A save or reset on the page, or an earlier move: the old value is never used again.
+            moved = f"branding-import.{slot}"
+            if name is None or SettingChange.objects.filter(key__in=(f"branding.{slot}", moved)).exists():
                 continue
             try:
                 if branding.read_image(slot) is not None:
@@ -67,4 +69,5 @@ class Command(BaseCommand):
             except branding.StoreUnavailable:
                 self.stderr.write(f"Logo '{name}' was not moved: the image storage cannot be reached.")
             else:
+                SettingChange.objects.create(key=moved)  # not the page's key: it shows no "changed by"
                 self.stdout.write(f"Logo '{name}' is now the {slot} image in the object store.")

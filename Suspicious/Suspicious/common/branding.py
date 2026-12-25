@@ -25,6 +25,7 @@ MAX_SIZE = (600, 400)
 FORMATS = ("PNG", "JPEG", "GIF", "WEBP")
 _SHIPPED = {"suspicious": Path(__file__).parent / "assets" / "suspicious.png"}
 _CACHE_PREFIX, _CACHE_TTL = "branding:", 60
+_DOWN_PREFIX = "branding-down:"
 
 
 class StoreUnavailable(Exception):
@@ -80,10 +81,17 @@ def read_image(slot: str) -> bytes | None:
 
 
 def data_uri(slot: str) -> str:
-    """The uploaded image for a mail template, or "" : a mail is sent with or without it."""
+    """The uploaded image for a mail template, or "" : a mail is sent with or without it.
+
+    A failure is remembered for a minute: a store that hangs would hold every mail, and a
+    request that mails several people would hit its timeout.
+    """
+    if cache.get(_DOWN_PREFIX + slot):
+        return ""
     try:
         data = read_image(slot)
     except StoreUnavailable as exc:
+        cache.set(_DOWN_PREFIX + slot, True, _CACHE_TTL)
         logger.warning("mail image '%s' unavailable (%s); sending without it", slot, exc)
         return ""
     return "data:image/png;base64," + base64.b64encode(data).decode("ascii") if data else ""
@@ -103,7 +111,7 @@ def save_image(slot: str, raw: bytes) -> str:
         store.put(bucket, key, io.BytesIO(data), length=len(data), content_type="image/png")
     except Exception as exc:  # noqa: BLE001
         raise StoreUnavailable(type(exc).__name__) from exc
-    cache.delete(_CACHE_PREFIX + slot)
+    cache.delete_many([_CACHE_PREFIX + slot, _DOWN_PREFIX + slot])
     return hashlib.sha256(data).hexdigest()[:12]
 
 

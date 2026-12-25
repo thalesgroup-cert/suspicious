@@ -95,3 +95,16 @@ class StoreTests(SimpleTestCase):
     def test_only_the_suspicious_logo_is_shipped(self):
         self.assertIsNone(branding.default_image("company"))
         self.assertEqual(self._open(branding.default_image("suspicious")).format, "PNG")
+
+
+class MailsWithAFailingStoreTests(SimpleTestCase):
+    def setUp(self):
+        cache.clear()
+        self.addCleanup(cache.clear)
+
+    def test_the_mails_ask_a_failing_store_once_and_the_page_still_hears_of_it(self):
+        with mock.patch("common.branding.get_store", side_effect=StoreError("unavailable", "down")) as asked:
+            self.assertEqual((branding.data_uri("company"), branding.data_uri("company")), ("", ""))
+            self.assertEqual(asked.call_count, 1)
+            with self.assertRaises(branding.StoreUnavailable):
+                branding.read_image("company")
