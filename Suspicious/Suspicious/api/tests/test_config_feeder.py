@@ -44,6 +44,24 @@ class FeederConfigTests(SecretStoreMixin, TestCase):
         self.assertEqual(res.data["caps"], {"max_attachment_bytes": 25 * 1048576, "max_attachments": 50,
                                             "max_total_bytes": 50 * 1048576})
 
+    def test_a_password_changed_by_another_process_is_not_answered_from_the_cache(self):
+        from settings.feeder import secret_name
+        from settings.models import Mailbox
+        from suspicious import secrets
+
+        self.register()
+        name = secret_name(Mailbox.objects.get(name="phishing").pk, "password")
+        with_token(TOKEN).get(URL)
+        secrets._write_to_db(name, "changed-elsewhere")  # what another worker's save leaves here
+        res = with_token(TOKEN).get(URL)
+        self.assertEqual(res.data["mail-connectors"]["imaps"]["phishing"]["password"], "changed-elsewhere")
+
+    def test_a_new_token_revokes_the_earlier_ones(self):
+        self.register()
+        self.register("f9e8d7c6" * 6)
+        self.assertEqual(with_token(TOKEN).get(URL).status_code, 401)
+        self.assertEqual(with_token("f9e8d7c6" * 6).get(URL).status_code, 200)
+
     def test_only_the_feeder_group_is_given_mailboxes(self):
         self.assertEqual(client_for("cert", "CERT").get(URL).status_code, 403)
         self.assertEqual(self.admin.get(URL).status_code, 403)

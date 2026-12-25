@@ -1,8 +1,13 @@
 """`import_feeder_config`: an existing feeder config.json is taken over once."""
+import datetime
 import io
 import json
 from unittest import mock
 
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 from django.core.management import call_command
 from django.test import TestCase
 
@@ -36,6 +41,18 @@ CONFIG = {
              "tls": True, "group": "Blue Team", "company_name": "corp.example",
              "security_msg": "soc@corp.example", "socials": {"linkedin": "https://social.example/corp"}},
 }
+
+
+def _certificate() -> str:
+    """A throwaway self-signed certificate."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "test.example")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
+            .serial_number(1).not_valid_before(now).not_valid_after(now + datetime.timedelta(days=1))
+            .add_extension(x509.BasicConstraints(ca=True, path_length=None), critical=True)
+            .sign(key, hashes.SHA256()))
+    return cert.public_bytes(serialization.Encoding.PEM).decode()
 
 
 class ImportFeederConfigTests(SecretStoreMixin, TestCase):
@@ -76,6 +93,25 @@ class ImportFeederConfigTests(SecretStoreMixin, TestCase):
         for secret in ("pw-plain-123", "pw-tls-456", "pw-smtp-789", "corp.example"):
             self.assertNotIn(secret, out)
 
+    def test_takes_the_certificates_the_feeder_added(self):
+        ca = _certificate()
+        box = {"enable": True, "host": "imap.corp.example", "port": 993, "login": "u@corp.example",
+               "password": "pw-tls-456", "rootcafile": "/certs/root.pem", "rootca_pem": ca,
+               "certfile": "/certs/cert.pem", "client_cert_pem": ca, "client_key_pem": "made-up-key"}
+        out = self.run_import({"mail-connectors": {"imaps": {"private-ca": box}}})
+        saved = Mailbox.objects.get(name="private-ca")
+        self.assertEqual((saved.ca_cert, saved.client_cert), (ca.strip(), ca.strip()))
+        self.assertEqual(get_secret(secret_name(saved.pk, "client_key")), "made-up-key")
+        self.assertNotIn("upload", out.lower())
+        self.assertNotIn("made-up-key", out)
+
+    def test_a_certificate_that_is_refused_does_not_lose_the_mailbox(self):
+        box = {"enable": True, "host": "imap.corp.example", "port": 993, "login": "u@corp.example",
+               "password": "pw-tls-456", "rootcafile": "/certs/root.pem", "rootca_pem": "not a certificate"}
+        out = self.run_import({"mail-connectors": {"imaps": {"private-ca": box}}})
+        self.assertEqual(Mailbox.objects.get(name="private-ca").ca_cert, "")
+        self.assertIn("upload", out.lower())
+
     def test_a_deploy_seed_keeps_the_imported_mail_settings(self):
         self.run_import(CONFIG)
         row = RuntimeConfig.objects.get(key="email.smtp")
@@ -94,7 +130,9 @@ class ImportFeederConfigTests(SecretStoreMixin, TestCase):
         self.run_import(CONFIG)
         self.assertEqual(Mailbox.objects.get(name="phishing").host, "kept.corp.example")
         self.assertEqual(get_section("email.smtp")["server"], "kept.smtp.example")
-        self.assertEqual(get_section("email.smtp")["username"], "robot")
+        # another server's account must not be sent to the one in use
+        smtp = get_section("email.smtp")
+        self.assertFalse(smtp.get("username") or smtp.get("password"))
         self.assertEqual(feeder_option("feeder.check_interval_seconds"), 30)
 
     def test_the_shipped_sample_imports_nothing(self):

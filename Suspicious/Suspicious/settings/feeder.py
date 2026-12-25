@@ -39,11 +39,15 @@ def secret_name(mailbox_id: int, field: str) -> str:
 
 def _connector(box: Mailbox) -> dict:
     """One mailbox in the feeder's ``mail-connectors`` shape. A secret store error is raised, never read as empty."""
+    # fresh: a password cached before the server was changed must never go to the new server
+    def secret(field: str) -> str | None:
+        return get_secret(secret_name(box.pk, field), fresh=True)
+
     return {
         "enable": box.enabled, "host": box.host, "port": box.port, "login": box.login,
-        "password": get_secret(secret_name(box.pk, "password")) or "", "mailbox_to_monitor": box.folder,
+        "password": secret("password") or "", "mailbox_to_monitor": box.folder,
         "rootca_pem": box.ca_cert or None, "client_cert_pem": box.client_cert or None,
-        "client_key_pem": (get_secret(secret_name(box.pk, "client_key")) or None) if box.client_cert else None,
+        "client_key_pem": (secret("client_key") or None) if box.client_cert else None,
     }
 
 

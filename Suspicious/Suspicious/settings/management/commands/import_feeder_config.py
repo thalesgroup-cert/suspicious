@@ -1,7 +1,7 @@
 """Take over an existing feeder config.json, read on stdin, once. Run at every `make up` and deploy.
 
-What the backend already holds is kept. Certificate files are not read (this container cannot see them):
-the mailbox is named instead. Names are printed, never a value.
+What the backend already holds is kept. The certificate files are read beforehand, in the feeder's container
+(``inline_certificates.py``); a mailbox whose file could not be read is named. Names are printed, never a value.
 """
 from __future__ import annotations
 
@@ -64,20 +64,31 @@ class Command(BaseCommand):
             return  # a sample entry, never a real mailbox
         if Mailbox.objects.filter(name=name).exists():
             return
-        serializer = MailboxSerializer(data={
+        fields = {
             "name": name, "enabled": bool(conf.get("enable")), "host": conf.get("host"), "port": conf.get("port"),
             "encryption": encryption, "login": conf.get("login"), "password": conf.get("password"),
-            "folder": conf.get("mailbox_to_monitor") or "INBOX"})
+            "folder": conf.get("mailbox_to_monitor") or "INBOX"}
+        certificates = {field: conf[source] for field, source in (
+            ("ca_cert", "rootca_pem"), ("client_cert", "client_cert_pem"), ("client_key", "client_key_pem"),
+        ) if encryption == "tls" and conf.get(source)}
+        serializer = MailboxSerializer(data={**fields, **certificates})
+        refused = not serializer.is_valid() and any(f in serializer.errors for f in certificates)
+        if refused:  # the mailbox is taken without them, and named below
+            certificates = {}
+            serializer = MailboxSerializer(data=fields)
         if not serializer.is_valid():
             self.stderr.write(f"Mailbox '{name}' was not imported: check {', '.join(sorted(serializer.errors))}.")
             return
         data = dict(serializer.validated_data)
-        password = data.pop("password")
+        secrets = {f: data.pop(f) for f in ("password", "client_key") if data.get(f)}
         box = Mailbox.objects.create(**data)
-        set_secret(secret_name(box.pk, "password"), password)
+        for field, value in secrets.items():
+            set_secret(secret_name(box.pk, field), value)
         self.stdout.write(f"Mailbox '{name}' was imported.")
-        if any(conf.get(k) for k in ("rootcafile", "certfile", "keyfile")):
-            self.stdout.write(f"Mailbox '{name}' uses certificate files: upload them on the Settings page.")
+        unread = [source for source, found in (("rootcafile", "ca_cert"), ("certfile", "client_cert"),
+                                               ("keyfile", "client_key")) if conf.get(source) and found not in certificates]
+        if encryption == "tls" and unread:
+            self.stdout.write(f"Mailbox '{name}': {', '.join(unread)} not read, upload on the Settings page.")
 
     def _options(self, config):
         caps = config.get("caps") if isinstance(config.get("caps"), dict) else {}
@@ -108,6 +119,10 @@ class Command(BaseCommand):
         sections: dict[str, dict] = {}
         for old, (section, field) in MAIL.items():
             sections.setdefault(section, {})[field] = mail.get(old)
+        # An SMTP account belongs to one server: none of it is taken while the backend already names a server.
+        smtp_in_use = bool(get_section("email.smtp").get("server"))
+        if smtp_in_use:
+            sections.pop("email.smtp", None)
         sections["email.socials"] = mail.get("socials") if isinstance(mail.get("socials"), dict) else {}
         for section, sent in sections.items():
             held = get_section(section)
@@ -122,7 +137,7 @@ class Command(BaseCommand):
                 "value": {**before, **new},
                 "page_values": page_values.record(row.page_values if row else {}, before, {**before, **new})})
             transaction.on_commit(lambda section=section: invalidate_cache(section))
-        if mail.get("password") and not get_section("email.smtp").get("password"):
+        if mail.get("password") and not smtp_in_use and not get_section("email.smtp").get("password"):
             try:
                 set_secret("email.smtp.password", mail["password"])
             except Exception:  # noqa: BLE001  # the shipped Vault policy refuses this path

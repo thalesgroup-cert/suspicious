@@ -1,6 +1,7 @@
 """Make FEEDER_API_TOKEN, generated into deployment/.env, the token of the feeder's service account.
 
-Run at every ``make up`` and deploy. The token is never printed.
+Run at every ``make up`` and deploy. It replaces the account's other tokens, so changing the value in
+deployment/.env revokes the old one. The token is never printed.
 """
 from __future__ import annotations
 
@@ -32,3 +33,4 @@ class Command(BaseCommand):
             # not AuthToken.objects.create, which makes its own token
             AuthToken(digest=digest, token_key=token[:CONSTANTS.TOKEN_KEY_LENGTH], user=user, expiry=None).save()
             self.stdout.write("The feeder token is registered.")
+        AuthToken.objects.filter(user=user).exclude(digest=digest).delete()

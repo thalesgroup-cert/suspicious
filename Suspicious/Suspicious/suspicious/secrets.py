@@ -165,14 +165,15 @@ def _read_from_vault(key: str) -> Any:
     return resp["data"]["data"]["value"]
 
 
-def get_secret(key: str, default: Any = None, *, fail_fast: bool = False) -> Any:
+def get_secret(key: str, default: Any = None, *, fail_fast: bool = False, fresh: bool = False) -> Any:
     """Resolve a secret by its dotted settings key.
 
     ``fail_fast`` exits the process on any Vault error (boot-critical keys).
+    ``fresh`` reads past this process's cache, for a value another process may have just changed.
     Cache entries carry a short TTL so a UI-driven Vault write propagates to
     other worker processes within ``_CACHE_TTL`` seconds.
     """
-    cached = _CACHE.get(key)
+    cached = None if fresh else _CACHE.get(key)
     if cached is not None and cached[1] > time.monotonic():
         return cached[0]
 

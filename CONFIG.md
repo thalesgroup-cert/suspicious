@@ -847,7 +847,7 @@ and start the Tempo + Grafana stack manually from its compose files under
 **Docker Compose installs do not need this file.** The feeder takes its mailboxes, check interval, IMAP IDLE and
 attachment limits from the backend: an Admin or superuser sets them on **Settings > Email feeder**, where each
 mailbox can be tested. `make up` and `make deploy` import an existing file once (`import_feeder_config`);
-certificate files are uploaded on the page. What follows describes the file for a feeder run without the config
+certificate files are imported with their mailbox. What follows describes the file for a feeder run without the config
 API, and for the Helm chart. A feeder that has a token but whose backend has no mailbox configured yet also
 reads the mailboxes of this file.
 

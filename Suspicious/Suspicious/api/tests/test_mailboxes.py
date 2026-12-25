@@ -43,6 +43,14 @@ class MailboxApiTests(SecretStoreMixin, TestCase):
         super().setUp()
         self.admin = client_for("adm", "Admin")
 
+    def test_a_private_key_pasted_as_a_certificate_is_refused_and_kept_nowhere(self):
+        pem = "-----BEGIN PRIVATE KEY-----\nmade-up\n-----END PRIVATE KEY-----\n"
+        for field in ("ca_cert", "client_cert"):
+            res = self.admin.post(BASE, {**FORM, field: pem}, format="json")
+            self.assertEqual(res.status_code, 400)
+            self.assertIn("client key field", res.data["error"])
+        self.assertFalse(Mailbox.objects.exists() or SettingChange.objects.exists())
+
     def create(self, **over):
         return self.admin.post(BASE, {**FORM, **over}, format="json")
 

@@ -32,6 +32,9 @@ STORE_DOWN = {"error": "The secret store cannot be used, so passwords cannot be 
 
 
 def _certificate(value: str) -> str:
+    # a certificate is shown again and kept in the history: a key pasted with it must not be
+    if "PRIVATE KEY" in value:
+        raise serializers.ValidationError("Paste the certificate only; the key goes in the client key field.")
     if value.strip():
         try:
             ssl.create_default_context().load_verify_locations(cadata=value)
@@ -170,7 +173,7 @@ class MailboxTestView(APIView):
             return data[field] if field in data else getattr(box, field, default)
 
         try:
-            secret = {f: data.get(f) or (get_secret(secret_name(box.pk, f)) if box else "") or "" for f in SECRETS}
+            secret = {f: data.get(f) or (get_secret(secret_name(box.pk, f), fresh=True) if box else "") or "" for f in SECRETS}
         except RuntimeError:
             return Response(STORE_DOWN, status=status.HTTP_503_SERVICE_UNAVAILABLE)
         return Response(check_mailbox(
