@@ -2,6 +2,8 @@ import email.mime.multipart
 import email.mime.text
 import smtplib
 
+from classes.services.inline_images import inline_images
+
 
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_BASE_DELAY = 1  # in seconds
@@ -53,13 +55,16 @@ class SendMailService:
         html: str,
     ) -> str:
         _reject_header_crlf(str(sender), str(recipient), str(subject))
-        msg = email.mime.multipart.MIMEMultipart()
+        html, images = inline_images(html)
+        msg = email.mime.multipart.MIMEMultipart("related" if images else "mixed")
         msg["From"] = sender
         msg["To"] = str(recipient)
         msg["Subject"] = str(subject)
 
         # Attach the HTML content to the email
         msg.attach(email.mime.text.MIMEText(html, "html"))
+        for part in images:
+            msg.attach(part)
 
         return msg.as_string()
 

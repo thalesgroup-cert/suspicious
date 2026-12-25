@@ -6,7 +6,7 @@
   "storage": {"s3": {"endpoint": "rustfs:9000", "secure": false, "auto_create_bucket": true,
                      "media_bucket": "suspicious-media", "reports_bucket": "suspicious-reports",
                      "templates_bucket": "suspicious-templates"}},
-  "branding": {"company_name": "Suspicious", "contact_email": "suspicious@suspicious.localhost", "footer": "Suspicious", "assets": {}},
+  "branding": {"company_name": "Suspicious", "contact_email": "suspicious@suspicious.localhost", "footer": "Suspicious"},
   "integrations": {
     "cortex": {"url": "http://cortex:9001",
                "analyzers": {"header": "Mail_Header_Analyzer_1_0", "ai": "AI_Mail_Analyzer",
@@ -19,7 +19,7 @@
     "templates": {"acknowledgement": "Suspicious – Submission Registered",
                   "review": "Your submission n°{case_id} has been reviewed as: {result}",
                   "final": "SUSPICIOUS EMAIL ANALYSIS - Your analysis [{case_id}] is completed"},
-    "logos": {}, "links": {}, "socials": {}
+    "links": {}, "socials": {}
   },
   "domains": [],
   "url_analysis": {"enabled": true, "max_per_domain": 5},

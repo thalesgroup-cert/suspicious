@@ -100,6 +100,7 @@ class MainConfig(pydantic.BaseModel):
             access_key=raw_minio["access_key"],
             secret_key=raw_minio["secret_key"],
             secure=raw_minio.get("secure", False),
+            media_bucket=raw_minio.get("media_bucket") or "suspicious-media",
             feeder_bucket=raw_minio.get("feeder_bucket", ""),
         )
 

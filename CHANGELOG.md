@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Upgrading
 
+- **Mail logos moved to the object store.** `email.logos` and `branding.assets` are no longer read. `make up`, `make deploy` and the Helm migrate job run `import_logos`, which moves an existing company logo and reply banner once and names any it could not move (a web address is not downloaded). Upload those on Settings > Branding. Roll out the backend and the feeder together. A feeder run from its own `config.json` (no `FEEDER_API_TOKEN`) no longer reads `mail.logos`: upload those images on the page, and set `s3.media_bucket` there if the backend uses another bucket than `suspicious-media`. An external Helm chart must run `python manage.py import_logos` after `migrate`.
 - **Old workflow runs are now deleted as documented.** With `workflows.retention_days` unset, the monthly task could read it as "keep everything" and delete nothing. It now applies the documented 180 days. Set it to `0` to keep every run.
 - **`make up` now applies pending migrations** and adds configuration sections the database does not have yet; it changes none that exist. Back up the database before the first `make up` of a new release, as before `make deploy`.
 - **A new install needs no file edited:** `make init`, `make up`, `make createsuperuser`. `settings.json` is optional for it; existing files are read as before.
@@ -25,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Mail images on the Settings page.** CERT and Admin users upload the company logo and the reply's Suspicious logo under Settings > Branding. Mails now carry them, and the social icons, as inline attachments, which mail clients show where they block `data:` images.
 - **Analysis options on the Settings page.** CERT and Admin users change URL grouping, result reuse, re-checks, AI recovery, the IOC extractor and related options there, with a default, a reset and a history for each. Migration `settings` 0020 adds one table; `migrate` is all it needs. A value already set as a runtime config entry shows as "Set outside this page".
 - **YARA rules page.** Write, try on a past case, switch on and off rules for `base.yara` at `/workflows/yara` (`manage_workflows`). Migration `workflows` 0004 adds two tables; `migrate` is all it needs.
 - **YARA check for workflows.** `base.yara` scans attachments, files inside archives and mail bodies with a few shipped rules and the rules in the `rules/` folder of `YARA_PATH`, without Cortex. That folder is now mounted read-only in the web and worker containers; the image gains `yara-python`. It is not in the starter workflow; add it in the editor.

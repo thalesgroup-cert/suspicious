@@ -8,6 +8,7 @@ from mail_feeder.models import Mail
 from common.storage import get_store
 from .phishing import add_comment_to_item
 from .utils import generate_ref
+from common import branding
 from score_process.score_utils.send_mail.social_logos import SOCIAL_LOGOS
 from score_process.score_utils.send_mail.send_email_service import SendMailService
 
@@ -152,7 +153,7 @@ class ChallengeToTheHiveService:
             "subject":        self.subject,
             "company":        mail_cfg.get("content", {}).get("team_name"),
             "global_team":    mail_cfg.get("content", {}).get("global_domain"),
-            "logos":          mail_cfg.get("logos", {}),
+            "logos":          {"company": branding.data_uri("company")},
             "urls": {
                 "portal":   mail_cfg.get("links", {}).get("submissions"),
                 "glossary": mail_cfg.get("links", {}).get("glossary"),

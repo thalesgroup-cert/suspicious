@@ -91,6 +91,7 @@ ok "Migrations applied"
 step "Seeding runtime config"
 $COMPOSE run --rm --no-deps -T "${WEB_CONTAINER}" python manage.py seed_config
 ok "Runtime config seeded"
+$COMPOSE run --rm --no-deps -T "${WEB_CONTAINER}" python manage.py import_logos
 
 # Static files are collected by the web container itself when it starts (compose_apps.yaml).
 

@@ -78,7 +78,8 @@ Mapping from the backend `settings.json` (see `CONFIG.md` at the repository root
 | `mail.suspicious_web` | `email.links.submissions` |
 | `mail.glossary`, `inquiry`, `inquiry_text` | `email.links.glossary`, `inquiry`, `inquiry_text` |
 | `mail.security`, `security_msg` | `email.links.security_contact`, `security_text` |
-| `mail.socials`, `mail.logos` | `email.socials`, `email.logos` |
+| `mail.socials` | `email.socials` |
+| `s3.media_bucket` | `storage.s3.media_bucket` |
 
 In API mode the whole `s3` block is replaced by the API values, including
 `storage.s3.feeder_bucket`: set it in `settings.json` to use the prefix
@@ -113,11 +114,7 @@ Without `BACKEND_URL`/`FEEDER_API_TOKEN` (standalone or development), put the
     "inquiry_text": "inquiry@example.com",
     "security": "mailto:security@example.com",
     "security_msg": "security@example.com",
-    "socials": {"linkedin": "https://www.linkedin.com/company/test"},
-    "logos": {
-      "company": "data:image/png;base64,...",
-      "acknowledge-badmail": "data:image/png;base64,..."
-    }
+    "socials": {"linkedin": "https://www.linkedin.com/company/test"}
   }
 }
 ```
@@ -125,6 +122,11 @@ Without `BACKEND_URL`/`FEEDER_API_TOKEN` (standalone or development), put the
 `s3` requires `endpoint`, `access_key`, `secret_key`; `mail` requires `server`,
 `password` and `tls` (the other keys have the defaults shown in
 `classes/models/configs/internals/mail.py`).
+
+The images of the reply mail (company logo and banner) are not configured here:
+they are uploaded on the backend's Settings page and read from
+`s3.media_bucket` (default `suspicious-media`) when a mail is sent. Without
+them, the reply shows the company name as text and a small Suspicious logo.
 
 ### Environment variables
 
