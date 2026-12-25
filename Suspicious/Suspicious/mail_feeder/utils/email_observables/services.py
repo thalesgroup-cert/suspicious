@@ -64,6 +64,7 @@ class EmailObservablesService:
         result = self._new_observables(filepath, artifacts)
         if result is None or result.truncated:  # a mail read in part keeps what the old reading finds too
             self._extract_basic_observables(iocextract, artifacts)
+            self._drop_company_addresses(artifacts)
 
         if mail.get("mailFormat") == "msg":
             os.remove(filepath)
@@ -95,6 +96,15 @@ class EmailObservablesService:
         for data_type, value, places in found:
             add_artifact(artifacts, data_type, value, places)
         return result
+
+    def _drop_company_addresses(self, artifacts: list) -> None:
+        try:
+            from ioc_extract import store
+
+            if store.enabled():
+                artifacts[:] = store.without_company_addresses(artifacts)
+        except Exception as e:
+            self.logger.error(f"company addresses not filtered: {type(e).__name__}")
 
     def _save_sightings(self, mail_instance: Any, findings: list) -> None:
         try:

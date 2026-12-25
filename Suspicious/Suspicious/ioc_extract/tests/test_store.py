@@ -211,3 +211,60 @@ class ReviewTests(TestCase):
         self.assertNotIn("\x1b", out.getvalue())
         self.assertNotIn("10.0.0.1", out.getvalue())
         self.assertNotIn("bob@partner.com", out.getvalue())
+
+
+@patch("ioc_extract.store._own_domains", return_value=["corp.com"])
+class SecondReviewTests(TestCase):
+    def test_no_company_address_comes_back_through_the_old_reading(self, _):
+        import json
+        import tempfile
+        from pathlib import Path
+
+        from settings.models import WatcherLegitDomain
+        WatcherLegitDomain.objects.create(domain=Domain.objects.create(value="partner.com"))
+        old = json.dumps({"body_email": ["a@partner.com", "b@other.org"]})
+        with tempfile.TemporaryDirectory() as workdir:
+            Path(workdir, "m.eml").write_bytes(Body.raw("x " * 100))
+            for name, broken in (("cut", patch("ioc_extract.extract.MAX_CHARS", 30)),
+                                 ("failed", patch("ioc_extract.store.run", side_effect=RuntimeError))):
+                with self.subTest(name), config("new"), broken, patch(
+                        "mail_feeder.utils.email_observables.services.email_analysis", return_value=old):
+                    result = EmailObservablesService().extract_observables("m", {}, workdir)
+                    mails = {a.data for a in result.artifacts if a.dataType == "mail"}
+                    self.assertEqual(mails, {"b@other.org"})
+
+    def test_a_deny_listed_subdomain_of_an_own_domain_is_analyzed(self, _):
+        from settings.models import DenyListDomain
+        DenyListDomain.objects.create(domain=Domain.objects.create(value="Bad.Corp.com"))
+        sent = {v for _k, v, _p in store.artifacts(store.run(Body.raw(
+            "https://bad.corp.com/a https://good.corp.com/b")))}
+        self.assertIn("https://bad.corp.com/a", sent)
+        self.assertNotIn("https://good.corp.com/b", sent)
+
+    def test_labels_follow_the_launcher(self, _):
+        from ip_process.models import IP
+        from settings.models import AllowListIp, DenyListDomain
+        AllowListDomain.objects.create(domain=Domain.objects.create(value="Listed.org"))
+        AllowListDomain.objects.create(domain=Domain.objects.create(value="wide.org"), include_subdomains=True)
+        DenyListDomain.objects.create(domain=Domain.objects.create(value="bad.wide.org"))
+        AllowListIp.objects.create(ip=IP.objects.create(address="45.77.12.9"))
+        reasons = {f.value: f.reason for f in store.run(Body.raw(
+            "https://listed.org/a https://listed.org:8443/b https://bad.wide.org/c http://45.77.12.9/d")).findings
+            if f.kind == "url"}
+        self.assertEqual(reasons, {"https://listed.org/a": "allow-listed", "https://listed.org:8443/b": "",
+                                   "https://bad.wide.org/c": "", "http://45.77.12.9/d": "allow-listed"})
+
+    def test_compare_counts_the_old_reading_of_a_cut_mail(self, _):
+        raw = Body.raw("x " * 100 + "https://evil-bank.com/a")
+        with patch("ioc_extract.management.commands.ioc_compare.stored_mails", return_value=[raw]), patch(
+                "ioc_extract.management.commands.ioc_compare.analyzers_per_type", return_value={"url": 1}), patch(
+                "ioc_extract.extract.MAX_CHARS", 30):
+            out = StringIO()
+            call_command("ioc_compare", "--values", stdout=out)
+        self.assertNotIn("- url", out.getvalue())
+
+    def test_only_the_url_of_a_qr_code_is_analyzed(self, _):
+        mail = new_mail()
+        store.save_qr(mail, ["https://qr-two.com/x"])
+        self.assertEqual({(s.indicator.kind, s.decision) for s in Sighting.objects.filter(mail=mail)},
+                         {("url", "analyze"), ("domain", "record")})

@@ -13,6 +13,7 @@ from django.utils import timezone
 from ioc_extract.extract import ANALYZE, VERSION, Finding, Result, extract
 from ioc_extract.models import Indicator, Sighting
 from mail_feeder.utils.user_creation.creation import UserCreationService, _own_domains
+from url_process.url_utils.url_handler import URLHandler
 from settings.allow_lists import normalise_ip, parent_domains
 from settings.config import get_config
 from settings.models import (AllowListDomain, AllowListFile, AllowListIp, CampaignDomainAllowList, DenyListDomain,
@@ -33,15 +34,16 @@ class AllowLists:
     @cached_property
     def overridden(self) -> set[str]:
         """Domains never treated as allow-listed, as settings.allow_lists.overrides_allow_list says."""
-        return {value for model in (DenyListDomain, WatcherMonitoredDomain, CampaignDomainAllowList)
-                for value in model.objects.values_list("domain__value", flat=True) if value}
+        return _names(value for model in (DenyListDomain, WatcherMonitoredDomain, CampaignDomainAllowList)
+                      for value in model.objects.values_list("domain__value", flat=True))
 
     @cached_property
     def domains(self) -> tuple[set[str], set[str]]:
         """(listed exactly, listed with their subdomains)."""
         rows = list(AllowListDomain.objects.values_list("domain__value", "include_subdomains"))
-        exact = {value for value, _ in rows} | set(WatcherLegitDomain.objects.values_list("domain__value", flat=True))
-        return exact - self.overridden, {value for value, wide in rows if wide} - self.overridden
+        legit = WatcherLegitDomain.objects.values_list("domain__value", flat=True)
+        exact = _names(value for value, _ in rows) | _names(legit)
+        return exact - self.overridden, _names(value for value, wide in rows if wide) - self.overridden
 
     @cached_property
     def ips(self) -> set[str]:
@@ -57,11 +59,18 @@ class AllowLists:
         if kind in ("md5", "sha1", "sha256"):
             return value.lower() in self.hashes
         if kind == "url":
-            host = (urlsplit(value).hostname or "").removeprefix("www.")
+            address = URLHandler.public_address(value)
+            if address:
+                return address in self.ips
+            host = urlsplit(value).netloc.lower().removeprefix("www.")  # as analysis reads it, port and all
         else:
             host = value.rsplit("@", 1)[-1].lower()
         exact, wide = self.domains
-        return host in exact or any(parent in wide for parent in parent_domains(host))
+        return host not in self.overridden and (host in exact or any(p in wide for p in parent_domains(host)))
+
+
+def _names(values) -> set[str]:
+    return {value.lower() for value in values if value}
 
 
 def _clean(finding: Finding) -> Finding:
@@ -71,12 +80,28 @@ def _clean(finding: Finding) -> Finding:
     return replace(finding, value=value, raw=raw)
 
 
+def _deny_wins(finding: Finding, lists: AllowLists) -> Finding:
+    """A deny-listed or monitored name is analyzed, also under one of our own domains."""
+    if finding.reason != "own domain":
+        return finding
+    value = finding.value
+    host = (urlsplit(value).hostname or "") if finding.kind == "url" else value.rsplit("@", 1)[-1].lower()
+    if not {host, *parent_domains(host)} & lists.overridden:
+        return finding
+    return replace(finding, decision=ANALYZE, reason="")
+
+
 def run(raw: bytes, qr_texts=()) -> Result:
     lists = AllowLists()
-    own = [d for d in _own_domains() if d not in lists.overridden]  # a deny-listed own domain is analyzed
-    result = extract(raw, own_domains=own, allowed=lists, qr_texts=qr_texts)
-    result.findings = [_clean(f) for f in result.findings]
+    result = extract(raw, own_domains=_own_domains(), allowed=lists, qr_texts=qr_texts)
+    result.findings = [_deny_wins(_clean(f), lists) for f in result.findings]
     return result
+
+
+def without_company_addresses(artifacts_list: list) -> list:
+    """For the old reading, when the new extractor is on: it must not create accounts either."""
+    company = UserCreationService().email_validator
+    return [a for a in artifacts_list if not (a.dataType == "mail" and company.is_company_email(a.data).is_valid)]
 
 
 def artifacts(result: Result) -> list[tuple[str, str, list[str]]]:
@@ -121,7 +146,8 @@ def save(mail, findings: list[Finding], *, qr: bool = False) -> None:
 
 def save_qr(mail, texts) -> None:
     web = [t for t in texts if t.lower().startswith(("http://", "https://"))]  # what the pipeline sends on
-    sent = run(b"", qr_texts=web).findings
+    sent = [f if f.kind == "url" or f.decision != ANALYZE else replace(f, decision="record")
+            for f in run(b"", qr_texts=web).findings]
     seen = {(f.kind, f.value) for f in sent}
     rest = run(b"", qr_texts=[t for t in texts if t not in web]).findings
     save(mail, sent + [replace(f, decision="record" if f.decision == ANALYZE else f.decision)

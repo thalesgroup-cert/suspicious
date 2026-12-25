@@ -78,7 +78,7 @@ as a hash. Nothing in the text tells them apart.
 
 Sightings are deleted with their mail or group; an indicator with no sighting is removed by the
 monthly old-reports cleanup. A sighting is visible to whoever can see the case. Both tables are new, so rolling
-back means not reading them.
+back means emptying them first: an older release cannot delete a mail they point at.
 
 ## Parts
 

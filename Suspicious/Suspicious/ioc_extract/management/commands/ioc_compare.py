@@ -107,8 +107,11 @@ class Command(BaseCommand):
         for raw in stored_mails(options["limit"]):
             try:
                 old = analyzed(old_values(raw), company)
+                result = store.run(raw)
                 new = analyzed({(data_type, _normal(data_type, value))
-                                for data_type, value, _ in store.artifacts(store.run(raw))}, company)
+                                for data_type, value, _ in store.artifacts(result)}, company)
+                if result.truncated:  # the pipeline adds the old reading to a mail read in part
+                    new |= old
                 skipped = {(data_type, value) for data_type, value in old | new if listed(KINDS[data_type], value)}
             except Exception as exc:  # noqa: BLE001
                 logger.warning("mail not compared (%s)", type(exc).__name__)

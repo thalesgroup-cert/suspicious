@@ -111,8 +111,11 @@ class URLHandler:
         Such a link has no domain, and was dropped."""
         from ioc_extract.store import enabled
 
-        if not enabled():
-            return None
+        return URLHandler.public_address(url) if enabled() else None
+
+    @staticmethod
+    def public_address(url: str) -> Optional[str]:
+        """The public IP address a link points at, else None."""
         try:
             host = (urlparse(url).hostname or "").rstrip(".")
             if host and all(c in "0123456789abcdefx." for c in host):  # 760024073: a browser opens an address
