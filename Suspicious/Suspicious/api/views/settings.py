@@ -7,6 +7,7 @@ from django.db.models import Count, Max, Q
 from rest_framework import generics, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -30,7 +31,9 @@ from connectors.contrib.pattern_watch.matcher import case_texts, match_rule
 from cortex_job.models import Analyzer, AnalyzerReport
 from profiles.models import CISOProfile
 from profiles.profiles_utils.scope import scoped_case_queryset
-from settings.models import EmailFeederState, WatchRule
+from settings.config import get_config, invalidate_cache
+from settings.models import EmailFeederState, RuntimeConfig, SettingChange, WatchRule
+from settings.options import OPTIONS, clean, default_of
 
 
 READ_ONLY_SECTIONS = {
@@ -297,3 +300,81 @@ class WatchRuleDetailView(generics.RetrieveUpdateDestroyAPIView):
         name = instance.name
         instance.delete()
         SettingsListSectionService._log("watch_rules", "removed", [name], self.request.user)
+
+
+def _option_states(keys) -> list[dict]:
+    """What the Settings page shows for each analysis option: value, default, and who changed it last."""
+    changed = set(RuntimeConfig.objects.filter(key__in=keys).values_list("key", flat=True))
+    last_ids = SettingChange.objects.filter(key__in=keys).values("key").annotate(last=Max("id")).values("last")
+    last = {c.key: c for c in SettingChange.objects.filter(id__in=last_ids).select_related("user")}
+    states = []
+    for key in keys:
+        option, change = OPTIONS[key], last.get(key)
+        default = default_of(option)
+        value = get_config(key, default)
+        value = default if value is None else value
+        if option.kind == "hours":
+            try:
+                value = clean(option, value)  # a partial dict reads as zeros for the missing types
+            except ValueError:
+                pass
+        states.append({
+            "key": key, "group": option.group, "label": option.label, "help": option.help, "kind": option.kind,
+            "choices": option.choices, "minimum": option.minimum, "maximum": option.maximum,
+            "confirm": option.confirm, "value": value, "default": default, "changed": key in changed,
+            # A row with no record, or whose record is a reset, was written outside this page.
+            "last_change": None if change is None or (change.reset and key in changed) else {
+                "user": change.user.get_username() if change.user else None,
+                "at": change.created_at.isoformat(), "reset": change.reset,
+            },
+        })
+    return states
+
+
+class AnalysisOptionListView(APIView):
+    """GET /api/settings/analysis/"""
+
+    permission_classes = [IsAuthenticated, IsAdminOrCERT]
+
+    def get(self, request):
+        return Response({"options": _option_states(list(OPTIONS))})
+
+
+class AnalysisOptionView(APIView):
+    """
+    PUT    /api/settings/analysis/<key>/   {"value": ...}
+    DELETE /api/settings/analysis/<key>/   back to the default
+    """
+
+    permission_classes = [IsAuthenticated, IsAdminOrCERT]
+
+    def put(self, request, key: str):
+        option = OPTIONS.get(key)
+        if option is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        try:
+            if not isinstance(request.data, dict) or "value" not in request.data:
+                raise ValueError("Send a value.")
+            value = clean(option, request.data["value"])
+        except ValueError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        with transaction.atomic():
+            old = get_config(key, default_of(option))
+            RuntimeConfig.objects.update_or_create(scope="backend", key=key, defaults={"value": value})
+            SettingChange.objects.create(key=key, old_value=old, new_value=value, user=request.user)
+            transaction.on_commit(lambda: invalidate_cache(key))
+        return Response(_option_states([key])[0])
+
+    def delete(self, request, key: str):
+        option = OPTIONS.get(key)
+        if option is None:
+            return Response(status=status.HTTP_404_NOT_FOUND)
+        with transaction.atomic():
+            rows = RuntimeConfig.objects.filter(key=key)
+            row = rows.order_by("-id").first()
+            if row is not None:
+                rows.delete()
+                SettingChange.objects.create(key=key, reset=True, old_value=row.value,
+                                             new_value=default_of(option), user=request.user)
+            transaction.on_commit(lambda: invalidate_cache(key))
+        return Response(_option_states([key])[0])

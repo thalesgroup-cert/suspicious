@@ -297,3 +297,17 @@ class StoredSecret(models.Model):
 
     def __str__(self):
         return self.key
+
+
+class SettingChange(models.Model):
+    """One save or reset of an analysis option on the Settings page."""
+
+    key = models.CharField(max_length=200, db_index=True)
+    reset = models.BooleanField(default=False)
+    old_value = models.JSONField(null=True)
+    new_value = models.JSONField(null=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.key} at {self.created_at:%Y-%m-%d %H:%M}"

@@ -53,6 +53,8 @@ from api.views.profile import (
     UserReportTemplatePreviewView,
 )
 from api.views.settings import (
+    AnalysisOptionListView,
+    AnalysisOptionView,
     AnalyzerSettingsDetailView,
     AnalyzerSettingsListView,
     EmailFeederSettingsView,
@@ -178,6 +180,8 @@ urlpatterns = [
     path("settings/list/<str:section>/", SettingsListView.as_view(), name="settings-list"),
     path("settings/list/<str:section>/history/", SettingsListHistoryView.as_view(), name="settings-list-history"),
     path("settings/list/<str:section>/<int:item_id>/", SettingsListItemDeleteView.as_view(), name="settings-list-delete"),
+    path("settings/analysis/", AnalysisOptionListView.as_view(), name="settings-analysis"),
+    path("settings/analysis/<str:key>/", AnalysisOptionView.as_view(), name="settings-analysis-option"),
     path("settings/email-feeder/", EmailFeederSettingsView.as_view(), name="settings-email-feeder"),
     path("feeder/health/", FeederHealthView.as_view(), name="feeder-health"),
     path("operations/analyzers/", OperationsAnalyzersView.as_view(), name="operations-analyzers"),
