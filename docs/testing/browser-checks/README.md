@@ -38,5 +38,6 @@ step | PASS/FAIL | seen | screenshot
 - [Campaign page](campaign-page.md)
 - [Inside archives check](unpack-block.md)
 - [Known in MISP check](misp-lookup-block.md)
+- [New IOC extraction](ioc-extraction-new.md)
 - [YARA rules check](yara-block.md)
 - [YARA rules page](yara-rules-page.md)
