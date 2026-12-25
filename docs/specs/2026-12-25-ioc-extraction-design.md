@@ -67,6 +67,8 @@ codes from the mail preview.
 11. In a sender header, an address written in the sender's name, before the address proper, is recorded only.
 12. A URL, domain or IP seen only as an image or in a style is recorded, not analyzed (decided 2026-12-25 after
     the first comparison: they were over a third of the new values).
+13. A hex string that is part of an address, path or query is never a hash, with or without `http://`, also when
+    the link is broken after `/` or `=`.
 
 Known limit: a bare hex string in readable text (a commit ID, an ID without dashes) is still taken
 as a hash. Nothing in the text tells them apart.

@@ -31,7 +31,7 @@ from workflows.unpack import Budget, archive_kind, unpack
 
 logger = logging.getLogger(__name__)
 
-VERSION = 2
+VERSION = 3
 MAX_VALUES = 500  # per mail
 MAX_CHARS = 4 * 1024 * 1024  # read per mail, all parts together
 MAX_SECONDS = 10  # per mail
@@ -83,6 +83,8 @@ _VERSION_BEFORE = re.compile(r"(?:(?<!\w)(?:version|build|release|section|v\.?)|
 _HASH = re.compile(r"(?<!\w)(?:[0-9a-fA-F]{128}|[0-9a-fA-F]{64}|[0-9a-fA-F]{40}|[0-9a-fA-F]{32})(?!\w)")
 # inside markup and URLs a hex run may touch letters ("c-<hex>", "x<hex>")
 _HASH_ANYWHERE = re.compile(r"(?<![0-9a-fA-F])(?:[0-9a-fA-F]{128}|[0-9a-fA-F]{64}|[0-9a-fA-F]{40}|[0-9a-fA-F]{32})(?![0-9a-fA-F])")
+# a link with a path, broken after "/" or "=": what follows is the rest of it
+_BROKEN_LINK = re.compile(r"(?:https?://|www\.)[^\s/]+/\S*[^\s/]?[/=]\s{1,3}$", re.IGNORECASE)
 _CSS_URL = re.compile(r"url\(\s*['\"]?([^'\")\s]{1,4096})", re.IGNORECASE)
 _REFRESH_URL = re.compile(r"^\s*[\d.]*\s*[;,]\s*(?:url\s*=\s*)?['\"]?([^'\"]+)", re.IGNORECASE)
 _NUMERIC_HOST = re.compile(r"(?:(?:0x[0-9a-f]+|\d+)\.){0,3}(?:0x[0-9a-f]+|\d+)\.?")
@@ -136,7 +138,14 @@ class _Text:
                 self.written.append((at + len(clean), part))
                 parts[i] = clean
             at += len(clean)
-        self.text = "".join(parts)
+        self.text = self.whole = "".join(parts)  # ``whole`` keeps what take() blanks
+
+    def in_address(self, start: int, end: int) -> bool:
+        """Whether this is a piece of an address, path or query, with or without "http://"."""
+        before = self.whole[max(0, start - 300):start]
+        token = re.search(r"\S*\Z", before).group() + self.whole[start:end + 100].split(None, 1)[0]
+        return ("/" in token or token.startswith(("?", "&", "#")) or bool(re.search(r"\?\S*=", token))
+                or bool(_BROKEN_LINK.search(before)))
 
     def raw(self, start: int, end: int) -> str:
         i = bisect_right(self.starts, start) - 1
@@ -406,6 +415,12 @@ class _Extractor:
             else:
                 self.ip(value, place, raw)
 
+        def hash_value(value, raw, match):
+            if text.in_address(*match.span()):
+                self.add(_HASH_KINDS[len(value)], value.lower(), place, raw, REJECTED, "inside a URL")
+            else:
+                self.add(_HASH_KINDS[len(value)], value.lower(), place, raw)
+
         def domain(value, raw, _):
             ending = value.rsplit(".", 1)[1]
             if ending.lower() in _FILE_EXT:
@@ -421,7 +436,7 @@ class _Extractor:
             (_IBAN, iban), (_WALLET, wallet),
             (_PHONE, lambda v, r, _: self.phone(v, place, r)),
             (_IPV6, ipv6), (_IPV4, ipv4),
-            (_HASH, lambda v, r, _: self.add(_HASH_KINDS[len(v)], v.lower(), place, r)),
+            (_HASH, hash_value),
             (_DOMAIN, domain),
         ):
             text.take(rx, handle, self.late)

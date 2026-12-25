@@ -466,3 +466,20 @@ class ImageAndStyleTests(SimpleTestCase):
     def test_a_value_also_linked_is_still_analyzed(self):
         self.assertLessEqual({U, E}, values(raw_mail(f'<img src="{U}">{A}', "text/html")))
         self.assertIn(E, values(raw_mail(f'<img src="{U}">', "text/html", headers=f"From: x@{E}\n")))
+
+
+class HashInAddressTests(SimpleTestCase):
+    def test_a_token_of_an_address_is_never_a_hash(self):
+        for body in (f"{E}/i/{MD5}", f"evil-bank[.]com/i/{MD5}", f"//{E}/i/{MD5}", f"45.77.12.9/i/{MD5}",
+                     f"ftp://{E}/{MD5}", f"/unsubscribe/{MD5}", f"index.php?uid={MD5}", f"?a=1&s={MD5}",
+                     f"https://{E}/i/ {MD5}", f"https://{E}/i/\n{MD5}", f"https://{E}/t?uid=\n{MD5}"):
+            with self.subTest(body):
+                raw = mail(body)
+                self.assertNotIn(MD5, values(raw))
+                self.assertIn("inside a URL", {f.reason for f in found(raw) if f.value == MD5})
+
+    def test_a_hash_written_as_a_hash_is_still_analyzed(self):
+        for body in (MD5, f"md5={MD5}", f"MD5: {MD5}", f"md5/sha1 of the file: {MD5}", f"https://{E}/\n{MD5}",
+                     f"see https://{E}/report.\n{MD5}"):
+            with self.subTest(body):
+                self.assertIn(MD5, values(mail(body)))

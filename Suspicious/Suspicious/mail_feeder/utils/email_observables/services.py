@@ -65,6 +65,9 @@ class EmailObservablesService:
         if result is None or result.truncated:  # a mail read in part keeps what the old reading finds too
             self._extract_basic_observables(iocextract, artifacts)
             self._drop_company_addresses(artifacts)
+            if result is not None:  # the old reading takes URL tokens for hashes
+                refused = {f.value for f in result.findings if f.reason == "inside a URL"}
+                artifacts[:] = [a for a in artifacts if not (a.dataType == "hash" and a.data.lower() in refused)]
 
         if mail.get("mailFormat") == "msg":
             os.remove(filepath)

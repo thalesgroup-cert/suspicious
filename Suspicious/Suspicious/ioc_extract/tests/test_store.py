@@ -183,13 +183,15 @@ class ReviewTests(TestCase):
         import tempfile
         from pathlib import Path
 
-        old = json.dumps({"urls": {"0": "https://old-only.com/z"}})
+        token = "9e107d9d372bb6826bd81d3542a419d6"
+        old = json.dumps({"urls": {"0": "https://old-only.com/z"}, "body_hash": [token]})
         with tempfile.TemporaryDirectory() as workdir:
-            Path(workdir, "m.eml").write_bytes(Body.raw("x " * 100 + "https://evil-bank.com/a"))
-            with config("new"), patch("ioc_extract.extract.MAX_CHARS", 30), patch(
+            Path(workdir, "m.eml").write_bytes(Body.raw(f"a.com/{token} " + "x " * 100 + "https://evil-bank.com/a"))
+            with config("new"), patch("ioc_extract.extract.MAX_CHARS", 60), patch(
                     "mail_feeder.utils.email_observables.services.email_analysis", return_value=old):
                 result = EmailObservablesService().extract_observables("m", {}, workdir)
         self.assertIn("https://old-only.com/z", {a.data for a in result.artifacts})
+        self.assertNotIn(token, {a.data for a in result.artifacts})
 
     def test_a_link_to_an_address_reaches_the_case_only_when_the_extractor_is_on(self, _):
         from url_process.url_utils.url_handler import URLHandler
