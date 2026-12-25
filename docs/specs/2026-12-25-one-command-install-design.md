@@ -3,7 +3,8 @@
 ## Intent
 
 A new install is `make init`, `make up`, `make createsuperuser`, then everything else in the web interface.
-No configuration file is created or edited by hand, and there is no `.env` to look after.
+No configuration file is edited by hand. `.env` stays for versions, paths and passwords, and is generated.
+`settings.json` is no longer needed.
 
 Later parts, each with its own design: analysis settings in the Settings page, mail and branding images in the
 object store (instead of base64), then platform settings (LDAP, OIDC, SMTP, storage, branding).
@@ -14,33 +15,37 @@ object store (instead of base64), then platform settings (LDAP, OIDC, SMTP, stor
 |---|---|
 | Vault set up automatically, unlock keys shown once | Stronger storage, but keys to keep and to type after every restart |
 | **No Vault by default: secrets encrypted in the database (chosen)** | Already supported; nothing to unlock. The master key and the database sit on the same server |
-| Keep `.env` and generate it | Smallest change, but the user asked for no `.env` |
+| Generate `settings.json` in `make init` | Small, but the file stays and drifts from what the web interface shows |
+| **Defaults in the code, `.env` for what differs per machine (chosen)** | The application must read passwords and the domain from the environment |
 
 ## Design
 
-- **Defaults live in the repository.** Every Compose variable that is not a password gets a default in the
-  Compose files (versions, paths, network name, domain, profiles).
-- **Passwords are generated.** `make init` writes them once into `deployment/secrets/` (git-ignored, readable by
-  the owner only), including `SECRETS_MASTER_KEY`. Re-running `init` never replaces an existing value. The
-  Makefile passes them to Compose. Nobody opens these files.
-- **`make init`** also does what it does today (folders, certificates, network, Cortex config) and no longer
-  asks for any edit. It stops with a clear message, and a non-zero exit, when a required program is missing.
-- **`settings.json` and the feeder's `config.json`** are still generated from the samples in this part, with
-  working values and the generated secrets. They stop being something to edit once parts 2 to 4 land.
+- **`.env` is generated.** `make init` creates it from `.env.example` with working values and random passwords,
+  including `SECRETS_MASTER_KEY`, readable by the owner only. Running `init` again never replaces a value.
+- **The application ships its defaults.** A defaults file in the image replaces the need for `settings.json`.
+  Passwords, keys and the domain come from the environment, filled from `.env`.
+- **`settings.json` becomes optional.** When one exists it overrides the defaults, value by value, so existing
+  installs behave as today. A new install has none, and Compose no longer requires the file.
+- **The mail feeder** gets the same treatment: built-in defaults, passwords from the environment, and its
+  `config.json` optional.
+- **`make init`** also does what it does today (folders, certificates, network, Cortex config) and asks for no
+  edit. It stops with a clear message, and a non-zero exit, when a required program is missing.
 - **`make up`** starts the services, waits for health, runs the database migrations and loads the default
   settings. Running it again changes nothing that was set in the web interface.
 - **Core services only.** Cortex, search, ChromaDB, AI and the mail feeder stay off until enabled. Until an
   analysis engine is enabled, the web interface already says that nothing is analyzed.
 - **`make createsuperuser`** is unchanged.
 - **Vault is optional.** `make up` touches Vault only when the install already uses it.
-- **Existing installs keep working.** When `deployment/.env` exists it is used as today and wins over the
-  defaults; nothing is moved or rewritten.
+- **Existing installs keep working.** Their `.env`, `settings.json` and Vault are used as today; nothing is
+  moved or rewritten.
 
 ## Not in this part
 
 - New screens in the web interface.
 - Enabling optional services from the web interface.
 - A plain `docker compose up -d` without `make`.
+- LDAP, OIDC and SMTP screens (part 4). On a new install they are off until then; an optional `settings.json`
+  can still set them.
 
 ## What this costs
 
