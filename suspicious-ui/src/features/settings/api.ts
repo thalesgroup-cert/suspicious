@@ -309,3 +309,36 @@ export async function markConsistencyReview(caseId: number, verdict: Consistency
   return (await api.put(`/settings/consistency-review/${caseId}/`, { verdict })).data;
 }
 
+
+/** One analysis option as the backend describes it; the page renders whatever is in this list. */
+export type AnalysisOption = {
+  key: string;
+  group: string;
+  label: string;
+  help: string;
+  kind: "bool" | "int" | "number" | "choice" | "list" | "numbers" | "hours";
+  choices: string[];
+  minimum: number | null;
+  maximum: number | null;
+  /** Values that need a confirmation before saving. */
+  confirm: string[];
+  value: unknown;
+  default: unknown;
+  changed: boolean;
+  last_change: { user: string | null; at: string; reset: boolean } | null;
+};
+
+export async function fetchAnalysisOptions(): Promise<AnalysisOption[]> {
+  const res = await api.get<{ options: AnalysisOption[] }>(`/settings/analysis/`);
+  return res.data.options;
+}
+
+export async function saveAnalysisOption(key: string, value: unknown): Promise<AnalysisOption> {
+  const res = await api.put<AnalysisOption>(`/settings/analysis/${key}/`, { value });
+  return res.data;
+}
+
+export async function resetAnalysisOption(key: string): Promise<AnalysisOption> {
+  const res = await api.delete<AnalysisOption>(`/settings/analysis/${key}/`);
+  return res.data;
+}

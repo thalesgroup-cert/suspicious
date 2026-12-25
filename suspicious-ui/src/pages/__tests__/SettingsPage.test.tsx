@@ -18,6 +18,15 @@ vi.mock("@/api/auth", () => ({
 }));
 
 vi.mock("@/features/settings/api", () => ({
+  fetchAnalysisOptions: vi.fn(async () => [
+    { key: "url_analysis.enabled", group: "URL analysis", label: "Group similar links", help: "Help.", kind: "bool",
+      choices: [], minimum: null, maximum: null, confirm: [], value: true, default: true, changed: false, last_change: null },
+    { key: "scoring.recheck_mode", group: "Re-checks", label: "Verdict re-checks", help: "Help.", kind: "choice",
+      choices: ["off", "enforce"], minimum: null, maximum: null, confirm: ["enforce"], value: "off", default: "off",
+      changed: false, last_change: null },
+  ]),
+  saveAnalysisOption: vi.fn(),
+  resetAnalysisOption: vi.fn(),
   listItems: vi.fn(),
   addItems: vi.fn(),
   removeItem: vi.fn(),

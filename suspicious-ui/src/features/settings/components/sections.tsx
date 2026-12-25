@@ -19,6 +19,7 @@ import type { EditableListSection, SettingsSection } from "@/features/settings/a
 import { isIpAddress } from "@/features/submit/parseIndicators";
 import { AiModelPanel } from "@/features/aiModel/components/AiModelPanel";
 import { ConnectorsPanel } from "@/features/settings/components/ConnectorsPanel";
+import { AnalysisOptionsPanel } from "@/features/settings/components/AnalysisOptionsPanel";
 import { CisoUsersPanel } from "@/features/settings/components/CisoUsersPanel";
 import { DomainPairPanel } from "@/features/settings/components/ReadOnlyListPanel";
 import { EditableListPanel } from "@/features/settings/components/EditableListPanel";
@@ -28,10 +29,10 @@ import { WatchRulesPanel } from "@/features/settings/components/WatchRulesPanel"
 import { ConsistencyReviewPanel } from "@/features/settings/components/ConsistencyReviewPanel";
 import type { Permission } from "@/api/permissions";
 
-export type SectionKind = "list" | "toggle" | "scoring" | "ciso_users" | "domain_pair" | "connectors" | "ai_model" | "watch_rules" | "consistency_review";
+export type SectionKind = "list" | "toggle" | "scoring" | "ciso_users" | "domain_pair" | "connectors" | "ai_model" | "watch_rules" | "consistency_review" | "analysis_options";
 
 /** Sidebar keys: backend settings sections plus UI-only panels. */
-export type SectionKey = SettingsSection | "connectors" | "ai_model" | "watch_rules" | "consistency_review";
+export type SectionKey = SettingsSection | "connectors" | "ai_model" | "watch_rules" | "consistency_review" | "analysis_options";
 
 type SectionGroupKey = "lists" | "access" | "ingestion" | "scoring" | "integrations";
 
@@ -98,6 +99,8 @@ export function SectionContent({ section }: { section: SectionMeta }) {
       return <FeederPanel />;
     case "scoring":
       return <ScoringTable />;
+    case "analysis_options":
+      return <AnalysisOptionsPanel />;
     case "ciso_users":
       return <CisoUsersPanel />;
     case "connectors":
@@ -193,6 +196,14 @@ export const SECTIONS: SectionMeta[] = [
     subtitle: "Tune analyzer weights.",
     icon: <TuneOutlined />,
     kind: "scoring",
+  },
+  {
+    key: "analysis_options",
+    group: "scoring",
+    title: "Analysis options",
+    subtitle: "URL analysis, re-checks and detection, with defaults.",
+    icon: <TuneOutlined />,
+    kind: "analysis_options",
   },
   {
     key: "connectors",
