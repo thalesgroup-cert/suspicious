@@ -36,6 +36,18 @@ def run_connector_sync(self, connector_name: str):
         raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries)
 
 
+@shared_task(acks_late=True, autoretry_for=(Exception,), retry_backoff=60, max_retries=5)
+def forget_case_mail(case_id: int):
+    """Remove a deleted case's mail from the vector store: left there it still counts towards campaigns.
+    Every collection, by the id stored with the document: the names are settings and have changed."""
+    from common.clients import get_chroma_client
+
+    client = get_chroma_client()
+    for listed in client.list_collections():
+        name = getattr(listed, "name", listed)  # chromadb lists names or objects, by version
+        client.get_collection(name=name).delete(where={"suspicious_case_id": str(case_id)})
+
+
 @shared_task(bind=True, acks_late=True, reject_on_worker_lost=True, max_retries=2)
 def run_engine_job(self, row_id: int):
     """Run one deferred engine job (StartResult.deferred) and close its ledger row.

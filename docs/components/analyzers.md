@@ -241,6 +241,11 @@ the task runs is skipped with an INFO line, and headers that cannot be parsed ar
 with the case id and the error class) and the mail is detected without them. These failures are in
 the worker log (`suspicious_celery`), not in the connector's deliveries.
 
+**Deleted cases.** Deleting a case (admin, or any cascade) queues `connectors.tasks.forget_case_mail`,
+which removes the case's mail from every ChromaDB collection, so it no longer counts towards campaigns.
+It retries 5 times with growing delays while ChromaDB is down. If it still fails, the document stays:
+the Campaigns page leaves it out, but detection can still count it until the age cleanup below removes it.
+
 **Collection cleanup.** The `chromadb` connector deletes items older than 15 days by default (its
 `threshold_days` config), once a day, from the collection named by its `collection_name` config,
 default `suspicious`. Detection writes to `suspicious_mails`, so with the default the campaign
