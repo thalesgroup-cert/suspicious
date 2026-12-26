@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "suspicious-mcp"
+version = "0.1.0"
+description = "Read-only MCP server for Suspicious: look cases and campaigns up."
+requires-python = ">=3.11"
+dependencies = ["mcp>=2.4,<3"]
+
+[project.scripts]
+suspicious-mcp = "suspicious_mcp.server:main"
+
+[tool.setuptools]
+packages = ["suspicious_mcp"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
