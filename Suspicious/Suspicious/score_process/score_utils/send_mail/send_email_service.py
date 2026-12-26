@@ -1,10 +1,13 @@
 import email.mime.multipart
 import email.mime.text
+import logging
 import smtplib
 
 from .inline_images import inline_images
 from .text_part import html_to_text
 
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_BASE_DELAY = 1
@@ -55,6 +58,9 @@ class SendMailService:
         Shared by every email service's ``_send_action`` so the send dance —
         and the config-key/default mapping — lives in one place.
         """
+        if not smtp.get("server"):
+            logger.warning("no mail server is set: a mail was not sent")
+            return
         service = cls(
             host=smtp.get("server", ""),
             port=smtp.get("port", 587),

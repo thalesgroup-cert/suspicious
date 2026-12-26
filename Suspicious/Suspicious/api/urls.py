@@ -98,6 +98,7 @@ from api.views.connectors import (
 )
 from api.views.lookup import ObservableLookupView
 from api.views.mailboxes import FeederOptionsView, MailboxListView, MailboxTestView, MailboxView
+from api.views.outgoing_mail import OutgoingMailTestView, OutgoingMailView
 from api.views.url_analysis import SubmissionUrlAnalyzeView
 from api.views.workflow_run import WorkflowRunView
 from api.views.yara_rules import YaraRuleDetailView, YaraRuleListView, YaraRuleTryView
@@ -187,6 +188,8 @@ urlpatterns = [
     path("settings/mailboxes/test/", MailboxTestView.as_view(), name="settings-mailbox-test"),
     path("settings/mailboxes/<int:pk>/", MailboxView.as_view(), name="settings-mailbox"),
     path("settings/feeder-options/", FeederOptionsView.as_view(), name="settings-feeder-options"),
+    path("settings/outgoing-mail/", OutgoingMailView.as_view(), name="settings-outgoing-mail"),
+    path("settings/outgoing-mail/test/", OutgoingMailTestView.as_view(), name="settings-outgoing-mail-test"),
     path("settings/analysis/", AnalysisOptionListView.as_view(), name="settings-analysis"),
     path("settings/analysis/<str:key>/", AnalysisOptionView.as_view(), name="settings-analysis-option"),
     path("settings/branding/", BrandingListView.as_view(), name="settings-branding"),

@@ -17,7 +17,7 @@ from settings import page_values
 from settings.config import get_section, invalidate_cache
 from settings.feeder import FEEDER_OPTIONS, IMPORT_MARKER, secret_name
 from settings.models import Mailbox, RuntimeConfig, SettingChange
-from suspicious._config_common import dotted_get, load_shipped_defaults
+from suspicious._config_common import dotted_get, load_defaults
 from suspicious.secrets import set_secret
 
 MIB = 1024 * 1024
@@ -115,7 +115,7 @@ class Command(BaseCommand):
                 transaction.on_commit(lambda key=key: invalidate_cache(key))
 
     def _mail(self, mail):
-        shipped = load_shipped_defaults()
+        shipped = load_defaults()
         sections: dict[str, dict] = {}
         for old, (section, field) in MAIL.items():
             sections.setdefault(section, {})[field] = mail.get(old)
@@ -139,6 +139,6 @@ class Command(BaseCommand):
             transaction.on_commit(lambda section=section: invalidate_cache(section))
         if mail.get("password") and not smtp_in_use and not get_section("email.smtp").get("password"):
             try:
-                set_secret("email.smtp.password", mail["password"])
-            except Exception:  # noqa: BLE001  # the shipped Vault policy refuses this path
-                self.stderr.write("The SMTP password was not saved: put it in the secret store yourself.")
+                set_secret("integrations.smtp.password", mail["password"])
+            except Exception:  # noqa: BLE001  # the secret store is down or refuses
+                self.stderr.write("The SMTP password was not saved: enter it on the Settings page.")

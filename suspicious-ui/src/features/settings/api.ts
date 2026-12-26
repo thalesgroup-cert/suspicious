@@ -432,3 +432,31 @@ export async function saveFeederOption(key: string, value: unknown): Promise<Ana
 export async function resetFeederOption(key: string): Promise<AnalysisOption> {
   return saveFeederOption(key, null);
 }
+
+export type OutgoingMail = {
+  smtp: { server: string; port: number; tls: boolean; username: string; has_password: boolean };
+  sender: string;
+  content: Record<string, string>;
+  templates: Record<string, string>;
+  links: Record<string, string>;
+  socials: Record<string, string>;
+};
+
+/** What is sent: the same shape, with a password only when one was typed. A non-numeric port goes as typed. */
+export type OutgoingMailFields = Omit<OutgoingMail, "smtp"> & {
+  smtp: { server: string; port: number | string; tls: boolean; username: string; password?: string };
+};
+
+export type OutgoingMailTest = { ok: boolean; step: string; error: string; recipient: string };
+
+export async function fetchOutgoingMail(): Promise<OutgoingMail> {
+  return (await api.get<OutgoingMail>(`/settings/outgoing-mail/`)).data;
+}
+
+export async function saveOutgoingMail(fields: OutgoingMailFields): Promise<OutgoingMail> {
+  return (await api.put<OutgoingMail>(`/settings/outgoing-mail/`, fields)).data;
+}
+
+export async function testOutgoingMail(fields: OutgoingMailFields): Promise<OutgoingMailTest> {
+  return (await api.post<OutgoingMailTest>(`/settings/outgoing-mail/test/`, fields)).data;
+}

@@ -208,7 +208,7 @@
             <!--[if mso]>
             <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml"
                          xmlns:w="urn:schemas-microsoft-com:office:word"
-                         href="{{ portal_url | default('#') }}"
+                         href="{{ portal_url | default('#', true) }}"
                          style="height:44px;v-text-anchor:middle;width:240px;"
                          arcsize="18%" strokecolor="{{ cta_bg }}" fillcolor="{{ cta_bg }}">
               <w:anchorlock/>
@@ -219,7 +219,7 @@
             </v:roundrect>
             <![endif]-->
             <!--[if !mso]><!-->
-            <a href="{{ portal_url | default('#') }}"
+            <a href="{{ portal_url | default('#', true) }}"
                target="_blank" rel="noopener noreferrer"
                style="display:inline-block;background-color:{{ cta_bg }};
                       color:{{ cta_text }};padding:13px 32px;border-radius:8px;

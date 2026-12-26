@@ -14,7 +14,7 @@ from django.core.cache import cache
 from django.db import DatabaseError
 
 from suspicious._config_common import settings_get
-from suspicious.secrets import get_secret
+from suspicious.secrets import _prefer_settings, get_secret
 
 logger = logging.getLogger("settings.config")
 
@@ -99,16 +99,46 @@ def get_config(key: str, default: Any = None) -> Any:
     return value
 
 
-def get_section(name: str) -> dict:
-    """Return section ``name`` as a dict: non-secret fields from DB/json,
-    secret fields overlaid from Vault. Shape matches settings.json."""
+# secrets saved under a new name since: the shipped Vault policy lets the backend write under integrations. only
+MOVED_SECRETS = {"email.smtp.password": "integrations.smtp.password"}
+EMAIL_SUBSECTIONS = ("smtp", "content", "links", "socials", "templates")
+
+
+def _plain_section(name: str) -> dict:
     base = get_config(name, default=None)
     if not isinstance(base, dict):
         base = settings_get(name, {}) or {}
-    section = dict(base)
+    return dict(base)
+
+
+def get_section(name: str) -> dict:
+    """Return section ``name`` as a dict: non-secret fields from DB/json,
+    secret fields overlaid from Vault. Shape matches settings.json.
+
+    ``email`` also takes in what was saved for one of its subsections."""
+    section = _plain_section(name)
+    if name == "email":
+        for sub in EMAIL_SUBSECTIONS:
+            saved = _plain_section(f"email.{sub}")
+            if saved:
+                section[sub] = {**(section.get(sub) or {}), **saved}
+        if "socials" in section:
+            section["socials"] = {k: v for k, v in section["socials"].items() if v}
+    elif name == "email.socials":
+        section = {k: v for k, v in section.items() if v}
     for field in SECRET_FIELDS.get(name, ()):
         key = f"{name}.{field}"
-        section[field] = get_secret(key) or settings_get(key, "")
+        moved = MOVED_SECRETS.get(key)
+        if moved:
+            # A password typed on the page goes to the server it was typed for, even after a deploy changes it.
+            bound = section.pop("password_server", None)
+            typed = bound is None or bound == section.get("server")
+            preferred = settings_get(key, "") if _prefer_settings() else ""
+            # uncached: a password cached before the server was changed must never reach the new server
+            section[field] = preferred or (typed and get_secret(moved, fresh=True)) \
+                or get_secret(key, fresh=True) or settings_get(key, "")
+        else:
+            section[field] = get_secret(key) or settings_get(key, "")
     return section
 
 

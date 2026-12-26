@@ -38,6 +38,9 @@ These thirteen boot-time keys are stored in Vault and overlaid onto the matching
 | `authentication.oidc.client_secret` | `authentication.oidc.client_secret` | optional |
 | `email.smtp.password` | `email.smtp.password` | optional |
 
+A password saved on Settings > Outgoing mail is written to `integrations.smtp.password`. It then wins over
+`email.smtp.password` for the server it was typed for, so rotate it on the page (or at that path).
+
 Optional secrets that are not set are written empty by the seeder.
 
 Connector secrets set through the Settings UI or seeded from `settings.json` at

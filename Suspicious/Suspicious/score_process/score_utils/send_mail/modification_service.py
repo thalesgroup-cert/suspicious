@@ -3,7 +3,7 @@ from .models import ModificationMailServiceConfigSocial
 from .email_logo import resolve_logo
 from .email_theme import THEME_PALETTES, resolve_semantic_colors
 from .social_logos import SOCIAL_LOGOS
-from .utils import load_email_config, load_email_template
+from .utils import load_email_config, load_email_template, portal_case_url
 
 _RESULT_TO_COLOR_KEY = {
     "Dangerous":    "color_dangerous",
@@ -144,7 +144,7 @@ class ModificationEmailService:
             company_logo_svg=resolve_logo(self.config.get("logos", {}).get("company-svg")),
             company_logo_png=resolve_logo(self.config.get("logos", {}).get("company-png")),
             final_logo=resolve_logo(self.config.get("logos", {}).get("final")),
-            portal_url=links.get("submissions")+f"?q={getattr(self.case, 'id', '')}&open={getattr(self.case, 'id', '')}",
+            portal_url=portal_case_url(links, getattr(self.case, 'id', '')),
             glossary_url=links.get("glossary"),
             inquiry_url=links.get("inquiry"),
             inquiry_text=links.get("inquiry_text"),

@@ -27,7 +27,7 @@ class SendHtmlTest(SimpleTestCase):
         return order, published, init.call_args.kwargs
 
     def test_full_sequence_with_tls(self):
-        order, published, _ = self._run({"tls": True})
+        order, published, _ = self._run({"server": "smtp.x", "tls": True})
         self.assertEqual(order, ["connect", "tls", "login", "publish", "close"])
         self.assertEqual(published["sender"], "cert@x")
         self.assertEqual(published["recipient"], "user@x")
@@ -35,12 +35,12 @@ class SendHtmlTest(SimpleTestCase):
         self.assertEqual(published["html"], "<b>hi</b>")
 
     def test_no_tls_skips_starttls(self):
-        order, _, _ = self._run({"tls": False})
+        order, _, _ = self._run({"server": "smtp.x", "tls": False})
         self.assertEqual(order, ["connect", "login", "publish", "close"])
 
     def test_missing_config_uses_sane_defaults(self):
-        _, _, ctor = self._run({})
-        self.assertEqual(ctor, {"host": "", "port": 587, "login": "", "password": "", "timeout": 10})
+        _, _, ctor = self._run({"server": "smtp.x"})
+        self.assertEqual(ctor, {"host": "smtp.x", "port": 587, "login": "", "password": "", "timeout": 10})
 
     def test_populated_config_passes_through(self):
         _, _, ctor = self._run({
