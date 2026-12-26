@@ -50,7 +50,7 @@ class Client:
             headers={"Authorization": f"Token {self._key}", "Accept": "application/json"},
         )
         try:
-            with self._opener.open(request, timeout=TIMEOUT) as response:
+            with self._opener.open(request, timeout=TIMEOUT) as response:  # noqa: S310  # scheme checked in __init__
                 body = response.read(MAX_ANSWER + 1)
         except urllib.error.HTTPError as error:
             raise ApiError(_refusal(error.code)) from None
