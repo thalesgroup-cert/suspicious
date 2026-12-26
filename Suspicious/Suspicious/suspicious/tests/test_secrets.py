@@ -114,7 +114,7 @@ class SecretsTestCase(unittest.TestCase):
             )
 
     def test_set_secret_without_vault_raises(self):
-        self._set_env(VAULT_ADDR=None)
+        self._set_env(VAULT_ADDR=None, SECRETS_MASTER_KEY=None)
         with self.assertRaises(sec.SecretStoreUnavailable):
             sec.set_secret("integrations.watcher.api_key", "NEW")
 
