@@ -1,6 +1,6 @@
 # Limits on mail header size
 
-Status: draft, waiting for approval. 2026-12-26.
+Status: approved and built, 2026-12-26.
 
 ## Intent
 
@@ -57,26 +57,25 @@ The feeder is a separate package, so it holds its own copy of the function, with
 The intake does not parse it. It builds a small stand-in mail: From and Subject taken with the basic parser and cut to
 500 characters, a fixed body saying the mail was not analyzed, and the original attached as an opaque
 `original-mail.bin`. The stand-in goes through the normal road, so the case, the storage and the reply need no second
-path. An out-of-band marker (not a mail header, which a sender could set) makes case creation:
+path. For a reporter's own mail in the feeder, the stand-in is wrapped as an attached mail of that reporter.
 
-- start no analyzer,
-- set the result to `Failure`,
-- add the reason "Not analyzed: the mail's headers are too large. Check the original by hand."
+The backend knows a stand-in by its `original-mail.bin` being over the limits itself, so nothing has to be carried
+through object storage and a mail that only copies the name is analyzed as usual. Case creation then:
 
-For the feeder, when the reporter's own mail is over the limit, the reporter is the From address read by the basic
-parser and the whole mail is the original.
+- starts no analyzer and marks the AI vote missing,
+- leaves the case to finalise as `Failure`,
+- sets the description "Not analyzed: the mail's headers are too large. Check the original by hand.",
+- and that description keeps the redo button and the AI recovery sweep away from the case.
+
+For an Outlook `.msg`, the stored header block and address fields are checked before conversion; over the limits, that
+block is the `original-mail.bin` and the file is kept beside it as `original.msg`.
 
 ## Safety net
 
-The Celery tasks that read mail get a soft time limit of 10 minutes and a hard one of 11. It is generous on purpose:
-it only stops a task that would otherwise hold a worker slot for good.
+Every Celery task is already stopped after 10 minutes (`suspicious/celery.py`); nothing is added.
 
 ## Tests
 
 - Function: each limit at the boundary, a long header in a nested attached mail, depth, parser error.
 - Each intake: a made-up oversized mail gives a `Failure` case with no analyzer job, within a few seconds.
 - A normal mail is handled as before.
-
-## Left to the builder
-
-How the marker travels from the feeder to the backend through object storage, and the exact stand-in wording.

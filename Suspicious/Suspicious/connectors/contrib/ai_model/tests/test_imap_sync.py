@@ -390,3 +390,13 @@ class FetchOneTest(SimpleTestCase):
         with self.assertRaises(imap_sync.UidValidityChanged):
             imap_sync.fetch_one(imap, FOLDER, 7, 3)
         self.assertNotIn("FETCH", [c[1] for c in imap.commands if c[0] == "UID"])
+
+
+class OversizedMailTests(SimpleTestCase):
+    def test_a_mail_with_oversized_headers_is_left_out_without_a_full_parse(self):
+        from connectors.contrib.ai_model import imap_sync
+
+        raw = b"From: s@evil.example\nX-A: " + b"a" * 20000 + b"\n\nbody\n"
+        with mock.patch.object(imap_sync.email, "message_from_bytes", wraps=imap_sync.email.message_from_bytes) as parse:
+            self.assertIsNone(imap_sync._review_mail(raw, "INBOX", 1, 1))
+        self.assertFalse([c for c in parse.call_args_list if "policy" in c.kwargs])
