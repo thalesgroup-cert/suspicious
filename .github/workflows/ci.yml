@@ -30,6 +30,7 @@ jobs:
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       feeder: ${{ steps.filter.outputs.feeder }}
+      mcp: ${{ steps.filter.outputs.mcp }}
       deploy: ${{ steps.filter.outputs.deploy }}
       renderer: ${{ steps.filter.outputs.renderer }}
       dockerpolicy: ${{ steps.filter.outputs.dockerpolicy }}
@@ -46,6 +47,8 @@ jobs:
               - 'Suspicious/**'
             feeder:
               - 'email-feeder/**'
+            mcp:
+              - 'mcp-server/**'
             renderer:
               - 'mail-renderer/**'
             dockerpolicy:
@@ -113,7 +116,7 @@ jobs:
         run: pip install pytest && python -m pytest scripts/ci/tests/test_check_no_mail.py -v
       - run: pip install ruff==0.15.13
       - name: ruff check
-        run: ruff check Suspicious/ email-feeder/ Analyzers/
+        run: ruff check Suspicious/ email-feeder/ Analyzers/ mcp-server/
 
   migration-check:
     needs: changes
@@ -193,6 +196,22 @@ jobs:
         # pytest runs BOTH the unittest.TestCase files and the pytest-style
         # tests; `unittest discover` silently skips the latter.
         run: python -m pytest tests -v
+
+  mcp-test:
+    needs: changes
+    if: >
+      needs.changes.outputs.mcp == 'true' ||
+      needs.changes.outputs.ci == 'true' ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install and test the MCP server
+        working-directory: mcp-server
+        run: pip install . pytest && python -m pytest tests -v
 
   analyzers-test:
     needs: changes

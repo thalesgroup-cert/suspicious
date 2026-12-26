@@ -1,6 +1,6 @@
 # MCP server: design
 
-Date: 2026-12-26. Status: awaiting approval. Builds on the [backlog decisions](../plans/mcp-server-backlog.md) of 2026-12-14.
+Date: 2026-12-26. Status: approved and built on 2026-12-26. Builds on the [backlog decisions](../plans/mcp-server-backlog.md) of 2026-12-14.
 
 ## Why
 
@@ -71,6 +71,14 @@ names the cause and never holds the key.
 - Server: against recorded made-up API answers; a body, a reporter and a new unknown field never appear in any output;
   a write-capable key stops the start; redirects and plain http are refused.
 - One end-to-end run against the dev stack with a throwaway key.
+
+## Changed while building
+
+- The API gave no mail recipient, so the case detail gained `private_addresses` (the reporter's and recipient's
+  addresses), a second small backend change.
+- Subjects and titles have every address replaced, since lists carry no recipient to match against.
+- Search results carry no score (the list API has none); `get_case` does.
+- A campaign has no shared indicators in the API, so `get_campaign` returns its cases only.
 
 ## Left to the builder
 
