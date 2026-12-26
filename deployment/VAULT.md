@@ -38,6 +38,9 @@ These thirteen boot-time keys are stored in Vault and overlaid onto the matching
 | `authentication.oidc.client_secret` | `authentication.oidc.client_secret` | optional |
 | `email.smtp.password` | `email.smtp.password` | optional |
 
+A bind password or client secret saved on Settings > Sign-in is written to `integrations.ldap.bind_password`
+or `integrations.oidc.client_secret`, with the same rule as below.
+
 A password saved on Settings > Outgoing mail is written to `integrations.smtp.password`. It then wins over
 `email.smtp.password` for the server it was typed for, so rotate it on the page (or at that path).
 
@@ -198,7 +201,7 @@ this stanza, the UI feature stops working as follows:
   before.
 
 Boot-critical secrets (`app.secret_key`, `database.password`) and non-connector
-sections (s3, ldap, oidc, smtp) are **not** editable from the UI by design —
+sections (s3) are **not** editable from the UI by design —
 they stay Vault/ops-only.
 
 ### Auto-seeding connector secrets from settings.json
