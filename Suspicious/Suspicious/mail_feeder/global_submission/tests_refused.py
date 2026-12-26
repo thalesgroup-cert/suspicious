@@ -72,3 +72,14 @@ class RefusedMailCaseTests(TestCase):
         handler._adopt_mail_case(case, "my note", "")
         case.refresh_from_db()
         self.assertEqual((case.description, case.reporter_context), (mail_limits.NOT_ANALYZED, "my note"))
+
+    def test_nothing_scored_elsewhere_can_change_the_verdict(self):
+        def safe_from_shared_reports(case):
+            case.results = Result.SAFE
+
+        case = self.submit(mail_limits.stand_in(OVERSIZED))[0]
+        with patch("score_process.scoring.cortex_analyzers.reports.CortexAnalyzerReports.get_report",
+                   side_effect=safe_from_shared_reports):
+            reconcile_case_core(case)
+        case.refresh_from_db()
+        self.assertEqual((case.results, case.final_score), (Result.FAILURE, 0))

@@ -29,26 +29,34 @@ read by the analysis code: it becomes a case that tells the analyst to check it 
 
 ## The check
 
-`oversized_headers(raw: bytes) -> bool`, true when either:
+`oversized_headers(raw: bytes) -> bool`, true when any of:
 
-- one header value is longer than **16 KB**, or
-- the header values longer than 2 KB add up to more than **64 KB**.
+- one header value is longer than **16 KB**,
+- the header values longer than 2 KB add up to more than **64 KB**,
+- all header values add up to more than **128 KB**, or
+- the address headers (From, Sender, Reply-To, To, Cc, Bcc and their Resent forms) add up to more than **32 KB**.
 
-It walks every part, and every attached `.eml` or `message/rfc822`, to a depth of 5; a mail nested deeper is refused.
+The totals cover the mail and every mail inside it. It walks every part, and every attached `.eml` or `message/*`,
+encoded or not, to a depth of 5; a mail nested deeper is refused.
 It parses with the default `email.message_from_bytes` (compat32) and reads `raw_items()` only. A parser error counts
 as refused.
 
 Basis: in 1,700 mails of the public corpora, the longest header is under 10 KB and the headers of one mail total at
-most 26 KB. The limits are constants, not settings.
+most 26 KB. The limits are constants, not settings. The slowest accepted header sets measured take about 1 second in the
+full parser. A list of more than a few hundred recipients is refused.
 
 ## Where it runs
 
 | Intake | Before |
 | --- | --- |
-| Email feeder, the reporter's mail | the first parse of the fetched bytes |
+| Email feeder, the fetched mail | the first parse of the fetched bytes |
 | Email feeder, the attached mail | the parse of the attached `.eml`, and of a converted `.msg` |
 | Web upload | the parse of the uploaded file |
 | AI model mailbox sync | the parse of each fetched mail (the mail is skipped and counted) |
+
+In the feeder, an attached mail over the limits is replaced by its stand-in and the rest of the report is handled as
+usual. The attached mails of one report may together use four times the limits of one mail; the ones past that are
+replaced too. A report whose own headers are over the limits is wrapped whole.
 
 The feeder is a separate package, so it holds its own copy of the function, with the same tests.
 
@@ -63,12 +71,12 @@ The backend knows a stand-in by its `original-mail.bin` being over the limits it
 through object storage and a mail that only copies the name is analyzed as usual. Case creation then:
 
 - starts no analyzer and marks the AI vote missing,
-- leaves the case to finalise as `Failure`,
+- finalises the case as `Failure`, whatever a report shared with another case or an allow or deny list would give,
 - sets the description "Not analyzed: the mail's headers are too large. Check the original by hand.",
 - and that description keeps the redo button and the AI recovery sweep away from the case.
 
-For an Outlook `.msg`, the stored header block and address fields are checked before conversion; over the limits, that
-block is the `original-mail.bin` and the file is kept beside it as `original.msg`.
+For an Outlook `.msg`, the stored header block and address fields are checked before conversion, for the message and
+the messages inside it, with the repeated lines of an address header joined. Over the limits, the header block found is the `original-mail.bin` and the file is kept beside it as `original.msg`.
 
 ## Safety net
 

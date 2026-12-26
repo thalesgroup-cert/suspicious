@@ -1,8 +1,10 @@
 """A fetched mail with headers over the limit reaches the parsers only as the stand-in."""
+import base64
 import email
 import logging
 import pathlib
 import tempfile
+import time
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -58,3 +60,26 @@ class MailLimitTest(unittest.TestCase):
             found, stored = self.submissions(forwarding(part))
         convert.assert_not_called()
         self.assertTrue(mail_limits.is_refused_stand_in(stored[0]))
+
+    def test_an_encoded_oversized_attached_mail_is_refused_quickly(self):
+        hostile = b'From: s@evil.example\nTo: ' + b'"' * 60000 + b"\n\nbody\n"
+        name = base64.b64encode("é.eml".encode()).decode()
+        parts = {
+            "rfc822": b"Content-Type: message/rfc822\nContent-Transfer-Encoding: base64\n\n",
+            "name": (f'Content-Type: application/octet-stream\nContent-Disposition: attachment; '
+                     f'filename="=?utf-8?B?{name}?="\nContent-Transfer-Encoding: base64\n\n').encode(),
+        }
+        for label, head in parts.items():
+            with self.subTest(label):
+                started = time.monotonic()
+                found, stored = self.submissions(forwarding(head + base64.encodebytes(hostile)))
+                self.assertLess(time.monotonic() - started, 20)
+                self.assertEqual([m.reported_by for m in found], ["rep@corp.example"])
+                self.assertTrue(mail_limits.is_refused_stand_in(stored[0]))
+
+    def test_one_oversized_attached_mail_does_not_hide_the_others(self):
+        fine = b"Content-Type: message/rfc822\n\nFrom: a@evil.example\nSubject: fine\n\nbody\n"
+        found, stored = self.submissions(
+            forwarding(fine + b"\n--b\nContent-Type: message/rfc822\n\n" + OVERSIZED))
+        self.assertEqual([m.reported_by for m in found], ["rep@corp.example"] * 2)
+        self.assertEqual(sorted(mail_limits.is_refused_stand_in(s) for s in stored), [False, True])

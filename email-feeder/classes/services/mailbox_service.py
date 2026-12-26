@@ -241,10 +241,9 @@ class Mailbox:
                     else:
                         attached_msg = self._convert_msg_to_email(eml_file_path)
                 else:
-                    with open(eml_file_path, "rb") as f_eml:
-                        attached_msg = email.message_from_binary_file(
-                            f_eml, policy=email.policy.default
-                        )
+                    attached_msg = email.message_from_bytes(
+                        mail_limits.guard(eml_file_path.read_bytes()), policy=email.policy.default
+                    )
             except Exception as e:
                 self.__logger.error(
                     f"Failed to process EML attachment "
@@ -451,7 +450,7 @@ class Mailbox:
             return None
 
         response = typing.cast(list[tuple[bytes, bytes]], response)
-        msg_bytes = mail_limits.guard(response[0][1], wrap=True)
+        msg_bytes = mail_limits.guard_report(response[0][1])
         msg = email.message_from_bytes(msg_bytes, policy=email.policy.default)
 
         from_header_raw = msg.get("From")
