@@ -19,6 +19,7 @@ from django.shortcuts import redirect
 from api.views.auth import _set_auth_cookies
 from profiles.email_identity import find_user, normalize_email
 from settings.config import get_section
+from settings.sign_in import STATUS_CACHE_KEY
 from suspicious.ca_file import ca_file
 
 try:
@@ -33,7 +34,6 @@ User = get_user_model()
 
 _DISCOVERY_CACHE_KEY = "oidc:discovery"
 _DISCOVERY_CACHE_TTL = 3600
-STATUS_CACHE_KEY = "oidc:enabled"
 _STATUS_CACHE_TTL = 30
 
 

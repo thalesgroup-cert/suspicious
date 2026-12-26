@@ -85,6 +85,7 @@ from api.views.submissions import (
     SubmissionVerdictView,
     SubmissionDomainContextView,
 )
+from api.views.sign_in import SignInTestView, SignInView
 from api.views.oidc import OIDCCallbackView, OIDCLoginView, OIDCStatusView
 from api.views.cortex_webhook import ConnectorWebhookView, CortexWebhookView
 from api.views.config import ServiceConfigView
@@ -189,6 +190,8 @@ urlpatterns = [
     path("settings/mailboxes/test/", MailboxTestView.as_view(), name="settings-mailbox-test"),
     path("settings/mailboxes/<int:pk>/", MailboxView.as_view(), name="settings-mailbox"),
     path("settings/feeder-options/", FeederOptionsView.as_view(), name="settings-feeder-options"),
+    path("settings/sign-in/", SignInView.as_view(), name="sign-in"),
+    path("settings/sign-in/test/<str:kind>/", SignInTestView.as_view(), name="sign-in-test"),
     path("settings/outgoing-mail/", OutgoingMailView.as_view(), name="settings-outgoing-mail"),
     path("settings/outgoing-mail/test/", OutgoingMailTestView.as_view(), name="settings-outgoing-mail-test"),
     path("settings/analysis/", AnalysisOptionListView.as_view(), name="settings-analysis"),
