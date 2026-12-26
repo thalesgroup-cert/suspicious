@@ -376,6 +376,22 @@ def stale_timeout(name: str) -> int:
         return DEFAULT_STALE_JOB_TIMEOUT_SECONDS
 
 
+# Analyzers whose report is mostly one long list that scoring does not read: (name prefix, path to the list)
+_LONG_LISTS = (("crt_sh", "certobj", "result"), ("mnemonic_pdns", "findings", "data"))
+REPORT_LIST_CAP = 250  # as much of a list as a downloaded case report shows
+
+
+def _cap_lists(report_instance, full):
+    """``full`` with such a list cut to its first entries, and the number there were kept beside it."""
+    name = str(getattr(getattr(report_instance, "analyzer", None), "name", "")).lower()
+    for prefix, outer, key in _LONG_LISTS:
+        holder = full.get(outer) if name.startswith(prefix) and isinstance(full, dict) else None
+        items = holder.get(key) if isinstance(holder, dict) else None
+        if isinstance(items, list) and len(items) > REPORT_LIST_CAP:
+            return {**full, outer: {**holder, key: items[:REPORT_LIST_CAP], f"{key}_cut_from": len(items)}}
+    return full
+
+
 def apply_result(report_instance, result: FetchResult) -> list[str]:
     """Set the result's status, and on Success its summary, taxonomies and full, on the
     report; returns the changed field names (not saved). CortexJobManager.update_report_instance."""
@@ -392,8 +408,9 @@ def apply_result(report_instance, result: FetchResult) -> list[str]:
         if taxonomies and taxonomies != report_instance.report_taxonomy:
             report_instance.report_taxonomy = taxonomies
             updated_fields.append("report_taxonomy")
-        if result.full and result.full != report_instance.report_full:
-            report_instance.report_full = result.full
+        full = _cap_lists(report_instance, result.full)
+        if full and full != report_instance.report_full:
+            report_instance.report_full = full
             updated_fields.append("report_full")
     return updated_fields
 
