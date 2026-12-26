@@ -47,3 +47,4 @@ step | PASS/FAIL | seen | screenshot
 - [Feeder mailboxes](feeder-mailboxes.md)
 - [Outgoing mail](outgoing-mail.md)
 - [Sign-in settings](sign-in-settings.md)
+- [Read-only API key](read-only-api-key.md)
