@@ -88,9 +88,11 @@ def _message(raw: bytes) -> EmailMessage:
     return message
 
 
-def stand_in(raw: bytes) -> bytes:
+def stand_in(raw: bytes, keep: tuple[str, bytes] | None = None) -> bytes:
+    """``raw`` is the mail, or for an Outlook file its headers, with the file itself passed in ``keep``."""
     message = _message(raw)
-    message.add_attachment(raw, maintype="application", subtype="octet-stream", filename=ORIGINAL_NAME)
+    for name, data in [(ORIGINAL_NAME, raw), *([keep] if keep else [])]:
+        message.add_attachment(data, maintype="application", subtype="octet-stream", filename=name)
     return message.as_bytes()
 
 

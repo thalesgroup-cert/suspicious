@@ -3,6 +3,8 @@ import os
 from email.message import EmailMessage
 import extract_msg
 
+from common.mail_limits import oversized_headers
+
 logger = logging.getLogger(__name__)
 
 # Headers copied from the .msg's own transport headers when it carries them (an .msg made by Exchange often does).
@@ -24,6 +26,24 @@ def _sender(msg) -> str:
     For a sender inside Exchange ``msg.sender`` is often only a display name; the SMTP address is in the transport headers."""
     candidates = [_original_header(msg, "From"), getattr(msg, "sender", "") or "", getattr(msg, "senderEmail", "") or ""]
     return next((c for c in candidates if "@" in c), next((c for c in candidates if c), ""))
+
+
+def oversized_msg_headers(msg_path: str) -> bytes | None:
+    """The header block of an .msg whose stored headers or address fields are over the limits, else None. Read before
+    converting: the conversion parses them in full."""
+    try:
+        msg = extract_msg.openMsg(msg_path)
+    except Exception:  # noqa: BLE001 (the conversion reports an unreadable file)
+        return None
+    try:
+        lines = [str(getattr(msg, "headerText", "") or "").replace("\r\n", "\n").strip()]
+        for name, field in (("From", "sender"), ("To", "to"), ("Cc", "cc"), ("Subject", "subject")):
+            value = " ".join(str(getattr(msg, field, "") or "").split())
+            lines.append(f"{name}: {value}")
+    finally:
+        msg.close()
+    block = ("\n".join(line for line in lines if line) + "\n\n").encode("utf-8", "replace")
+    return block if oversized_headers(block) else None
 
 
 def convert_msg_to_eml(msg_path: str, eml_path: str = None) -> str:

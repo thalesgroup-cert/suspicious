@@ -10,7 +10,8 @@ from pathlib import Path
 from mail_feeder.web_submission.web import WebSubmissionService
 from mail_feeder.web_submission.models import WebSubmissionConfig
 
-from case_handler.case_utils.form_handlers.mail.converters import convert_msg_to_eml
+from case_handler.case_utils.form_handlers.mail.converters import convert_msg_to_eml, oversized_msg_headers
+from common.mail_limits import guard, stand_in
 from case_handler.case_utils.form_handlers.mail.email_processing.service import ProcessEmailService
 from case_handler.case_utils.form_handlers.mail.email_processing.utils import generate_object_reference
 from case_handler.case_utils.form_handlers.mail.minio import MinioManager
@@ -105,7 +106,13 @@ class MailFormHandler:
         temp = Path(mail_file.temporary_file_path())
         try:
             if ext == '.msg':
-                temp = Path(convert_msg_to_eml(str(temp)))
+                headers = oversized_msg_headers(str(temp))
+                if headers:
+                    original = temp.read_bytes()
+                    temp = temp.with_suffix('.eml')
+                    temp.write_bytes(stand_in(headers, keep=("original.msg", original)))
+                else:
+                    temp = Path(convert_msg_to_eml(str(temp)))
         except Exception as e:
             logger.error("Conversion from .msg to .eml failed: %s", e)
             return None
@@ -121,6 +128,10 @@ class MailFormHandler:
             return None
 
         try:
+            raw = dest.read_bytes()
+            checked = guard(raw)
+            if checked is not raw:
+                dest.write_bytes(checked)
             with dest.open('rb') as f:
                 msg = BytesParser(policy=policy.default).parse(f)
             ProcessEmailService.process_submitted_email(self, msg, user_prefix, str(local_dir))
