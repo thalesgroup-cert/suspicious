@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import logging
+import ssl
 import urllib.parse
 
 import requests
@@ -11,11 +12,14 @@ from django.core.cache import cache
 from django.utils.crypto import get_random_string
 from knox.models import AuthToken
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
 from rest_framework.views import APIView
 from django.shortcuts import redirect
 
 from api.views.auth import _set_auth_cookies
 from profiles.email_identity import find_user, normalize_email
+from settings.config import get_section
+from suspicious.ca_file import ca_file
 
 try:
     import jwt
@@ -29,17 +33,28 @@ User = get_user_model()
 
 _DISCOVERY_CACHE_KEY = "oidc:discovery"
 _DISCOVERY_CACHE_TTL = 3600
+STATUS_CACHE_KEY = "oidc:enabled"
+_STATUS_CACHE_TTL = 30
 
 
 # Guards
 
-def _oidc_enabled() -> bool:
-    """Return True only when all three required settings are non-empty."""
-    return bool(
-        getattr(settings, "OIDC_SERVER_URL", "")
-        and getattr(settings, "OIDC_CLIENT_ID", "")
-        and getattr(settings, "OIDC_CLIENT_SECRET", "")
-    )
+def oidc_config() -> dict:
+    """The provider's settings of the moment; empty when they cannot be read."""
+    try:
+        return get_section("authentication.oidc")
+    except Exception as exc:  # noqa: BLE001  # local sign-in does not depend on them
+        logger.error("OIDC settings could not be read (%s)", type(exc).__name__)
+        return {}
+
+
+def _oidc_enabled(cfg: dict) -> bool:
+    """True only when all three required settings are non-empty."""
+    return all(cfg.get(key) for key in ("server_url", "client_id", "client_secret"))
+
+
+def _ca(cfg: dict) -> str | None:
+    return ca_file(cfg["ca_certificate"]) if cfg.get("ca_certificate") else None
 
 
 def _frontend_error(code: str) -> str:
@@ -55,28 +70,29 @@ def _frontend_url(path: str = "/") -> str:
 
 # OIDC Discovery
 
-def _get_discovery() -> dict:
+def _get_discovery(cfg: dict) -> dict:
     """
-    Fetch and cache the provider's OpenID Connect discovery document.
-    Cached for _DISCOVERY_CACHE_TTL seconds so we don't hit the IdP on
-    every login request.
+    Fetch and cache the provider's OpenID Connect discovery document, per provider and CA, for
+    _DISCOVERY_CACHE_TTL seconds so we don't hit the IdP on every login request.
     """
-    cached = cache.get(_DISCOVERY_CACHE_KEY)
+    server_url = cfg["server_url"].rstrip("/")
+    key = hashlib.sha256(f"{server_url}\n{cfg.get('ca_certificate') or ''}".encode()).hexdigest()
+    cache_key = f"{_DISCOVERY_CACHE_KEY}:{key}"
+    cached = cache.get(cache_key)
     if cached:
         return cached
 
-    server_url = settings.OIDC_SERVER_URL.rstrip("/")
     url = f"{server_url}/.well-known/openid-configuration"
 
     try:
-        resp = requests.get(url, timeout=5)
+        resp = requests.get(url, timeout=5, verify=_ca(cfg) or True)
         resp.raise_for_status()
         doc = resp.json()
     except requests.RequestException as exc:
         logger.error("OIDC discovery fetch failed: %s", exc, exc_info=True)
         raise
 
-    cache.set(_DISCOVERY_CACHE_KEY, doc, _DISCOVERY_CACHE_TTL)
+    cache.set(cache_key, doc, _DISCOVERY_CACHE_TTL)
     return doc
 
 
@@ -96,11 +112,26 @@ def _generate_pkce_pair() -> dict:
 
 # Redirect URI
 
-def _redirect_uri(request) -> str:
-    override = getattr(settings, "OIDC_REDIRECT_URI", None)
+def _redirect_uri(request, cfg: dict) -> str:
+    override = cfg.get("redirect_uri")
     if override:
         return override
     return request.build_absolute_uri("/api/oidc/callback/")
+
+
+# GET /api/oidc/status/
+
+class OIDCStatusView(APIView):
+    """Whether the login page offers single sign-on. Cached briefly: anyone may ask."""
+    permission_classes = [AllowAny]
+    authentication_classes = []
+
+    def get(self, request):
+        enabled = cache.get(STATUS_CACHE_KEY)
+        if enabled is None:
+            enabled = _oidc_enabled(oidc_config())
+            cache.set(STATUS_CACHE_KEY, enabled, _STATUS_CACHE_TTL)
+        return Response({"enabled": enabled})
 
 
 # GET /api/oidc/login/
@@ -116,12 +147,13 @@ class OIDCLoginView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        if not _oidc_enabled():
+        cfg = oidc_config()
+        if not _oidc_enabled(cfg):
             logger.warning("OIDC login attempted but SSO is not configured.")
             return redirect(_frontend_error("provider_unavailable"))
 
         try:
-            discovery = _get_discovery()
+            discovery = _get_discovery(cfg)
         except Exception:
             return redirect(_frontend_error("provider_unavailable"))
 
@@ -134,12 +166,12 @@ class OIDCLoginView(APIView):
         request.session["oidc_code_verifier"] = pkce["code_verifier"]
         request.session.save()
 
-        scopes = getattr(settings, "OIDC_SCOPES", "openid email profile")
+        scopes = cfg.get("scopes") or "openid email profile"
 
         params = {
             "response_type":         "code",
-            "client_id":             settings.OIDC_CLIENT_ID,
-            "redirect_uri":          _redirect_uri(request),
+            "client_id":             cfg["client_id"],
+            "redirect_uri":          _redirect_uri(request, cfg),
             "scope":                 scopes,
             "state":                 state,
             "nonce":                 nonce,
@@ -199,8 +231,11 @@ class OIDCCallbackView(APIView):
             return redirect(_frontend_error("state_mismatch"))
 
         # ── Discovery ────────────────────────────────────────────────────
+        cfg = oidc_config()
+        if not _oidc_enabled(cfg):
+            return redirect(_frontend_error("provider_unavailable"))
         try:
-            discovery = _get_discovery()
+            discovery = _get_discovery(cfg)
         except Exception:
             return redirect(_frontend_error("provider_unavailable"))
 
@@ -211,11 +246,12 @@ class OIDCCallbackView(APIView):
                 data={
                     "grant_type":    "authorization_code",
                     "code":          code,
-                    "redirect_uri":  _redirect_uri(request),
-                    "client_id":     settings.OIDC_CLIENT_ID,
+                    "redirect_uri":  _redirect_uri(request, cfg),
+                    "client_id":     cfg["client_id"],
                     "code_verifier": code_verifier,
                 },
-                auth=(settings.OIDC_CLIENT_ID, settings.OIDC_CLIENT_SECRET),
+                auth=(cfg["client_id"], cfg["client_secret"]),
+                verify=_ca(cfg) or True,
                 timeout=10,
             )
             token_resp.raise_for_status()
@@ -232,7 +268,7 @@ class OIDCCallbackView(APIView):
             return redirect(_frontend_error("token_exchange_failed"))
 
         # ── ID token validation ───────────────────────────────────────────
-        claims = _validate_id_token(id_token_raw, discovery, session_nonce)
+        claims = _validate_id_token(id_token_raw, discovery, session_nonce, cfg)
         if claims is None:
             return redirect(_frontend_error("token_validation_failed"))
 
@@ -243,6 +279,7 @@ class OIDCCallbackView(APIView):
                 userinfo_resp = requests.get(
                     discovery["userinfo_endpoint"],
                     headers={"Authorization": f"Bearer {access_token}"},
+                    verify=_ca(cfg) or True,
                     timeout=10,
                 )
                 userinfo_resp.raise_for_status()
@@ -294,6 +331,7 @@ def _validate_id_token(
     id_token_raw: str,
     discovery: dict,
     session_nonce: str | None,
+    cfg: dict,
 ) -> dict | None:
     """
     Validate the id_token and return its claims, or None on failure.
@@ -301,7 +339,7 @@ def _validate_id_token(
     With PyJWT[cryptography] installed (recommended):
       • Fetches the provider's JWKS
       • Verifies the signature algorithm matches the provider's advertised list
-      • Validates aud (must match OIDC_CLIENT_ID), iss, exp, nbf
+      • Validates aud (must match the client ID), iss, exp, nbf
       • Verifies the nonce claim
 
     Without PyJWT (fallback: not recommended for production):
@@ -309,7 +347,7 @@ def _validate_id_token(
       • Only verifies the nonce claim
     """
     if _PYJWT_AVAILABLE:
-        return _validate_id_token_pyjwt(id_token_raw, discovery, session_nonce)
+        return _validate_id_token_pyjwt(id_token_raw, discovery, session_nonce, cfg)
 
     if not settings.DEBUG:
         logger.error(
@@ -331,10 +369,13 @@ def _validate_id_token_pyjwt(
     id_token_raw: str,
     discovery: dict,
     session_nonce: str | None,
+    cfg: dict,
 ) -> dict | None:
     """Full validation using PyJWT + JWKS."""
     try:
-        jwks_client = PyJWKClient(discovery["jwks_uri"])
+        ca = _ca(cfg)
+        jwks_client = PyJWKClient(discovery["jwks_uri"],
+                                  ssl_context=ssl.create_default_context(cafile=ca) if ca else None)
         signing_key = jwks_client.get_signing_key_from_jwt(id_token_raw)
 
         algorithms = discovery.get(
@@ -345,7 +386,7 @@ def _validate_id_token_pyjwt(
             id_token_raw,
             signing_key.key,
             algorithms=algorithms,
-            audience=settings.OIDC_CLIENT_ID,
+            audience=cfg["client_id"],
             issuer=discovery["issuer"],
             leeway=10,
         )

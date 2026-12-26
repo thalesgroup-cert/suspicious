@@ -85,7 +85,7 @@ from api.views.submissions import (
     SubmissionVerdictView,
     SubmissionDomainContextView,
 )
-from api.views.oidc import OIDCCallbackView, OIDCLoginView
+from api.views.oidc import OIDCCallbackView, OIDCLoginView, OIDCStatusView
 from api.views.cortex_webhook import ConnectorWebhookView, CortexWebhookView
 from api.views.config import ServiceConfigView
 from api.views.connectors import (
@@ -124,6 +124,7 @@ urlpatterns = [
     path("auth/logout/", LogoutView.as_view(), name="logout"),
     path("auth/me/", MeView.as_view(), name="me"),
 
+    path("oidc/status/",   OIDCStatusView.as_view(),   name="oidc-status"),
     path("oidc/login/",    OIDCLoginView.as_view(),    name="oidc-login"),
     path("oidc/callback/", OIDCCallbackView.as_view(), name="oidc-callback"),
 
