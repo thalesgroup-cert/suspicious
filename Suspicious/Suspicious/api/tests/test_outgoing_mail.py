@@ -2,12 +2,13 @@
 import copy
 from unittest import mock
 
+from django.core.cache import cache
 from django.core.management import call_command
 from django.test import TestCase
 
 from api.tests.test_mailboxes import SecretStoreMixin, client_for
 from settings.config import get_section
-from settings.models import SettingChange
+from settings.models import RuntimeConfig, SettingChange
 from suspicious import _config_common
 from suspicious.secrets import _write_to_db
 
@@ -90,6 +91,41 @@ class OutgoingMailTests(SecretStoreMixin, TestCase):
             cached.cache_clear.return_value = None
             call_command("seed_config", stdout=mock.Mock())
         self.assertEqual(get_section("email")["content"]["team_name"], "From the page")
+
+    def test_a_save_keeps_the_four_server_values_the_page_showed(self):
+        self.put(smtp={"server": "smtp.corp.example", "port": 587, "tls": False, "username": "",
+                       "password": ""})
+        saved = RuntimeConfig.objects.get(key="email.smtp").value
+        self.assertEqual((saved["port"], saved["tls"], saved["username"]), (587, False, ""))
+
+    def test_the_stored_password_does_not_follow_a_server_changed_in_the_file(self):
+        self.file["email"]["smtp"] = {"server": "a.example", "port": 587, "tls": True, "username": "u@a.example",
+                                      "password": "a-password"}
+        self.put(smtp={"server": "a.example", "port": 587, "tls": True, "username": "u@a.example",
+                       "password": "typed-on-the-page"})
+        self.assertEqual(get_section("email.smtp")["password"], "typed-on-the-page")
+        self.assertNotIn("password_server", get_section("email.smtp"))
+        row = RuntimeConfig.objects.get(key="email.smtp")
+        row.value = {**row.value, "server": "b.example"}  # as a deploy would, from a changed settings.json
+        row.save()
+        cache.clear()
+        self.assertEqual(get_section("email.smtp")["password"], "a-password")
+
+    def test_prefer_settings_keeps_the_password_of_the_file(self):
+        self.put(smtp={**SERVER, "password": "typed-on-the-page"})
+        self.file["email"].setdefault("smtp", {})["password"] = "from-the-file"
+        with mock.patch.dict("os.environ", {"SECRETS_PREFER_SETTINGS": "1"}):
+            self.assertEqual(get_section("email.smtp")["password"], "from-the-file")
+
+    def test_an_emptied_server_needs_no_password(self):
+        self.put(smtp={**SERVER, "password": "pw-made-up"})
+        self.assertEqual(self.put(smtp={**SERVER, "server": ""}).status_code, 200)
+
+    def test_a_server_without_a_sender_is_refused(self):
+        self.file["branding"]["contact_email"] = ""
+        res = self.put(smtp={**SERVER, "username": ""})
+        self.assertEqual(res.status_code, 400)
+        self.assertIn("Sender", res.data["error"])
 
     def send(self, **body):
         return self.admin.post(TEST, {"smtp": {**SERVER, "password": "pw-made-up"}, "sender": "soc@corp.example",

@@ -138,8 +138,8 @@ function MailForm({ saved }: { saved: OutgoingMail }) {
       {failed && <Alert severity="error">{reason(failed) ?? "The request failed. Try again."}</Alert>}
       {save.isSuccess && <Alert severity="success">Saved.</Alert>}
       <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: "wrap" }}>
-        <Button variant="contained" disabled={!dirty || busy} onClick={() => save.mutate()}>Save</Button>
-        <Button variant="outlined" disabled={!form.smtp.server.trim() || busy} onClick={() => test.mutate()}>
+        <Button variant="contained" disabled={!dirty || busy} onClick={() => { test.reset(); save.mutate(); }}>Save</Button>
+        <Button variant="outlined" disabled={!form.smtp.server.trim() || busy} onClick={() => { save.reset(); test.mutate(); }}>
           Send a test mail to me
         </Button>
       </Stack>

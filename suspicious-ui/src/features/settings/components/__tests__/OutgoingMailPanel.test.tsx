@@ -86,6 +86,17 @@ describe("Outgoing mail", () => {
     expect(await screen.findByText("Port: enter a port.")).toBeInTheDocument();
   });
 
+  it("drops the reason of a refused save when a test follows", async () => {
+    vi.mocked(saveOutgoingMail).mockRejectedValue({ response: { data: { error: "Port: enter a port." } } });
+    open();
+    await userEvent.type(await screen.findByRole("textbox", { name: "Port" }), "x");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText("Port: enter a port.");
+    await userEvent.click(screen.getByRole("button", { name: "Send a test mail to me" }));
+    await screen.findByText("Sent to adm@corp.example.");
+    expect(screen.queryByText("Port: enter a port.")).not.toBeInTheDocument();
+  });
+
   it("warns that a login without STARTTLS travels in clear", async () => {
     open();
     await server();

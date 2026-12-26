@@ -168,12 +168,19 @@ def password_for(sent: dict, now: dict, changed: dict) -> str:
     if typed:
         return typed
     values = {**now["smtp"], **changed.get("smtp", {})}
-    if not values["username"]:
+    if not values["username"] or not values["server"]:
         return ""
     stored = stored_password()
     if not stored or changed.get("smtp"):
         raise ValueError("Enter the password: it is needed for a new server, port, STARTTLS or login.")
     return stored
+
+
+def _need_sender(changed: dict, now: dict) -> None:
+    """Mails cannot leave a server without a From address."""
+    server = {**now["smtp"], **changed.get("smtp", {})}["server"]
+    if server and not changed.get("sender", now["sender"]):
+        raise ValueError("Sender address: needed to send mail.")
 
 
 def save(sent: dict, user) -> None:
@@ -183,9 +190,15 @@ def save(sent: dict, user) -> None:
     typed = bool(isinstance(sent.get("smtp"), dict) and sent["smtp"].get("password"))
     if typed or changed.get("smtp"):
         password_for(sent, now, changed)
+        _need_sender(changed, now)
     if not changed and not typed:
         return
     sections = {GROUPS[g][0]: values for g, values in changed.items() if g != "sender"}
+    if typed or changed.get("smtp"):
+        # All four as shown: the senders do not agree on what a missing port or STARTTLS means.
+        sections["email.smtp"] = {**now["smtp"], **changed.get("smtp", {})}
+        if typed:  # the server the password was typed for: get_section gives it to no other
+            sections["email.smtp"]["password_server"] = sections["email.smtp"]["server"]
     if "sender" in changed:
         sections["branding"] = {"contact_email": changed["sender"]}
     with transaction.atomic():
@@ -206,7 +219,7 @@ def save(sent: dict, user) -> None:
 
 _SAID = {
     "connect": "The server could not be reached. Check the server name and the port.",
-    "encryption": "The encrypted connection failed. Check STARTTLS and the server's certificate.",
+    "encryption": "The encrypted connection failed. Check that the server offers STARTTLS on this port.",
     "login": "The server refused the login. Check the login and the password.",
     "send": "The server refused the message. Check the sender address and what the account may send.",
 }
@@ -221,6 +234,7 @@ def send_test(sent: dict, recipient: str) -> dict:
     sender = changed.get("sender", now["sender"])
     if not smtp["server"]:
         raise ValueError("Enter the mail server.")
+    _need_sender(changed, now)
     service = SendMailService(smtp["server"], smtp["port"], smtp["username"], password)
     step = "connect"
     try:

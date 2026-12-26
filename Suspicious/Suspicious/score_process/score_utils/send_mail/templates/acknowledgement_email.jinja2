@@ -130,7 +130,7 @@
                   <!--[if mso]>
                   <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml"
                                xmlns:w="urn:schemas-microsoft-com:office:word"
-                               href="{{ portal_url | default('#') }}"
+                               href="{{ portal_url | default('#', true) }}"
                                style="height:44px;v-text-anchor:middle;width:240px;"
                                arcsize="18%"
                                strokecolor="{{ cta_bg }}"
@@ -143,7 +143,7 @@
                   </v:roundrect>
                   <![endif]-->
                   <!--[if !mso]><!-->
-                  <a href="{{ portal_url | default('#') }}"
+                  <a href="{{ portal_url | default('#', true) }}"
                      target="_blank" rel="noopener noreferrer"
                      style="display:inline-block;background-color:{{ cta_bg }};
                             color:{{ cta_text }};padding:13px 36px;border-radius:8px;
@@ -249,7 +249,7 @@
                     </a>
                   </p>
                   <p style="margin:0 0 7px;">
-                    <a href="{{ portal_url | default('#') }}"
+                    <a href="{{ portal_url | default('#', true) }}"
                        style="color:{{ footer_text }};text-decoration:none;font-size:13px;font-weight:600;
                               font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
                       Submission portal

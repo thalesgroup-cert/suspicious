@@ -14,7 +14,7 @@ from django.core.cache import cache
 from django.db import DatabaseError
 
 from suspicious._config_common import settings_get
-from suspicious.secrets import get_secret
+from suspicious.secrets import _prefer_settings, get_secret
 
 logger = logging.getLogger("settings.config")
 
@@ -130,8 +130,13 @@ def get_section(name: str) -> dict:
         key = f"{name}.{field}"
         moved = MOVED_SECRETS.get(key)
         if moved:
+            # A password typed on the page goes to the server it was typed for, even after a deploy changes it.
+            bound = section.pop("password_server", None)
+            typed = bound is None or bound == section.get("server")
+            preferred = settings_get(key, "") if _prefer_settings() else ""
             # uncached: a password cached before the server was changed must never reach the new server
-            section[field] = get_secret(moved, fresh=True) or get_secret(key, fresh=True) or settings_get(key, "")
+            section[field] = preferred or (typed and get_secret(moved, fresh=True)) \
+                or get_secret(key, fresh=True) or settings_get(key, "")
         else:
             section[field] = get_secret(key) or settings_get(key, "")
     return section
