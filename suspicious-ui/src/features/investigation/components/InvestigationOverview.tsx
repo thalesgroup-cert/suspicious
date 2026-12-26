@@ -383,8 +383,6 @@ export function InvestigationOverview({
         </Section>
       )}
 
-      <FindingsSection caseId={caseId} canEdit={canEdit} />
-
       <Section title="Reported by">
         {/* Plain line, not the monospace box: an address is read, not compared character by character. */}
         <Stack direction="row" spacing={0.5} sx={{ alignItems: "center", minWidth: 0 }}>
@@ -404,6 +402,8 @@ export function InvestigationOverview({
           <ScreenshotPanel src={d.screenshot_url} label="Page screenshot" />
         </Section>
       ) : null}
+
+      <FindingsSection caseId={caseId} canEdit={canEdit} />
     </Stack>
   );
 }

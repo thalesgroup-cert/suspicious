@@ -64,7 +64,8 @@ scope applies to both. A mark does not change the case, its verdict or its histo
 
 ## Page
 
-A section on the investigation page, absent when there is nothing to show.
+The last section on the investigation page, so the mail preview is not pushed down; absent when there is nothing to
+show. Each group shows 20 values until asked for the rest.
 
 ```
 Found in this mail                                   6 of 18 judged
@@ -72,14 +73,14 @@ Is each a real value of its type? This is not about whether it is harmful.
   For analysis
     url       http://login.example.com/x    HTML link, QR code   [Real] [Not real]
     domain    example.com                   sender               [Real] [Not real]
-  Recorded only
+  ▸ Recorded only (1)
     hostname  login.example.com             HTML link            [Real] [Not real]
   ▸ Rejected (3)
     md5       9e107d9d…   inside a URL      text                 [Real] [Not real]
 ```
 
 "For analysis", not "analyzed": in `record` mode these were not necessarily sent. Values are plain text, never links.
-Rejected ones are folded.
+Recorded-only and rejected ones are folded.
 
 ## The count
 

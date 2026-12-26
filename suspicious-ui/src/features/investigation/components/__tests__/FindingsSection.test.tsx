@@ -22,7 +22,11 @@ function setup(rows: Finding[], canEdit = true) {
 }
 
 describe("FindingsSection", () => {
-  beforeEach(() => vi.mocked(setFindingReview).mockReset().mockResolvedValue());
+  beforeEach(() => {
+    // a block, not an expression: vitest calls a returned function as a clean-up
+    vi.mocked(getFindings).mockReset();
+    vi.mocked(setFindingReview).mockReset().mockResolvedValue();
+  });
 
   it("is absent when nothing was found", async () => {
     const { container } = setup([]);
@@ -54,5 +58,43 @@ describe("FindingsSection", () => {
     setup([finding({ real: false })], false);
     expect(await screen.findByText("Marked not real")).toBeInTheDocument();
     expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("keeps focus on the answer pressed, so the keyboard can press it again", async () => {
+    let saved = () => {};
+    vi.mocked(setFindingReview).mockImplementation(() => new Promise<void>((done) => { saved = done; }));
+    setup([finding({})]);
+    const button = await screen.findByRole("button", { name: "Real: http://login.example.com/x" });
+    button.focus();
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(setFindingReview).toHaveBeenCalledWith(7, 1, true));
+    expect(button).toBeEnabled(); // a disabled button loses focus
+    expect(button).toHaveAttribute("aria-pressed", "true");
+    saved();
+    await waitFor(() => expect(getFindings).toHaveBeenCalledTimes(2));
+    expect(button).toHaveFocus();
+  });
+
+  it("shows twenty values of a group until asked for the rest", async () => {
+    setup(Array.from({ length: 45 }, (_, n) => finding({ id: n + 1, value: `http://example.com/${n}` })));
+    expect(await screen.findByText("http://example.com/19")).toBeInTheDocument();
+    expect(screen.queryByText("http://example.com/20")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show all 45" }));
+    expect(screen.getByText("http://example.com/44")).toBeInTheDocument();
+  });
+
+  it("folds values that were only recorded, and names their places", async () => {
+    setup([finding({ kind: "message-id", value: "a@b", decision: "record", places: ["message-id", "attachment-name"] })]);
+    expect((await screen.findByText("Recorded only (1)")).closest("details")).not.toHaveAttribute("open");
+    expect(screen.getByText("Message-ID, Attachment name")).toBeInTheDocument();
+  });
+
+  it("keeps the list when a later reload fails", async () => {
+    setup([finding({})]);
+    const button = await screen.findByRole("button", { name: "Real: http://login.example.com/x" });
+    vi.mocked(getFindings).mockRejectedValue(new Error("down"));
+    await userEvent.click(button);
+    expect(await screen.findByText("Could not reload the values found in this mail.")).toBeInTheDocument();
+    expect(screen.getByText("http://login.example.com/x")).toBeInTheDocument();
   });
 });
