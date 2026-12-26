@@ -1,7 +1,10 @@
-# IOC extraction: redesign (backlog)
+# IOC extraction (backlog)
 
-Status: not designed. Noted on 2026-12-25.
+Brought up to date on 2026-12-26. Design: [IOC extraction](../specs/2026-12-25-ioc-extraction-design.md).
 
-IOC extraction gives many false positives, for example hashes taken from URLs that are only random URL tokens. Redesign it as a whole rather than patching one pattern at a time.
+Parts 1 (extractor) and 2 (tables, mail pipeline, `ioc_compare`) are built. The setting `ioc.extractor` still defaults to `old`.
 
-Also seen: a link with a bracketed IPv6 address is cut at the `]`.
+## Open
+- Count true positives on real mail before making `new` the default: no labelled set exists yet.
+- Part 3, each with its own design: findings on the case screen; connector type mapping (MISP, TheHive, OCSF, including IP direction); analyzing host names; MISP warninglists.
+- The app's link reader cuts a link with a bracketed IPv6 address at the `]`.

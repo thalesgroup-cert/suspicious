@@ -1,17 +1,10 @@
 # UI backlog (open entries)
 
-Open entries only, brought up to date on 2026-12-24. Everything fixed or set aside in the loose-ends work is recorded in `docs/specs/2026-12-19-loose-ends-design.md`. Each item is a discussion topic first, not a commitment.
-
-## Pages to create (candidates, to be validated)
-- Analyzer health / failed-analyses overview.
-- Search page backed by Elasticsearch case search.
+Open entries only, brought up to date on 2026-12-26. Everything fixed or set aside in the loose-ends work is recorded in `docs/specs/2026-12-19-loose-ends-design.md`. Each item is a discussion topic first, not a commitment.
 
 ## From theme review
 - Status and verdict chips (DONE, SAFE) use the fixed `colorStore` greens with an alpha fill, not the theme's `success` colour; on high_contrast they pass 7:1 (7.85) but keep an alpha fill. Home, submissions.
 - Primary-filled pills (table ID chips "232") keep white text on orange in summer, autumn and sunrise (about 3:1); `mkLight`/`mkDark` take `primary` as a bare colour, so a theme cannot set `primary.contrastText`. Home, submissions. Fix: let the helpers accept a contrastText, or set it in those three themes.
-
-## From the Submissions page cycle
-- Server-side paging: the fetch is page 1 with page_size 100 and filtering/paging happen client-side, so more than 100 matches are unreachable. Move filters and paging to the server.
 
 ## Investigation page cycle (2026-10-13)
 - Midnight contained primary buttons are 3.1:1 (theme change). 17 theme/shared-component contrast entries: `docs/plans/investigation-contrast-2026-10.tsv`.
@@ -26,7 +19,6 @@ Open entries only, brought up to date on 2026-12-24. Everything fixed or set asi
 - `materialise_dashboard_snapshots` still runs nightly (02:00) but nothing reads the snapshot: remove or wire a reader.
 
 ## Campaigns page cycle (2026-10-19)
-- Live refresh (Refresh button only), and a campaign detail page (the table links to the latest case and selects the campaign's cases in the map).
 - Map state (colour mode, filters, camera) is lost on the 2D/3D toggle.
 - One cloud per category is a single mean and covariance: a multimodal category (a campaign plus background mail) gets one oversized ellipsoid. Per-cluster or per-campaign clouds would fix it.
 - Weekly dangerous series and country/region ranking for elevated users (as on the Dashboard); first and last seen in the campaigns table are within the selected period, not over the campaign's life.
@@ -63,3 +55,11 @@ Open entries only, brought up to date on 2026-12-24. Everything fixed or set asi
 - Dashboard: Reporters and Campaigns cards leave empty space; Campaigns Mix card has a blank area.
 - CISO with no org units cannot save a scope and cannot close the scope modal.
 - Focus returns to the page body after a drawer opened by deep link closes; mobile Campaigns shows its title twice.
+
+## Settings on the web (2026-12)
+- No Storage section: object storage is still set in `.env`.
+- A superuser who is not in the Admin group cannot open Settings.
+- Saving both sign-in cards with Vault is not atomic: a failure halfway can keep one new secret.
+- Outlook shows no logo in the challenge mail and the feeder reply.
+- A stored boolean of the wrong type can show the opposite of what runs.
+- Not yet run in a browser: the scripts for sign-in, outgoing mail, feeder mailboxes, branding and analysis options in `docs/testing/browser-checks/`.

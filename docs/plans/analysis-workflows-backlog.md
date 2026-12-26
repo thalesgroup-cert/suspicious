@@ -1,21 +1,20 @@
-# Analysis workflows: detection blocks (backlog)
+# Analysis workflows (backlog)
 
-Open entries only, brought up to date on 2026-12-24. Status: not designed; each item is a discussion topic first, not a commitment. Looked at and not planned (Karton, Sigma, the SIEM exposure lookup) is recorded in the loose-ends spec.
+Open entries only, brought up to date on 2026-12-26. Status: not designed; each item is a discussion topic first, not a commitment. Looked at and not planned (Karton, Sigma, the SIEM exposure lookup) is recorded in the loose-ends spec.
 
-## Proposed blocks, in the suggested order
-1. **Bounded unpack step.** Today a zip is analysed as one file: inner files are not hashed, links inside them are not
-   observables, a nested zip is not followed and a password-protected one is never opened. Extract with limits on depth,
-   count and size, send each inner file through the checks, and try passwords found in the mail body.
-2. **Known-indicator lookup in MISP.** Ask our own instance whether a URL, domain or hash is known, so mail data stays on
-   the platform. "Not found" must never push towards Safe. Match the full URL on shared hosts, and let old entries weigh
-   less. Read each public feed's terms before pulling it into MISP (abuse.ch, OpenPhish and PhishTank restrict use or
-   registration, according to secondary sources).
-3. **Native YARA check** (`base.yara`) on attachments and the HTML, each rule a fact with points. Needs `yara-python`,
-   time limits on hostile input, a rule owner and a licence check per rule set. `pattern_watch` already covers regex
-   rules on case text.
+The three detection blocks are built: `base.unpack`, `connector.misp` and `base.yara`, with the YARA rules page. `base.unpack` is not in the starter workflow.
 
-## Open checks on file analysis
-- Run the feeder road and production: do attachments reach the file analyzers? Search the Celery logs for
-  `failed to start` with `FileNotFoundError`.
-- With YARA and the sandbox installed, see whether they or FileInfo open archives.
-- Nothing deletes old uploads under `/app/case`.
+## Editor and triggers
+- More triggers, then an expression editor (brief items 15 and 12 in the loose-ends spec).
+- Boxes placed by hand, in a layout that stays put (needs positions stored with the definition).
+- Last run results beside each step's settings.
+
+## Detection blocks, still to check
+- `connector.misp` has never run against a live MISP.
+- YARA: the Helm chart needs its own rules mount. A scan could run in a process that can be stopped.
+- Browser checks not run: `unpack-block.md`, `misp-lookup-block.md`, `yara-block.md`, `yara-rules-page.md`.
+- Read each public feed's terms before pulling it into MISP (abuse.ch, OpenPhish and PhishTank restrict use or registration, according to secondary sources).
+
+## File analysis
+- Run the feeder road and production: do attachments reach the file analyzers? Search the Celery logs for `failed to start` with `FileNotFoundError`.
+- Nothing deletes old uploads under `/app/case`; the retention period is not chosen.
