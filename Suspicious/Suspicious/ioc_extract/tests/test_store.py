@@ -1,3 +1,5 @@
+import os
+import tempfile
 from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
@@ -10,7 +12,7 @@ from django.utils import timezone
 
 from domain_process.models import Domain
 from ioc_extract import store
-from ioc_extract.models import Indicator, Sighting
+from ioc_extract.models import Indicator, Review, Sighting
 from mail_feeder.models import Mail
 from mail_feeder.utils.email_observables.services import EmailObservablesService
 from settings.models import AllowListDomain
@@ -270,3 +272,56 @@ class SecondReviewTests(TestCase):
         store.save_qr(mail, ["https://qr-two.com/x"])
         self.assertEqual({(s.indicator.kind, s.decision) for s in Sighting.objects.filter(mail=mail)},
                          {("url", "analyze"), ("domain", "record")})
+
+
+@patch("ioc_extract.store._own_domains", return_value=["corp.com"])
+class RecordModeTests(TestCase):
+    def extract(self, mode, raw=RAW):
+        with tempfile.TemporaryDirectory() as workdir, config(mode):
+            with open(os.path.join(workdir, "m.eml"), "wb") as handle:
+                handle.write(raw)
+            return EmailObservablesService().extract_observables("m", {"mailFormat": "eml"}, workdir)
+
+    def test_record_changes_no_artifact_and_keeps_the_findings(self, _):
+        old, recorded = self.extract("old"), self.extract("record")
+        self.assertEqual(sorted((a.dataType, a.data) for a in recorded.artifacts),
+                         sorted((a.dataType, a.data) for a in old.artifacts))
+        self.assertIsNone(old.findings)
+        self.assertIn(("cve", "CVE-2026-12345"), {(f.kind, f.value) for f in recorded.findings})
+
+    def test_a_failing_extractor_changes_nothing_in_record_mode(self, _):
+        old = self.extract("old")
+        with patch("ioc_extract.store.run", side_effect=RuntimeError):
+            recorded = self.extract("record")
+        self.assertEqual(len(recorded.artifacts), len(old.artifacts))
+        self.assertIsNone(recorded.findings)
+
+    def test_modes(self, _):
+        for value, mode, saves in (("old", "old", False), ("record", "record", True), ("new", "new", True),
+                                   ("nonsense", "old", False)):
+            with config(value):
+                self.assertEqual((store.mode(), store.saves(), store.enabled()), (mode, saves, mode == "new"))
+
+    def test_a_mark_survives_a_new_reading_and_the_cleanup(self, _):
+        mail = new_mail()
+        findings = store.run(RAW).findings
+        store.save(mail, findings)
+        indicator = Indicator.objects.get(kind="cve")
+        self.assertTrue(store.review(mail, indicator.pk, True, None))
+        store.save(mail, findings)
+        self.assertEqual(Review.objects.get().real, True)
+        store.save(mail, [f for f in findings if f.kind != "cve"])
+        Indicator.objects.update(last_seen=timezone.now() - timedelta(days=2))
+        store.purge_orphans()
+        self.assertEqual(Review.objects.get().indicator_id, indicator.pk)
+
+    def test_rows_have_one_line_per_value_with_the_strongest_decision(self, _):
+        mail = new_mail()
+        store.save(mail, store.run(RAW).findings)
+        Sighting.objects.create(indicator=Indicator.objects.get(kind="cve"), mail=mail, place="subject",
+                                decision="rejected", reason="made up", extractor_version=1)
+        rows = {(r["kind"], r["value"]): r for r in store.rows(mail)}
+        cve = rows["cve", "CVE-2026-12345"]
+        self.assertEqual((cve["decision"], cve["reason"], cve["places"], cve["real"]),
+                         ("record", "", ["subject", "text"], None))
+        self.assertEqual(len(rows), Indicator.objects.filter(sightings__mail=mail).distinct().count())

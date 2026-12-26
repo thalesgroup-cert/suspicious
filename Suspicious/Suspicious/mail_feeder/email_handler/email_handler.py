@@ -200,7 +200,7 @@ class EmailHandlerService:
         try:
             from ioc_extract import store
 
-            if store.enabled():
+            if store.saves():
                 store.save_qr(mail_instance, texts)
         except Exception as e:  # the record must not stop the flag below
             fetch_mail_logger.error("preview: QR sightings not saved: %s", type(e).__name__)

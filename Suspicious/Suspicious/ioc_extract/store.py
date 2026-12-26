@@ -11,7 +11,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from ioc_extract.extract import ANALYZE, VERSION, Finding, Result, extract
-from ioc_extract.models import Indicator, Sighting
+from ioc_extract.models import Indicator, Review, Sighting
 from mail_feeder.utils.user_creation.creation import UserCreationService, _own_domains
 from url_process.url_utils.url_handler import URLHandler
 from settings.allow_lists import normalise_ip, parent_domains
@@ -23,9 +23,20 @@ DATA_TYPES = {"url": "url", "domain": "domain", "ipv4": "ip", "ipv6": "ip", "md5
               "sha256": "hash", "email": "mail"}
 
 
+def mode() -> str:
+    """``ioc.extractor``: ``new`` uses this extractor, ``record`` only saves what it finds; anything else is ``old``."""
+    value = str(get_config("ioc.extractor", "old")).strip().lower()
+    return value if value in ("record", "new") else "old"
+
+
 def enabled() -> bool:
-    """``ioc.extractor``: ``new`` uses this extractor; anything else keeps the old one."""
-    return str(get_config("ioc.extractor", "old")).strip().lower() == "new"
+    """This extractor decides what is analyzed."""
+    return mode() == "new"
+
+
+def saves() -> bool:
+    """Its findings are kept."""
+    return mode() != "old"
 
 
 class AllowLists:
@@ -154,7 +165,41 @@ def save_qr(mail, texts) -> None:
                        for f in rest if (f.kind, f.value) not in seen], qr=True)
 
 
+_RANK = {"analyze": 0, "record": 1, "rejected": 2}  # a value seen in several places takes the strongest
+
+
+def rows(mail) -> list[dict]:
+    """One line per value found in the mail, with the analyst's mark."""
+    real = dict(Review.objects.filter(mail=mail).values_list("indicator_id", "real"))
+    found: dict[int, dict] = {}
+    for sighting in Sighting.objects.filter(mail=mail).select_related("indicator").order_by("pk"):
+        indicator = sighting.indicator
+        row = found.setdefault(indicator.pk, {
+            "id": indicator.pk, "kind": indicator.kind, "value": indicator.value, "places": set(),
+            "decision": sighting.decision, "reason": sighting.reason, "real": real.get(indicator.pk)})
+        row["places"].add(sighting.place)
+        if _RANK.get(sighting.decision, 2) < _RANK.get(row["decision"], 2):
+            row["decision"], row["reason"] = sighting.decision, sighting.reason
+    for row in found.values():
+        row["places"] = sorted(row["places"])
+        if row["decision"] != "rejected":
+            row["reason"] = ""
+    return sorted(found.values(), key=lambda r: (_RANK.get(r["decision"], 2), r["kind"], r["value"]))
+
+
+def review(mail, indicator_id: int, real: bool | None, user) -> bool:
+    """Set or (``None``) clear a mark. False when the mail has no such value."""
+    if not Sighting.objects.filter(mail=mail, indicator_id=indicator_id).exists():
+        return False
+    if real is None:
+        Review.objects.filter(mail=mail, indicator_id=indicator_id).delete()
+    else:
+        Review.objects.update_or_create(mail=mail, indicator_id=indicator_id,
+                                        defaults={"real": real, "reviewer": user})
+    return True
+
+
 def purge_orphans() -> int:
     # not the ones just seen: a worker may be about to link them
     old = timezone.now() - timedelta(days=1)
-    return Indicator.objects.filter(sightings__isnull=True, last_seen__lt=old).delete()[0]
+    return Indicator.objects.filter(sightings__isnull=True, reviews__isnull=True, last_seen__lt=old).delete()[0]

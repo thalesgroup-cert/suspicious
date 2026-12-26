@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -35,3 +36,16 @@ class Sighting(models.Model):
                        | models.Q(mail__isnull=True, observable_group__isnull=False)),
             name="sighting_one_owner_chk",
         )]
+
+
+class Review(models.Model):
+    """An analyst's answer to "is this a real value of its type?", kept when the mail's findings are rewritten."""
+    indicator = models.ForeignKey(Indicator, on_delete=models.CASCADE, related_name="reviews")
+    mail = models.ForeignKey("mail_feeder.Mail", on_delete=models.CASCADE, related_name="ioc_reviews")
+    real = models.BooleanField()
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                 related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["indicator", "mail"], name="uniq_review_indicator_mail")]

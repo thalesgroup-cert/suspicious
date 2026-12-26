@@ -74,7 +74,8 @@ OPTIONS: dict[str, Option] = {o.key: o for o in (
     Option("scoring.young_domain_clean_is_unknown", MAIL, "New domain with no detections is unknown",
            "A recently registered domain that no analyzer flags counts as unknown, not as clean.", "bool", True),
     Option("ioc.extractor", MAIL, "Indicator extractor",
-           "Which extractor reads indicators from submissions.", "choice", "old", choices=("old", "new")),
+           "Which extractor reads indicators from mails. record keeps the old one for analysis and only saves what "
+           "the new one finds, for review on the case page.", "choice", "old", choices=("old", "record", "new")),
     Option("workflows.mode.mail", MAIL, "Mail workflow comparison",
            "Run the analysis workflow beside the verdict and record the difference. The verdict does not change.",
            "choice", "off", choices=("off", "compare")),

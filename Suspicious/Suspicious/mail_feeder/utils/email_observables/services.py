@@ -68,6 +68,7 @@ class EmailObservablesService:
             if result is not None:  # the old reading takes URL tokens for hashes
                 refused = {f.value for f in result.findings if f.reason == "inside a URL"}
                 artifacts[:] = [a for a in artifacts if not (a.dataType == "hash" and a.data.lower() in refused)]
+        findings = self._recorded(filepath) if result is None else result.findings
 
         if mail.get("mailFormat") == "msg":
             os.remove(filepath)
@@ -79,7 +80,7 @@ class EmailObservablesService:
 
         return ObservablesResult(artifacts=artifacts, files=files, link_mismatches=iocextract.get("link_mismatches") or [],
                                  content_flags=iocextract.get("content_flags") or [],
-                                 findings=None if result is None else result.findings)
+                                 findings=findings)
 
     def _new_observables(self, filepath: str, artifacts: list):
         """With ``ioc.extractor = new``: add its artifacts and return what it found. None keeps the old reading."""
@@ -99,6 +100,19 @@ class EmailObservablesService:
         for data_type, value, places in found:
             add_artifact(artifacts, data_type, value, places)
         return result
+
+    def _recorded(self, filepath: str):
+        """With ``ioc.extractor = record``: what the new extractor finds. It changes no artifact."""
+        try:
+            from ioc_extract import store
+
+            if store.mode() != "record":
+                return None
+            with open(filepath, "rb") as handle:
+                return store.run(handle.read()).findings
+        except Exception as e:
+            self.logger.error(f"IOC findings not recorded: {type(e).__name__}")
+            return None
 
     def _drop_company_addresses(self, artifacts: list) -> None:
         try:
