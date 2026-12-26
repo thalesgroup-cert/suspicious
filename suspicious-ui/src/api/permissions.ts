@@ -15,6 +15,7 @@ export type Permission =
   | "read_blocklist"
   | "manage_workflows"
   | "manage_feeder"
+  | "manage_sign_in"
   | "grant_all_scope";
 
 export function can(me: { permissions?: string[] } | null | undefined, permission: Permission): boolean {

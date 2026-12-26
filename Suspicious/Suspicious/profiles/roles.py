@@ -80,5 +80,6 @@ def role_permission_codes(user) -> frozenset[str]:
     codes = frozenset(
         user.groups.filter(permissions__content_type__app_label=APP_LABEL).values_list("permissions__codename", flat=True)
     )
-    # the one permission a superuser has without its group (see api.permissions.feeder)
-    return codes | {"manage_feeder"} if user.is_superuser else codes
+    # what a superuser has without any group: the feeder (api.permissions.feeder), and the sign-in settings, which
+    # nobody else gets (api.views.sign_in)
+    return codes | {"manage_feeder", "manage_sign_in"} if user.is_superuser else codes

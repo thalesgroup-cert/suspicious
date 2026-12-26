@@ -45,3 +45,4 @@ step | PASS/FAIL | seen | screenshot
 - [Mail images](branding-images.md)
 - [Feeder mailboxes](feeder-mailboxes.md)
 - [Outgoing mail](outgoing-mail.md)
+- [Sign-in settings](sign-in-settings.md)

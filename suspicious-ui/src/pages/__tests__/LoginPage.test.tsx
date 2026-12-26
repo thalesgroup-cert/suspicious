@@ -9,6 +9,7 @@ import { mockMe } from "@/test/utils";
 // Module mocks — must be top-level (vitest hoists these before imports)
 // ---------------------------------------------------------------------------
 
+vi.mock("@/api/sso", () => ({ getSsoStatus: vi.fn().mockResolvedValue({ enabled: false }) }));
 vi.mock("@/api/auth", () => ({
   getMe: vi.fn(),
   login: vi.fn(),

@@ -11,7 +11,7 @@ from django.db import transaction
 from score_process.score_utils.send_mail.models import EmailSubjectsConfig
 from score_process.score_utils.send_mail.send_email_service import SendMailService
 from settings import page_values
-from settings.config import _plain_section, _scope_for_section, get_section, invalidate_cache
+from settings.config import plain_section, _scope_for_section, get_section, invalidate_cache
 from settings.models import RuntimeConfig, SettingChange
 from suspicious.secrets import set_secret
 
@@ -203,7 +203,7 @@ def save(sent: dict, user) -> None:
         sections["branding"] = {"contact_email": changed["sender"]}
     with transaction.atomic():
         for section, new in sections.items():
-            before = {k: v for k, v in _plain_section(section).items() if k != "password"}
+            before = {k: v for k, v in plain_section(section).items() if k != "password"}
             value = {**before, **new}
             row = RuntimeConfig.objects.filter(key=section).order_by("-id").first()
             RuntimeConfig.objects.update_or_create(scope=_scope_for_section(section), key=section, defaults={

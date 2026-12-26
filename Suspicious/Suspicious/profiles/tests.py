@@ -106,7 +106,8 @@ class LDAPUtilityTests(TestCase):
 
     @patch("profiles.profiles_utils.ldap.ldap.initialize")
     @patch("profiles.profiles_utils.ldap.ldap.set_option")
-    def test_initialize_ldap_returns_server(self, mock_set_option, mock_initialize):
+    @patch("profiles.profiles_utils.ldap._ldap_config", return_value={"server_uri": "ldaps://dir.example"})
+    def test_initialize_ldap_returns_server(self, mock_config, mock_set_option, mock_initialize):
         mock_server = MagicMock()
         mock_initialize.return_value = mock_server
         ldap_obj = Ldap()
@@ -116,24 +117,26 @@ class LDAPUtilityTests(TestCase):
 
     @patch("profiles.profiles_utils.ldap.ldap.initialize")
     @patch("profiles.profiles_utils.ldap.ldap.set_option")
-    @patch("profiles.profiles_utils.ldap._ldap_config", return_value={})
+    @patch("profiles.profiles_utils.ldap._ldap_config", return_value={"server_uri": "ldaps://dir.example"})
     def test_initialize_ldap_defaults_to_tls_demand(self, mock_config, mock_set_option, mock_initialize):
         # verify_ssl unset (or true) must default to cert verification ON;
         # regression test for the hardcoded OPT_X_TLS_NEVER bypass.
         Ldap().initialize_ldap()
-        mock_set_option.assert_called_once_with(
+        mock_initialize.return_value.set_option.assert_any_call(
             ldap_module.OPT_X_TLS_REQUIRE_CERT, ldap_module.OPT_X_TLS_DEMAND
         )
+        mock_set_option.assert_not_called()  # per connection, not for the whole process
 
     @patch("profiles.profiles_utils.ldap.ldap.initialize")
     @patch("profiles.profiles_utils.ldap.ldap.set_option")
-    @patch("profiles.profiles_utils.ldap._ldap_config", return_value={"verify_ssl": "false"})
+    @patch("profiles.profiles_utils.ldap._ldap_config", return_value={"verify_ssl": "false", "server_uri": "ldaps://dir.example"})
     def test_initialize_ldap_verify_ssl_false_disables_tls(self, mock_config, mock_set_option, mock_initialize):
         # Explicit opt-out is still honoured; only the default flipped.
         Ldap().initialize_ldap()
-        mock_set_option.assert_called_once_with(
+        mock_initialize.return_value.set_option.assert_any_call(
             ldap_module.OPT_X_TLS_REQUIRE_CERT, ldap_module.OPT_X_TLS_NEVER
         )
+        mock_set_option.assert_not_called()  # per connection, not for the whole process
 
     @patch("profiles.profiles_utils.ldap._ldap_config", return_value={"base_dn": "dc=meridian,dc=example"})
     def test_get_search_results_escapes_filter_chars(self, mock_config):

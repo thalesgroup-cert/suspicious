@@ -8,9 +8,23 @@ except ImportError:
 from django.contrib.auth.models import Group
 from profiles.email_identity import normalize_email
 from profiles.models import CISOProfile, UserProfile
+from suspicious.ca_file import ca_file
 from django.contrib.auth import get_user_model
 
 logger = logging.getLogger("profiles.ldap")
+
+
+def connection_options(cfg: dict) -> dict:
+    """Per-connection options, so that a change applies to the next connection. Order matters: NEWCTX is last."""
+    verify = str(cfg.get("verify_ssl", True)).lower() not in ("false", "0", "no")
+    if not verify:
+        logger.warning("LDAP TLS verification is off: the bind password is exposed to an interceptor.")
+    options = {ldap.OPT_NETWORK_TIMEOUT: 5, ldap.OPT_TIMEOUT: 10,
+               ldap.OPT_X_TLS_REQUIRE_CERT: ldap.OPT_X_TLS_DEMAND if verify else ldap.OPT_X_TLS_NEVER}
+    if cfg.get("ca_certificate"):
+        options[ldap.OPT_X_TLS_CACERTFILE] = ca_file(cfg["ca_certificate"])
+    options[ldap.OPT_X_TLS_NEWCTX] = 0
+    return options
 
 
 def _ldap_config() -> dict:
@@ -63,25 +77,13 @@ class Ldap:
 
         """
         ldap_config = _ldap_config()
+        if not ldap_config.get("server_uri"):  # libldap would pick a default server and send it the password
+            raise ldap.SERVER_DOWN("no LDAP server is set")
         try:
-            # verify_ssl defaults to secure (OPT_X_TLS_DEMAND); explicit
-            # opt-out only. Previously this unconditionally set
-            # OPT_X_TLS_NEVER, disabling certificate verification on every
-            # bind regardless of config and exposing bind credentials to
-            # MITM on the network path.
-            verify_ssl = str(ldap_config.get("verify_ssl", "True")).lower()
-            if verify_ssl in ("false", "0", "no"):
-                logger.warning(
-                    "LDAP TLS verification disabled via settings.json "
-                    "(authentication.ldap.verify_ssl=false). Bind credentials "
-                    "are exposed to MITM."
-                )
-                ldap.set_option(ldap.OPT_X_TLS_REQUIRE_CERT, ldap.OPT_X_TLS_NEVER)
-            else:
-                ldap.set_option(ldap.OPT_X_TLS_REQUIRE_CERT, ldap.OPT_X_TLS_DEMAND)
-            ldap_server = ldap.initialize(ldap_config.get("server_uri", "ldap://localhost"))
-            ldap_server.simple_bind_s(ldap_config.get("bind_dn", "cn=admin,dc=example,dc=com"),
-                                    ldap_config.get("bind_password", "password"))
+            ldap_server = ldap.initialize(ldap_config["server_uri"])
+            for option, value in connection_options(ldap_config).items():
+                ldap_server.set_option(option, value)
+            ldap_server.simple_bind_s(ldap_config.get("bind_dn") or "", ldap_config.get("bind_password") or "")
             return ldap_server
         except ldap.LDAPError as e:
             logger.error(f"Error while binding to the LDAP server: {e}")
@@ -221,6 +223,8 @@ class Ldap:
         Returns:
             None
         """
+        if not _ldap_config().get("server_uri"):
+            return
         searched_user = get_user_model().objects.filter(username=instance.username)
         if instance.username == 'AdminCert':
             return
