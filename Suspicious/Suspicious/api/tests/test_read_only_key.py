@@ -8,7 +8,7 @@ from api.authentication import KNOX_COOKIE_NAME
 from api.serializers.investigations import private_addresses
 from api.tests.test_service_token_scope import make
 from case_handler.models import Case
-from mail_feeder.models import Mail
+from mail_feeder.models import Mail, MailHeader
 from profiles.models import APIKey
 from profiles.roles import sync_role_permissions
 
@@ -36,8 +36,19 @@ class ReadOnlyKeyTest(APITestCase):
         token = self.key("ro", True)
         for cookie in (False, True):
             with self.subTest(cookie=cookie):
-                self.assertEqual(self.call("get", token, cookie).status_code, 200)
-                self.assertEqual(self.call("options", token, cookie).status_code, 200)
+                for method in ("get", "options"):
+                    url = "/api/stats/total-cases/"
+                    self.assertEqual(self.call(method, token, cookie, url).status_code, 200)
+
+    def test_a_read_only_key_is_refused_reads_that_write_or_give_credentials(self):
+        token, normal = self.key("ro", True), self.key("rw", False)
+        for url in ("/api/profile/", "/api/profile/colors/", "/api/config/backend/", "/api/settings/email-feeder/",
+                    "/api/cases/1/mail-preview.png"):
+            with self.subTest(url=url):
+                response = self.call("get", token, url=url)
+                self.assertEqual(response.status_code, 403)
+                self.assertIn("read only", response.content.decode())
+                self.assertNotIn("read only", self.call("get", normal, url=url).content.decode())
 
     def test_a_read_only_key_is_refused_every_write_by_header_and_cookie(self):
         token = self.key("ro", True)
@@ -89,3 +100,28 @@ class PrivateAddressesTest(APITestCase):
         case._state.fields_cache["fileOrMail"] = link
         self.assertEqual(private_addresses(case),
                          ["fwd@corp.example", "rep@corp.example", "victim@corp.example"])
+
+    def test_copies_and_malformed_values_are_kept(self):
+        user, _ = make("rep")
+        mail = Mail(to="vic@corp.example; two@corp.example", cc="o'brien@corp.example", bcc="b@corp.example",
+                    reportedBy="fwd@corp.example")
+        self.assertEqual(private_addresses(self.case(user, mail)), [
+            "b@corp.example", "fwd@corp.example", "o'brien@corp.example", "two@corp.example", "vic@corp.example"])
+
+    def test_the_stored_header_gives_the_recipient_the_column_lost(self):
+        user, _ = make("rep")
+        header = MailHeader.objects.create(fuzzy_hash="1", header_value=str({
+            "From": "bad@evil.example", "To": "Müller, Jörg <vic@corp.example>", "CC": "cc@corp.example"}))
+        mail = Mail(to="müller", mail_header=header)
+        self.assertEqual(private_addresses(self.case(user, mail)), ["cc@corp.example", "vic@corp.example"])
+
+    def test_an_unreadable_header_is_ignored(self):
+        user, _ = make("rep")
+        for text in ("not a dict", "[1]", "{"):
+            header = MailHeader.objects.create(fuzzy_hash=text, header_value=text)
+            self.assertEqual(private_addresses(self.case(user, Mail(mail_header=header))), [])
+
+    def case(self, user, mail):
+        case = Case(reporter=user)
+        case._state.fields_cache["fileOrMail"] = type("Link", (), {"mail": mail})()
+        return case

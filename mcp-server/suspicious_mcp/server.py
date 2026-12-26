@@ -44,7 +44,8 @@ def build(client: Client) -> MCPServer:
 
     @server.tool(annotations=read)
     def list_campaigns() -> dict[str, Any]:
-        """Recent campaigns (groups of similar mails) with their size and dangerous count."""
+        """Campaigns (groups of similar mails) of the last `days` days, with their size and dangerous count. Older
+        ones are not listed."""
         return shape.campaigns_result(get("campaigns/summary/"))
 
     @server.tool(annotations=read)

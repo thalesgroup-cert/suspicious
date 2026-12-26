@@ -8,7 +8,7 @@ class Migration(migrations.Migration):
         migrations.AddField(
             model_name="apikey",
             name="read_only",
-            field=models.BooleanField(default=False, help_text="The key reads and changes nothing.",
+            field=models.BooleanField(db_default=False, default=False, help_text="The key reads and changes nothing.",
                                       verbose_name="Read only"),
         ),
     ]

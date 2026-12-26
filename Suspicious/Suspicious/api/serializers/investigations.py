@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from email.utils import getaddresses
+import ast
+import re
 from typing import Any
 
 from drf_spectacular.utils import extend_schema_field
@@ -10,6 +11,7 @@ from api.serializers.submissions import observable_group_label
 from api.utils.ai_assessment import ai_assessment_for
 from case_handler.models import Case
 from cortex_job.models import AnalyzerReport
+from mail_feeder.models import Mail
 
 
 API_RESULT_TO_INTERNAL = {
@@ -301,11 +303,30 @@ class InvestigationRowSerializer(serializers.ModelSerializer):
         return get_case_info_value(obj)
 
 
+_ADDRESS = re.compile(r"""[^\s<>",;:()\[\]]+@[^\s<>",;:()\[\]]+""")
+
+
+def _header_recipients(mail) -> list[str]:
+    """To and Cc from the stored header. The address columns lose some (a comma in the display name). A header row can
+    be shared by similar mails: a shared one is not read, or one recipient would show on another's case."""
+    if not getattr(mail, "mail_header_id", None) or Mail.objects.filter(mail_header_id=mail.mail_header_id).count() > 1:
+        return []
+    try:
+        header = ast.literal_eval(mail.mail_header.header_value)
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        return []
+    if not isinstance(header, dict):
+        return []
+    return [str(v) for k, v in header.items() if str(k).lower() in ("to", "cc", "bcc", "delivered-to")]
+
+
 def private_addresses(case: Case) -> list[str]:
-    """The reporter's and the mail recipient's addresses: what a reader outside Suspicious (the MCP server) removes."""
+    """The reporter's and the mail recipients' addresses: what a reader outside Suspicious (the MCP server) removes."""
     mail = getattr(getattr(case, "fileOrMail", None), "mail", None)
-    values = [getattr(case.reporter, "email", ""), getattr(mail, "to", ""), getattr(mail, "reportedBy", "")]
-    return sorted({addr.lower() for _, addr in getaddresses([v for v in values if v]) if "@" in addr})
+    values = [getattr(case.reporter, "email", "")]
+    if mail:
+        values += [mail.to, mail.cc, mail.bcc, mail.reportedBy, *_header_recipients(mail)]
+    return sorted({a.strip("'.").lower() for v in values for a in _ADDRESS.findall(v or "")})
 
 
 class InvestigationDetailsSerializer(InvestigationRowSerializer):

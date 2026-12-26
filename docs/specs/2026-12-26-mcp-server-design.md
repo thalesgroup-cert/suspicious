@@ -80,6 +80,9 @@ names the cause and never holds the key.
 - Search results carry no score (the list API has none); `get_case` does.
 - A campaign has no shared indicators in the API, so `get_campaign` returns its cases only.
 
+- A read-only key is also refused the `GET`s that write (profile, feeder settings, mail preview) and the service
+  configuration, which answers with credentials that can write.
+
 ## Left to the builder
 
 Package layout, the text of the tool descriptions, the cut lengths, the exact fields of campaigns where the API's names

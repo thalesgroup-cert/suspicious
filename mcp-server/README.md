@@ -5,7 +5,7 @@ Lets an analyst's assistant look cases and campaigns up in Suspicious. It reads 
 ## Get a key
 
 An admin creates it in the Django admin under **API Keys**, with **Read only** ticked. The server refuses to start
-with a key that can write.
+with a key that can write. Make it for an analyst's own account, not for a superuser or the feeder account.
 
 ## Install
 
@@ -53,14 +53,16 @@ Your assistant may be a hosted service, so what these tools return can leave you
 
 - **Never sent:** mail body and headers, attachments, screenshots, analyzer reports, comments, the reporter's note
   and challenge, the AI narration.
-- **Removed:** the reporter's address and the mail's first recipient, wherever they appear as text. In subjects and
-  titles, every address is removed.
-- **Still sent:** URLs, domains, file names, hashes, IP addresses, subjects and sender addresses from the mails.
-  A name in a subject, or an address encoded inside a URL (base64, for instance), is not recognised. Copied
-  recipients other than the first are not removed from extracted values.
+- **Removed:** the reporter's address and the mail's recipients (To, Cc, Bcc as far as Suspicious kept them), wherever
+  they appear as text, also URL-encoded or inside a bounce address. In subjects, titles and sender names, every
+  address is removed.
+- **Still sent:** URLs, domains, file names, hashes, IP addresses, subjects, sender addresses and names, and the other
+  values extracted from a mail (phone numbers, bank accounts, wallets, message ids, user agents). A person's name, or
+  an address hidden by another encoding (base64, for instance), is not recognised.
+- `search_cases` also matches the reporter, so someone who already knows an address can learn which cases it reported.
 
 Those values are written by whoever sent the mail. The server marks them as data, but an assistant can still be
 talked into things by text it reads: do not let it open the URLs or act on them unasked.
 
-A read-only key still reads everything its owner can, mail text and downloads included, if something other than this
-server uses it.
+A read-only key still reads what its owner can, mail text and downloads included, if something other than this server
+uses it. It is refused the service configuration (which holds other credentials), the profile pages and mail previews.

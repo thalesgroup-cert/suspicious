@@ -99,7 +99,7 @@ def test_a_key_that_can_write_stops_the_start(url, monkeypatch):
 
 
 @pytest.mark.parametrize("bad", ["http://suspicious.corp.example", "ftp://localhost", "https://user:pw@h.example",
-                                 "https://h.example/?x=1", ""])
+                                 "https://h.example/?x=1", "", "https://[bad"])
 def test_an_unsafe_address_is_refused(bad):
     with pytest.raises(ApiError):
         Client(bad, KEY)

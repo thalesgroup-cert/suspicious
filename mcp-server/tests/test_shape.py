@@ -65,3 +65,24 @@ def test_a_huge_string_stays_quick():
     start = time.monotonic()
     shape.search_result({"results": [{"info": "a" * 1_000_000}] * 20}, 1)
     assert time.monotonic() - start < 2
+
+
+def test_a_subject_finding_loses_every_address():
+    findings = {"findings": [{"kind": k, "value": "Invoice for cc@corp.example"} for k in ("subject", "display_name")]}
+    case = shape.case_result(f.DETAIL, findings)
+    assert [x["value"] for x in case["findings"]] == ["Invoice for [address]"] * 2
+
+
+def test_encoded_forms_of_a_private_address_are_removed():
+    for value in ("bounces+123-vic=corp.example@sendgrid.example", "?u=vic%2540corp.example", "vic%3Dcorp.example",
+                  "vic&#64;corp.example", "vic\uff20corp.example", "v\ufe0fic@corp.exa\U000e0101mple"):
+        assert "corp.exa" not in shape.scrub(shape.clean(value), ["vic@corp.example"]), value
+
+
+def test_hidden_characters_outside_category_c_are_removed():
+    assert shape.clean("a\ufe0fb\u3164c\U000e0100d\u2028e") == "abcd e"
+
+
+def test_the_campaign_list_says_what_it_covers():
+    result = shape.campaigns_result({"days": 15, "campaigns_total": 200, "campaigns": []})
+    assert (result["days"], result["campaigns_total"]) == (15, 200)

@@ -1,3 +1,5 @@
+import re
+
 from knox.auth import TokenAuthentication
 from rest_framework import exceptions
 from rest_framework.permissions import SAFE_METHODS
@@ -11,6 +13,9 @@ SESSION_INDICATOR_COOKIE = "session_active"
 # poller can still call it.
 FEED_ONLY_PERMISSIONS = frozenset({"read_blocklist"})
 FEED_PATH = "/api/blocklist/"
+# GETs a read-only key is refused too: they write (profile row, feeder settings row, a queued preview render) or answer
+# with credentials that can write (the service configuration).
+READ_ONLY_REFUSED = re.compile(r"/api/(profile/|config/|settings/email-feeder/|cases/\d+/mail-preview\.png)")
 
 
 def is_read_only_key(token) -> bool:
@@ -22,8 +27,9 @@ def is_read_only_key(token) -> bool:
 def _keep_to_scope(request, result):
     """``result`` is Knox's (user, token) or None. Refuse a write with a read-only key, and an account that only holds
     the feed permission outside the feed."""
-    if result is not None and request.method not in SAFE_METHODS and is_read_only_key(result[1]):
-        raise exceptions.PermissionDenied("This API key is read only.")
+    if result is not None and (request.method not in SAFE_METHODS or READ_ONLY_REFUSED.match(request.path_info)):
+        if is_read_only_key(result[1]):
+            raise exceptions.PermissionDenied("This API key is read only.")
     if result is None or request.path.startswith(FEED_PATH):
         return result
     from profiles.roles import role_permission_codes

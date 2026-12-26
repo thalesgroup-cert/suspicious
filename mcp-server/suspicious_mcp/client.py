@@ -25,7 +25,10 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 class Client:
     def __init__(self, url: str, key: str, ca_bundle: str | None = None):
-        parts = urllib.parse.urlsplit(url)
+        try:
+            parts = urllib.parse.urlsplit(url)
+        except ValueError:
+            raise ApiError("SUSPICIOUS_URL is not an address.") from None
         if not (parts.hostname and (parts.scheme == "https" or (parts.scheme == "http" and parts.hostname in LOCAL))):
             raise ApiError("SUSPICIOUS_URL must be an https address (http is accepted for localhost only).")
         if parts.username or parts.password or parts.query or parts.fragment:

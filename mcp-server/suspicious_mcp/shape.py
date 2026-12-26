@@ -14,6 +14,10 @@ TEXT_LIMIT = 300
 LIST_LIMIT = 100
 MAX_RAW = 4000  # read no further into one string: the address patterns slow down on very long ones
 PRIVATE = "[private]"
+# "@" as it shows up: full width, a bounce address (name=domain@relay), an HTML entity, URL encoding once or more
+_AT = r"(?:@|\uff20|=|&#64;|%(?:25)*(?:40|3D))"
+# invisible characters that Unicode does not file under "other"
+_HIDDEN = re.compile(r"[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u3164\ufe00-\ufe0f\uffa0\U000e0100-\U000e01ef]")
 _LOCAL = r"""[^\s<>()\[\],;:"/?&#=@%]"""
 # the look-behind makes a match start at the start of a word, so a long one is scanned once, not once per character
 _ADDRESS = re.compile(f"(?<!{_LOCAL}){_LOCAL}+(?:@|%40)" + r"""[^\s<>()\[\],;:"'/?&#=@]+""")
@@ -23,13 +27,14 @@ def clean(value) -> str:
     """A string without control, format or other invisible characters. Anything but a string or number is empty."""
     if not isinstance(value, (str, int, float)):
         return ""
-    value = re.sub(r"[\t\r\n]+", " ", str(value)[:MAX_RAW])
+    value = _HIDDEN.sub("", re.sub(r"[\t\r\n\u2028\u2029]+", " ", str(value)[:MAX_RAW]))
     return "".join(c for c in value if unicodedata.category(c)[0] != "C")
 
 
 def scrub(value: str, private: list[str]) -> str:
     for address in sorted(private, key=len, reverse=True):
-        pattern = re.escape(address).replace("@", "(?:@|%40)")
+        local, _, domain = address.rpartition("@")
+        pattern = re.escape(local) + _AT + re.escape(domain)
         value = re.sub(pattern, PRIVATE, value, flags=re.IGNORECASE)
     return value
 
@@ -109,7 +114,8 @@ def case_result(detail: dict, findings: dict) -> dict:
     found = []
     for x in _dicts(findings.get("findings")):
         places = x.get("places")
-        found.append({"kind": _text(x.get("kind")), "value": _text(x.get("value"), private),
+        shown = _free if x.get("kind") in ("subject", "display_name") else _text
+        found.append({"kind": _text(x.get("kind")), "value": shown(x.get("value"), private),
                       "decision": _text(x.get("decision")), "reason": _text(x.get("reason"), private),
                       "places": [_text(p) for p in places][:10] if isinstance(places, list) else [],
                       "real": x.get("real") if isinstance(x.get("real"), bool) else None})
@@ -127,7 +133,9 @@ def campaigns_result(payload: dict) -> dict:
          "dangerous": _number(c.get("dangerous")), "active": c.get("active") is True,
          "sample_subject": _free(c.get("sample_subject")), "case_ids": _ids(c.get("case_ids"))}
         for c in _dicts(payload.get("campaigns"))]
-    return _capped({"notice": NOTICE}, "campaigns", campaigns)
+    out = {"notice": NOTICE, "days": _number(payload.get("days")),
+           "campaigns_total": _number(payload.get("campaigns_total"))}
+    return _capped(out, "campaigns", campaigns)
 
 
 def campaign_result(payload: dict) -> dict:
