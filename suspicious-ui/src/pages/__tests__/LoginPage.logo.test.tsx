@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { fireEvent, screen } from "@testing-library/react";
 import { renderWithProviders } from "@/test/utils";
 
+vi.mock("@/api/sso", () => ({ getSsoStatus: vi.fn().mockResolvedValue({ enabled: false }) }));
 vi.mock("@/api/auth", () => ({
   getMe: vi.fn().mockRejectedValue(new Error("no session")),
   login: vi.fn(),

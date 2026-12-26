@@ -42,7 +42,7 @@ class AuthPermissionsTest(TestCase):
                 self.assertEqual(self.me(_user(key, groups, **flags))["permissions"], [])
 
     def test_a_superuser_without_a_group_gets_the_feeder_configuration_only(self):
-        self.assertEqual(self.me(_user("root", is_superuser=True))["permissions"], ["manage_feeder"])
+        self.assertEqual(self.me(_user("root", is_superuser=True))["permissions"], ["manage_feeder", "manage_sign_in"])
 
     def test_the_login_user_carries_them_too(self):
         user = _user("login", ["CERT"])

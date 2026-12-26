@@ -460,3 +460,32 @@ export async function saveOutgoingMail(fields: OutgoingMailFields): Promise<Outg
 export async function testOutgoingMail(fields: OutgoingMailFields): Promise<OutgoingMailTest> {
   return (await api.post<OutgoingMailTest>(`/settings/outgoing-mail/test/`, fields)).data;
 }
+
+export type LdapSettings = {
+  server_uri: string; bind_dn: string; base_dn: string; filter: string; verify_ssl: boolean; ca_certificate: string;
+};
+export type OidcSettings = {
+  server_url: string; client_id: string; scopes: string; redirect_uri: string; ca_certificate: string;
+};
+export type SignIn = {
+  ldap: LdapSettings & { has_password: boolean };
+  oidc: OidcSettings & { has_secret: boolean };
+  redirect_uri: string;
+};
+export type SignInFields = {
+  ldap: LdapSettings & { bind_password?: string };
+  oidc: OidcSettings & { client_secret?: string };
+};
+export type SignInTest = { ok: boolean; step: string; error: string };
+
+export async function fetchSignIn(): Promise<SignIn> {
+  return (await api.get<SignIn>(`/settings/sign-in/`)).data;
+}
+
+export async function saveSignIn(fields: SignInFields): Promise<SignIn> {
+  return (await api.put<SignIn>(`/settings/sign-in/`, fields)).data;
+}
+
+export async function testSignIn(kind: "ldap" | "oidc", fields: SignInFields, username = ""): Promise<SignInTest> {
+  return (await api.post<SignInTest>(`/settings/sign-in/test/${kind}/`, { ...fields, username })).data;
+}

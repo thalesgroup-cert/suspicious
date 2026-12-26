@@ -8,7 +8,7 @@ import {
   HubOutlined,
   ImageOutlined,
   InsertDriveFileOutlined,
-  SendOutlined, MailOutlined,
+  LockOutlined, SendOutlined, MailOutlined,
   PsychologyOutlined,
   FactCheckOutlined,
   RouterOutlined,
@@ -25,6 +25,7 @@ import { BrandingPanel } from "@/features/settings/components/BrandingPanel";
 import { CisoUsersPanel } from "@/features/settings/components/CisoUsersPanel";
 import { DomainPairPanel } from "@/features/settings/components/ReadOnlyListPanel";
 import { EditableListPanel } from "@/features/settings/components/EditableListPanel";
+import { SignInPanel } from "@/features/settings/components/SignInPanel";
 import { OutgoingMailPanel } from "@/features/settings/components/OutgoingMailPanel";
 import { FeederPanel } from "@/features/settings/components/FeederPanel";
 import { ScoringTable } from "@/features/settings/components/ScoringTable";
@@ -32,10 +33,10 @@ import { WatchRulesPanel } from "@/features/settings/components/WatchRulesPanel"
 import { ConsistencyReviewPanel } from "@/features/settings/components/ConsistencyReviewPanel";
 import type { Permission } from "@/api/permissions";
 
-export type SectionKind = "list" | "toggle" | "scoring" | "ciso_users" | "domain_pair" | "connectors" | "ai_model" | "watch_rules" | "consistency_review" | "analysis_options" | "branding" | "outgoing_mail";
+export type SectionKind = "list" | "toggle" | "scoring" | "ciso_users" | "domain_pair" | "connectors" | "ai_model" | "watch_rules" | "consistency_review" | "analysis_options" | "branding" | "outgoing_mail" | "sign_in";
 
 /** Sidebar keys: backend settings sections plus UI-only panels. */
-export type SectionKey = SettingsSection | "connectors" | "ai_model" | "watch_rules" | "consistency_review" | "analysis_options" | "branding" | "outgoing_mail";
+export type SectionKey = SettingsSection | "connectors" | "ai_model" | "watch_rules" | "consistency_review" | "analysis_options" | "branding" | "outgoing_mail" | "sign_in";
 
 type SectionGroupKey = "lists" | "access" | "ingestion" | "scoring" | "integrations";
 
@@ -106,6 +107,8 @@ export function SectionContent({ section }: { section: SectionMeta }) {
       return <BrandingPanel />;
     case "outgoing_mail":
       return <OutgoingMailPanel />;
+    case "sign_in":
+      return <SignInPanel />;
     case "analysis_options":
       return <AnalysisOptionsPanel />;
     case "ciso_users":
@@ -204,6 +207,15 @@ export const SECTIONS: SectionMeta[] = [
     icon: <SendOutlined />,
     kind: "outgoing_mail",
     requiresPermission: "manage_feeder",
+  },
+  {
+    key: "sign_in",
+    group: "ingestion",
+    title: "Sign-in",
+    subtitle: "LDAP directory and single sign-on.",
+    icon: <LockOutlined />,
+    kind: "sign_in",
+    requiresPermission: "manage_sign_in",
   },
   {
     key: "scoring",
