@@ -37,7 +37,7 @@ class APIKeyForm(forms.ModelForm):
 
     class Meta:
         model = APIKey
-        fields = ("user", "expiration")
+        fields = ("user", "expiration", "read_only")
 
     def __init__(self, *args, **kwargs):
         self.request = kwargs.pop("request", None)
@@ -49,6 +49,7 @@ class APIKeyForm(forms.ModelForm):
         if self.instance.pk:
             self.fields["user"].widget = forms.HiddenInput()
             self.fields["expiration"].widget = forms.HiddenInput()
+            self.fields["read_only"].disabled = True
 
         if self.request and not self.request.user.is_superuser:
             self.fields["user"].queryset = User.objects.filter(id=self.request.user.id)
@@ -71,7 +72,7 @@ class APIKeyAdmin(admin.ModelAdmin):
     Raw tokens are never stored and only displayed once.
     """
 
-    list_display = ("display_user", "display_digest", "display_created", "display_expiry")
+    list_display = ("display_user", "display_digest", "display_created", "display_expiry", "read_only")
     readonly_fields = ("key_details",)
     form = APIKeyForm
 
@@ -139,6 +140,7 @@ class APIKeyAdmin(admin.ModelAdmin):
 
             raw_key, auth_token = generate_api_key(user, expiration)
             obj.auth_token = auth_token
+            obj.read_only = form.cleaned_data["read_only"]
             obj.save()
 
             self._notify_key_created(request, raw_key)

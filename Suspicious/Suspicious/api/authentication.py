@@ -1,5 +1,6 @@
 from knox.auth import TokenAuthentication
 from rest_framework import exceptions
+from rest_framework.permissions import SAFE_METHODS
 
 KNOX_COOKIE_NAME = "knox_token"
 
@@ -12,8 +13,17 @@ FEED_ONLY_PERMISSIONS = frozenset({"read_blocklist"})
 FEED_PATH = "/api/blocklist/"
 
 
+def is_read_only_key(token) -> bool:
+    from profiles.models import APIKey
+
+    return APIKey.objects.filter(auth_token=token, read_only=True).exists()
+
+
 def _keep_to_scope(request, result):
-    """``result`` is Knox's (user, token) or None. Refuse an account that only holds the feed permission outside the feed."""
+    """``result`` is Knox's (user, token) or None. Refuse a write with a read-only key, and an account that only holds
+    the feed permission outside the feed."""
+    if result is not None and request.method not in SAFE_METHODS and is_read_only_key(result[1]):
+        raise exceptions.PermissionDenied("This API key is read only.")
     if result is None or request.path.startswith(FEED_PATH):
         return result
     from profiles.roles import role_permission_codes

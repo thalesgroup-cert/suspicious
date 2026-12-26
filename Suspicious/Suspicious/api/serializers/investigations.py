@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from email.utils import getaddresses
 from typing import Any
 
 from drf_spectacular.utils import extend_schema_field
@@ -300,7 +301,15 @@ class InvestigationRowSerializer(serializers.ModelSerializer):
         return get_case_info_value(obj)
 
 
+def private_addresses(case: Case) -> list[str]:
+    """The reporter's and the mail recipient's addresses: what a reader outside Suspicious (the MCP server) removes."""
+    mail = getattr(getattr(case, "fileOrMail", None), "mail", None)
+    values = [getattr(case.reporter, "email", ""), getattr(mail, "to", ""), getattr(mail, "reportedBy", "")]
+    return sorted({addr.lower() for _, addr in getaddresses([v for v in values if v]) if "@" in addr})
+
+
 class InvestigationDetailsSerializer(InvestigationRowSerializer):
+    private_addresses = serializers.SerializerMethodField()
     analyzer_reports = serializers.SerializerMethodField()
     case_infos = serializers.SerializerMethodField()
     raw = serializers.SerializerMethodField()
@@ -321,6 +330,7 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
             "is_allowlisted", "is_denylisted", "list_reason",
             "observable_group", "screenshot_url",
             "threat_classification", "analysis_health", "ai_assessment", "verdict_history", "narration",
+            "private_addresses",
         ]
 
     @extend_schema_field({"type": "object", "nullable": True, "additionalProperties": True})
@@ -328,6 +338,9 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
         from connectors.contrib.ai_narration.adapters import public_narration
 
         return public_narration(obj)
+
+    def get_private_addresses(self, obj: Case) -> list[str]:
+        return private_addresses(obj)
 
     def get_verdict_history(self, obj: Case) -> list[dict[str, Any]]:
         """Every verdict the case has had, oldest first. One row (the first analysis) is not a history: the
