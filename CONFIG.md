@@ -723,6 +723,12 @@ Used to identify internal senders, auto-create users, and reduce false positives
 
 Controls SMTP settings, email content, links and social icons.
 
+**No file is needed.** Admins and superusers set all of this on **Settings > Outgoing mail** (except
+`api_base`, `smtp.timeout` and `domain_aliases`), where a test mail can be sent. What is saved there is kept
+over `settings.json` at each deploy, and the password is stored as `integrations.smtp.password`. The sender
+address is `branding.contact_email`. The feeder's reply is sent from the SMTP login, or from the sender
+address when there is no login.
+
 ```json
 "email": {
     "api_base": "https://suspicious.test/api/",

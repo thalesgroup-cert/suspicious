@@ -44,3 +44,4 @@ step | PASS/FAIL | seen | screenshot
 - [Analysis options](analysis-options.md)
 - [Mail images](branding-images.md)
 - [Feeder mailboxes](feeder-mailboxes.md)
+- [Outgoing mail](outgoing-mail.md)
