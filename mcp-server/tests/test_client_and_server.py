@@ -66,6 +66,7 @@ def test_the_four_tools_answer_without_secrets(url):
                        ("list_campaigns", {}), ("get_campaign", {"ref": "261220-ab12c"})):
         result = call(url, tool, args)
         assert not result.is_error, output(result)
+        assert result.structured_content["notice"] == json.loads(output(result))["notice"]
         assert "secret" not in (output(result) + json.dumps(result.structured_content)).lower()
     assert Handler.seen[0] == ("/api/investigations/?search=evil+%26+co&page=1", f"Token {KEY}")
 

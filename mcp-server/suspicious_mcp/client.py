@@ -45,12 +45,12 @@ class Client:
 
     def get(self, path: str, **params) -> dict:
         query = "?" + urllib.parse.urlencode(params) if params else ""
-        request = urllib.request.Request(
+        request = urllib.request.Request(  # noqa: S310  # scheme checked in __init__
             self.base + path + query,
             headers={"Authorization": f"Token {self._key}", "Accept": "application/json"},
         )
         try:
-            with self._opener.open(request, timeout=TIMEOUT) as response:  # noqa: S310  # scheme checked in __init__
+            with self._opener.open(request, timeout=TIMEOUT) as response:
                 body = response.read(MAX_ANSWER + 1)
         except urllib.error.HTTPError as error:
             raise ApiError(_refusal(error.code)) from None

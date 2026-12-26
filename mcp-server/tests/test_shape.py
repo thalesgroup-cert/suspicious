@@ -52,3 +52,16 @@ def test_missing_and_wrong_typed_fields_do_not_crash():
     assert shape.search_result({"results": [None]}, 1)["cases"] == []
     assert shape.campaigns_result({})["campaigns"] == []
     assert shape.campaign_result({"members": 3})["members"] == []
+
+
+def test_an_address_without_a_dot_is_masked_in_subjects_and_a_lone_at_sign_stays():
+    found = shape.search_result({"results": [{"info": "from jdoe@intranet, meet @ 3pm"}]}, 1)
+    assert found["cases"][0]["subject_or_value"] == "from [address], meet @ 3pm"
+
+
+def test_a_huge_string_stays_quick():
+    import time
+
+    start = time.monotonic()
+    shape.search_result({"results": [{"info": "a" * 1_000_000}] * 20}, 1)
+    assert time.monotonic() - start < 2

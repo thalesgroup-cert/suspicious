@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import re
 import sys
-from typing import Annotated
+from typing import Annotated, Any
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
@@ -31,24 +31,24 @@ def build(client: Client) -> MCPServer:
 
     @server.tool(annotations=read)
     def search_cases(query: Annotated[str, Field(max_length=200)] = "",
-                     page: Annotated[int, Field(ge=1)] = 1) -> dict:
+                     page: Annotated[int, Field(ge=1)] = 1) -> dict[str, Any]:
         """Find cases, newest first, 20 a page. The query matches the text Suspicious searches (subject, sender,
         value, case number); empty lists the latest cases."""
         return shape.search_result(get("investigations/", search=query, page=page), page)
 
     @server.tool(annotations=read)
-    def get_case(case_id: Annotated[int, Field(ge=1)]) -> dict:
+    def get_case(case_id: Annotated[int, Field(ge=1)]) -> dict[str, Any]:
         """One case: verdict, score, analyzers, observables, and the values extracted from its mail with the
         analyst's mark (real true/false)."""
         return shape.case_result(get(f"investigations/{case_id}/"), get(f"investigations/{case_id}/findings/"))
 
     @server.tool(annotations=read)
-    def list_campaigns() -> dict:
+    def list_campaigns() -> dict[str, Any]:
         """Recent campaigns (groups of similar mails) with their size and dangerous count."""
         return shape.campaigns_result(get("campaigns/summary/"))
 
     @server.tool(annotations=read)
-    def get_campaign(ref: str) -> dict:
+    def get_campaign(ref: str) -> dict[str, Any]:
         """One recorded campaign by its reference, with its cases."""
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", ref):
             raise ToolError("Not a campaign reference.")
