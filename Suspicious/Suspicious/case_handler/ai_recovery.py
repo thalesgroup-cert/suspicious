@@ -18,6 +18,7 @@ from django.utils import timezone
 
 from case_handler.lifecycle import LifecycleState
 from case_handler.models import Case, CaseVerdict, Result
+from common.mail_limits import NOT_ANALYZED
 from settings.config import get_config
 
 logger = logging.getLogger("case_handler.ai_recovery")
@@ -59,6 +60,8 @@ def skip_reason(case, now=None) -> str:
     now = now or timezone.now()
     if case.lifecycle_state != LifecycleState.FINALIZED:
         return "not-finalised"
+    if case.description == NOT_ANALYZED:
+        return "not-analyzed"
     if case.results not in INCOMPLETE or case.results_ai != Result.INCONCLUSIVE:
         return "ai-not-missing"
     if case.reviewed_at is not None or case.challenged_result != Result.UNCHALLENGED:

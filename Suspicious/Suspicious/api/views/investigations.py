@@ -17,6 +17,7 @@ from ai_model import ledger
 from case_handler.exercise import set_exercise
 from case_handler.lifecycle import IllegalTransition, LifecycleState, transition
 from case_handler.models import Case, Result
+from common.mail_limits import NOT_ANALYZED
 from cortex_job.cortex_utils.case_targets import collect_case_targets
 from tasp.tasks import AI_ARCHIVE_INTENT, dispatch_case_analysis
 from api.permissions.has_perm import HasPerm
@@ -116,6 +117,9 @@ def _redo_analysis(case: Case) -> tuple[int, dict]:
     """Reset a finalised case and queue its analyzers again; (http status, body)."""
     if case.lifecycle_state not in (LifecycleState.FINALIZED, LifecycleState.CONTESTED):
         return status.HTTP_409_CONFLICT, {"detail": "Case is still being analyzed."}
+
+    if case.description == NOT_ANALYZED:
+        return status.HTTP_400_BAD_REQUEST, {"detail": NOT_ANALYZED}
 
     targets = collect_case_targets(case)
     if not targets:

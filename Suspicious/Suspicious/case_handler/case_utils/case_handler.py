@@ -8,6 +8,7 @@ from typing import Any, Optional, Tuple, Dict, Union
 from cortex_job.models import AnalyzerReport
 from case_handler.case_utils.case_creator import CaseCreator
 from case_handler.models import Case
+from common.mail_limits import NOT_ANALYZED
 
 from hash_process.hash_utils.hash_handler import HashHandler
 from file_process.file_utils.file_handler import FileHandler
@@ -258,7 +259,7 @@ class CaseHandler:
         case.reporter = self.request.user
         case.reporter_context = description
         case.external_ref = external_ref or ""
-        if description:
+        if description and case.description != NOT_ANALYZED:
             case.description = description
         case.save(update_fields=["reporter", "reporter_context", "external_ref", "description"])
         logger.info("Reusing case %s for the submitted mail", case)

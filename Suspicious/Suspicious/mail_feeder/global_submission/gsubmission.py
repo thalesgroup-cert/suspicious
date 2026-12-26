@@ -15,6 +15,7 @@ from mail_feeder.email_info.email_info import MailInfoService
 from mail_feeder.utils.user_creation.creation import UserCreationService
 
 from ai_model.mailinfo import dispatch_mail_ai, mark_ai_missing
+from common.mail_limits import NOT_ANALYZED, is_refused_stand_in
 from connectors import engines
 
 from .models import MailSubmissionData
@@ -23,6 +24,14 @@ from .handlers import Handlers
 
 
 fetch_mail_logger = logging.getLogger("tasp.cron.fetch_and_process_emails")
+
+def _is_refused(path: str) -> bool:
+    try:
+        with open(path, "rb") as handle:
+            return is_refused_stand_in(handle.read())
+    except OSError:
+        return False
+
 
 class GlobalSubmissionService:
     """
@@ -56,6 +65,7 @@ class GlobalSubmissionService:
                 return None
             instance.reporterNote = getattr(submission, "reporter_note", "") or ""
             instance.save()
+            instance.not_analyzed = _is_refused(os.path.join(submission.workdir, submission.filename))
             if submission.is_submitted:
                 fetch_mail_logger.debug(f"Finalizing web submission for email: {submission.email_id}")
                 self.finalize_submission(instance, WebSubmissionConfig(user_email=submission.user, workdir=submission.workdir))
@@ -173,6 +183,10 @@ class GlobalSubmissionService:
         if attachment_result.ai_missing:
             mark_ai_missing(case)
 
+        if getattr(instance, "not_analyzed", False) is True:
+            self._close_unanalyzed(case)
+            return
+
         if defer_launch:
             self._defer_launch(case, artifact_service, attachment_result, header_intents + body_intents)
             return
@@ -202,6 +216,18 @@ class GlobalSubmissionService:
         case.dispatched_at = timezone.now()
         case.save(update_fields=["dispatched_at"])
         from tasp.tasks import reconcile_case
+        reconcile_case.delay(case.id)
+
+    @staticmethod
+    def _close_unanalyzed(case):
+        """A mail refused for its headers starts nothing: the case is finalised with the reason on it."""
+        from django.utils import timezone
+        from tasp.tasks import reconcile_case
+
+        mark_ai_missing(case)
+        case.description = NOT_ANALYZED
+        case.dispatched_at = timezone.now()
+        case.save(update_fields=["description", "dispatched_at"])
         reconcile_case.delay(case.id)
 
     @staticmethod

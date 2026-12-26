@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
+from common.mail_limits import NOT_ANALYZED
 from connectors.dispatch import emit as emit_connector_event
 from cortex_job.cortex_utils.aggregate import CaseAggregate, aggregate_case
 from cortex_job.cortex_utils.cortex_and_job_management import CortexJobManager
@@ -37,7 +38,8 @@ def finalise(case) -> None:
     reapply_allow_list(reports_for_case(case, defer_full=True))
     agg = aggregate_case(case)
     CortexAnalyzerReports.get_report(case)
-    case.description = _describe(agg, case.analysis_done)
+    if case.description != NOT_ANALYZED:
+        case.description = _describe(agg, case.analysis_done)
     case.save()
 
 
