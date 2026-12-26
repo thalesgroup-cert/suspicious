@@ -47,3 +47,11 @@ class ReviewStatsTests(TestCase):
     def test_a_mail_that_cannot_be_read_is_counted_apart(self, _):
         lines = self.lines(self.stats(raw=None))
         self.assertIn("url analyze unknown 1 1 0", lines)
+
+    def test_a_qr_text_the_old_pipeline_never_sends_counts_as_new(self, _):
+        store.save_qr(self.mail, ["www.qr-only.com/a", "https://qr-web.com/b"])
+        for value in ("http://www.qr-only.com/a", "https://qr-web.com/b"):
+            store.review(self.mail, Indicator.objects.get(kind="url", value=value).pk, True, None)
+        lines = self.lines(self.stats())
+        self.assertIn("url analyze old too 2 2 0", lines)  # the link in the text and the web QR code
+        self.assertIn("url record only new 1 1 0", lines)

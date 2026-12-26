@@ -37,7 +37,7 @@ class FindingReviewView(_FindingsView):
         mail = self.mail_of(case_id)
         body = ReviewSerializer(data=request.data)
         body.is_valid(raise_exception=True)
-        if "real" not in body.validated_data:
+        if "real" not in request.data:  # in form data a missing boolean reads as null, which clears the mark
             raise serializers.ValidationError({"real": ["This field is required."]})
         real = body.validated_data["real"]
         if mail is None or not store.review(mail, finding_id, real, request.user):

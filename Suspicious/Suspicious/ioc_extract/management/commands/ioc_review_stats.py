@@ -39,7 +39,8 @@ def source(row, old) -> str:
         return "unknown"
     data_type = store.DATA_TYPES.get(row["kind"])
     # the old pipeline reads QR codes apart from the mail text, and sends their web links on
-    if data_type == "url" and "qr" in row["places"]:
+    # only a web link from a QR code keeps the decision to analyze (store.save_qr)
+    if data_type == "url" and "qr" in row["places"] and row["decision"] == "analyze":
         return "old too"
     return "old too" if data_type and (data_type, _normal(data_type, row["value"])) in old else "only new"
 

@@ -325,3 +325,34 @@ class RecordModeTests(TestCase):
         self.assertEqual((cve["decision"], cve["reason"], cve["places"], cve["real"]),
                          ("record", "", ["subject", "text"], None))
         self.assertEqual(len(rows), Indicator.objects.filter(sightings__mail=mail).distinct().count())
+
+    def test_record_keeps_the_findings_of_an_outlook_mail(self, _):
+        with tempfile.TemporaryDirectory() as root, config("record"), \
+                patch("mail_feeder.utils.email_observables.services.FILE_TEMP_PATH", root):
+            workdir = os.path.join(root, "m")
+            os.mkdir(workdir)
+            for name, data in (("m.eml", RAW), ("m.msg", b"made-up outlook file")):
+                with open(os.path.join(workdir, name), "wb") as handle:
+                    handle.write(data)
+            found = EmailObservablesService().extract_observables("m", {"mailFormat": "msg"}, workdir).findings
+        self.assertIn("cve", {f.kind for f in found})
+
+    def test_record_keeps_the_findings_of_a_qr_code(self, _):
+        from unittest.mock import MagicMock
+
+        from mail_feeder.email_handler.email_handler import EmailHandlerService
+
+        mail, handler = new_mail(), MagicMock()
+        handler.preview_renderer.scan_qr.return_value = ["https://qr-bad.com/x"]
+        with config("record"):
+            EmailHandlerService._record_qr_codes(handler, mail, b"png")
+        self.assertTrue(Sighting.objects.filter(mail=mail, place="qr", indicator__kind="url").exists())
+
+    def test_a_marked_value_goes_with_its_mail(self, _):
+        mail = new_mail()
+        store.save(mail, store.run(RAW).findings)
+        store.review(mail, Indicator.objects.get(kind="cve").pk, True, None)
+        mail.delete()
+        Indicator.objects.update(last_seen=timezone.now() - timedelta(days=2))
+        store.purge_orphans()
+        self.assertFalse(Review.objects.exists() or Indicator.objects.exists())

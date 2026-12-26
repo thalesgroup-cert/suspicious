@@ -1,4 +1,5 @@
 from unittest import TestCase
+from unittest.mock import patch
 
 from url_process.url_utils.url_unwrap import unwrap_url
 
@@ -40,3 +41,11 @@ class UnwrapUrlTests(TestCase):
     def test_garbage_input_returns_empty_not_raise(self):
         for bad in ["", "not a url", "http://", "://///"]:
             self.assertEqual(unwrap_url(bad), [])
+
+
+class UnwrapLoggingTest(TestCase):
+    def test_a_link_that_cannot_be_read_is_not_written_to_the_log(self):
+        with patch("url_process.url_utils.url_unwrap._safelinks", side_effect=ValueError("made-up.example")), \
+                self.assertLogs("url_process.url_utils.url_unwrap", "WARNING") as logs:
+            self.assertEqual(unwrap_url("https://made-up.example/x?q=1"), [])
+        self.assertNotIn("made-up.example", "\n".join(logs.output))

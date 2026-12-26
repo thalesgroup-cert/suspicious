@@ -9,6 +9,7 @@ from case_handler.models import Case, CaseHasFileOrMail
 from ioc_extract import store
 from ioc_extract.models import Indicator, Review
 from mail_feeder.models import Mail
+from profiles.models import CISOProfile
 
 RAW = b"From: x@sender-bad.com\nSubject: s\nContent-Type: text/plain\n\nhttps://evil-bank.com/a CVE-2026-12345\n"
 
@@ -77,3 +78,18 @@ class FindingsApiTest(TestCase):
 
     def test_the_migrations_match_the_models(self):
         call_command("makemigrations", "ioc_extract", check=True, dry_run=True, verbosity=0)
+
+    def test_form_data_without_an_answer_keeps_the_mark(self):
+        self._mark({"real": True})
+        url = reverse("investigation-finding", args=[self.case.id, self.cve.id])
+        self.assertEqual(self.client.put(url, {"rea": "1"}, format="multipart").status_code, 400)
+        self.assertTrue(Review.objects.get().real)
+
+    def test_a_ciso_reads_only_within_their_scope(self):
+        self.client.force_authenticate(self.ciso)
+        CISOProfile.objects.update_or_create(user=self.ciso, defaults={"scope": "ALL"})
+        self.assertEqual(self._list().status_code, 200)
+        CISOProfile.objects.filter(user=self.ciso).update(scope="another-region")
+        self.ciso.refresh_from_db()
+        self.client.force_authenticate(User.objects.get(pk=self.ciso.pk))
+        self.assertEqual(self._list().status_code, 404)
