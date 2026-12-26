@@ -1,6 +1,7 @@
 """A read-only API key reads and changes nothing."""
 from django.contrib.admin.sites import site
 from django.test import RequestFactory
+from django.utils import timezone
 from knox.models import AuthToken
 from rest_framework.test import APITestCase
 
@@ -124,10 +125,10 @@ class PrivateAddressesTest(APITestCase):
     def test_a_shared_header_is_read_only_when_its_mails_name_the_same_people(self):
         user, _ = make("rep")
         header = MailHeader.objects.create(fuzzy_hash="2", header_value=str({"To": "vic@corp.example"}))
-        first = Mail.objects.create(subject="s", to="x", reportedBy="r", mail_header=header)
-        Mail.objects.create(subject="s", to="x", reportedBy="r", mail_header=header)
+        first = Mail.objects.create(subject="s", to="x", reportedBy="r", date=timezone.now(), mail_header=header)
+        Mail.objects.create(subject="s", to="x", reportedBy="r", date=timezone.now(), mail_header=header)
         self.assertIn("vic@corp.example", private_addresses(self.case(user, first)))
-        Mail.objects.create(subject="s", to="other", reportedBy="r", mail_header=header)
+        Mail.objects.create(subject="s", to="other", reportedBy="r", date=timezone.now(), mail_header=header)
         self.assertNotIn("vic@corp.example", private_addresses(self.case(user, first)))
 
     def case(self, user, mail):
