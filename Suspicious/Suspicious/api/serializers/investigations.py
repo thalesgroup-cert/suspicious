@@ -308,8 +308,12 @@ _ADDRESS = re.compile(r"""[^\s<>",;:()\[\]]+@[^\s<>",;:()\[\]]+""")
 
 def _header_recipients(mail) -> list[str]:
     """To and Cc from the stored header. The address columns lose some (a comma in the display name). A header row can
-    be shared by similar mails: a shared one is not read, or one recipient would show on another's case."""
-    if not getattr(mail, "mail_header_id", None) or Mail.objects.filter(mail_header_id=mail.mail_header_id).count() > 1:
+    be shared by similar mails: one whose mails name different people is not read, or one recipient would show on
+    another's case."""
+    if not getattr(mail, "mail_header_id", None):
+        return []
+    sharing = Mail.objects.filter(mail_header_id=mail.mail_header_id)
+    if sharing.values("to", "reportedBy").distinct().count() > 1:
         return []
     try:
         header = ast.literal_eval(mail.mail_header.header_value)

@@ -121,6 +121,15 @@ class PrivateAddressesTest(APITestCase):
             header = MailHeader.objects.create(fuzzy_hash=text, header_value=text)
             self.assertEqual(private_addresses(self.case(user, Mail(mail_header=header))), [])
 
+    def test_a_shared_header_is_read_only_when_its_mails_name_the_same_people(self):
+        user, _ = make("rep")
+        header = MailHeader.objects.create(fuzzy_hash="2", header_value=str({"To": "vic@corp.example"}))
+        first = Mail.objects.create(subject="s", to="x", reportedBy="r", mail_header=header)
+        Mail.objects.create(subject="s", to="x", reportedBy="r", mail_header=header)
+        self.assertIn("vic@corp.example", private_addresses(self.case(user, first)))
+        Mail.objects.create(subject="s", to="other", reportedBy="r", mail_header=header)
+        self.assertNotIn("vic@corp.example", private_addresses(self.case(user, first)))
+
     def case(self, user, mail):
         case = Case(reporter=user)
         case._state.fields_cache["fileOrMail"] = type("Link", (), {"mail": mail})()
