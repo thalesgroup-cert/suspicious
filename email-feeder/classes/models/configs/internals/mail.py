@@ -27,6 +27,9 @@ class MailConfig(pydantic.BaseModel):
     password: str
     """The password of the user sending the response email."""
 
+    sender: str = ""
+    """The sender address, used when there is no login to send from."""
+
     footer: str = "Limited Distribution"
     """The email footer."""
 

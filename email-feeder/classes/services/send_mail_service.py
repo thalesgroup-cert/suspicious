@@ -45,7 +45,9 @@ class SendMailService:
         self.__server.starttls()
 
     def login(self) -> None:
-        self.__server.login(user=self.__login, password=self.__password)
+        # a relay that wants no login is used without one
+        if self.__login and self.__password:
+            self.__server.login(user=self.__login, password=self.__password)
 
     def __create_mail(
         self,

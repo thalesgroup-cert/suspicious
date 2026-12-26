@@ -81,6 +81,7 @@ def _api_to_feeder_json(api: dict) -> dict:
         "username": smtp.get("username", ""),
         "password": smtp.get("password", ""),
         "tls": bool(smtp.get("tls", True)),
+        "sender": api.get("branding", {}).get("contact_email", ""),
         # Branding / email content
         "footer": content.get("footer", ""),
         "group": content.get("team_name", ""),

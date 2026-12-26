@@ -127,6 +127,7 @@ class AcknowledgeBadMailServiceConfigSocial(pydantic.BaseModel):
 class AcknowledgeBadMailServiceConfig(pydantic.BaseModel):
     tls: bool
     username: str
+    sender_address: str
     server: str
     port: int
     password: str
@@ -146,6 +147,7 @@ class AcknowledgeBadMailServiceConfig(pydantic.BaseModel):
         return AcknowledgeBadMailServiceConfig(
             tls=mail_config.tls,
             username=mail_config.username,
+            sender_address=mail_config.sender,
             server=mail_config.server,
             password=mail_config.password,
             port=mail_config.port,
@@ -243,7 +245,7 @@ class AcknowledgeBadMailService:
         subject = "SUSPICIOUS — Submission could not be processed"
         html = self.get_html(
             subject=subject,
-            sender=self.__config.username,
+            sender=self.__config.username or self.__config.sender_address,
             recipient=user,
             infos=user_infos,
         )
@@ -261,7 +263,7 @@ class AcknowledgeBadMailService:
         send_mail_service.login()
         send_mail_service.publish_email(
             subject=subject,
-            sender=str(self.__config.username),
+            sender=str(self.__config.username or self.__config.sender_address),
             recipient=user,
             html=html,
         )
