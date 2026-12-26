@@ -14,7 +14,9 @@ TEXT_LIMIT = 300
 LIST_LIMIT = 100
 MAX_RAW = 4000  # read no further into one string: the address patterns slow down on very long ones
 PRIVATE = "[private]"
-_ADDRESS = re.compile(r"""[^\s<>()\[\],;:"/?&#=@%]+(?:@|%40)[^\s<>()\[\],;:"'/?&#=@]+""")
+_LOCAL = r"""[^\s<>()\[\],;:"/?&#=@%]"""
+# the look-behind makes a match start at the start of a word, so a long one is scanned once, not once per character
+_ADDRESS = re.compile(f"(?<!{_LOCAL}){_LOCAL}+(?:@|%40)" + r"""[^\s<>()\[\],;:"'/?&#=@]+""")
 
 
 def clean(value) -> str:
