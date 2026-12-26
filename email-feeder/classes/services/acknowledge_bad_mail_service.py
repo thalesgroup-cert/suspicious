@@ -195,6 +195,7 @@ class AcknowledgeBadMailService:
         image_loader: Callable[[str], str] = lambda slot: "",
     ) -> None:
         self.__image_loader = image_loader
+        self.__no_smtp_said = False
         self.__config = AcknowledgeBadMailServiceConfig.from_mail_config(config)
         self.__template = self.__load_template()
         self.__logger = logger
@@ -269,6 +270,11 @@ class AcknowledgeBadMailService:
     def send_user_acknowledgement_email(self, user: str) -> None:
         if user == "suspicious":
             return None
+        if not self.__config.server:
+            if not self.__no_smtp_said:
+                self.__no_smtp_said = True
+                self.__logger.warning("No SMTP server is set: submissions without a mail get no reply")
+            return
 
         user_identity = user.split("@")[0]
         user_fragments = user_identity.split(".")

@@ -32,18 +32,9 @@ _API_RESPONSE = {
     "branding": {"company_name": "Acme"},
 }
 
-_LOCAL = {
-    "mail-connectors": {"imap": {}, "imaps": {}},
-    "working-path": "/tmp/suspicious",
-    "timer-inbox-emails": 10,
-}
-
-
 class FeederConfigApiTest(unittest.TestCase):
     def setUp(self):
         self.dir = pathlib.Path(tempfile.mkdtemp())
-        self.local = self.dir / "config.json"
-        self.local.write_text(json.dumps(_LOCAL))
         self.cache = self.dir / ".config-cache.json"
 
     def _resp(self, status=200, body=None):
@@ -56,10 +47,10 @@ class FeederConfigApiTest(unittest.TestCase):
     def test_maps_api_response_to_main_config(self):
         with mock.patch.object(cs.requests, "get", return_value=self._resp()):
             mc = cs.load_config_from_api("http://backend:9020", "tok",
-                                         self.local, self.cache)
+                                         self.cache)
         self.assertEqual(mc.minio.endpoint, "rustfs:9000")
         self.assertEqual(mc.minio.secret_key, "SK")
-        self.assertEqual(str(mc.working_path), "/tmp/suspicious")
+        self.assertEqual(str(mc.working_path), "/app/case")
         self.assertTrue(self.cache.exists())
 
     def test_feeder_bucket_from_api_selects_prefix_mode(self):
@@ -67,26 +58,26 @@ class FeederConfigApiTest(unittest.TestCase):
         body["storage"]["s3"]["feeder_bucket"] = "suspicious-feeder"
         with mock.patch.object(cs.requests, "get", return_value=self._resp(body=body)):
             mc = cs.load_config_from_api("http://backend:9020", "tok",
-                                         self.local, self.cache)
+                                         self.cache)
         self.assertEqual(mc.minio.feeder_bucket, "suspicious-feeder")
 
     def test_media_bucket_comes_from_the_api(self):
         body = json.loads(json.dumps(_API_RESPONSE))
         body["storage"]["s3"]["media_bucket"] = "acme-media"
         with mock.patch.object(cs.requests, "get", return_value=self._resp(body=body)):
-            mc = cs.load_config_from_api("http://backend:9020", "tok", self.local, self.cache)
+            mc = cs.load_config_from_api("http://backend:9020", "tok", self.cache)
         self.assertEqual(mc.minio.media_bucket, "acme-media")
 
     def test_no_feeder_bucket_in_api_keeps_legacy_mode(self):
         with mock.patch.object(cs.requests, "get", return_value=self._resp()):
             mc = cs.load_config_from_api("http://backend:9020", "tok",
-                                         self.local, self.cache)
+                                         self.cache)
         self.assertEqual(mc.minio.feeder_bucket, "")
 
     def test_maps_branding_into_mail_config(self):
         with mock.patch.object(cs.requests, "get", return_value=self._resp()):
             mc = cs.load_config_from_api("http://backend:9020", "tok",
-                                         self.local, self.cache)
+                                         self.cache)
         self.assertEqual(mc.mail.footer, "Restricted")
         self.assertEqual(mc.mail.group, "Acme CERT")
         self.assertEqual(mc.mail.company_name, "acme.com")
@@ -102,14 +93,14 @@ class FeederConfigApiTest(unittest.TestCase):
 
     def test_falls_back_to_cache_when_backend_down(self):
         with mock.patch.object(cs.requests, "get", return_value=self._resp()):
-            cs.load_config_from_api("http://backend:9020", "tok", self.local, self.cache)
+            cs.load_config_from_api("http://backend:9020", "tok", self.cache)
         with mock.patch.object(cs.requests, "get", side_effect=Exception("conn")):
             mc = cs.load_config_from_api("http://backend:9020", "tok",
-                                         self.local, self.cache, retries=1, backoff=0)
+                                         self.cache, retries=1, backoff=0)
         self.assertEqual(mc.minio.endpoint, "rustfs:9000")
 
     def test_fail_fast_when_no_cache_and_backend_down(self):
         with mock.patch.object(cs.requests, "get", side_effect=Exception("conn")):
             with self.assertRaises(Exception):
                 cs.load_config_from_api("http://backend:9020", "tok",
-                                        self.local, self.cache, retries=1, backoff=0)
+                                        self.cache, retries=1, backoff=0)

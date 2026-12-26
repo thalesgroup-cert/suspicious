@@ -189,7 +189,7 @@ export const SECTIONS: SectionMeta[] = [
     key: "email_feeder",
     group: "ingestion",
     title: "Email feeder",
-    subtitle: "Enable or disable the feeder service.",
+    subtitle: "Collect reported mail from mailboxes.",
     icon: <MailOutlined />,
     kind: "toggle",
   },

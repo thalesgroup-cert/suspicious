@@ -69,3 +69,18 @@ export function useReportUnsaved(key: SectionKey, dirty: boolean) {
 export function useUnsavedKeys(): ReadonlySet<SectionKey> {
   return React.useContext(UnsavedContext).keys;
 }
+
+/** Whether any option row of a panel is edited, and the callback each row reports to. */
+export function useDirtyOptions(): [boolean, (key: string, dirty: boolean) => void] {
+  const [dirtyKeys, setDirtyKeys] = React.useState<ReadonlySet<string>>(new Set());
+  const onDirty = React.useCallback((key: string, dirty: boolean) => {
+    setDirtyKeys((prev) => {
+      if (prev.has(key) === dirty) return prev;
+      const next = new Set(prev);
+      if (dirty) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
+  return [dirtyKeys.size > 0, onDirty];
+}

@@ -14,6 +14,7 @@ export type Permission =
   | "manage_ai_model"
   | "read_blocklist"
   | "manage_workflows"
+  | "manage_feeder"
   | "grant_all_scope";
 
 export function can(me: { permissions?: string[] } | null | undefined, permission: Permission): boolean {

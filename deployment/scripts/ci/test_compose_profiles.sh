@@ -13,13 +13,13 @@ services() {  # services PROFILES -> sorted service names on one line
 }
 sorted() { printf '%s\n' "$@" | sort | tr '\n' ' '; }
 
-core="suspicious suspicious_ui suspicious_celery suspicious_celery_beat db_suspicious redis_broker redis_cache rustfs mail_renderer vault traefik"
+core="suspicious suspicious_ui suspicious_celery suspicious_celery_beat db_suspicious redis_broker redis_cache rustfs mail_renderer vault traefik feeder"
 eq "no profile is the platform alone" "$(sorted $core)" "$(services '')"
 eq "cortex"   "$(sorted $core cortex elasticsearch docker_proxy_cortex docker_policy_cortex)" "$(services cortex)"
 eq "search"   "$(sorted $core elasticsearch)"            "$(services search)"
 eq "chromadb" "$(sorted $core chromadb chromadb_proxy)"  "$(services chromadb)"
 eq "ai"       "$(sorted $core ai_inference)"             "$(services ai)"
-eq "feeder"   "$(sorted $core feeder)"                   "$(services feeder)"
+eq "an old .env may still name feeder" "$(sorted $core)"     "$(services feeder)"
 eq ".env.example ships cortex" "COMPOSE_PROFILES=cortex" "$(grep '^COMPOSE_PROFILES=' .env.example)"
 
 # The CI overlay must keep switching off what a runner cannot start.
@@ -36,7 +36,7 @@ guard() { bash scripts/check-profiles.sh "$1" 2>&1; echo "rc=$?"; }
 grep -v '^COMPOSE_PROFILES=' .env.example > "$tmp/old.env"
 out=$(guard "$tmp/old.env")
 eq "an .env without the line stops" "rc=1" "$(tail -n1 <<<"$out")"
-eq "and names today's services" "1" "$(grep -c '^ *COMPOSE_PROFILES=cortex,search,chromadb,feeder,ai$' <<<"$out")"
+eq "and names today's services" "1" "$(grep -c '^ *COMPOSE_PROFILES=cortex,search,chromadb,ai$' <<<"$out")"
 printf 'COMPOSE_PROFILES=\n' >> "$tmp/old.env"
 eq "an empty line is a choice" "rc=0" "$(guard "$tmp/old.env" | tail -n1)"
 # `--profile` on a command line replaces COMPOSE_PROFILES, so no script may pass it.

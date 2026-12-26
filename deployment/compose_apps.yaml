@@ -406,13 +406,12 @@ services:
     restart: unless-stopped
     command: python3 main.py
     environment:
-      BACKEND_URL: "${BACKEND_URL:-}"
+      BACKEND_URL: "${BACKEND_URL:-http://suspicious:9020}"
       FEEDER_API_TOKEN: "${FEEDER_API_TOKEN:-}"
       REQUESTS_CA_BUNDLE: "${FEEDER_CA_BUNDLE:-/etc/private/rootcafile.pem}"
       LOG_LEVEL: "${LOG_LEVEL:-INFO}"
     volumes:
       - "${FEEDER_PATH}/logs:/app/log"
-      - "${FEEDER_PATH}/config.json:/app/config.json:ro"
       - "${CA_PATH}/certfile.pem:/etc/private/certfile.pem:ro"
       - "${CA_PATH}/keyfile.pem:/etc/private/keyfile.pem:ro"
       - "${CA_PATH}/rootcafile.pem:/etc/private/rootcafile.pem:ro"

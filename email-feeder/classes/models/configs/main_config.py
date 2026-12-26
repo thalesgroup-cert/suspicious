@@ -71,13 +71,13 @@ class MainConfig(pydantic.BaseModel):
             mail_connectors = MainConfigMailConnectorsConfig(
                 imap={
                     connector_name: classes.models.configs.internals.imap.IMAPConfig(
-                        **connector
+                        **{**connector, "name": connector_name}
                     )
                     for connector_name, connector in raw_mail_connectors_imap.items()
                 },
                 imaps={
                     connector_name: classes.models.configs.internals.imap.IMAPConfig(
-                        **{**connector, "use_ssl": True}
+                        **{**connector, "name": connector_name, "use_ssl": True}
                     )
                     for connector_name, connector in raw_mail_connectors_imaps.items()
                 },

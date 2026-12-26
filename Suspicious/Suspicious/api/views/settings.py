@@ -305,14 +305,14 @@ class WatchRuleDetailView(generics.RetrieveUpdateDestroyAPIView):
         SettingsListSectionService._log("watch_rules", "removed", [name], self.request.user)
 
 
-def _option_states(keys) -> list[dict]:
+def _option_states(keys, options=OPTIONS) -> list[dict]:
     """What the Settings page shows for each analysis option: value, default, and who changed it last."""
     rows = dict(RuntimeConfig.objects.filter(key__in=keys).order_by("id").values_list("key", "value"))
     last_ids = SettingChange.objects.filter(key__in=keys).values("key").annotate(last=Max("id")).values("last")
     last = {c.key: c for c in SettingChange.objects.filter(id__in=last_ids).select_related("user")}
     states = []
     for key in keys:
-        option, change = OPTIONS[key], last.get(key)
+        option, change = options[key], last.get(key)
         default = default_of(option)
         value = get_config(key, default)
         value = default if value is None else value

@@ -8,7 +8,7 @@ This document describes every configuration file and environment variable requir
 |------|----------|---------|
 | `.env` | `deployment` | Docker Compose runtime: ports, paths, credentials, versions |
 | `settings.json` | `Suspicious/` | Main application: branding, behavior, integrations, mail |
-| `config.json` | `email-feeder/` | Email ingestion: mailbox connectors, storage, polling, notifications |
+| `config.json` | `email-feeder/` | Only for a feeder without the config API (standalone, Helm). Compose installs configure the feeder on **Settings > Email feeder** |
 
 > **A new install edits none of them.** `make init` creates `.env` with random passwords, then `make up` and
 > `make createsuperuser`. Without a `settings.json` (or with an empty one) the application uses
@@ -204,7 +204,7 @@ only when Cortex must reach corporate-internal hosts directly; use dot-form
 | `CELERY_CONCURRENCY` | `4` | Prefork pool size of `suspicious_celery`. Keep it at 4 or more: the `ai_model` shadow seeding holds one worker for up to about 31 minutes per run, and live AI analysis, finalisation and sync tasks share the pool. |
 | `CELERY_MAX_MEMORY_PER_CHILD_KB` | `1000000` | A child is recycled after the task that pushes it past this RSS (KiB). |
 | `CELERY_MEM_LIMIT` | `8g` | Container memory cap; Docker restarts the worker if it exceeds it. |
-| `BACKEND_URL` / `FEEDER_API_TOKEN` | `http://suspicious:9020` / empty | Feeder config authority, see [Config authority](#config-authority-shared-config-across-services). Both blank keeps the feeder on its local `config.json`. |
+| `BACKEND_URL` / `FEEDER_API_TOKEN` | `http://suspicious:9020` / empty | Feeder config authority, see [Config authority](#config-authority-shared-config-across-services). `make init`, `make up` and `make deploy` create the token. Both blank keeps the feeder on its local `config.json`. |
 | `FEEDER_CA_BUNDLE` | `/etc/private/rootcafile.pem` | CA bundle the feeder uses for HTTPS calls (`REQUESTS_CA_BUNDLE`). Set it when the backend or an IMAPS server is signed by a different CA. Not in `.env.example`. |
 | `AI_INFERENCE_TOKEN` | empty | Bearer token of the `ai_inference` `/v2` API. Create it by hand (`openssl rand -hex 24`): neither `make init` nor `gen-service-secrets.sh` generates it. Put the same value in `integrations.ai_model.token`. Empty makes the token-protected routes answer 503. |
 | `AI_BUNDLE_HOSTS` | `rustfs:9000` | Hosts the server may use for presigned dataset and bundle URLs. |
@@ -844,6 +844,13 @@ and start the Tempo + Grafana stack manually from its compose files under
 
 ## 3. `email-feeder/config.json` — Email Ingestion Service
 
+**Docker Compose installs do not need this file.** The feeder takes its mailboxes, check interval, IMAP IDLE and
+attachment limits from the backend: an Admin or superuser sets them on **Settings > Email feeder**, where each
+mailbox can be tested. `make up` and `make deploy` import an existing file once (`import_feeder_config`);
+certificate files are imported with their mailbox. What follows describes the file for a feeder run without the config
+API, and for the Helm chart. A feeder that has a token but whose backend has no mailbox configured yet also
+reads the mailboxes of this file.
+
 Created by `make init` from `config-sample.json` if absent.
 
 ### 3.1 Mail Connectors (IMAP / IMAPS)
@@ -1022,7 +1029,7 @@ copies of shared values.
 |-------|---------------|
 | `shared` | `storage.s3`, all `email.*` sections, `branding` — values used by more than one service. Never requested directly; always merged into a real scope. |
 | `backend` | Integration settings (Cortex, TheHive, MISP, ChromaDB, LDAP/OIDC) and auth config. |
-| `feeder` | No feeder-specific keys yet; consumes `shared` (S3, SMTP, branding). |
+| `feeder` | The mailboxes with their passwords and the feeder options (only for the `feeder` account, once a mailbox was configured), plus `shared`. |
 
 `manage.py seed_config` seeds each `settings.json` section into its scope.
 

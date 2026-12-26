@@ -13,10 +13,10 @@ fi
 if ! grep -qE '^COMPOSE_PROFILES=' "$env_file"; then
   cat >&2 <<MSG
 ERROR: $env_file has no COMPOSE_PROFILES line.
-       Cortex, Elasticsearch, ChromaDB, the AI server and the feeder are now optional.
+       Cortex, Elasticsearch, ChromaDB and the AI server are now optional.
        To keep every service you run today, add this line:
 
-         COMPOSE_PROFILES=cortex,search,chromadb,feeder,ai
+         COMPOSE_PROFILES=cortex,search,chromadb,ai
 
        Leave out what you do not use. An empty value starts the platform alone.
 MSG

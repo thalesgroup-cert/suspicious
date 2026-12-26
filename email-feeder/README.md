@@ -28,6 +28,12 @@ Upload layouts:
 
 ## Configuration
 
+In the Docker Compose stack everything is set on the backend's **Settings > Email feeder** page (Admins and
+superusers): mailboxes, check interval, IMAP IDLE and attachment limits. The feeder fetches them with its token
+and applies a change within a minute, without a restart. With no mailbox it waits.
+
+The rest of this section describes the local file, for a feeder run on its own or from the Helm chart.
+
 The feeder reads a JSON file (default `config.json` in the working directory,
 override with `FEEDER_CONFIG_PATH`). Start from `config-sample.json`.
 
@@ -56,11 +62,13 @@ to interval polling.
 
 ### S3 and mail settings come from the backend
 
-In a deployed stack the `s3` and `mail` blocks are not in `config.json`. When
+When
 both `BACKEND_URL` and `FEEDER_API_TOKEN` are set, the feeder calls
 `GET {BACKEND_URL}/api/config/feeder/` with `Authorization: Token <token>`
 (5 attempts, 2 s apart), builds the `s3` and `mail` blocks from the response and
-merges them with the local file (connectors, working path, timers, caps). The
+lays them over the local file, if there is one. Once a mailbox was saved or
+imported in the backend, the response also carries the mailboxes, timers and
+caps, which then replace the file's; only `working-path` still comes from it. The
 merged result is cached next to the config file as `.config-cache.json`
 (mode 0600) and used if the backend is unreachable at the next start or reload.
 With no cache and no backend, startup fails.
@@ -133,7 +141,7 @@ them, the reply shows the company name as text and a small Suspicious logo.
 | Variable | Default | Meaning |
 |---|---|---|
 | `BACKEND_URL` | unset | Backend base URL (`http://suspicious:9020` in compose) |
-| `FEEDER_API_TOKEN` | unset | Service token for `/api/config/feeder/`; create it with the `create_service_token` management command in the backend |
+| `FEEDER_API_TOKEN` | unset | Service token for `/api/config/feeder/`; the compose stack creates and registers it (`make up`); elsewhere use the `create_service_token` management command in the backend |
 | `FEEDER_CONFIG_PATH` | `config.json` | Path of the local config file |
 | `FEEDER_CA_BUNDLE` | `/etc/private/rootcafile.pem` | Compose-level variable, passed to the container as `REQUESTS_CA_BUNDLE` so the config call trusts the internal CA |
 | `LOG_LEVEL` | `INFO` | Log level |

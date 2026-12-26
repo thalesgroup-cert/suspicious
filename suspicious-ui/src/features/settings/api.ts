@@ -179,6 +179,8 @@ type FeederHealthChecks = {
     configured: number;
     healthy: number;
     last_ok: Record<string, number>;
+    /** Why a mailbox failed its last read, by name. */
+    errors?: Record<string, string>;
   };
   minio?: {
     ok: boolean;
@@ -370,4 +372,63 @@ export async function uploadBrandingImage(slot: string, file: File): Promise<Bra
 export async function resetBrandingImage(slot: string): Promise<BrandingImage> {
   const res = await api.delete<BrandingImage>(`/settings/branding/${slot}/`);
   return res.data;
+}
+
+export type Mailbox = {
+  id: number;
+  name: string;
+  enabled: boolean;
+  host: string;
+  port: number;
+  encryption: "tls" | "none";
+  login: string;
+  folder: string;
+  ca_cert: string;
+  client_cert: string;
+  has_password: boolean;
+  has_client_key: boolean;
+};
+
+/** What is sent: a password or client key only when it was typed. */
+export type MailboxFields = Partial<Omit<Mailbox, "id" | "has_password" | "has_client_key">> & {
+  password?: string;
+  client_key?: string;
+};
+
+export type MailboxCheck = { ok: boolean; step: string; error: string };
+
+export async function fetchMailboxes(): Promise<Mailbox[]> {
+  const res = await api.get<{ mailboxes: Mailbox[] }>(`/settings/mailboxes/`);
+  return res.data.mailboxes;
+}
+
+export async function saveMailbox(id: number | null, fields: MailboxFields): Promise<Mailbox> {
+  const res = id === null
+    ? await api.post<Mailbox>(`/settings/mailboxes/`, fields)
+    : await api.patch<Mailbox>(`/settings/mailboxes/${id}/`, fields);
+  return res.data;
+}
+
+export async function deleteMailbox(id: number): Promise<void> {
+  await api.delete(`/settings/mailboxes/${id}/`);
+}
+
+export async function testMailbox(fields: MailboxFields & { id?: number }): Promise<MailboxCheck> {
+  const res = await api.post<MailboxCheck>(`/settings/mailboxes/test/`, fields);
+  return res.data;
+}
+
+export async function fetchFeederOptions(): Promise<AnalysisOption[]> {
+  const res = await api.get<{ options: AnalysisOption[] }>(`/settings/feeder-options/`);
+  return res.data.options;
+}
+
+/** null puts an option back to its default. */
+export async function saveFeederOption(key: string, value: unknown): Promise<AnalysisOption> {
+  const res = await api.patch<{ options: AnalysisOption[] }>(`/settings/feeder-options/`, { [key]: value });
+  return res.data.options.find((o) => o.key === key)!;
+}
+
+export async function resetFeederOption(key: string): Promise<AnalysisOption> {
+  return saveFeederOption(key, null);
 }

@@ -92,6 +92,9 @@ step "Seeding runtime config"
 $COMPOSE run --rm --no-deps -T "${WEB_CONTAINER}" python manage.py seed_config
 ok "Runtime config seeded"
 $COMPOSE run --rm --no-deps -T "${WEB_CONTAINER}" python manage.py import_logos
+$COMPOSE run --rm --no-deps -T "${WEB_CONTAINER}" python manage.py register_feeder_token
+FEEDER_CONFIG="${FEEDER_PATH:-../email-feeder}/config.json"
+bash "$(dirname "${BASH_SOURCE[0]}")/import-feeder-config.sh" "$FEEDER_CONFIG" $COMPOSE
 
 # Static files are collected by the web container itself when it starts (compose_apps.yaml).
 

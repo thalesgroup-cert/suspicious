@@ -41,3 +41,12 @@ class IMAPConfig(pydantic.BaseModel):
     """Whether to connect over implicit TLS (IMAPS). Set automatically to True
     for connectors declared under the 'imaps' section; client cert/key remain
     optional within the TLS handshake."""
+
+    name: str = ""
+    """The connector's name, used by the health answer."""
+
+    rootca_pem: str | None = pydantic.Field(default=None)
+    """A CA certificate pasted on the Settings page (PEM text)."""
+
+    client_cert_pem: str | None = pydantic.Field(default=None)
+    client_key_pem: str | None = pydantic.Field(default=None)
