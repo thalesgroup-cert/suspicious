@@ -8,7 +8,7 @@ import {
   HubOutlined,
   ImageOutlined,
   InsertDriveFileOutlined,
-  MailOutlined,
+  SendOutlined, MailOutlined,
   PsychologyOutlined,
   FactCheckOutlined,
   RouterOutlined,
@@ -25,16 +25,17 @@ import { BrandingPanel } from "@/features/settings/components/BrandingPanel";
 import { CisoUsersPanel } from "@/features/settings/components/CisoUsersPanel";
 import { DomainPairPanel } from "@/features/settings/components/ReadOnlyListPanel";
 import { EditableListPanel } from "@/features/settings/components/EditableListPanel";
+import { OutgoingMailPanel } from "@/features/settings/components/OutgoingMailPanel";
 import { FeederPanel } from "@/features/settings/components/FeederPanel";
 import { ScoringTable } from "@/features/settings/components/ScoringTable";
 import { WatchRulesPanel } from "@/features/settings/components/WatchRulesPanel";
 import { ConsistencyReviewPanel } from "@/features/settings/components/ConsistencyReviewPanel";
 import type { Permission } from "@/api/permissions";
 
-export type SectionKind = "list" | "toggle" | "scoring" | "ciso_users" | "domain_pair" | "connectors" | "ai_model" | "watch_rules" | "consistency_review" | "analysis_options" | "branding";
+export type SectionKind = "list" | "toggle" | "scoring" | "ciso_users" | "domain_pair" | "connectors" | "ai_model" | "watch_rules" | "consistency_review" | "analysis_options" | "branding" | "outgoing_mail";
 
 /** Sidebar keys: backend settings sections plus UI-only panels. */
-export type SectionKey = SettingsSection | "connectors" | "ai_model" | "watch_rules" | "consistency_review" | "analysis_options" | "branding";
+export type SectionKey = SettingsSection | "connectors" | "ai_model" | "watch_rules" | "consistency_review" | "analysis_options" | "branding" | "outgoing_mail";
 
 type SectionGroupKey = "lists" | "access" | "ingestion" | "scoring" | "integrations";
 
@@ -103,6 +104,8 @@ export function SectionContent({ section }: { section: SectionMeta }) {
       return <ScoringTable />;
     case "branding":
       return <BrandingPanel />;
+    case "outgoing_mail":
+      return <OutgoingMailPanel />;
     case "analysis_options":
       return <AnalysisOptionsPanel />;
     case "ciso_users":
@@ -192,6 +195,15 @@ export const SECTIONS: SectionMeta[] = [
     subtitle: "Collect reported mail from mailboxes.",
     icon: <MailOutlined />,
     kind: "toggle",
+  },
+  {
+    key: "outgoing_mail",
+    group: "ingestion",
+    title: "Outgoing mail",
+    subtitle: "The mail server, texts and links of the mails Suspicious sends.",
+    icon: <SendOutlined />,
+    kind: "outgoing_mail",
+    requiresPermission: "manage_feeder",
   },
   {
     key: "scoring",
