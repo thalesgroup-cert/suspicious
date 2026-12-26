@@ -588,3 +588,22 @@ export async function getWorkflowRun(caseId: number): Promise<WorkflowRun | null
   const res = await api.get(`/investigations/${caseId}/workflow-run/`);
   return res.data.run;
 }
+
+export type Finding = {
+  id: number;
+  kind: string;
+  value: string;
+  places: string[];
+  decision: "analyze" | "record" | "rejected";
+  reason: string;
+  real: boolean | null;
+};
+
+export async function getFindings(caseId: number): Promise<Finding[]> {
+  const res = await api.get(`/investigations/${caseId}/findings/`);
+  return res.data.findings;
+}
+
+export async function setFindingReview(caseId: number, findingId: number, real: boolean | null): Promise<void> {
+  await api.put(`/investigations/${caseId}/findings/${findingId}/`, { real });
+}

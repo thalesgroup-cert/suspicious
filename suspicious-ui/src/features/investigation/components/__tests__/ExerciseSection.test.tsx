@@ -6,7 +6,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ExerciseSection } from "../InvestigationOverview";
 import { setExercise, type InvestigationDetails } from "@/features/investigation/api";
 
-vi.mock("@/features/investigation/api", () => ({ setExercise: vi.fn(), askCaseQuestion: vi.fn(), getWorkflowRun: vi.fn().mockResolvedValue(null) }));
+vi.mock("@/features/investigation/api", () => ({ getFindings: vi.fn().mockResolvedValue([]), setFindingReview: vi.fn(), setExercise: vi.fn(), askCaseQuestion: vi.fn(), getWorkflowRun: vi.fn().mockResolvedValue(null) }));
 
 const details = (over: Record<string, unknown>) =>
   ({ id: 7, is_exercise: false, case_infos: {}, ...over }) as unknown as InvestigationDetails;

@@ -32,6 +32,7 @@ import { ScreenshotPanel } from "@/shared/components/ScreenshotPanel";
 import { Section, Stat } from "@/shared/components/SheetSection";
 import VerdictHistory from "./VerdictHistory";
 import { CaseQuestionSection } from "./CaseQuestionSection";
+import { FindingsSection } from "./FindingsSection";
 import { WorkflowRunSection } from "./WorkflowRunSection";
 import { humanStatus, normalizeScore } from "@/shared/lib/scoreUtils";
 import { monoStack } from "@/styles/themes";
@@ -381,6 +382,8 @@ export function InvestigationOverview({
           <CopyBlock text={row.info} title="Copy artifact" />
         </Section>
       )}
+
+      <FindingsSection caseId={caseId} canEdit={canEdit} />
 
       <Section title="Reported by">
         {/* Plain line, not the monospace box: an address is read, not compared character by character. */}

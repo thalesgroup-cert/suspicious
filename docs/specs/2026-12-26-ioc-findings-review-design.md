@@ -1,6 +1,6 @@
 # Judging what the extractor found: design
 
-Date: 2026-12-26. Status: awaiting approval. Part 3 of the [IOC extraction design](2026-12-25-ioc-extraction-design.md), first item.
+Date: 2026-12-26. Status: approved and built, 2026-12-26. Part 3 of the [IOC extraction design](2026-12-25-ioc-extraction-design.md), first item.
 
 ## Why
 

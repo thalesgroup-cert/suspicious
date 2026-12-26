@@ -9,7 +9,7 @@ import { InvestigationOverview } from "../InvestigationOverview";
 import { askCaseQuestion } from "@/features/investigation/api";
 import { getEnabledConnectors } from "@/features/settings/components/connectors";
 
-vi.mock("@/features/investigation/api", () => ({ askCaseQuestion: vi.fn(), getWorkflowRun: vi.fn().mockResolvedValue(null), setExercise: vi.fn() }));
+vi.mock("@/features/investigation/api", () => ({ getFindings: vi.fn().mockResolvedValue([]), setFindingReview: vi.fn(), askCaseQuestion: vi.fn(), getWorkflowRun: vi.fn().mockResolvedValue(null), setExercise: vi.fn() }));
 vi.mock("@/features/settings/components/connectors", () => ({ getEnabledConnectors: vi.fn() }));
 
 const ask = vi.mocked(askCaseQuestion);

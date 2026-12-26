@@ -39,6 +39,7 @@ step | PASS/FAIL | seen | screenshot
 - [Inside archives check](unpack-block.md)
 - [Known in MISP check](misp-lookup-block.md)
 - [New IOC extraction](ioc-extraction-new.md)
+- [Found in this mail](ioc-findings-review.md)
 - [YARA rules check](yara-block.md)
 - [YARA rules page](yara-rules-page.md)
 - [Analysis options](analysis-options.md)
