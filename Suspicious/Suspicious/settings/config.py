@@ -48,7 +48,7 @@ SCOPE_SECTIONS: dict[str, list[str]] = {
         "integrations.cortex", "integrations.thehive", "integrations.misp",
         "integrations.misp.instances.primary",
         "integrations.misp.instances.secondary", "integrations.watcher",
-        "integrations.chromadb", "authentication.ldap", "storage.gcs",
+        "integrations.chromadb", "authentication.ldap", "authentication.oidc", "storage.gcs",
     ],
     "feeder": [],
 }
@@ -100,7 +100,13 @@ def get_config(key: str, default: Any = None) -> Any:
 
 
 # secrets saved under a new name since: the shipped Vault policy lets the backend write under integrations. only
-MOVED_SECRETS = {"email.smtp.password": "integrations.smtp.password"}
+MOVED_SECRETS = {"email.smtp.password": "integrations.smtp.password",
+                 "authentication.ldap.bind_password": "integrations.ldap.bind_password",
+                 "authentication.oidc.client_secret": "integrations.oidc.client_secret"}
+# section -> (field holding the server a page-typed secret was typed for, field holding the server in use)
+SECRET_SERVER = {"email.smtp": ("password_server", "server"),
+                 "authentication.ldap": ("password_server", "server_uri"),
+                 "authentication.oidc": ("secret_server", "server_url")}
 EMAIL_SUBSECTIONS = ("smtp", "content", "links", "socials", "templates")
 
 
@@ -130,9 +136,10 @@ def get_section(name: str) -> dict:
         key = f"{name}.{field}"
         moved = MOVED_SECRETS.get(key)
         if moved:
-            # A password typed on the page goes to the server it was typed for, even after a deploy changes it.
-            bound = section.pop("password_server", None)
-            typed = bound is None or bound == section.get("server")
+            # A secret typed on the page goes to the server it was typed for, even after a deploy changes it.
+            bound_field, server_field = SECRET_SERVER[name]
+            bound = section.pop(bound_field, None)
+            typed = bound is None or bound == section.get(server_field)
             preferred = settings_get(key, "") if _prefer_settings() else ""
             # uncached: a password cached before the server was changed must never reach the new server
             section[field] = preferred or (typed and get_secret(moved, fresh=True)) \
