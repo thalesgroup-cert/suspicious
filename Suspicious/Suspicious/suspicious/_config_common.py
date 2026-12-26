@@ -58,10 +58,17 @@ def _defaults() -> dict[str, Any]:
             for part in path:
                 node = node.setdefault(part, {})
             node[leaf] = value
-    if domain := os.environ.get("DOMAIN_CORP"):
+    domain = os.environ.get("DOMAIN_CORP")
+    found["email"]["links"]["submissions"] = f"https://{domain or 'localhost'}/submissions"
+    if domain:
         found["app"]["allowed_hosts"].append(domain)
         found["app"]["csrf_trusted_origins"].append(f"https://{domain}")
     return found
+
+
+def load_defaults() -> dict[str, Any]:
+    """The shipped defaults with what the environment adds to them."""
+    return _defaults()
 
 
 @lru_cache(maxsize=1)

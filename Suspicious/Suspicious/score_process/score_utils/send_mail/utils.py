@@ -44,6 +44,12 @@ def log_event(level, event: str, **fields):
     )
 
 
+def portal_case_url(links: dict, case_id) -> str:
+    """The link to a case, empty when no submissions page is set."""
+    base = links.get("submissions")
+    return f"{base}?q={case_id}&open={case_id}" if base else ""
+
+
 def load_email_config() -> dict:
     """Return the email section for templating + SMTP.
 
