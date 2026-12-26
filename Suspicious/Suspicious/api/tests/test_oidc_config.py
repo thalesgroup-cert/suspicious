@@ -23,7 +23,8 @@ class OidcConfigTests(TestCase):
     def test_the_button_is_offered_only_when_all_three_are_set(self):
         for cfg, enabled in (({}, False), ({**CFG, "client_secret": ""}, False), (CFG, True)):
             cache.clear()
-            with self.subTest(cfg=cfg), mock.patch.object(oidc, "get_section", return_value=cfg):
+            with self.subTest(cfg=cfg), mock.patch.object(oidc, "get_section", return_value=cfg), \
+                    mock.patch.object(oidc, "plain_section", return_value=cfg):
                 res = self.client.get("/api/oidc/status/")
                 self.assertEqual((res.status_code, res.data), (200, {"enabled": enabled}))
 

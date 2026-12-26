@@ -24,13 +24,22 @@ def _state(request) -> Response:
     return Response({**state, "redirect_uri": _redirect_uri(request, state["oidc"])})
 
 
+def _unreadable(exc: Exception) -> Response:
+    logger.error("sign-in settings could not be read (%s)", type(exc).__name__)
+    return Response({"error": "The settings or their secrets could not be read. Check the secret store."},
+                    status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
+
 class SignInView(APIView):
     """GET / PUT /api/settings/sign-in/"""
 
     permission_classes = [IsAuthenticated, IsSuperUser]
 
     def get(self, request):
-        return _state(request)
+        try:
+            return _state(request)
+        except Exception as exc:  # noqa: BLE001
+            return _unreadable(exc)
 
     def put(self, request):
         try:
@@ -56,3 +65,5 @@ class SignInTestView(APIView):
             return Response(sign_in.check(kind, request.data, _redirect_uri(request, {})))
         except ValueError as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except Exception as exc:  # noqa: BLE001  # the tests catch their own; this is the settings or secrets
+            return _unreadable(exc)

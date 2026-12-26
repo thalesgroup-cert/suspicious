@@ -113,7 +113,8 @@ class OutgoingMailTests(SecretStoreMixin, TestCase):
 
     def test_prefer_settings_keeps_the_password_of_the_file(self):
         self.put(smtp={**SERVER, "password": "typed-on-the-page"})
-        self.file["email"].setdefault("smtp", {})["password"] = "from-the-file"
+        self.file["email"]["smtp"] = {**self.file["email"].get("smtp", {}), "server": SERVER["server"],
+                                      "password": "from-the-file"}
         with mock.patch.dict("os.environ", {"SECRETS_PREFER_SETTINGS": "1"}):
             self.assertEqual(get_section("email.smtp")["password"], "from-the-file")
 

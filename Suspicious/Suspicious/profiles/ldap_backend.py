@@ -6,7 +6,7 @@ from django_auth_ldap.backend import LDAPBackend
 from django_auth_ldap.config import LDAPSearch, LDAPSettings
 
 from profiles.profiles_utils.ldap import connection_options
-from settings.config import get_section
+from settings.config import get_section, plain_section
 
 logger = logging.getLogger("profiles.ldap")
 
@@ -15,9 +15,10 @@ class ConfiguredLDAPBackend(LDAPBackend):
     def authenticate(self, request, username=None, password=None, **kwargs):
         # Whatever is wrong here, the next backend (local accounts) must still be asked.
         try:
-            cfg = get_section("authentication.ldap")
-            if not cfg.get("server_uri") or not cfg.get("base_dn"):
+            plain = plain_section("authentication.ldap")  # no secret read unless the directory is set up
+            if not plain.get("server_uri") or not plain.get("base_dn"):
                 return None
+            cfg = get_section("authentication.ldap")
             self.settings = LDAPSettings("AUTH_LDAP_", {
                 "SERVER_URI": cfg["server_uri"],
                 "BIND_DN": cfg.get("bind_dn") or "",

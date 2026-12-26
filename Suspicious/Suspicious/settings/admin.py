@@ -338,6 +338,7 @@ class AllowListFiletypeAdmin(ImportExportModelAdmin):
 
 # RuntimeConfig
 class RuntimeConfigForm(forms.ModelForm):
+    user = None  # set by the admin, per request
     class Meta:
         model = RuntimeConfig
         fields = "__all__"
@@ -348,6 +349,9 @@ class RuntimeConfigForm(forms.ModelForm):
         from connectors.registry import registry
 
         cleaned = super().clean()
+        # the chosen server decides who signs in, to any account (api.views.sign_in)
+        if str(cleaned.get("key") or "").startswith("authentication") and not getattr(self.user, "is_superuser", False):
+            raise ValidationError("Only a superuser can change the sign-in settings.")
         if cleaned.get("page_values") is None:  # an emptied box; the column takes no NULL
             cleaned["page_values"] = {}
         key = cleaned.get("key") or ""
@@ -372,6 +376,14 @@ class RuntimeConfigAdmin(admin.ModelAdmin):
     list_filter = ("scope",)
     search_fields = ("key",)
     ordering = ("scope", "key")
+
+    def get_form(self, request, obj=None, change=False, **kwargs):
+        form = super().get_form(request, obj, change=change, **kwargs)
+        return type(form.__name__, (form,), {"user": getattr(request, "user", None)})
+
+    def get_queryset(self, request):
+        rows = super().get_queryset(request)
+        return rows if request.user.is_superuser else rows.exclude(key__startswith="authentication")
 
 
 # ListChangeLog (append-only audit trail: read-only in admin)

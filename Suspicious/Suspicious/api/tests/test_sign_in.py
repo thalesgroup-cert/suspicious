@@ -104,6 +104,12 @@ class SignInTests(SecretStoreMixin, TestCase):
         self.assertEqual((got["server_url"], got["client_id"], got["client_secret"]),
                          ("https://idp.example", "suspicious", "s3-made-up"))
 
+    def test_an_unreadable_secret_store_is_said_not_crashed(self):
+        with mock.patch("settings.sign_in.get_section", side_effect=RuntimeError("could not decrypt")):
+            for res in (self.root.get(URL), self.root.post(URL + "test/ldap/", {"ldap": LDAP}, format="json")):
+                self.assertEqual(res.status_code, 503)
+                self.assertNotIn("decrypt", res.data["error"])
+
     def test_the_ldap_test_names_the_failing_step(self):
         body = {"ldap": {**LDAP, "bind_password": "pw-made-up"}, "username": "jo*"}
         with mock.patch("settings.sign_in.ldap.initialize") as start:
@@ -131,7 +137,8 @@ class SignInTests(SecretStoreMixin, TestCase):
         def get(url, **kwargs):
             return mock.Mock(json=mock.Mock(return_value={"keys": [1]} if url.endswith("jwks_uri") else document))
 
-        for status, error, ok in ((400, "invalid_grant", True), (401, "invalid_client", False)):
+        for status, error, ok in ((400, "invalid_grant", True), (401, "invalid_client", False), (500, "oops", False),
+                                  (404, "nope", False)):
             answer = mock.Mock(status_code=status, json=mock.Mock(return_value={"error": error}))
             with self.subTest(error=error), mock.patch("settings.sign_in.requests.get", get), \
                     mock.patch("settings.sign_in.requests.post", return_value=answer):

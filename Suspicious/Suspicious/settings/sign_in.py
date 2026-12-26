@@ -12,7 +12,7 @@ from django.db import transaction
 
 from profiles.profiles_utils.ldap import connection_options
 from settings import page_values
-from settings.config import SECRET_SERVER, _plain_section, _scope_for_section, get_section, invalidate_cache
+from settings.config import SECRET_SERVER, plain_section, _scope_for_section, get_section, invalidate_cache
 from settings.models import RuntimeConfig, SettingChange
 from settings.outgoing_mail import _flag, _labelled, _text, _web
 from suspicious.ca_file import ca_file
@@ -161,7 +161,7 @@ def save(sent: dict, user) -> None:
     with transaction.atomic():
         for kind, changed, typed in plan:
             section, spec = _section(kind), KINDS[kind]
-            before = {k: v for k, v in _plain_section(section).items() if k != spec["secret"]}
+            before = {k: v for k, v in plain_section(section).items() if k != spec["secret"]}
             value = {**before, **changed}
             if typed:  # the server the secret was typed for: get_section gives it to no other
                 bound, server = SECRET_SERVER[section]
@@ -237,6 +237,8 @@ def _check_oidc(values: dict, secret: str, redirect_uri: str) -> dict:
                                data={"grant_type": "authorization_code", "code": "suspicious-settings-test",
                                      "redirect_uri": values["redirect_uri"] or redirect_uri,
                                      "client_id": values["client_id"]})
+        if answer.status_code >= 500 or answer.status_code in (404, 405):
+            return _result(step, "The token endpoint answered with an error.")
         if answer.status_code == 401 or answer.json().get("error") in ("invalid_client", "unauthorized_client"):
             return _result(step, "The provider refused the client ID or secret.")
         return _result()

@@ -106,7 +106,8 @@ class LDAPUtilityTests(TestCase):
 
     @patch("profiles.profiles_utils.ldap.ldap.initialize")
     @patch("profiles.profiles_utils.ldap.ldap.set_option")
-    def test_initialize_ldap_returns_server(self, mock_set_option, mock_initialize):
+    @patch("profiles.profiles_utils.ldap._ldap_config", return_value={"server_uri": "ldaps://dir.example"})
+    def test_initialize_ldap_returns_server(self, mock_config, mock_set_option, mock_initialize):
         mock_server = MagicMock()
         mock_initialize.return_value = mock_server
         ldap_obj = Ldap()
@@ -116,7 +117,7 @@ class LDAPUtilityTests(TestCase):
 
     @patch("profiles.profiles_utils.ldap.ldap.initialize")
     @patch("profiles.profiles_utils.ldap.ldap.set_option")
-    @patch("profiles.profiles_utils.ldap._ldap_config", return_value={})
+    @patch("profiles.profiles_utils.ldap._ldap_config", return_value={"server_uri": "ldaps://dir.example"})
     def test_initialize_ldap_defaults_to_tls_demand(self, mock_config, mock_set_option, mock_initialize):
         # verify_ssl unset (or true) must default to cert verification ON;
         # regression test for the hardcoded OPT_X_TLS_NEVER bypass.
@@ -128,7 +129,7 @@ class LDAPUtilityTests(TestCase):
 
     @patch("profiles.profiles_utils.ldap.ldap.initialize")
     @patch("profiles.profiles_utils.ldap.ldap.set_option")
-    @patch("profiles.profiles_utils.ldap._ldap_config", return_value={"verify_ssl": "false"})
+    @patch("profiles.profiles_utils.ldap._ldap_config", return_value={"verify_ssl": "false", "server_uri": "ldaps://dir.example"})
     def test_initialize_ldap_verify_ssl_false_disables_tls(self, mock_config, mock_set_option, mock_initialize):
         # Explicit opt-out is still honoured; only the default flipped.
         Ldap().initialize_ldap()

@@ -122,6 +122,9 @@ function SignInForm({ saved }: { saved: SignIn }) {
       <Card title="Single sign-on (OIDC)">
         <Text label="Provider address" value={form.oidc.server_url} onChange={(e) => oidc("server_url", e.target.value)}
           helperText="The address before /.well-known/openid-configuration. Leave empty to turn SSO off." />
+        {form.oidc.server_url.startsWith("http://") && (
+          <Alert severity="warning">Without https:// the client secret would cross the network in clear.</Alert>
+        )}
         <Text label="Client ID" value={form.oidc.client_id} autoComplete="off"
           onChange={(e) => oidc("client_id", e.target.value)} />
         <Text label="Client secret" type="password" autoComplete="new-password" value={form.oidc.client_secret}

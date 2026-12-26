@@ -70,6 +70,13 @@ describe("Sign-in settings", () => {
     expect(await screen.findByText("The provider refused the client.")).toBeInTheDocument();
   });
 
+  it("warns about a provider without https", async () => {
+    open();
+    await server();
+    await userEvent.type(screen.getByRole("textbox", { name: "Provider address" }), "http://idp.example");
+    expect(screen.getByText(/the client secret would cross the network in clear/)).toBeInTheDocument();
+  });
+
   it("warns when the certificate is not checked", async () => {
     open();
     await server();

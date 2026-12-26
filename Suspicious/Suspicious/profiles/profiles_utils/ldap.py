@@ -77,8 +77,10 @@ class Ldap:
 
         """
         ldap_config = _ldap_config()
+        if not ldap_config.get("server_uri"):  # libldap would pick a default server and send it the password
+            raise ldap.SERVER_DOWN("no LDAP server is set")
         try:
-            ldap_server = ldap.initialize(ldap_config.get("server_uri", "ldap://localhost"))
+            ldap_server = ldap.initialize(ldap_config["server_uri"])
             for option, value in connection_options(ldap_config).items():
                 ldap_server.set_option(option, value)
             ldap_server.simple_bind_s(ldap_config.get("bind_dn") or "", ldap_config.get("bind_password") or "")
@@ -221,6 +223,8 @@ class Ldap:
         Returns:
             None
         """
+        if not _ldap_config().get("server_uri"):
+            return
         searched_user = get_user_model().objects.filter(username=instance.username)
         if instance.username == 'AdminCert':
             return

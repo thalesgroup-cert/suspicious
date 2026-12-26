@@ -110,11 +110,32 @@ SECRET_SERVER = {"email.smtp": ("password_server", "server"),
 EMAIL_SUBSECTIONS = ("smtp", "content", "links", "socials", "templates")
 
 
-def _plain_section(name: str) -> dict:
+def plain_section(name: str) -> dict:
+    """A section without its secrets read: cheap, and it cannot hang on the secret store."""
     base = get_config(name, default=None)
     if not isinstance(base, dict):
         base = settings_get(name, {}) or {}
     return dict(base)
+
+
+def _moved_secret(name: str, field: str, moved: str, section: dict) -> str:
+    """A secret that has a new place. One typed on the page is for the server it was typed for: after a deploy
+    changes the server it is not used, and while the page's server is in use no other secret stands in for it."""
+    key = f"{name}.{field}"
+    bound_field, server_field = SECRET_SERVER[name]
+    bound = section.pop(bound_field, None)
+    if name == "authentication.ldap" and not section.get("bind_dn"):
+        return ""  # an anonymous bind sends none
+    server = section.get(server_field)
+    preferred = settings_get(key, "") if _prefer_settings() else ""
+    # uncached: a secret cached before the server was changed must never reach the new server
+    if bound is None:
+        return preferred or get_secret(moved, fresh=True) or get_secret(key, fresh=True) or settings_get(key, "")
+    if bound != server:
+        return preferred or get_secret(key, fresh=True) or settings_get(key, "")
+    if settings_get(f"{name}.{server_field}") != server:  # settings.json's secret is for another server
+        return get_secret(moved, fresh=True) or ""
+    return preferred or get_secret(moved, fresh=True) or get_secret(key, fresh=True) or settings_get(key, "")
 
 
 def get_section(name: str) -> dict:
@@ -122,10 +143,10 @@ def get_section(name: str) -> dict:
     secret fields overlaid from Vault. Shape matches settings.json.
 
     ``email`` also takes in what was saved for one of its subsections."""
-    section = _plain_section(name)
+    section = plain_section(name)
     if name == "email":
         for sub in EMAIL_SUBSECTIONS:
-            saved = _plain_section(f"email.{sub}")
+            saved = plain_section(f"email.{sub}")
             if saved:
                 section[sub] = {**(section.get(sub) or {}), **saved}
         if "socials" in section:
@@ -136,14 +157,7 @@ def get_section(name: str) -> dict:
         key = f"{name}.{field}"
         moved = MOVED_SECRETS.get(key)
         if moved:
-            # A secret typed on the page goes to the server it was typed for, even after a deploy changes it.
-            bound_field, server_field = SECRET_SERVER[name]
-            bound = section.pop(bound_field, None)
-            typed = bound is None or bound == section.get(server_field)
-            preferred = settings_get(key, "") if _prefer_settings() else ""
-            # uncached: a password cached before the server was changed must never reach the new server
-            section[field] = preferred or (typed and get_secret(moved, fresh=True)) \
-                or get_secret(key, fresh=True) or settings_get(key, "")
+            section[field] = _moved_secret(name, field, moved, section)
         else:
             section[field] = get_secret(key) or settings_get(key, "")
     return section
@@ -171,5 +185,8 @@ def get_scope_config(scope: str) -> dict:
         sections += SCOPE_SECTIONS.get(scope, [])
     result: dict = {}
     for section in sections:
-        _set_dotted(result, section, get_section(section))
+        value = get_section(section)
+        if section.startswith("authentication."):  # nothing outside this process needs them
+            value = {k: v for k, v in value.items() if k not in SECRET_FIELDS[section]}
+        _set_dotted(result, section, value)
     return result

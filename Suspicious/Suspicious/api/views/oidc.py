@@ -18,7 +18,7 @@ from django.shortcuts import redirect
 
 from api.views.auth import _set_auth_cookies
 from profiles.email_identity import find_user, normalize_email
-from settings.config import get_section
+from settings.config import get_section, plain_section
 from settings.sign_in import STATUS_CACHE_KEY
 from suspicious.ca_file import ca_file
 
@@ -125,11 +125,16 @@ class OIDCStatusView(APIView):
     """Whether the login page offers single sign-on. Cached briefly: anyone may ask."""
     permission_classes = [AllowAny]
     authentication_classes = []
+    throttle_classes = []  # cached, and a login page load must not use up what the sign-in itself may spend
 
     def get(self, request):
         enabled = cache.get(STATUS_CACHE_KEY)
         if enabled is None:
-            enabled = _oidc_enabled(oidc_config())
+            try:  # the secret store is asked only once a provider is named
+                plain = plain_section("authentication.oidc")
+            except Exception:  # noqa: BLE001
+                plain = {}
+            enabled = bool(plain.get("server_url") and plain.get("client_id")) and _oidc_enabled(oidc_config())
             cache.set(STATUS_CACHE_KEY, enabled, _STATUS_CACHE_TTL)
         return Response({"enabled": enabled})
 

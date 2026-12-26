@@ -13,6 +13,8 @@ def _directory() -> str:
 def ca_file(pem: str) -> str:
     path = os.path.join(_directory(), hashlib.sha256(pem.encode()).hexdigest() + ".pem")
     if not os.path.exists(path):
-        with open(path, "w", encoding="utf-8") as handle:
-            handle.write(pem)
+        handle, temporary = tempfile.mkstemp(dir=_directory())
+        with os.fdopen(handle, "w", encoding="utf-8") as out:
+            out.write(pem)
+        os.replace(temporary, path)  # never read half-written
     return path
