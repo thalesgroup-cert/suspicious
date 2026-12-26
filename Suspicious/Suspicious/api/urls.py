@@ -101,6 +101,7 @@ from api.views.lookup import ObservableLookupView
 from api.views.mailboxes import FeederOptionsView, MailboxListView, MailboxTestView, MailboxView
 from api.views.outgoing_mail import OutgoingMailTestView, OutgoingMailView
 from api.views.url_analysis import SubmissionUrlAnalyzeView
+from api.views.ioc_findings import FindingReviewView, FindingsView
 from api.views.workflow_run import WorkflowRunView
 from api.views.yara_rules import YaraRuleDetailView, YaraRuleListView, YaraRuleTryView
 from api.views.workflows import (
@@ -214,6 +215,9 @@ urlpatterns = [
     path("investigations/<int:case_id>/redo-analysis/",
          InvestigationRedoAnalysisView.as_view(), name="investigation-redo-analysis"),
 
+    path("investigations/<int:case_id>/findings/", FindingsView.as_view(), name="investigation-findings"),
+    path("investigations/<int:case_id>/findings/<int:finding_id>/", FindingReviewView.as_view(),
+         name="investigation-finding"),
     path("investigations/<int:case_id>/ask/", CaseQuestionView.as_view(), name="investigation-ask"),
     path("investigations/<int:case_id>/workflow-run/", WorkflowRunView.as_view(), name="investigation-workflow-run"),
 
