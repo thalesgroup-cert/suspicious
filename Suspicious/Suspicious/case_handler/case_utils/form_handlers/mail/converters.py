@@ -3,7 +3,7 @@ import os
 from email.message import EmailMessage
 import extract_msg
 
-from common.mail_limits import oversized_headers
+from common.mail_limits import oversized_msg_block
 
 logger = logging.getLogger(__name__)
 
@@ -36,14 +36,9 @@ def oversized_msg_headers(msg_path: str) -> bytes | None:
     except Exception:  # noqa: BLE001 (the conversion reports an unreadable file)
         return None
     try:
-        lines = [str(getattr(msg, "headerText", "") or "").replace("\r\n", "\n").strip()]
-        for name, field in (("From", "sender"), ("To", "to"), ("Cc", "cc"), ("Subject", "subject")):
-            value = " ".join(str(getattr(msg, field, "") or "").split())
-            lines.append(f"{name}: {value}")
+        return oversized_msg_block(msg)
     finally:
         msg.close()
-    block = ("\n".join(line for line in lines if line) + "\n\n").encode("utf-8", "replace")
-    return block if oversized_headers(block) else None
 
 
 def convert_msg_to_eml(msg_path: str, eml_path: str = None) -> str:

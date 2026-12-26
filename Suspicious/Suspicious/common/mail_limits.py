@@ -111,6 +111,17 @@ def guard(raw: bytes, wrap: bool = False) -> bytes:
     return wrapped_stand_in(raw) if wrap else stand_in(raw)
 
 
+def oversized_msg_block(msg) -> bytes | None:
+    """For an opened Outlook message: its stored headers and address fields as a header block when they are over the
+    limits, else None."""
+    lines = [str(getattr(msg, "headerText", "") or "").replace("\r\n", "\n").strip()]
+    for name, field in (("From", "sender"), ("To", "to"), ("Cc", "cc"), ("Subject", "subject")):
+        value = " ".join(str(getattr(msg, field, "") or "").split())
+        lines.append(f"{name}: {value}")
+    block = ("\n".join(line for line in lines if line) + "\n\n").encode("utf-8", "replace")
+    return block if oversized_headers(block) else None
+
+
 def is_refused_stand_in(raw: bytes) -> bool:
     """A stand-in is known by its attached original being over the limits itself, so a mail that only copies the
     attachment name is analyzed as usual."""
