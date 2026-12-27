@@ -68,6 +68,8 @@ def describe() -> dict:
             "public_address": str(section.get("public_endpoint") or ""),
             "region": str(section.get("region") or section.get("location") or ""),
             "secure": bool(section.get("secure", False)),
+            "sign_in": str(section.get("credentials") or ("adc" if provider == "gcs" else "keys")).strip().lower(),
+            "universe_domain": str(section.get("universe_domain") or ""),
             "buckets": [{"purpose": purpose, "name": name} for purpose, name in _buckets()]}
 
 

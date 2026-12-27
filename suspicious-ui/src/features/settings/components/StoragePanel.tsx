@@ -11,6 +11,11 @@ const COLORS: Record<StorageResult["result"], string> = {
   ok: "success.main", missing: "text.secondary", failed: "error.main", skipped: "text.secondary",
 };
 
+const SIGN_IN: Record<string, string> = {
+  keys: "Stored access keys", platform: "Platform identity", adc: "Platform identity",
+  service_account: "Service account key", anonymous: "Anonymous",
+};
+
 const reason = (error: unknown) => (error as { response?: { data?: { error?: string } } } | null)?.response?.data?.error;
 
 function summary(rows: StorageResult[]) {
@@ -31,6 +36,8 @@ export function StoragePanel() {
   const info = shown.data;
   const facts: [string, string][] = [
     ["Provider", info.provider],
+    ["Sign-in", SIGN_IN[info.sign_in] ?? info.sign_in],
+    ["Universe domain", info.universe_domain],
     ["Endpoint", info.endpoint],
     ["Public address", info.public_address],
     ["Region", info.region],

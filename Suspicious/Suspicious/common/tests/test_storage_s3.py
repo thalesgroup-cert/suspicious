@@ -3,7 +3,7 @@ import os
 import uuid
 from datetime import timedelta
 from unittest import skipUnless
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 from urllib.parse import urlparse
 
 import boto3
@@ -16,7 +16,7 @@ from botocore.exceptions import (
 from botocore.stub import Stubber
 from django.test import SimpleTestCase
 
-from common.storage import base
+from common.storage import StorageConfigError, base
 from common.storage.base import StoreError
 from common.storage.s3 import S3Store
 from common.tests.storage_contract import StoreContract
@@ -52,6 +52,47 @@ class _Body:
 
     def close(self):
         pass
+
+
+class S3SignInTests(SimpleTestCase):
+    """storage.s3.credentials: the stored keys, or the platform's own identity."""
+
+    CFG = {"endpoint": "s3.eu-west-3.amazonaws.com", "secure": True, "access_key": "ak", "secret_key": "sk"}
+
+    def built(self, cfg, *, presign=False):
+        with patch("common.storage.s3.boto3.client") as client:
+            S3Store.from_config(cfg, presign=presign)
+        kwargs = client.call_args.kwargs
+        return kwargs["aws_access_key_id"], kwargs["aws_secret_access_key"]
+
+    def test_the_stored_keys_are_used_by_default(self):
+        self.assertEqual(self.built(self.CFG), ("ak", "sk"))
+        self.assertEqual(self.built({**self.CFG, "credentials": "keys"}), ("ak", "sk"))
+
+    def test_platform_uses_no_key_even_when_some_are_stored(self):
+        for mode in ("platform", " Platform "):
+            self.assertEqual(self.built({**self.CFG, "credentials": mode}), (None, None))
+
+    def test_platform_needs_no_key_at_all(self):
+        cfg = {"endpoint": "s3.amazonaws.com", "secure": "true", "credentials": "platform"}
+        self.assertEqual(self.built(cfg), (None, None))
+
+    def test_keys_mode_still_requires_them(self):
+        with self.assertRaises(KeyError):
+            self.built({"endpoint": "rustfs:9000"})
+
+    def test_an_unknown_mode_is_refused(self):
+        with self.assertRaisesMessage(StorageConfigError, "credentials"):
+            self.built({**self.CFG, "credentials": "iam"})
+
+    def test_platform_is_refused_without_tls(self):
+        cfg = {**self.CFG, "credentials": "platform"}
+        for secure in (False, "false", ""):
+            with self.assertRaisesMessage(StorageConfigError, "secure"):
+                self.built({**cfg, "secure": secure})
+        with self.assertRaisesMessage(StorageConfigError, "secure"):
+            self.built({**cfg, "public_secure": False}, presign=True)
+        self.assertEqual(self.built({**cfg, "public_secure": False}), (None, None))
 
 
 class S3StoreTests(SimpleTestCase):

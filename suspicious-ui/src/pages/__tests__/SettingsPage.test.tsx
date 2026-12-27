@@ -26,7 +26,7 @@ vi.mock("@/features/settings/api", () => ({
       changed: false, last_change: null },
   ]),
   fetchStorage: vi.fn(async () => ({
-    provider: "s3", endpoint: "rustfs:9000", public_address: "", region: "", secure: false,
+    provider: "s3", endpoint: "rustfs:9000", public_address: "", region: "", secure: false, sign_in: "keys", universe_domain: "",
     buckets: [{ purpose: "Avatars", name: "suspicious-avatars" }],
   })),
   testStorage: vi.fn(),

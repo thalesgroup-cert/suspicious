@@ -10,6 +10,7 @@ import { StoragePanel } from "@/features/settings/components/StoragePanel";
 
 const SHOWN = {
   provider: "s3", endpoint: "rustfs:9000", public_address: "files.corp.test", region: "", secure: false,
+  sign_in: "keys", universe_domain: "",
   buckets: [
     { purpose: "Feeder submissions", name: "suspicious-feeder" },
     { purpose: "Avatars", name: "suspicious-avatars" },
@@ -56,6 +57,13 @@ describe("Storage settings", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Test" }));
     expect(await screen.findByText("Failed: no answer")).toBeInTheDocument();
     expect(screen.getByText("Not tested")).toBeInTheDocument();
+  });
+
+  it("shows how the store is signed in to, and a sovereign domain", async () => {
+    vi.mocked(fetchStorage).mockResolvedValue({ ...SHOWN, sign_in: "platform", universe_domain: "s3nsapis.fr" });
+    renderWithProviders(<StoragePanel />);
+    expect(await screen.findByText("Platform identity")).toBeInTheDocument();
+    expect(screen.getByText("s3nsapis.fr")).toBeInTheDocument();
   });
 
   it("shows why the settings cannot be read", async () => {

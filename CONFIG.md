@@ -481,6 +481,34 @@ If a proxy is set in the container environment, list an external
 `storage.s3.endpoint` in `NO_PROXY` or storage traffic goes through the proxy.
 
 
+#### Sign-in without stored keys
+
+A deployment can use its platform's own identity, so that there is no storage key to rotate or leak.
+
+**AWS S3** (`storage.s3.credentials`):
+
+| Value | Meaning |
+|---|---|
+| `keys` (default) | `access_key` and `secret_key`. RustFS and MinIO use this. |
+| `platform` | The IAM role of the workload: IRSA, EKS Pod Identity or an instance profile. Stored keys are ignored. The AWS library finds and renews the credentials. |
+
+`platform` needs `secure` and, if set, `public_secure` to be `true`: a temporary session token travels with
+every request and signed link. Set `endpoint` to the regional one (`s3.<region>.amazonaws.com`) and `region`
+to match. The role needs `s3:ListAllMyBuckets`, `s3:ListBucket`, `s3:CreateBucket` (or create the buckets
+yourself), `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:AbortMultipartUpload`, the
+`Get`/`PutObjectTagging` and `Get`/`PutBucketTagging` actions, on your buckets.
+
+**Limit:** a link signed with temporary credentials stops working when that session ends, whatever
+lifetime was asked for. Model retraining hands out upload links for 4h15 when a job starts, so on AWS with
+`platform` a long training run can fail when it uploads the model.
+
+**Google Cloud Storage** uses `storage.gcs.credentials: adc` (the default), which covers Workload Identity.
+The service account needs object access and `storage.buckets.get` on the buckets, and the right to sign
+links as itself (`roles/iam.serviceAccountTokenCreator` on its own account). For a sovereign cloud such as
+S3NS, also set `storage.gcs.universe_domain` (for example `s3nsapis.fr`).
+
+Test either setup with the **Test** button on Settings > Storage.
+
 #### Google Cloud Storage (`storage.gcs`)
 
 Set `storage.provider` to `gcs` to use Google Cloud Storage. The provider is
@@ -516,6 +544,7 @@ on the backlog).
 | `location` | US multi-region | Location for buckets created by `ensure_bucket`. Google creates them in the US multi-region when this is unset, so set it explicitly. |
 | `credentials` | `adc` | `adc` (Application Default Credentials), `service_account` or `anonymous` (emulator only). |
 | `service_account_json` | none | Secret. The service account key as a JSON string; required when `credentials` is `service_account`. A parse failure names the key and never echoes the content. |
+| `universe_domain` | `googleapis.com` | Sovereign cloud domain, for example `s3nsapis.fr`. The API, signed link and signing addresses come from it, and the credentials must belong to it. |
 | `api_endpoint` | Google | Emulator or private endpoint, for example `http://fake-gcs:4443`. Use with `credentials: anonymous` for an emulator. Signed URLs use this host, so a private endpoint yields URLs browsers cannot reach, and the bearer token is sent to it: set it only to trusted endpoints. |
 | `signing_service_account_email` | ADC email | Service account used for keyless signed URLs. The ADC credential is refreshed first, because a Compute credential reports `default` until refreshed. |
 

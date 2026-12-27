@@ -4,8 +4,8 @@ from typing import Optional
 
 class MinioConfig(BaseModel):
     endpoint: str
-    access_key: str
-    secret_key: str
+    access_key: Optional[str] = None  # none with platform sign-in
+    secret_key: Optional[str] = None
     secure: bool = False
 
 

@@ -52,6 +52,16 @@ class StorageStatusTest(APITestCase):
         self.assertEqual(len(names), 9)
         self.assertNotIn("SECRET", str(response.data))
 
+    def test_it_shows_how_the_store_is_signed_in_to(self):
+        response = self.client.get(URL)
+        self.assertEqual((response.data["sign_in"], response.data["universe_domain"]), ("keys", ""))
+        section = {"universe_domain": "s3nsapis.fr", "service_account_json": "TOPSECRET"}
+        with mock.patch.object(storage_status, "configured_provider_name", return_value="gcs"), \
+                mock.patch.object(storage_status, "plain_section", return_value=section):
+            data = self.client.get(URL).data
+        self.assertEqual((data["sign_in"], data["universe_domain"]), ("adc", "s3nsapis.fr"))
+        self.assertNotIn("SECRET", str(data))
+
     def test_a_working_bucket_is_ok_and_left_empty_and_a_missing_one_is_not_created(self):
         self.store.ensure_bucket("suspicious-feeder")
         rows = self.results()
