@@ -10,7 +10,7 @@ afterEach(() => localStorage.removeItem("suspicious.theme"));
 const tile = () => screen.getByTestId("connector-logo");
 
 describe("ConnectorLogo", () => {
-  it.each(["thehive", "misp", "chromadb", "watcher", "case_search"])("renders a decorative img for %s", (name) => {
+  it.each(["thehive", "misp", "chromadb", "watcher", "case_search", "watcher_context", "elastic_siem", "cortex"])("renders a decorative img for %s", (name) => {
     renderWithProviders(<ConnectorLogo name={name} />);
     const img = tile().querySelector("img")!;
     expect(img).not.toBeNull();
@@ -31,6 +31,15 @@ describe("ConnectorLogo", () => {
     a.unmount();
     const b = renderWithProviders(<ConnectorLogo name="ai_narration" />);
     expect(b.container.querySelector("svg")!.getAttribute("data-testid")).not.toBe(mail);
+  });
+
+  it("gives each connector without a logo its own icon", () => {
+    const names = ["smtp_notify", "ai_narration", "ai_model", "case_assistant", "attachment_checks", "mail_signals",
+      "mail_consistency", "url_evidence", "domain_intel", "pattern_watch", "hypercare", "markdown_report", "ocsf", "xsoar"];
+    renderWithProviders(<>{names.map((name) => <ConnectorLogo key={name} name={name} />)}</>);
+    const icons = screen.getAllByTestId("connector-logo").map((n) => n.querySelector("svg")?.getAttribute("data-testid"));
+    expect(new Set(icons).size).toBe(names.length);
+    expect(icons).not.toContain("ExtensionOutlinedIcon");
   });
 
   it("falls back to the icon tile after the image errors", () => {

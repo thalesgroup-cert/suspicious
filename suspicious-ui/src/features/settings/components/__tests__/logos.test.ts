@@ -8,8 +8,8 @@ import provenance from "../../logos/LOGOS.md?raw";
 const files = import.meta.glob("../../logos/*.{svg,png}", { query: "?url", import: "default", eager: true }) as Record<string, string>;
 
 describe("bundled connector logos", () => {
-  it("maps the five branded connectors", () => {
-    expect(Object.keys(CONNECTOR_LOGOS).sort()).toEqual(["case_search", "chromadb", "misp", "thehive", "watcher"]);
+  it("maps the branded connectors", () => {
+    expect(Object.keys(CONNECTOR_LOGOS).sort()).toEqual(["case_search", "chromadb", "cortex", "elastic_siem", "misp", "thehive", "watcher", "watcher_context"]);
     for (const l of Object.values(CONNECTOR_LOGOS)) expect(l.brand).toBeTruthy();
   });
 
