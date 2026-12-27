@@ -45,9 +45,6 @@ Open entries only, brought up to date on 2026-12-26. Everything fixed or set asi
 - S8 page-title scale decision (global): page titles use the base h4 (16px) while panel titles are h5 (14px); side-card titles are subtitle1.
 - Scheme-less URLs such as "evil.example/login.php" are classified as unrecognised on both client and server (the domain regex rejects "/"). Consider classifying host/path as a URL on both sides.
 
-## Settings follow-ups
-- Per-type weight guard: the analyzer weight guard only keeps the total over all active analyzers above 0, but scoring divides per kind of evidence (`processing.py`), so zeroing every file or hash analyzer scores that evidence as Safe. A per-type guard needs a data-type field on `Analyzer` to know which analyzers handle which kind.
-
 ## Still to check after the 2026-12 click-through
 - Page widths at 1024 px; copy buttons and column sort on a phone list; mobile app bar title weight; whether the first analyzer group and the observable panel can name different "worst"; the login page animations.
 - Verdict accent bar keeps the INCONCLUSIVE colour while the chip slot shows a dash for a case still in progress; a re-analysed case hides only an old INCONCLUSIVE verdict; markdown links and rules in the AI summary show raw.
