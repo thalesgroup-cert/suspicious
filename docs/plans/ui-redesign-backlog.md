@@ -34,7 +34,7 @@ Open entries only, brought up to date on 2026-12-26. Everything fixed or set asi
 - Contrast in shared components and theme definitions, listed in `settings-contrast-2026-10.tsv` and not changed: outlined field borders (MUI `notchedOutline` in `themes.ts`, 1.3 to 2.9:1 in 17 themes), switch thumb and track (MUI Switch palette, 1.0 to 2.9:1 in all 18 themes), input placeholders (MUI default opacity, 2.6 to 4.5:1 in 9 themes), the sidebar avatar initial (2.8 to 4.3:1 in 5 themes), and contained button labels where the theme's `contrastText` is under 4.5:1 on its fill (3.0 to 3.8:1 in 6 themes; `mkLight`/`mkDark` cannot set `primary.contrastText`, as noted under the Home cycle).
 - The sweep does not cover snackbar variants, focus indicators, or hover states other than the bulk bar.
 - The analyzer `tier` field (1 to 3) is accepted by `PATCH /settings/analyzers/<id>/` but cannot be edited in the UI.
-- Brand-logo usage needs the owner's confirmation before merge (`features/settings/logos/LOGOS.md`: Chroma favicon carries a Streamline marker, TheHive is cropped to its emblem, Elasticsearch is filled with the brand colour on a white tile).
+- Brand-logo usage needs the owner's confirmation before a release (merged into local `main`) (`features/settings/logos/LOGOS.md`: Chroma favicon carries a Streamline marker, TheHive is cropped to its emblem, Elasticsearch is filled with the brand colour on a white tile).
 
 ## From the Home page cycle
 - After the per-variant typography merge, page titles in paper, renee, high_contrast, sunrise and spring dropped to base sizes (h4 16px). Settings and Home were captured; Profile, About, Campaigns, Investigation and NotFound were not. Check them in the page audits.
