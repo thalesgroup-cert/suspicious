@@ -1,11 +1,15 @@
 """Settings > Storage: what is shown, and the test of each bucket."""
+import threading
+import time
 from unittest import mock
 
+import requests
 from django.contrib.auth.models import User
 from rest_framework.test import APITestCase
 
 from common.storage import StoreError
 from common.storage.fake import FakeObjectStore
+from connectors.delivery import get_state
 from settings import storage_status
 
 URL = "/api/settings/storage/"
@@ -93,3 +97,74 @@ class StorageStatusTest(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.data["buckets"], [])
         self.assertIn("could not be set up", response.data["error"])
+        self.assertNotIn("secret_key", response.data["error"])
+
+    def test_the_reports_bucket_is_tested_while_its_connector_is_on(self):
+        state = get_state("markdown_report")
+        state.enabled = True
+        state.save(update_fields=["enabled"])
+        rows = self.client.get(URL).data["buckets"]
+        self.assertIn({"purpose": "Case reports", "name": "suspicious-reports"}, rows)
+
+    def test_a_slow_store_does_not_hold_the_request(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+        self.store.bucket_exists = lambda bucket: release.wait(30)
+        with mock.patch.object(storage_status, "DEADLINE", 0.3):
+            started = time.monotonic()
+            rows = list(self.results().values())
+        self.assertLess(time.monotonic() - started, 10)
+        self.assertEqual((rows[0]["result"], rows[0]["detail"]), ("failed", "no answer"))
+        self.assertEqual({row["result"] for row in rows[1:]}, {"skipped"})
+
+    def test_a_signed_upload_that_hangs_stops_the_test(self):
+        self.store.ensure_bucket("suspicious-feeder")
+        self.send.side_effect = requests.ConnectTimeout("http://store/x?X-Amz-Signature=abc")
+        rows = list(self.results().values())
+        self.assertEqual(rows[0]["detail"], "signed upload failed (ConnectTimeout)")
+        self.assertEqual({row["result"] for row in rows[1:]}, {"skipped"})
+
+    def test_an_unreadable_ca_file_is_a_failed_row_not_an_error(self):
+        self.store.ensure_bucket("suspicious-feeder")
+        self.send.side_effect = OSError("Could not find a suitable TLS CA certificate bundle")
+        self.assertEqual(self.results()["suspicious-feeder"]["result"], "failed")
+
+    def test_links_that_cannot_be_signed_are_named(self):
+        self.store.ensure_bucket("suspicious-feeder")
+        self.store.presign_put = mock.Mock(side_effect=StoreError("invalid", "no signing identity"))
+        self.assertEqual(self.results()["suspicious-feeder"]["detail"], "upload links cannot be signed")
+
+    def test_a_write_that_reports_an_error_after_saving_leaves_nothing(self):
+        self.store.ensure_bucket("mail-previews")
+        put = self.store.put
+
+        def save_then_time_out(*args, **kwargs):
+            put(*args, **kwargs)
+            raise StoreError("unavailable", "read timeout")
+
+        self.store.put = save_then_time_out
+        self.store.bucket_exists = lambda bucket: bucket == "mail-previews"
+        self.results()
+        self.assertEqual(list(self.store.list("mail-previews", "", True)), [])
+
+    def test_a_key_that_cannot_delete_is_told_and_leftovers_do_not_pile_up(self):
+        self.store.ensure_bucket("mail-previews")
+        self.store.delete = mock.Mock(side_effect=StoreError("access_denied", "no"))
+        self.results()
+        row = self.results()["mail-previews"]
+        self.assertEqual((row["result"], row["detail"]), ("failed", "the test file could not be deleted"))
+        self.assertEqual(len(list(self.store.list("mail-previews", "", True))), 1)
+
+    def test_a_secret_store_that_is_down_is_said_on_the_page(self):
+        with mock.patch("common.branding.media_bucket", side_effect=RuntimeError("vault sealed")):
+            response = self.client.get(URL)
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("secret store", response.data["error"])
+
+    def test_gcs_shows_its_own_endpoint_and_location(self):
+        section = {"api_endpoint": "gcs.corp.test", "location": "europe-west1", "service_account_json": "TOPSECRET"}
+        with mock.patch.object(storage_status, "plain_section", return_value=section), \
+                mock.patch.object(storage_status, "configured_provider_name", return_value="gcs"):
+            data = self.client.get(URL).data
+        self.assertEqual((data["endpoint"], data["region"]), ("gcs.corp.test", "europe-west1"))
+        self.assertNotIn("SECRET", str(data))

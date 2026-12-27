@@ -5,18 +5,28 @@ import { fetchStorage, testStorage, type StorageResult } from "@/features/settin
 import { InnerCard } from "@/features/settings/components/cards";
 
 const LABELS: Record<StorageResult["result"], string> = {
-  ok: "OK", missing: "Not created yet", failed: "Failed", skipped: "Not tested",
+  ok: "OK", failed: "Failed", missing: "Not created yet", skipped: "Not tested",
 };
 const COLORS: Record<StorageResult["result"], string> = {
   ok: "success.main", missing: "text.secondary", failed: "error.main", skipped: "text.secondary",
 };
+
+const reason = (error: unknown) => (error as { response?: { data?: { error?: string } } } | null)?.response?.data?.error;
+
+function summary(rows: StorageResult[]) {
+  const counts = (Object.keys(LABELS) as StorageResult["result"][])
+    .map((result) => [result, rows.filter((row) => row.result === result).length] as const)
+    .filter(([, count]) => count > 0)
+    .map(([result, count]) => `${count} ${result === "ok" ? "OK" : LABELS[result].toLowerCase()}`);
+  return `Test finished: ${counts.join(", ")}`;
+}
 
 export function StoragePanel() {
   const shown = useQuery({ queryKey: ["settings", "storage"], queryFn: fetchStorage });
   const test = useMutation({ mutationFn: testStorage });
 
   if (shown.isPending) return <CircularProgress aria-label="Loading storage settings" />;
-  if (shown.isError) return <Alert severity="error">The storage settings could not be read.</Alert>;
+  if (shown.isError) return <Alert severity="error">{reason(shown.error) ?? "The storage settings could not be read."}</Alert>;
 
   const info = shown.data;
   const facts: [string, string][] = [
@@ -26,7 +36,7 @@ export function StoragePanel() {
     ["Region", info.region],
     ["TLS to the store", info.endpoint ? (info.secure ? "Yes" : "No") : ""],
   ];
-  const results = new Map(test.data?.buckets.map((row) => [row.name, row]));
+  const results = new Map(test.data?.buckets.map((row) => [row.purpose, row]));
 
   return (
     <Stack spacing={2}>
@@ -54,6 +64,10 @@ export function StoragePanel() {
         </Typography>
         {test.isError && <Alert severity="error">The test did not finish. Try again.</Alert>}
         {test.data?.error && <Alert severity="error">{test.data.error}</Alert>}
+        {/* always there, so that a screen reader hears it change */}
+        <Typography role="status" variant="body2">
+          {test.data && test.data.buckets.length > 0 ? summary(test.data.buckets) : ""}
+        </Typography>
       </Stack>
 
       <TableContainer>
@@ -65,9 +79,9 @@ export function StoragePanel() {
               <TableCell>Result</TableCell>
             </TableRow>
           </TableHead>
-          <TableBody aria-live="polite">
+          <TableBody>
             {info.buckets.map((bucket) => {
-              const row = results.get(bucket.name);
+              const row = results.get(bucket.purpose);
               return (
                 <TableRow key={bucket.purpose}>
                   <TableCell>{bucket.purpose}</TableCell>

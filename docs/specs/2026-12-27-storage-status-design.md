@@ -22,7 +22,9 @@ and fail on a key that is limited to its own buckets.
   Only those fields: no key or credential is ever returned.
 - `POST /api/settings/storage/test/`: one result per bucket, `ok`, `missing`, `failed` (with access denied, no
   answer, ...) or `skipped`. The test never creates a bucket; a missing one is created on first use. After the
-  first bucket that gets no answer, the rest are skipped. Test files are `_storage-test/<random>` and are deleted.
+  first bucket that gets no answer, the rest are skipped, and the whole test stops after 60 s. The test file is
+  `_storage-test/probe` in each bucket and is deleted; a delete that is refused is its own result. The case reports
+  bucket is listed while the Markdown report connector is on.
 - The page changes nothing: storage is set in `settings.json` or `.env`.
 - The test runs from the backend, so it cannot tell whether browsers reach the public address. The page says so.
 

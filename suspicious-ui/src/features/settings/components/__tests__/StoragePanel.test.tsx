@@ -42,6 +42,26 @@ describe("Storage settings", () => {
     expect(await screen.findByText("OK")).toBeInTheDocument();
     expect(screen.getByText("Failed: access denied")).toBeInTheDocument();
     expect(screen.getByText("Not created yet")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent("Test finished: 1 OK, 1 failed, 1 not created yet");
+  });
+
+  it("keeps a result per purpose when two share a bucket", async () => {
+    const shared = [{ purpose: "Feeder submissions", name: "one" }, { purpose: "Web submissions", name: "one" }];
+    vi.mocked(fetchStorage).mockResolvedValue({ ...SHOWN, buckets: shared });
+    vi.mocked(testStorage).mockResolvedValue({
+      error: "",
+      buckets: [{ ...shared[0], result: "failed", detail: "no answer" }, { ...shared[1], result: "skipped", detail: "" }],
+    });
+    renderWithProviders(<StoragePanel />);
+    await userEvent.click(await screen.findByRole("button", { name: "Test" }));
+    expect(await screen.findByText("Failed: no answer")).toBeInTheDocument();
+    expect(screen.getByText("Not tested")).toBeInTheDocument();
+  });
+
+  it("shows why the settings cannot be read", async () => {
+    vi.mocked(fetchStorage).mockRejectedValue({ response: { data: { error: "Check the secret store." } } });
+    renderWithProviders(<StoragePanel />);
+    expect(await screen.findByText("Check the secret store.", {}, { timeout: 5000 })).toBeInTheDocument();
   });
 
   it("says why when the client cannot be set up", async () => {

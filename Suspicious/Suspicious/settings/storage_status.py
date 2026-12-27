@@ -4,7 +4,8 @@ from __future__ import annotations
 import io
 import logging
 import os
-import uuid
+import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as Late
 from datetime import timedelta
 
 import requests
@@ -14,6 +15,9 @@ from common import branding
 from common.storage.base import StoreError
 from common.storage.buckets import bucket_name, feeder_bucket
 from common.storage.registry import configured_provider_name, get_store
+from connectors import registry
+from connectors.contrib.markdown_report.service import reports_bucket_name
+from connectors.delivery import get_state
 from profiles.profiles_utils.avatar_storage import _avatar_bucket_name
 from profiles.profiles_utils.template_storage import templates_bucket_name
 from settings.config import plain_section
@@ -24,12 +28,20 @@ _DETAILS = {"access_denied": "access denied", "unavailable": "no answer", "not_f
             "invalid": "the store refused the request", "already_exists": "already exists"}
 
 
+# the whole test, well under the 120 s a worker and the web server give a request
+DEADLINE = 60
+# one name per bucket: a file that cannot be deleted does not pile up
+_KEY = "_storage-test/probe"
+
+
 class Failed(Exception):
-    pass
+    def __init__(self, detail: str, *, silent: bool = False):
+        super().__init__(detail)
+        self.silent = silent  # the store did not answer: ask it nothing more
 
 
 def _buckets() -> list[tuple[str, str]]:
-    return [("Feeder submissions", feeder_bucket()),
+    rows = [("Feeder submissions", feeder_bucket()),
             ("Web submissions", web_submission_bucket()),
             ("Mail images", branding.media_bucket()),
             ("Avatars", _avatar_bucket_name()),
@@ -38,6 +50,13 @@ def _buckets() -> list[tuple[str, str]]:
             ("Analyzer screenshots", bucket_name("screenshots")),
             ("AI models", bucket_name("ai_models")),
             ("AI datasets", bucket_name("ai_datasets"))]
+    if get_state("markdown_report").enabled:  # off, nothing writes there
+        try:
+            config = registry.instantiate("markdown_report").config
+        except Exception:  # noqa: BLE001  # the name then comes from storage.s3
+            config = None
+        rows.append(("Case reports", reports_bucket_name(config)))
+    return rows
 
 
 def describe() -> dict:
@@ -45,9 +64,9 @@ def describe() -> dict:
     section = plain_section(f"storage.{provider}")
     # named fields only: the section also holds keys, in settings.json or under a name added later
     return {"provider": provider,
-            "endpoint": str(section.get("endpoint") or ""),
+            "endpoint": str(section.get("endpoint") or section.get("api_endpoint") or ""),
             "public_address": str(section.get("public_endpoint") or ""),
-            "region": str(section.get("region") or ""),
+            "region": str(section.get("region") or section.get("location") or ""),
             "secure": bool(section.get("secure", False)),
             "buckets": [{"purpose": purpose, "name": name} for purpose, name in _buckets()]}
 
@@ -59,59 +78,81 @@ def _send(link: str, data: bytes) -> int:
     return session.put(link, data=data, verify=verify, timeout=(5, 15), allow_redirects=False).status_code
 
 
-def _signed_upload(store, bucket: str, key: str) -> None:
-    link = store.presign_put(bucket, key, timedelta(minutes=5))
+def _signed_upload(store, bucket: str) -> None:
+    try:
+        link = store.presign_put(bucket, _KEY, timedelta(minutes=5))
+    except StoreError:
+        raise Failed("upload links cannot be signed") from None
     try:
         status = _send(link, b"test")
-    except requests.RequestException as exc:  # its message would carry the signed link
-        raise Failed(f"signed upload failed ({type(exc).__name__})") from None
+    except OSError as exc:  # every requests error, and a CA file that is not there; the message has the link
+        raise Failed(f"signed upload failed ({type(exc).__name__})",
+                     silent=isinstance(exc, requests.RequestException)) from None
     if status >= 300:
         raise Failed(f"signed upload refused (HTTP {status})")
 
 
-def _try(store, bucket: str, *, signed: bool) -> None:
-    key = f"_storage-test/{uuid.uuid4().hex}"
-    store.put(bucket, key, io.BytesIO(b"test"), length=4)
+def _delete(store, bucket: str) -> None:
     try:
-        with store.open(bucket, key) as stream:
+        store.delete(bucket, _KEY)
+    except StoreError as exc:
+        logger.warning("storage test: %s/%s may be left (%s)", bucket, _KEY, exc.code)
+        raise Failed("the test file could not be deleted", silent=exc.code == "unavailable") from None
+
+
+def _try(store, bucket: str, *, signed: bool) -> str:
+    """"ok" or "missing". A missing bucket is made on first use, not by a test."""
+    if not store.bucket_exists(bucket):
+        return "missing"
+    try:
+        # inside the try: a write that times out may still have saved the file
+        store.put(bucket, _KEY, io.BytesIO(b"test"), length=4)
+        with store.open(bucket, _KEY) as stream:
             if stream.read() != b"test":
                 raise Failed("what was read is not what was written")
         if signed:
-            _signed_upload(store, bucket, key)
+            _signed_upload(store, bucket)
     except Exception:
         try:
-            store.delete(bucket, key)
-        except StoreError:
-            logger.warning("storage test: a test file was left in %s", bucket)
+            _delete(store, bucket)
+        except Failed:
+            pass  # the first failure is the one to show
         raise
-    store.delete(bucket, key)  # a refused delete is a finding too
+    _delete(store, bucket)
+    return "ok"
 
 
 def check() -> dict:
+    buckets = _buckets()
     try:
         store = get_store()
-        buckets = _buckets()
     except Exception as exc:  # noqa: BLE001  # a missing setting or a secret store that is down
         logger.warning("storage test: the store could not be set up (%s)", type(exc).__name__)
         return {"error": "The storage client could not be set up. Check the storage settings and the secret store.",
                 "buckets": []}
     feeder = buckets[0][1]
-    rows, silent = [], False
+    rows, silent, end = [], False, time.monotonic() + DEADLINE
+    # in a thread so the answer does not wait for a store client with longer time limits than a request has;
+    # ponytail: an abandoned call keeps its thread until the client gives up
+    pool = ThreadPoolExecutor(max_workers=1)
     for purpose, name in buckets:
         row = {"purpose": purpose, "name": name, "result": "skipped", "detail": ""}
         rows.append(row)
-        if silent:
+        left = end - time.monotonic()
+        if silent or left <= 0:
             continue
         try:
-            if store.bucket_exists(name):
-                _try(store, name, signed=name == feeder)
-                row["result"] = "ok"
-            else:
-                row["result"] = "missing"  # made on first use, not by a test
+            row["result"] = pool.submit(_try, store, name, signed=name == feeder).result(timeout=left)
+        except Late:
+            row["result"], row["detail"], silent = "failed", "no answer", True
         except StoreError as exc:
             logger.warning("storage test: %s failed (%s)", name, exc.code)
             row["result"], row["detail"] = "failed", _DETAILS.get(exc.code, exc.code)
             silent = exc.code == "unavailable"
         except Failed as exc:
-            row["result"], row["detail"] = "failed", str(exc)
+            row["result"], row["detail"], silent = "failed", str(exc), exc.silent
+        except Exception as exc:  # noqa: BLE001  # one bucket, not the whole test
+            logger.warning("storage test: %s failed (%s)", name, type(exc).__name__)
+            row["result"], row["detail"] = "failed", type(exc).__name__
+    pool.shutdown(wait=False, cancel_futures=True)
     return {"error": "", "buckets": rows}
