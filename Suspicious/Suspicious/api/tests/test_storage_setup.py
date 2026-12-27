@@ -67,7 +67,6 @@ class StorageSetupTest(APITestCase):
         self.assertEqual(self.secrets["integrations.storage.s3_secret_key"], "NEW-SECRET")
         self.assertEqual(config.get_section("storage.s3")["secret_key"], "NEW-SECRET")
         self.assertTrue(self.saved("storage.saved"))
-        self.assertEqual(self.saved("storage.provider"), "s3")
         change = SettingChange.objects.get(key="storage")
         self.assertEqual(change.new_value["secret_changed"], True)
         self.assertNotIn("SECRET", json.dumps([change.old_value, change.new_value]))
@@ -125,6 +124,56 @@ class StorageSetupTest(APITestCase):
             self.assertEqual(response.status_code, 400, body)
             self.assertIn(words.lower(), response.data["error"].lower(), body)
         self.assertIsNone(self.saved("storage.saved"))
+
+    def test_a_bucket_name_is_read_without_the_secret_store(self):
+        from common import branding
+
+        with mock.patch("settings.config.get_secret", side_effect=RuntimeError("vault down")):
+            self.assertEqual(branding.media_bucket(), "suspicious-media")
+            self.assertEqual(self.client.get(URL).status_code, 503)  # the form asks whether a key is saved
+
+    def test_a_store_where_nothing_exists_is_tried_for_real(self):
+        self.store.ensure_bucket = mock.Mock(side_effect=StoreError("not_found", "no such place"))
+        response = self.put({"provider": "s3", "s3": {"region": "eu"}})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.data["buckets"][0]["result"], "failed")
+        self.assertIsNone(self.saved("storage.saved"))
+
+    def test_two_purposes_cannot_be_given_the_same_bucket(self):
+        for key in ("previews_bucket", "web_bucket"):
+            response = self.put({"provider": "s3", "buckets": {key: "suspicious-feeder"}, "confirm": True})
+            self.assertEqual(response.status_code, 400)
+            self.assertIn("same bucket", response.data["error"])
+
+    def test_going_back_to_stored_keys_needs_the_secret_typed_again(self):
+        self.put({"provider": "s3", "s3": {"credentials": "platform", "endpoint": "new:443", "secure": True},
+                  "confirm": True})
+        response = self.put({"provider": "s3", "s3": {"credentials": "keys"}})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("secret key again", response.data["error"])
+
+    def test_platform_identity_is_not_blocked_by_an_unused_link_switch(self):
+        RuntimeConfig.objects.filter(key="storage.s3").update(value={
+            "endpoint": "s3.example:443", "secure": True, "public_secure": False, "access_key": "ak"})
+        cache.clear()
+        response = self.put({"provider": "s3", "s3": {"credentials": "platform"}})
+        self.assertEqual(response.status_code, 200, response.data)
+
+    def test_a_secret_the_file_would_win_over_is_refused(self):
+        with mock.patch("settings.storage_setup._prefer_settings", return_value=True), \
+                mock.patch("settings.storage_setup.settings_get", return_value="file-key"):
+            response = self.put({"provider": "s3", "s3": {"secret_key": "NEW-SECRET"}})
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("SECRETS_PREFER_SETTINGS", response.data["error"])
+
+    def test_a_secret_for_another_sign_in_mode_is_not_kept(self):
+        body = {"provider": "s3", "s3": {"credentials": "platform", "secure": True, "secret_key": "UNTRIED"}}
+        self.assertEqual(self.put(body).status_code, 200)
+        self.assertNotIn("integrations.storage.s3_secret_key", self.secrets)
+
+    def test_the_provider_is_pinned_only_when_it_changes(self):
+        self.put({"provider": "s3", "s3": {"region": "eu"}})
+        self.assertIsNone(self.saved("storage.provider"))
 
     def test_a_move_to_gcs_on_a_sovereign_domain(self):
         body = {"provider": "gcs", "gcs": {"universe_domain": "s3nsapis.fr", "project": "p"}, "confirm": True}

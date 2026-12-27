@@ -1,6 +1,7 @@
 import io
 import zipfile
 from types import SimpleNamespace
+from unittest import mock
 
 from django.test import SimpleTestCase
 from rest_framework.exceptions import NotFound
@@ -34,7 +35,8 @@ class ArchiveZipTests(SimpleTestCase):
             self.assertEqual({n: z.read(n) for n in z.namelist()}, {"a.eml": b"AAA", "b/c.txt": b"CCC"})
 
     def test_missing_bucket_is_503(self):
-        with self.assertRaises(StorageUnavailable):
+        with mock.patch("common.storage.layout.feeder_bucket", return_value="suspicious-feeder"), \
+                self.assertRaises(StorageUnavailable):
             self._build(FakeObjectStore())
 
     def test_empty_bucket_is_404(self):

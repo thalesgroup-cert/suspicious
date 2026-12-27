@@ -487,7 +487,8 @@ Superusers can set the provider, address, sign-in, keys and bucket names on **Se
 runs the bucket test on the typed values first and is refused if a bucket fails. It applies to every process
 within about a minute, with no restart, and what is saved there is kept over `settings.json` at each deploy.
 
-- A new S3 address (endpoint or signed-link address) needs the secret key typed again.
+- A new S3 address (endpoint or signed-link address), or going back to stored keys, needs the secret key typed
+  again. Two purposes cannot be given the same bucket. If no bucket exists yet, the save creates the feeder's.
 - A change of provider, address, universe domain, project or bucket name asks for a confirmation: **files
   are not copied**. Copy them yourself first if you need the old mails, attachments, reports and avatars.
 - Typed secrets are stored as `integrations.storage.s3_secret_key` and

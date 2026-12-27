@@ -60,7 +60,7 @@ class StorageView(APIView):
             return _refused({"error": str(exc)})
         except Exception as exc:  # noqa: BLE001  # a secret store error
             logger.error("storage settings were not saved (%s)", type(exc).__name__)
-            return _refused({"error": "The secret store could not be read or written. Nothing was saved."},
+            return _refused({"error": "The secret store could not be read or written. The settings were not saved."},
                             status.HTTP_503_SERVICE_UNAVAILABLE)
         return _answer(_shown(request.user))
 

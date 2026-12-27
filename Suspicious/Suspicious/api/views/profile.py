@@ -164,8 +164,10 @@ class AvatarFileView(APIView):
             return Response(status=404)
         try:
             chunks = open_chunks(get_store(), avatar_bucket(), key)
-        except StoreError:
-            return Response(status=404)
+        except StoreError as exc:
+            return Response(status=404 if exc.code == "not_found" else 503)
+        except Exception:  # noqa: BLE001  # the client or its secrets cannot be set up
+            return Response(status=503)
         response = StreamingHttpResponse(chunks, content_type="image/jpeg")
         response["X-Content-Type-Options"] = "nosniff"
         response["Cache-Control"] = "private, max-age=3600"

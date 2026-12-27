@@ -18,7 +18,8 @@ from common.storage.registry import StorageConfigError, build, configured_provid
 from settings import page_values, storage_status
 from settings.config import SECRET_FIELDS, _scope_for_section, get_section, invalidate_cache, plain_section
 from settings.models import RuntimeConfig, SettingChange
-from suspicious.secrets import _fernet, set_secret
+from suspicious._config_common import settings_get
+from suspicious.secrets import _fernet, _prefer_settings, set_secret
 
 BUCKET_KEYS = storage_status.BUCKET_KEYS
 _BUCKET_NAME = re.compile(r"[a-z0-9][a-z0-9._-]{1,61}[a-z0-9]")
@@ -30,8 +31,8 @@ FIELDS = {
 SECRETS = {"s3": "secret_key", "gcs": "service_account_json"}
 FLAGS = ("secure", "public_secure")
 CHOICES = {"s3": ("keys", "platform"), "gcs": ("adc", "service_account")}
-MOVED = ("Existing mails, attachments, reports and avatars stay where they are now and will not be found "
-         "unless you copy them there yourself.")
+MOVED = ("Existing mails, attachments, reports and avatars, and reports not yet analyzed, stay where they are "
+         "now and will not be found unless you copy them there yourself.")
 
 
 class NeedsConfirmation(Exception):
@@ -134,8 +135,9 @@ def _check_s3(values: dict, typed: str, changed: dict) -> str:
         raise ValueError("Access key: needed.")
     if typed:
         return typed
-    if {"endpoint", "public_endpoint"} & set(changed):
-        raise ValueError("Enter the secret key again: a saved one is never sent to a new address.")
+    # credentials too: the address may have been changed while no key was in use
+    if {"endpoint", "public_endpoint", "credentials"} & set(changed):
+        raise ValueError("Enter the secret key again: a saved one is never used for a new address or sign-in.")
     stored = get_section("storage.s3").get("secret_key") or ""
     if not stored:
         raise ValueError("Enter the secret key.")
@@ -162,7 +164,17 @@ def _try(provider: str, cfg: dict, buckets: dict) -> None:
         raise ValueError(str(exc)) from None
     except Exception as exc:  # noqa: BLE001  # the class only: the message could repeat a key
         raise ValueError(f"The storage client could not be set up ({type(exc).__name__}).") from None
-    rows = storage_status.run(store, storage_status.bucket_rows(buckets), buckets["feeder_bucket"])
+    feeder = buckets["feeder_bucket"]
+    listed = storage_status.bucket_rows(buckets)
+    rows = storage_status.run(store, listed, feeder)
+    if not any(row["result"] in ("ok", "failed") for row in rows):
+        # nothing was written, read or signed: a wrong address can answer "no such bucket" to everything
+        try:
+            store.ensure_bucket(feeder)
+        except Exception as exc:  # noqa: BLE001
+            rows[0] = {**rows[0], "result": "failed", "detail": "the bucket is missing and could not be created"}
+            raise TestFailed(rows) from exc
+        rows = storage_status.run(store, listed, feeder)
     if any(row["result"] in ("failed", "skipped") for row in rows):
         raise TestFailed(rows)
 
@@ -194,6 +206,14 @@ def save(sent: dict, user) -> None:
     changed = _changes(provider, sent_kind, now[provider])
     typed = _secret(provider, sent_kind)
     values = {**now[provider], **changed}
+    if values["credentials"] != ("keys" if provider == "s3" else "service_account"):
+        typed = ""  # not used by this sign-in mode, so not tried and not kept
+    if typed and _prefer_settings() and settings_get(f"storage.{provider}.{SECRETS[provider]}", ""):
+        raise ValueError("SECRETS_PREFER_SETTINGS is set, so the key in settings.json wins over one typed here. "
+                         "Change it there, or unset that variable.")
+    if provider == "s3" and values["credentials"] == "platform" and not values["public_endpoint"] \
+            and values["public_secure"] != values["secure"]:
+        changed["public_secure"] = values["public_secure"] = values["secure"]  # the page hides this switch
 
     names = sent.get("buckets") or {}
     if not isinstance(names, dict) or set(names) - set(BUCKET_KEYS):
@@ -205,6 +225,10 @@ def save(sent: dict, user) -> None:
         if not isinstance(name, str) or not _BUCKET_NAME.fullmatch(name):
             raise ValueError(f"Bucket name {key}: 3 to 63 lowercase letters, digits, dots, dashes or underscores.")
     buckets = {**now["buckets"], **renamed}
+    rows = storage_status.bucket_rows(buckets)  # with the report bucket, which the page does not set
+    for key, name in renamed.items():
+        if [other for _, other in rows].count(name) > 1:  # the preview cleanup deletes every old object of its bucket
+            raise ValueError(f"Bucket name {key}: two purposes cannot use the same bucket.")
 
     secret = _check_s3(values, typed, changed) if provider == "s3" else _check_gcs(values, typed)
     places = {"s3": ("endpoint",), "gcs": ("universe_domain", "project")}[provider]
@@ -225,7 +249,8 @@ def save(sent: dict, user) -> None:
         for name in ("storage.s3", "storage.gcs"):
             if after[name] != before[name]:
                 _write(name, after[name], before[name])
-        _write("storage.provider", provider)
+        if provider != now["provider"]:  # else settings.json and STORAGE_PROVIDER keep deciding
+            _write("storage.provider", provider)
         SettingChange.objects.create(
             key="storage", user=user,
             old_value={"provider": now["provider"], **{k: now[provider][k] for k in changed},

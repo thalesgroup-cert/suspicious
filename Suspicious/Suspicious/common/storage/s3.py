@@ -135,7 +135,7 @@ class S3Store(ObjectStore):
         else:
             raise StorageConfigError(f"storage.s3.credentials must be keys or platform, got {mode!r}")
         return cls(endpoint=endpoint, access_key=access_key, secret_key=secret_key, platform=mode == "platform",
-                   secure=secure, region=cfg.get("region", _DEFAULT_REGION))
+                   secure=secure, region=cfg.get("region") or _DEFAULT_REGION)
 
     def put(self, bucket, key, data, *, length=None, content_type=None, metadata=None, tags=None):
         extra = {}

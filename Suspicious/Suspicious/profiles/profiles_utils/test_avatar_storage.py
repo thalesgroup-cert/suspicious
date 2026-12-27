@@ -97,7 +97,7 @@ class StoreAvatarTest(SimpleTestCase):
     def test_store_avatar_uses_configured_bucket_name(self):
         store = FakeObjectStore()
         with mock.patch(_GET, return_value=store), mock.patch(
-            "profiles.profiles_utils.avatar_storage.get_section",
+            "profiles.profiles_utils.avatar_storage.plain_section",
             return_value={"avatars_bucket": "custom-bucket"},
         ):
             key = store_avatar(42, b"jpegbytes")

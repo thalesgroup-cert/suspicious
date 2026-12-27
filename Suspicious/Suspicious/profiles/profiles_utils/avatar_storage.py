@@ -16,7 +16,7 @@ from django.core import signing
 from PIL import Image, UnidentifiedImageError
 
 from common.storage import get_store
-from settings.config import get_section
+from settings.config import plain_section
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +34,7 @@ class InvalidAvatarImage(Exception):
 
 def _avatar_bucket_name() -> str:
     try:
-        return (get_section("storage.s3") or {}).get("avatars_bucket") or DEFAULT_AVATAR_BUCKET
+        return plain_section("storage.s3").get("avatars_bucket") or DEFAULT_AVATAR_BUCKET
     except Exception as exc:
         logger.warning(f"Failed to read avatars_bucket from config: {exc}. Using default: {DEFAULT_AVATAR_BUCKET}")
         return DEFAULT_AVATAR_BUCKET

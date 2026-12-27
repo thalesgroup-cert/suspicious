@@ -90,6 +90,10 @@ class S3SignInTests(SimpleTestCase):
         self.assertEqual(caught.exception.code, "access_denied")
         session.return_value.client.assert_not_called()
 
+    def test_an_empty_region_means_the_default(self):
+        with patch("common.storage.s3.boto3.client"):
+            self.assertEqual(S3Store.from_config({**self.CFG, "region": ""})._region, "us-east-1")
+
     def test_an_unknown_mode_is_refused(self):
         with self.assertRaisesMessage(StorageConfigError, "credentials"):
             self.built({**self.CFG, "credentials": "iam"})

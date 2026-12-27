@@ -55,7 +55,7 @@ class StoreTests(SimpleTestCase):
         patcher = mock.patch("common.branding.get_store", return_value=self.store)
         patcher.start()
         self.addCleanup(patcher.stop)
-        section = mock.patch("common.branding.get_section", return_value={"media_bucket": "media"})
+        section = mock.patch("settings.config.plain_section", return_value={"media_bucket": "media"})
         section.start()
         self.addCleanup(section.stop)
 

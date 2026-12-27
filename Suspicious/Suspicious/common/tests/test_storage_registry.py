@@ -8,7 +8,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase
 
 from common.storage import (
-    StorageConfigError, configured_provider_name, get_presign_store, get_store, reset_store_cache,
+    StorageConfigError, StoreError, configured_provider_name, get_presign_store, get_store, reset_store_cache,
 )
 from common.storage.checks import check_storage_provider
 
@@ -214,7 +214,15 @@ class SavedStampTests(SimpleTestCase):
         reset_store_cache()
         self.addCleanup(reset_store_cache)
         self.stamp = None
-        for target, side_effect in (("settings.config.get_config",
+        self.database_down = False
+
+        def stored():
+            if self.database_down:
+                raise OSError("database down")
+            return self.stamp
+
+        for target, side_effect in (("common.storage.registry._stored_stamp", stored),
+                                    ("settings.config.get_config",
                                      lambda key, default=None: self.stamp if key == "storage.saved" else default),
                                     ("settings.config.get_section", lambda name: dict(S3))):
             patcher = patch(target, side_effect=side_effect)
@@ -236,6 +244,31 @@ class SavedStampTests(SimpleTestCase):
         self.assertIs(get_store(), first)
         with patch("settings.config.get_config", side_effect=OSError("down")):
             self.assertIs(get_store(), first)
+
+    def test_with_the_database_down_a_saved_setup_is_never_built_from_the_file(self):
+        first = get_store()
+        self.stamp, self.database_down = "one", True
+        self.assertIs(get_store(), first)  # the one already built stays
+        reset_store_cache()
+        with self.assertRaises(StoreError) as caught:
+            get_store()  # nothing built yet: fail rather than use settings.json
+        self.assertEqual(caught.exception.code, "unavailable")
+        self.database_down = False
+        self.assertIsNotNone(get_store())
+
+    def test_the_sections_are_read_again_before_a_rebuild(self):
+        self.stamp = "one"
+        with patch("settings.config.invalidate_cache") as invalidate:
+            get_store()
+        self.assertEqual({call.args[0] for call in invalidate.call_args_list},
+                         {"storage.provider", "storage.s3", "storage.gcs"})
+
+    def test_a_build_that_fails_keeps_the_old_client_and_is_tried_again(self):
+        first = get_store()
+        self.stamp = "one"
+        with patch("settings.config.get_section", side_effect=RuntimeError("vault")):
+            self.assertIs(get_store(), first)
+        self.assertIsNot(get_store(), first)
 
     def test_build_makes_a_client_of_given_values_and_keeps_none(self):
         from common.storage.registry import build

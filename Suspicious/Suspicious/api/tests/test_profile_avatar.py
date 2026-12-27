@@ -327,6 +327,12 @@ class AvatarFileTest(APITestCase):
         self.assertEqual(response["Content-Type"], "image/jpeg")
         self.assertEqual(response["X-Content-Type-Options"], "nosniff")
 
+    def test_a_store_that_cannot_be_built_is_not_a_server_error(self):
+        from profiles.profiles_utils.avatar_storage import avatar_url
+
+        with mock.patch("api.views.profile.get_store", side_effect=RuntimeError("vault")):
+            self.assertEqual(self.fetch(avatar_url("avatars/1/abc.jpg")).status_code, 503)
+
     def test_nothing_is_streamed_for_a_forged_expired_or_missing_one(self):
         from django.core import signing
 

@@ -27,7 +27,7 @@ from typing import Any
 
 from common.storage import StoreError, get_store
 from connectors.base import HealthStatus, valid_url
-from settings.config import get_section
+from settings.config import plain_section
 
 logger = logging.getLogger("connectors.contrib.markdown_report")
 
@@ -111,7 +111,7 @@ def reports_bucket_name(config: Mapping[str, Any] | None = None) -> str:
     if explicit:
         return validate_bucket_name(explicit)
     try:
-        from_s3 = (get_section("storage.s3") or {}).get("reports_bucket")
+        from_s3 = plain_section("storage.s3").get("reports_bucket")
         if from_s3 and str(from_s3).strip():
             return validate_bucket_name(str(from_s3))
     except (Exception, AssertionError):

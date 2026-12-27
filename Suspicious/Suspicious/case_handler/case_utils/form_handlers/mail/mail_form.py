@@ -31,8 +31,8 @@ DEFAULT_WEB_BUCKET = "mail-submissions"
 
 def web_submission_bucket() -> str:
     """Shared bucket for web uploads (``storage.s3.web_bucket``)."""
-    from settings.config import get_section
-    return ((get_section("storage.s3") or {}).get("web_bucket") or DEFAULT_WEB_BUCKET).strip()
+    from settings.config import plain_section
+    return (plain_section("storage.s3").get("web_bucket") or DEFAULT_WEB_BUCKET).strip()
 
 
 def bucket_name_for(user_prefix: str, mail_id: str) -> str:

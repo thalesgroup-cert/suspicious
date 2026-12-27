@@ -6,8 +6,7 @@ Paste the prompt below into the Claude browser extension, signed in to the dev U
 
 Check the Storage settings page at http://localhost:9021/settings/storage. Change only what steps 7 to 9 say.
 
-1. The page shows the provider, "Sign-in" ("Stored access keys" on the dev stack), the endpoint and a table of nine buckets with their purpose (ten while the Markdown report connector is on). No access key, secret or
-   password appears anywhere on the page or in the responses of `/api/settings/storage/`.
+1. The page shows the provider, "Sign-in" ("Stored access keys" on the dev stack), the endpoint and a table of nine buckets with their purpose (ten while the Markdown report connector is on). No secret or password (the access key ID does show, in the superuser form) appears anywhere on the page or in the responses of `/api/settings/storage/`.
 2. Press **Test**. The button reads "Testing…" and cannot be pressed again, then a line "Test finished: ..." appears and every row has a result: "OK",
    "Not created yet", or "Failed: ..." with a short reason.
 3. Press **Test** again: the results are the same.

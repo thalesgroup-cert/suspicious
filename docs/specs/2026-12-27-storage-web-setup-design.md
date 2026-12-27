@@ -41,7 +41,8 @@ The current table and Test button stay, visible to whoever sees them today. Supe
 - Bucket names, one per purpose. A name fixed by an environment variable is shown locked.
 
 A secret is never sent back to the browser; the field says that one is saved. Changing the S3 endpoint or
-signed-link address requires typing the secret again, so a saved secret is never sent to a new server.
+signed-link address, or returning to stored keys, requires typing the secret again, so a saved secret is never
+used with a new server.
 
 **Save** runs the storage test on the typed values first and saves only if no bucket fails. "Not created
 yet" passes.

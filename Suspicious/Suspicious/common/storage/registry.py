@@ -1,11 +1,13 @@
+import logging
 import os
 import threading
 from typing import Callable
 
-from .base import ObjectStore
+from .base import ObjectStore, StoreError
 from .s3 import S3Store
 
 DEFAULT_PROVIDER = "s3"
+logger = logging.getLogger(__name__)
 
 Factory = Callable[[dict, bool], ObjectStore]
 
@@ -62,31 +64,46 @@ def _build(presign: bool) -> ObjectStore:
     return build(name, get_section(f"storage.{name}"), presign)
 
 
-def _rebuild_if_saved() -> None:
-    """A save on the Settings page writes a new stamp. None, or a stamp that cannot be read, changes nothing:
-    a database or cache that is down must not move storage."""
-    global _built_with
-    from settings.config import get_config
+def _stored_stamp():
+    """The stamp as the database has it now, past every cache; raises when the database cannot be asked."""
+    from settings.models import RuntimeConfig
 
-    try:
-        stamp = get_config("storage.saved", None)
-    except Exception:  # noqa: BLE001
-        return
-    if stamp and stamp != _built_with:
-        with _lock:
-            _stores.clear()
-            _built_with = stamp
+    return RuntimeConfig.objects.filter(key="storage.saved").values_list("value", flat=True).first()
 
 
 def _get(presign: bool) -> ObjectStore:
-    _rebuild_if_saved()
+    """The cached client, rebuilt after a save on the Settings page. A database or cache that is down
+    never moves storage: without a fresh answer the old client stays, and a process that has none but
+    knows of a save fails rather than build from settings.json."""
+    global _built_with, _stores
+    from settings.config import get_config, invalidate_cache
+
+    try:
+        stamp = get_config("storage.saved", None)
+    except Exception:  # noqa: BLE001  # no stamp to read: nothing changes
+        stamp = None
     store = _stores.get(presign)
-    if store is None:
-        with _lock:
-            store = _stores.get(presign)
-            if store is None:
-                store = _stores[presign] = _build(presign)
-    return store
+    if store is not None and (not stamp or stamp == _built_with):
+        return store
+    with _lock:
+        if stamp and stamp != _built_with:
+            try:
+                fresh = _stored_stamp()
+                for key in ("storage.provider", "storage.s3", "storage.gcs"):
+                    invalidate_cache(key)  # a slower process may have just cached the old section again
+                built = _build(presign)
+            except Exception as exc:  # noqa: BLE001
+                if presign in _stores:
+                    logger.warning("storage: saved settings could not be applied (%s); the old client stays",
+                                   type(exc).__name__)
+                    return _stores[presign]
+                if isinstance(exc, (StorageConfigError, StoreError)):
+                    raise
+                raise StoreError("unavailable", "the saved storage settings cannot be read") from None
+            _stores, _built_with = {presign: built}, fresh
+        elif presign not in _stores:
+            _stores[presign] = _build(presign)
+        return _stores[presign]
 
 
 def get_store() -> ObjectStore:

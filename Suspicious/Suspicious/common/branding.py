@@ -32,14 +32,10 @@ class StoreUnavailable(Exception):
     """The object store could not be read or written."""
 
 
-def get_section(name: str) -> dict:
-    from settings.config import get_section as _get
-
-    return _get(name)
-
-
 def media_bucket() -> str:
-    return (get_section("storage.s3") or {}).get("media_bucket") or "suspicious-media"
+    from settings.config import plain_section  # a name needs no secret, so no call to the secret store
+
+    return plain_section("storage.s3").get("media_bucket") or "suspicious-media"
 
 
 def normalize(raw: bytes) -> bytes:
