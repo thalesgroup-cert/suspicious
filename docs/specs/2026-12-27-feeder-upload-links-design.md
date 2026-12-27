@@ -1,6 +1,6 @@
 # Feeder without storage keys (object storage stage 4): design
 
-Date: 2026-12-27. Status: awaiting approval. Revises stage 4 of the
+Date: 2026-12-27. Status: approved and built on 2026-12-27. Revises stage 4 of the
 [object store design](2026-10-23-object-store-providers-design.md).
 
 ## Why

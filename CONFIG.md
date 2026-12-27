@@ -487,9 +487,8 @@ Set `storage.provider` to `gcs` to use Google Cloud Storage. The provider is
 imported only when selected. The section is backend-only (the email feeder
 never receives it).
 
-**Not usable end to end yet.** Until the feeder and bucket-configuration
-stages land, the email feeder still writes to RustFS via `storage.s3`, and the
-backend still reads `feeder_bucket` and the avatar, media and feeder bucket
+A feeder configured by the backend uploads through links the active provider
+signs. **Still to do:** the backend reads `feeder_bucket` and the avatar, media and feeder bucket
 names from `storage.s3`. Keep a `storage.s3` section when selecting `gcs`.
 
 Bucket names are global on GCS. Set explicit, unique names and never keep the
@@ -1084,7 +1083,10 @@ group and prints a Knox token. Paste it into `deployment/.env` as
 
 #### Effect on the email feeder
 
-The feeder now fetches S3 credentials, SMTP settings, and branding from
+The feeder receives no storage key: it uploads each submission through signed
+links and asks the backend to commit it, into `storage.s3.feeder_bucket`
+(default `suspicious-feeder`). It fetches the storage address, SMTP settings and
+branding from
 `GET /api/config/feeder/` at boot when `BACKEND_URL` and `FEEDER_API_TOKEN`
 are set. It writes a last-good cache (`.config-cache.json`, mode 0600) and
 falls back to it on a backend blip; with no cache and no backend it exits

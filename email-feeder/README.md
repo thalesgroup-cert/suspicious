@@ -21,10 +21,14 @@ uploaded submissions up (`tasp.cron.fetch_emails`).
 
 Upload layouts:
 
-- Prefix contract (when `s3.feeder_bucket` is set): one bucket, one prefix per
-  submission (`<submission_id>/...`), with `_status.json` written last so the
-  consumer never sees a partial submission.
-- Legacy mode (`feeder_bucket` empty): one bucket per submission.
+- Configured by the backend (`BACKEND_URL` and `FEEDER_API_TOKEN`): the feeder
+  holds no storage key. It asks the backend for one upload link per file, sends
+  the files, then asks the backend to commit; the backend checks them and writes
+  `_status.json`. Everything goes to one bucket (`storage.s3.feeder_bucket`,
+  default `suspicious-feeder`), one prefix per submission.
+- Own `config.json`, with `s3.feeder_bucket`: the same layout, written by the
+  feeder with its own keys, `_status.json` last.
+- Own `config.json`, `feeder_bucket` empty: one bucket per submission.
 
 ## Configuration
 
@@ -89,10 +93,8 @@ Mapping from the backend `settings.json` (see `CONFIG.md` at the repository root
 | `mail.socials` | `email.socials` |
 | `s3.media_bucket` | `storage.s3.media_bucket` |
 
-In API mode the whole `s3` block is replaced by the API values, including
-`storage.s3.feeder_bucket`: set it in `settings.json` to use the prefix
-contract, leave it empty for legacy bucket-per-submission mode. A local
-`s3.feeder_bucket` is ignored.
+In API mode the whole `s3` block is replaced by the API values, which carry no
+keys; a local `s3` block is ignored.
 
 Without `BACKEND_URL`/`FEEDER_API_TOKEN` (standalone or development), put the
 `s3` and `mail` blocks in `config.json` yourself:
