@@ -59,7 +59,7 @@ def test_links_then_uploads_then_commit(submission):
     store.store(submission, SID, "rita@corp.example", "note")
     assert [c[0] for c in calls] == ["POST", "PUT", "PUT", "PUT", "POST"]
     base = f"http://suspicious:9020/api/feeder/submissions/{SID}/"
-    assert calls[0][1:3] == (base + "upload-links/", {"files": FILES})
+    assert calls[0][1:3] == (base + "upload-links/", {"files": FILES, "bytes": 12})
     assert calls[-1][1:3] == (base + "commit/", {"files": FILES, "reported_by": "rita@corp.example",
                                                  "reporter_note": "note"})
     assert [c[3] for c in calls[1:4]] == [b"", b"inner", b"wrapper"]  # an empty file is sent with no chunking
@@ -151,3 +151,25 @@ def test_a_failed_upload_names_no_link(submission):
     with pytest.raises(requests.HTTPError) as error:
         store.store(submission, SID, "r", "")
     assert "sig" not in str(error.value) and "rustfs" not in str(error.value)
+
+
+def test_the_backend_is_checked_against_the_configured_ca(monkeypatch, submission):
+    monkeypatch.setenv("REQUESTS_CA_BUNDLE", "/ca/internal.pem")
+    monkeypatch.delenv("SSL_CERT_FILE", raising=False)
+    store = bs.BackendStorage("https://suspicious", "tok")
+    seen = []
+
+    def request(method, url, **kw):
+        seen.append((method, kw["verify"]))
+        return links(FILES) if "upload-links" in url else response()
+
+    store.session.request = request
+    store.store(submission, SID, "r", "")
+    assert [v for m, v in seen if m == "POST"] == ["/ca/internal.pem"] * 2
+    assert [v for m, v in seen if m == "PUT"] == [True] * 3  # the store may have a public certificate
+
+
+def test_the_links_request_says_how_much_is_coming(submission):
+    store, calls = service({"upload-links": links(FILES)})
+    store.store(submission, SID, "r", "")
+    assert calls[0][2] == {"files": FILES, "bytes": 12}

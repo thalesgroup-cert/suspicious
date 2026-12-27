@@ -35,13 +35,15 @@ class BackendStorage:
         self._auth = {"Authorization": f"Token {token}"}
         self.session = requests.Session()
         self.session.trust_env = False  # no proxy from the environment between the feeder and the store
-        self._verify = os.environ.get("SSL_CERT_FILE") or True
+        self._verify = os.environ.get("SSL_CERT_FILE") or True  # the store's certificate
+        # the backend is checked as the submit calls check it, which also read REQUESTS_CA_BUNDLE
+        self._backend_verify = os.environ.get("REQUESTS_CA_BUNDLE") or self._verify
 
     def connect(self) -> None:
         """Nothing to open: every call is a request."""
 
     def _backend(self, method: str, path: str, **kwargs):
-        response = self.session.request(method, self._base + path, headers=self._auth, verify=self._verify,
+        response = self.session.request(method, self._base + path, headers=self._auth, verify=self._backend_verify,
                                         timeout=_BACKEND_TIMEOUT, allow_redirects=False, **kwargs)
         if response.status_code == 400:
             try:
@@ -70,7 +72,8 @@ class BackendStorage:
         files.pop(sc.STATUS_OBJECT_NAME, None)
         names = sorted(files)
         path = f"submissions/{submission_id}/"
-        links = self._backend("POST", path + "upload-links/", json={"files": names})["links"]
+        links = self._backend("POST", path + "upload-links/", json={
+            "files": names, "bytes": sum(files[name].stat().st_size for name in names)})["links"]
         for name in names:
             self._put(links[name], files[name])
         self._backend("POST", path + "commit/", json={

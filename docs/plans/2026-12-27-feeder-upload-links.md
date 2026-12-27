@@ -10,7 +10,7 @@ sees it.
 ## Global Constraints
 
 - Three endpoints, `feeder` group only, not throttled. Links signed with `get_store()` (the internal endpoint), 15 minutes.
-- Limits: 2000 files; total at commit 4 x `feeder.max_total_mb` MiB.
+- Limits (raised after the branch review): 10000 files; total 40 x `feeder.max_total_mb` MiB, never under 1 GiB.
 - A feeder with its own `config.json` keeps working unchanged.
 - Nothing is pushed or merged.
 

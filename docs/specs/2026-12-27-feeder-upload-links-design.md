@@ -33,9 +33,11 @@ prefix (`<id>/`). Links are signed for `storage.s3.endpoint`, the address the fe
 
 **What the backend refuses.** An id that is not a single path segment; a file name that the scanner's own check on
 object names would not accept (`..`, absolute names, control characters) or that is `_status.json`. Attachment names
-come from senders, so no narrower list of characters. Also more than 2000 files; a submission that is already committed (both endpoints);
-at commit, a missing file or a total size over four times `feeder.max_total_mb`. The backend builds the lists of
+come from senders, so no narrower list of characters. Also a submission id without `-submission`; more than 10000 files; a submission that is already committed (both endpoints);
+a total size over 40 times `feeder.max_total_mb`, never under 1 GiB (the feeder states the size when it asks for links, and the commit measures it again and deletes a submission that is over); at commit, a missing file, or not exactly one report file at the top of the submission. The backend builds the lists of
 mails and attachments in `_status.json` from what it finds in the store, with the rules the feeder uses today.
+It also writes `files`, each name with its size and ETag. Upload links stay valid after the commit, so the scanner
+takes only the files in that list, unchanged. A submission with no mail folder stays `todo` and is logged.
 
 **When something fails.** If a link, an upload or the commit fails, the mail stays unread and is tried again, as
 today. A refusal for size or file count is final: the reporter gets the same reply as for an over-limit mail, so it

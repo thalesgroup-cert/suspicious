@@ -34,6 +34,10 @@ class ServiceConfigView(APIView):
         if scope == "shared" or scope not in _allowed_scopes(request.user):
             return Response({"detail": "scope not permitted"}, status=status.HTTP_403_FORBIDDEN)
         config = get_scope_config(scope)
+        if scope == "feeder":  # it uploads through signed links: no storage key leaves the backend for it
+            s3 = config.get("storage", {}).get("s3", {})
+            s3.pop("access_key", None)
+            s3.pop("secret_key", None)
         # Mailbox passwords go to the feeder's account only, not to a superuser reading the scope.
         if scope == "feeder" and request.user.groups.filter(name="feeder").exists():
             try:

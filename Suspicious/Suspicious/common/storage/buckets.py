@@ -24,6 +24,14 @@ def get_section(name: str) -> dict:
     return _get(name)
 
 
+def feeder_bucket() -> str:
+    """The one shared bucket of the feeder's submissions."""
+    # no secret is read and no error swallowed: a store that is down must not move the submissions elsewhere
+    from settings.config import plain_section
+
+    return str(plain_section("storage.s3").get("feeder_bucket") or "suspicious-feeder")
+
+
 def bucket_name(kind: str, *, runtime: bool = True) -> str:
     """The bucket for ``kind``. ``runtime=False`` reads settings.json only (system checks run without
     a database); the default also sees the runtime config, like the avatars bucket."""

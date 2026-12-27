@@ -13,6 +13,8 @@ from mail_feeder.models import MailArchive
 from api.audit import log_cert_download
 from api.storage import StorageClient, StorageUnavailable
 from common.storage import StoreError
+from common.storage.layout import resolve_submission_location
+from mail_feeder.submission_contract import STATUS_OBJECT_NAME
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +76,8 @@ class DownloadCaseArchiveView(APIView):
 
         try:
             try:
-                objects = list(storage.client.list(archive.bucket_name, recursive=True))
+                bucket, prefix = resolve_submission_location(storage.client, archive.bucket_name)
+                objects = list(storage.client.list(bucket, prefix, True))
             except StoreError as exc:
                 logger.warning(
                     "Failed to list objects for case archive: case_id=%s bucket=%s error=%s",
@@ -89,12 +92,12 @@ class DownloadCaseArchiveView(APIView):
             with zipfile.ZipFile(temp_file, mode="w", compression=zipfile.ZIP_DEFLATED) as zip_file:
                 for obj in objects:
                     object_name = getattr(obj, "name", None)
-                    if not object_name:
+                    if not object_name or object_name == prefix + STATUS_OBJECT_NAME:
                         continue
 
                     try:
-                        with storage.client.open(archive.bucket_name, object_name) as stream:
-                            zip_file.writestr(object_name, stream.read())
+                        with storage.client.open(bucket, object_name) as stream:
+                            zip_file.writestr(object_name[len(prefix):], stream.read())
                         written_entries += 1
                     except StoreError as exc:
                         if exc.code != "not_found":

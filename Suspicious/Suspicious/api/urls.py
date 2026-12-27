@@ -31,6 +31,7 @@ from api.views.dashboard import (
 from api.views.downloads import DownloadCaseArchiveView
 from api.views.home import HomeSummaryView
 from api.views.feeder_health import FeederHealthView
+from api.views.feeder_upload import CommitView, FeederStorageView, UploadLinksView
 from api.views.health import HealthView
 from api.views.mail_preview import MailPreviewView
 from api.views.investigations import (
@@ -201,6 +202,9 @@ urlpatterns = [
     path("settings/branding/<str:slot>/", BrandingImageView.as_view(), name="settings-branding-image"),
     path("settings/email-feeder/", EmailFeederSettingsView.as_view(), name="settings-email-feeder"),
     path("feeder/health/", FeederHealthView.as_view(), name="feeder-health"),
+    path("feeder/storage/", FeederStorageView.as_view(), name="feeder-storage"),
+    path("feeder/submissions/<str:submission_id>/upload-links/", UploadLinksView.as_view(), name="feeder-upload-links"),
+    path("feeder/submissions/<str:submission_id>/commit/", CommitView.as_view(), name="feeder-commit"),
     path("operations/analyzers/", OperationsAnalyzersView.as_view(), name="operations-analyzers"),
     path("health/", HealthView.as_view(), name="suspicious-health"),
     path("settings/analyzers/", AnalyzerSettingsListView.as_view(), name="settings-analyzers"),

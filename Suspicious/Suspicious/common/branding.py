@@ -38,7 +38,7 @@ def get_section(name: str) -> dict:
     return _get(name)
 
 
-def _bucket() -> str:
+def media_bucket() -> str:
     return (get_section("storage.s3") or {}).get("media_bucket") or "suspicious-media"
 
 
@@ -68,7 +68,7 @@ def read_image(slot: str) -> bytes | None:
     if cached is not None:
         return cached or None
     try:
-        with get_store().open(_bucket(), key) as stream:
+        with get_store().open(media_bucket(), key) as stream:
             data = stream.read()
     except StoreError as exc:
         if exc.code != "not_found":
@@ -106,7 +106,7 @@ def save_image(slot: str, raw: bytes) -> str:
     """Store ``raw`` as the slot's image. Returns a short digest of what was stored."""
     key, data = SLOTS[slot], normalize(raw)
     try:
-        store, bucket = get_store(), _bucket()
+        store, bucket = get_store(), media_bucket()
         store.ensure_bucket(bucket)
         store.put(bucket, key, io.BytesIO(data), length=len(data), content_type="image/png")
     except Exception as exc:  # noqa: BLE001
@@ -118,7 +118,7 @@ def save_image(slot: str, raw: bytes) -> str:
 def delete_image(slot: str) -> None:
     key = SLOTS[slot]
     try:
-        get_store().delete(_bucket(), key)
+        get_store().delete(media_bucket(), key)
     except StoreError as exc:
         if exc.code != "not_found":
             raise StoreUnavailable(exc.code) from exc
