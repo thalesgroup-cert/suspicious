@@ -102,11 +102,14 @@ def get_config(key: str, default: Any = None) -> Any:
 # secrets saved under a new name since: the shipped Vault policy lets the backend write under integrations. only
 MOVED_SECRETS = {"email.smtp.password": "integrations.smtp.password",
                  "authentication.ldap.bind_password": "integrations.ldap.bind_password",
-                 "authentication.oidc.client_secret": "integrations.oidc.client_secret"}
+                 "authentication.oidc.client_secret": "integrations.oidc.client_secret",
+                 "storage.s3.secret_key": "integrations.storage.s3_secret_key",
+                 "storage.gcs.service_account_json": "integrations.storage.gcs_service_account_json"}
 # section -> (field holding the server a page-typed secret was typed for, field holding the server in use)
 SECRET_SERVER = {"email.smtp": ("password_server", "server"),
                  "authentication.ldap": ("password_server", "server_uri"),
-                 "authentication.oidc": ("secret_server", "server_url")}
+                 "authentication.oidc": ("secret_server", "server_url"),
+                 "storage.s3": ("secret_server", "endpoint")}
 EMAIL_SUBSECTIONS = ("smtp", "content", "links", "socials", "templates")
 
 
@@ -122,6 +125,9 @@ def _moved_secret(name: str, field: str, moved: str, section: dict) -> str:
     """A secret that has a new place. One typed on the page is for the server it was typed for: after a deploy
     changes the server it is not used, and while the page's server is in use no other secret stands in for it."""
     key = f"{name}.{field}"
+    if name not in SECRET_SERVER:  # not sent to an address the page can change: the new path, then the old
+        return (settings_get(key, "") if _prefer_settings() else "") or get_secret(moved, fresh=True) \
+            or get_secret(key, fresh=True) or settings_get(key, "")
     bound_field, server_field = SECRET_SERVER[name]
     bound = section.pop(bound_field, None)
     if name == "authentication.ldap" and not section.get("bind_dn"):

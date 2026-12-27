@@ -205,3 +205,59 @@ class GcsDefaultBucketWarningTests(SimpleTestCase):
 
     def test_s3_does_not_warn(self):
         self.assertEqual(self._check("s3"), [])
+
+
+class SavedStampTests(SimpleTestCase):
+    """A save on the Settings page writes ``storage.saved``: every process then rebuilds its client."""
+
+    def setUp(self):
+        reset_store_cache()
+        self.addCleanup(reset_store_cache)
+        self.stamp = None
+        for target, side_effect in (("settings.config.get_config",
+                                     lambda key, default=None: self.stamp if key == "storage.saved" else default),
+                                    ("settings.config.get_section", lambda name: dict(S3))):
+            patcher = patch(target, side_effect=side_effect)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_a_new_stamp_rebuilds_the_clients_once(self):
+        first, links = get_store(), get_presign_store()
+        self.stamp = "one"
+        second = get_store()
+        self.assertIsNot(second, first)
+        self.assertIsNot(get_presign_store(), links)
+        self.assertIs(get_store(), second)
+
+    def test_a_stamp_that_cannot_be_read_keeps_the_client(self):
+        self.stamp = "one"
+        first = get_store()
+        self.stamp = None
+        self.assertIs(get_store(), first)
+        with patch("settings.config.get_config", side_effect=OSError("down")):
+            self.assertIs(get_store(), first)
+
+    def test_build_makes_a_client_of_given_values_and_keeps_none(self):
+        from common.storage.registry import build
+
+        store = build("s3", {**S3, "endpoint": "other:9000"}, False)
+        self.assertEqual(store._client.meta.endpoint_url, "http://other:9000")
+        self.assertIsNot(get_store(), store)
+        with self.assertRaisesMessage(StorageConfigError, "storage.s3.access_key is not set"):
+            build("s3", {"endpoint": "x:1"}, False)
+
+
+class MediaBucketTests(SimpleTestCase):
+    def test_the_media_storage_follows_a_saved_bucket_and_client(self):
+        from common.storage.fake import FakeObjectStore
+        from suspicious.storage_backends import MinioMediaStorage
+
+        first, second = FakeObjectStore(), FakeObjectStore()
+        storage = MinioMediaStorage()
+        with patch("suspicious.storage_backends.get_store", return_value=first), \
+                patch("common.branding.media_bucket", return_value="one"):
+            storage.client
+        with patch("suspicious.storage_backends.get_store", return_value=second), \
+                patch("common.branding.media_bucket", return_value="two"):
+            self.assertIs(storage.client, second)
+        self.assertEqual((first.list_buckets(), second.list_buckets()), (["one"], ["two"]))
