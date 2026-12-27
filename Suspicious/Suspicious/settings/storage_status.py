@@ -40,16 +40,20 @@ class Failed(Exception):
         self.silent = silent  # the store did not answer: ask it nothing more
 
 
-def _buckets() -> list[tuple[str, str]]:
-    rows = [("Feeder submissions", feeder_bucket()),
-            ("Web submissions", web_submission_bucket()),
-            ("Mail images", branding.media_bucket()),
-            ("Avatars", _avatar_bucket_name()),
-            ("Report templates", templates_bucket_name()),
-            ("Mail previews", bucket_name("previews")),
-            ("Analyzer screenshots", bucket_name("screenshots")),
-            ("AI models", bucket_name("ai_models")),
-            ("AI datasets", bucket_name("ai_datasets"))]
+# the storage.s3 key of each bucket, in the order of bucket_rows
+BUCKET_KEYS = ("feeder_bucket", "web_bucket", "media_bucket", "avatars_bucket", "templates_bucket",
+               "previews_bucket", "screenshots_bucket", "ai_models_bucket", "ai_datasets_bucket")
+_PURPOSES = ("Feeder submissions", "Web submissions", "Mail images", "Avatars", "Report templates",
+             "Mail previews", "Analyzer screenshots", "AI models", "AI datasets")
+_READ = (feeder_bucket, web_submission_bucket, lambda: branding.media_bucket(), _avatar_bucket_name,
+         templates_bucket_name, lambda: bucket_name("previews"), lambda: bucket_name("screenshots"),
+         lambda: bucket_name("ai_models"), lambda: bucket_name("ai_datasets"))
+
+
+def bucket_rows(names: dict | None = None) -> list[tuple[str, str]]:
+    """(purpose, bucket) as used now, or of ``names`` (BUCKET_KEYS), which the page has not saved yet."""
+    rows = [(purpose, names[key] if names else read())
+            for purpose, key, read in zip(_PURPOSES, BUCKET_KEYS, _READ)]
     if get_state("markdown_report").enabled:  # off, nothing writes there
         try:
             config = registry.instantiate("markdown_report").config
@@ -70,7 +74,7 @@ def describe() -> dict:
             "secure": str(section.get("secure", False)).strip().lower() in ("true", "1", "yes"),
             "sign_in": str(section.get("credentials") or ("adc" if provider == "gcs" else "keys")).strip().lower(),
             "universe_domain": str(section.get("universe_domain") or ""),
-            "buckets": [{"purpose": purpose, "name": name} for purpose, name in _buckets()]}
+            "buckets": [{"purpose": purpose, "name": name} for purpose, name in bucket_rows()]}
 
 
 def _send(link: str, data: bytes) -> int:
@@ -125,7 +129,7 @@ def _try(store, bucket: str, *, signed: bool) -> str:
 
 
 def check() -> dict:
-    buckets = _buckets()
+    buckets = bucket_rows()
     try:
         reset_store_cache()  # test the settings of now, not those this process first used
         store = get_store()
@@ -134,7 +138,11 @@ def check() -> dict:
         logger.warning("storage test: the store could not be set up (%s)", type(exc).__name__)
         return {"error": "The storage client could not be set up. Check the storage settings and the secret store.",
                 "buckets": []}
-    feeder = buckets[0][1]
+    return {"error": "", "buckets": run(store, buckets, buckets[0][1])}
+
+
+def run(store, buckets: list[tuple[str, str]], feeder: str) -> list[dict]:
+    """The test of each bucket; the feeder's also with a signed upload."""
     rows, silent, end = [], False, time.monotonic() + DEADLINE
     # in a thread so the answer does not wait for a store client with longer time limits than a request has;
     # ponytail: an abandoned call keeps its thread until the client gives up
@@ -159,4 +167,4 @@ def check() -> dict:
             logger.warning("storage test: %s failed (%s)", name, type(exc).__name__)
             row["result"], row["detail"] = "failed", type(exc).__name__
     pool.shutdown(wait=False, cancel_futures=True)
-    return {"error": "", "buckets": rows}
+    return rows
