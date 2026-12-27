@@ -12,6 +12,7 @@ import {
   PsychologyOutlined,
   FactCheckOutlined,
   RouterOutlined,
+  StorageOutlined,
   TuneOutlined,
   VisibilityOutlined,
 } from "@mui/icons-material";
@@ -28,15 +29,16 @@ import { EditableListPanel } from "@/features/settings/components/EditableListPa
 import { SignInPanel } from "@/features/settings/components/SignInPanel";
 import { OutgoingMailPanel } from "@/features/settings/components/OutgoingMailPanel";
 import { FeederPanel } from "@/features/settings/components/FeederPanel";
+import { StoragePanel } from "@/features/settings/components/StoragePanel";
 import { ScoringTable } from "@/features/settings/components/ScoringTable";
 import { WatchRulesPanel } from "@/features/settings/components/WatchRulesPanel";
 import { ConsistencyReviewPanel } from "@/features/settings/components/ConsistencyReviewPanel";
 import type { Permission } from "@/api/permissions";
 
-export type SectionKind = "list" | "toggle" | "scoring" | "ciso_users" | "domain_pair" | "connectors" | "ai_model" | "watch_rules" | "consistency_review" | "analysis_options" | "branding" | "outgoing_mail" | "sign_in";
+export type SectionKind = "list" | "toggle" | "scoring" | "ciso_users" | "domain_pair" | "connectors" | "ai_model" | "watch_rules" | "consistency_review" | "analysis_options" | "branding" | "outgoing_mail" | "sign_in" | "storage";
 
 /** Sidebar keys: backend settings sections plus UI-only panels. */
-export type SectionKey = SettingsSection | "connectors" | "ai_model" | "watch_rules" | "consistency_review" | "analysis_options" | "branding" | "outgoing_mail" | "sign_in";
+export type SectionKey = SettingsSection | "connectors" | "ai_model" | "watch_rules" | "consistency_review" | "analysis_options" | "branding" | "outgoing_mail" | "sign_in" | "storage";
 
 type SectionGroupKey = "lists" | "access" | "ingestion" | "scoring" | "integrations";
 
@@ -109,6 +111,8 @@ export function SectionContent({ section }: { section: SectionMeta }) {
       return <OutgoingMailPanel />;
     case "sign_in":
       return <SignInPanel />;
+    case "storage":
+      return <StoragePanel />;
     case "analysis_options":
       return <AnalysisOptionsPanel />;
     case "ciso_users":
@@ -248,6 +252,15 @@ export const SECTIONS: SectionMeta[] = [
     subtitle: "Images in the mails Suspicious sends.",
     icon: <ImageOutlined />,
     kind: "branding",
+  },
+  {
+    key: "storage",
+    group: "integrations",
+    title: "Storage",
+    subtitle: "The object storage in use, and a test of its buckets.",
+    icon: <StorageOutlined />,
+    kind: "storage",
+    requiresPermission: "manage_feeder",
   },
   {
     key: "consistency_review",

@@ -1,0 +1,86 @@
+import { Alert, Button, CircularProgress, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@mui/material";
+import { useMutation, useQuery } from "@tanstack/react-query";
+
+import { fetchStorage, testStorage, type StorageResult } from "@/features/settings/api";
+import { InnerCard } from "@/features/settings/components/cards";
+
+const LABELS: Record<StorageResult["result"], string> = {
+  ok: "OK", missing: "Not created yet", failed: "Failed", skipped: "Not tested",
+};
+const COLORS: Record<StorageResult["result"], string> = {
+  ok: "success.main", missing: "text.secondary", failed: "error.main", skipped: "text.secondary",
+};
+
+export function StoragePanel() {
+  const shown = useQuery({ queryKey: ["settings", "storage"], queryFn: fetchStorage });
+  const test = useMutation({ mutationFn: testStorage });
+
+  if (shown.isPending) return <CircularProgress aria-label="Loading storage settings" />;
+  if (shown.isError) return <Alert severity="error">The storage settings could not be read.</Alert>;
+
+  const info = shown.data;
+  const facts: [string, string][] = [
+    ["Provider", info.provider],
+    ["Endpoint", info.endpoint],
+    ["Public address", info.public_address],
+    ["Region", info.region],
+    ["TLS to the store", info.endpoint ? (info.secure ? "Yes" : "No") : ""],
+  ];
+  const results = new Map(test.data?.buckets.map((row) => [row.name, row]));
+
+  return (
+    <Stack spacing={2}>
+      <InnerCard sx={{ p: 2 }}>
+        <Stack component="dl" spacing={0.5} sx={{ m: 0 }}>
+          {facts.filter(([, value]) => value).map(([label, value]) => (
+            <Stack key={label} direction="row" spacing={2}>
+              <Typography component="dt" variant="body2" color="text.secondary" sx={{ width: 140, flexShrink: 0 }}>{label}</Typography>
+              <Typography component="dd" variant="body2" sx={{ m: 0, overflowWrap: "anywhere" }}>{value}</Typography>
+            </Stack>
+          ))}
+        </Stack>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+          Set in settings.json or .env; this page changes nothing.
+        </Typography>
+      </InnerCard>
+
+      <Stack spacing={1} sx={{ alignItems: "flex-start" }}>
+        <Button variant="contained" onClick={() => test.mutate()} disabled={test.isPending}>
+          {test.isPending ? "Testing…" : "Test"}
+        </Button>
+        <Typography variant="body2" color="text.secondary">
+          Writes, reads and deletes a small file in each bucket. It runs from the server, so it does not check that
+          browsers can reach the public address.
+        </Typography>
+        {test.isError && <Alert severity="error">The test did not finish. Try again.</Alert>}
+        {test.data?.error && <Alert severity="error">{test.data.error}</Alert>}
+      </Stack>
+
+      <TableContainer>
+        <Table size="small" aria-label="Buckets">
+          <TableHead>
+            <TableRow>
+              <TableCell>Purpose</TableCell>
+              <TableCell>Bucket</TableCell>
+              <TableCell>Result</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody aria-live="polite">
+            {info.buckets.map((bucket) => {
+              const row = results.get(bucket.name);
+              return (
+                <TableRow key={bucket.purpose}>
+                  <TableCell>{bucket.purpose}</TableCell>
+                  <TableCell sx={{ overflowWrap: "anywhere" }}>{bucket.name}</TableCell>
+                  <TableCell sx={{ color: row && COLORS[row.result] }}>
+                    {row && (row.detail ? `${LABELS[row.result]}: ${row.detail}` : LABELS[row.result])}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </TableContainer>
+    </Stack>
+  );
+}

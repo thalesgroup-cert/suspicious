@@ -489,3 +489,18 @@ export async function saveSignIn(fields: SignInFields): Promise<SignIn> {
 export async function testSignIn(kind: "ldap" | "oidc", fields: SignInFields, username = ""): Promise<SignInTest> {
   return (await api.post<SignInTest>(`/settings/sign-in/test/${kind}/`, { ...fields, username })).data;
 }
+
+export type StorageBucket = { purpose: string; name: string };
+export type StorageInfo = {
+  provider: string; endpoint: string; public_address: string; region: string; secure: boolean; buckets: StorageBucket[];
+};
+export type StorageResult = StorageBucket & { result: "ok" | "missing" | "failed" | "skipped"; detail: string };
+export type StorageTest = { error: string; buckets: StorageResult[] };
+
+export async function fetchStorage(): Promise<StorageInfo> {
+  return (await api.get<StorageInfo>(`/settings/storage/`)).data;
+}
+
+export async function testStorage(): Promise<StorageTest> {
+  return (await api.post<StorageTest>(`/settings/storage/test/`)).data;
+}

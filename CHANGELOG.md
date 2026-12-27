@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Storage page.** Admins and superusers see the object storage in use and its buckets under Settings > Storage, and test each bucket from there. The test writes, reads and deletes a small file in every bucket that exists.
 - **Sign-in page.** LDAP directory and OIDC provider, each with a test that saves nothing. The login page offers single sign-on only when it is set up.
 - **Outgoing mail page.** Admins and superusers set the SMTP server, login and password, the sender address, the mail texts, subject lines, links and social pages under Settings > Outgoing mail, and send themselves a test mail that names the step that failed.
 - **Feeder mailboxes on the Settings page.** Add, edit, test and delete the mailboxes the feeder reads under Settings > Email feeder, and set the check interval, IMAP IDLE and attachment limits. Passwords and client keys go to the secret store and are never shown again. The feeder picks a change up within a minute, without a restart.

@@ -48,3 +48,4 @@ step | PASS/FAIL | seen | screenshot
 - [Outgoing mail](outgoing-mail.md)
 - [Sign-in settings](sign-in-settings.md)
 - [Read-only API key](read-only-api-key.md)
+- [Storage page](storage-status.md)

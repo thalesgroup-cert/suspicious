@@ -25,6 +25,11 @@ vi.mock("@/features/settings/api", () => ({
       choices: ["off", "enforce"], minimum: null, maximum: null, confirm: ["enforce"], value: "off", default: "off",
       changed: false, last_change: null },
   ]),
+  fetchStorage: vi.fn(async () => ({
+    provider: "s3", endpoint: "rustfs:9000", public_address: "", region: "", secure: false,
+    buckets: [{ purpose: "Avatars", name: "suspicious-avatars" }],
+  })),
+  testStorage: vi.fn(),
   fetchBrandingImages: vi.fn(async () => [
     { slot: "company", label: "Company logo", help: "Help.", image: "", uploaded: false, last_change: null },
   ]),
