@@ -29,7 +29,9 @@ function lastCheck(health: FeederHealth | undefined, box: Mailbox): string {
   if (!box.enabled) return "Not read.";
   const imap = health?.online ? health.checks?.imap : undefined;
   const failed = imap?.errors?.[box.name];
-  if (failed) return `Last check: ${failed}`;
+  // the feeder reports an exception's class name, never its text
+  if (failed === "MailboxConnectionError") return "Last check: could not connect to the mailbox. Test it to see why.";
+  if (failed) return "Last check: failed. See the email feeder's logs.";
   const ok = imap?.last_ok?.[box.name];
   if (!ok || !health?.checked_at) return "Last check: none yet";
   // the server's clock on both sides, so a skewed browser clock does not age the check

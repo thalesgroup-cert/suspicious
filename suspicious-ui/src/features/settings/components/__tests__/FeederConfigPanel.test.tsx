@@ -74,6 +74,18 @@ describe("Feeder configuration", () => {
     expect(within(row).getByRole("switch", { name: "Read phishing" })).toBeChecked();
   });
 
+  it.each([
+    ["MailboxConnectionError", "Last check: could not connect to the mailbox. Test it to see why."],
+    ["KeyError", "Last check: failed. See the email feeder's logs."],
+  ])("says in words why the last check failed (%s)", async (error, text) => {
+    vi.mocked(getFeederHealth).mockResolvedValue({
+      online: true, checked_at: 1000, checks: { imap: { errors: { phishing: error } } },
+    } as never);
+    open();
+    const row = await screen.findByRole("group", { name: "Mailbox phishing" });
+    await waitFor(() => expect(within(row).getByText(text)).toBeInTheDocument());
+  });
+
   it("warns that adding one replaces the mailboxes of the feeder's own file", async () => {
     vi.mocked(fetchMailboxes).mockResolvedValue([]);
     open(); // the health answer says the feeder reads one mailbox

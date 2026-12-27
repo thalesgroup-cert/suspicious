@@ -11,9 +11,8 @@ The three detection blocks are built: `base.unpack`, `connector.misp` and `base.
 - Last run results beside each step's settings.
 
 ## Detection blocks, still to check
-- `connector.misp` has never run against a live MISP.
+- `connector.misp` has run against the dev MISP only, not a production one.
 - YARA: the Helm chart needs its own rules mount. A scan could run in a process that can be stopped.
-- Browser checks not run: `unpack-block.md`, `misp-lookup-block.md`, `yara-block.md`, `yara-rules-page.md`.
 - Read each public feed's terms before pulling it into MISP (abuse.ch, OpenPhish and PhishTank restrict use or registration, according to secondary sources).
 
 ## File analysis

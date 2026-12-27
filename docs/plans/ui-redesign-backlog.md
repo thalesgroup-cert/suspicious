@@ -58,4 +58,4 @@ Open entries only, brought up to date on 2026-12-26. Everything fixed or set asi
 - Saving both sign-in cards with Vault is not atomic: a failure halfway can keep one new secret.
 - Outlook shows no logo in the challenge mail and the feeder reply.
 - A stored boolean of the wrong type can show the opposite of what runs.
-- Not yet run in a browser: the scripts for sign-in, outgoing mail, feeder mailboxes, branding and analysis options in `docs/testing/browser-checks/`.
+- Sign-in steps 8 and 9 (`docs/testing/browser-checks/sign-in-settings.md`) have not run: the dev stack has no OIDC provider.
