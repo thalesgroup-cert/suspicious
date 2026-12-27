@@ -85,7 +85,9 @@ class FakeMailbox:
 def runtime(monkeypatch):
     FakeMailbox.fail = set()
     monkeypatch.setattr(main.classes.services.mailbox_service, "Mailbox", FakeMailbox)
-    monkeypatch.setattr(main.classes.services.minio_service, "MinioService", mock.Mock())
+    monkeypatch.setenv("BACKEND_URL", "http://b")
+    monkeypatch.setenv("FEEDER_API_TOKEN", "t")
+    monkeypatch.setattr(main.classes.services.backend_storage, "BackendStorage", mock.Mock())
     return main.Runtime(config(imaps={"a": box("a.example"), "b": box("b.example")}))
 
 
@@ -144,7 +146,7 @@ def test_the_loop_waits_instead_of_exiting_when_nothing_is_configured(monkeypatc
     monkeypatch.setenv("BACKEND_URL", "http://b")
     monkeypatch.setenv("FEEDER_API_TOKEN", "t")
     monkeypatch.setattr(main, "_start_health_server", lambda: None)
-    monkeypatch.setattr(main.classes.services.minio_service, "MinioService", mock.Mock())
+    monkeypatch.setattr(main.classes.services.backend_storage, "BackendStorage", mock.Mock())
     monkeypatch.setattr(main.pathlib.Path, "mkdir", lambda *a, **k: None)
     answers = mock.Mock(side_effect=[RuntimeError("not registered yet"), config()])
     monkeypatch.setattr(main.classes.services.config_service, "load_config_from_api", answers)

@@ -25,3 +25,6 @@ class MinioConfig(pydantic.BaseModel):
     feeder_bucket: str = pydantic.Field(default="")
     """Single bucket for the portable prefix contract. Empty => legacy
     bucket-per-submission mode."""
+
+    via_backend: bool = pydantic.Field(default=False)
+    """Configured by the backend: upload through its signed links, with no storage key."""

@@ -13,6 +13,7 @@ import classes.models.configs.main_config
 import classes.models.mail
 import classes.models.mail_tags
 import classes.services.config_service
+import classes.services.backend_storage
 import classes.services.minio_service
 import classes.services.submission_sink
 import classes.services.caps
@@ -292,7 +293,11 @@ class Runtime:
         self.apply(config)
 
     def _services(self, config) -> None:
-        self.minio_service = classes.services.minio_service.MinioService(config.minio)
+        if config.minio.via_backend:
+            self.minio_service = classes.services.backend_storage.BackendStorage(
+                os.environ["BACKEND_URL"], os.environ["FEEDER_API_TOKEN"])
+        else:
+            self.minio_service = classes.services.minio_service.MinioService(config.minio)
         self.ack = classes.services.acknowledge_bad_mail_service.AcknowledgeBadMailService(
             config=config.mail,
             # Acknowledgement-mail send activity -> smtp.log + json stdout.
@@ -302,8 +307,10 @@ class Runtime:
         )
         self.minio_service.connect()
         _mark_minio_ok()
-        self.sink = choose_sink(config, self.minio_service)
-        if self.sink is not None:
+        self.sink = self.minio_service if config.minio.via_backend else choose_sink(config, self.minio_service)
+        if config.minio.via_backend:
+            logger.info("Uploading through the backend's links.")
+        elif self.sink is not None:
             logger.info("Using portable prefix contract (feeder bucket '%s').", config.minio.feeder_bucket)
         else:
             logger.info("Using legacy bucket-per-submission mode (no feeder_bucket set).")
@@ -494,6 +501,14 @@ def process_emails_from_mailboxes(
                     cleanup_directory(sd, remove_parent_if_empty=False)
                     handled_ids.extend(_ids_for(d))
                     logger.info("Uploaded and cleaned valid submission: %s", sd)
+                except classes.services.backend_storage.Refused as ref:
+                    logger.warning("Submission %s refused by the backend (%s); acking as bad.", d, ref)
+                    try:
+                        acknowledge_bad_mail_service.send_bad_mail_ack(rep_by_dir[d])
+                        cleanup_directory(sd, remove_parent_if_empty=False)
+                        handled_ids.extend(_ids_for(d))
+                    except Exception as e:
+                        logger.error("Failed handling refused submission %s: %s", d, e, exc_info=True)
                 except Exception as e:
                     logger.error("Failed uploading submission %s: %s", d, e, exc_info=True)
 

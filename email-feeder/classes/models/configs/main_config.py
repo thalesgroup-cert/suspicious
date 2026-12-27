@@ -102,6 +102,7 @@ class MainConfig(pydantic.BaseModel):
             secure=raw_minio.get("secure", False),
             media_bucket=raw_minio.get("media_bucket") or "suspicious-media",
             feeder_bucket=raw_minio.get("feeder_bucket", ""),
+            via_backend=raw_minio.get("via_backend") is True,
         )
 
         raw_mail = json_object.get("mail")

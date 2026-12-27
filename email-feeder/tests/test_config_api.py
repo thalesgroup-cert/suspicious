@@ -49,7 +49,8 @@ class FeederConfigApiTest(unittest.TestCase):
             mc = cs.load_config_from_api("http://backend:9020", "tok",
                                          self.cache)
         self.assertEqual(mc.minio.endpoint, "rustfs:9000")
-        self.assertEqual(mc.minio.secret_key, "SK")
+        # even a backend that still sent a key is not used with it: uploads go through signed links
+        self.assertEqual((mc.minio.secret_key, mc.minio.access_key, mc.minio.via_backend), ("", "", True))
         self.assertEqual(str(mc.working_path), "/app/case")
         self.assertTrue(self.cache.exists())
 

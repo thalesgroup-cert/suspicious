@@ -67,10 +67,11 @@ def _api_to_feeder_json(api: dict) -> dict:
     merged = {key: api[key] for key in ("mail-connectors", "timer-inbox-emails", "imap-idle", "caps") if key in api}
     merged["s3"] = {
         "endpoint": s3.get("endpoint", ""),
-        "access_key": s3.get("access_key", ""),
-        "secret_key": s3.get("secret_key", ""),
+        # the backend sends no storage key: uploads go through its signed links
+        "access_key": "",
+        "secret_key": "",
+        "via_backend": True,
         "secure": bool(s3.get("secure", False)),
-        # without it the feeder silently stays in legacy bucket-per-submission mode
         "feeder_bucket": s3.get("feeder_bucket", ""),
         "media_bucket": s3.get("media_bucket") or "suspicious-media",
     }
