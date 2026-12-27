@@ -1,4 +1,4 @@
-import { Alert, Button, CircularProgress, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@mui/material";
+import { Alert, Box, Button, CircularProgress, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Typography } from "@mui/material";
 import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { fetchStorage, testStorage, type StorageResult } from "@/features/settings/api";
@@ -79,7 +79,7 @@ export function StoragePanel() {
       </Stack>
 
       <TableContainer>
-        <Table size="small" aria-label="Buckets">
+        <Table size="small" aria-label="Buckets" sx={{ "& .MuiTableCell-root": { px: { xs: 1, sm: 2 } } }}>
           <TableHead>
             <TableRow>
               <TableCell>Purpose</TableCell>
@@ -93,7 +93,10 @@ export function StoragePanel() {
               return (
                 <TableRow key={bucket.purpose}>
                   <TableCell>{bucket.purpose}</TableCell>
-                  <TableCell sx={{ overflowWrap: "anywhere" }}>{bucket.name}</TableCell>
+                  <TableCell>
+                    {/* the width keeps names breaking at their hyphens; "anywhere" is for names without one */}
+                    <Box sx={{ minWidth: "12ch", overflowWrap: "anywhere" }}>{bucket.name}</Box>
+                  </TableCell>
                   <TableCell sx={{ color: row && COLORS[row.result] }}>
                     {row && (row.detail ? `${LABELS[row.result]}: ${row.detail}` : LABELS[row.result])}
                   </TableCell>
