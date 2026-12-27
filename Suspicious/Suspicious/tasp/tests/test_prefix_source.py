@@ -89,8 +89,9 @@ class PrefixDownloadTests(unittest.TestCase):
         self.src = PrefixSource(self.store, BUCKET)
 
     def test_download_returns_wrapper_path_and_writes_files(self):
-        for key in ("user-submission.eml", "260326141159-bbb/ref.eml", "_status.json"):
+        for key in ("user-submission.eml", "260326141159-bbb/ref.eml"):
             _put(self.store, f"260326141159-aaa/{key}", b"x")
+        _put_status(self.store, "260326141159-aaa", _status(sc.STATUS_PROCESSING, "260326141159-aaa"))
 
         with tempfile.TemporaryDirectory() as d:
             wrapper = self.src.download_submission("260326141159-aaa", d)
@@ -101,6 +102,6 @@ class PrefixDownloadTests(unittest.TestCase):
                 os.path.join(d, "260326141159-aaa", "_status.json")))
 
     def test_download_no_wrapper_returns_none(self):
-        _put(self.store, "260326141159-aaa/_status.json", b"{}")
+        _put_status(self.store, "260326141159-aaa", _status(sc.STATUS_PROCESSING, "260326141159-aaa"))
         with tempfile.TemporaryDirectory() as d:
             self.assertIsNone(self.src.download_submission("260326141159-aaa", d))

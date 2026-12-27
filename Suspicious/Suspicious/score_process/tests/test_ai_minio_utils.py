@@ -168,7 +168,7 @@ PREFIX_OBJECTS = {
 }
 
 
-@mock.patch("settings.config.get_section", return_value=FEEDER_CONFIG)
+@mock.patch("settings.config.plain_section", return_value=FEEDER_CONFIG)
 class FetchMailTextLayoutsTest(SimpleTestCase):
     def test_the_feeder_prefix_layout_is_found_from_the_submission_id(self, _config):
         store = feeder_store(PREFIX_OBJECTS)

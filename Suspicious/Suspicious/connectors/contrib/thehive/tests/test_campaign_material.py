@@ -67,14 +67,14 @@ class FetchMaterialTest(SimpleTestCase):
             f"Haruto_Sato-1/{MAIL}/attachments/invoice.pdf": b"%PDF-1.4",
             f"Other-2/{MAIL}/{MAIL}.headers": b"not this one",
         }})
-        with patch("settings.config.get_section", return_value={"feeder_bucket": "feeder"}):
+        with patch("settings.config.plain_section", return_value={"feeder_bucket": "feeder"}):
             m = fetch_mail_material(client, MAIL, "Haruto_Sato-1")
         self.assertEqual(m.headers, "Subject: Hi")
         self.assertEqual([a.name for a in m.attachments], ["invoice.pdf"])
 
     def test_a_submission_with_no_stored_object_gives_empty_material(self):
         client = fake_store({"feeder": {"Other-2/x/x.headers": b"x"}})
-        with patch("settings.config.get_section", return_value={"feeder_bucket": "feeder"}):
+        with patch("settings.config.plain_section", return_value={"feeder_bucket": "feeder"}):
             m = fetch_mail_material(client, MAIL, "Haruto_Sato-1")
         self.assertEqual((m.headers, m.text, m.eml, m.attachments), ("", "", b"", []))
 

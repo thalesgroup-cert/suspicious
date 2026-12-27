@@ -38,7 +38,7 @@ class FetchEmlBytesTest(TestCase):
         data = fetch_eml_bytes(_Storage(client), "case-bucket")
         self.assertEqual(data, b"msg.eml")
 
-    @patch("settings.config.get_section", return_value={"feeder_bucket": "suspicious-feeder"})
+    @patch("settings.config.plain_section", return_value={"feeder_bucket": "suspicious-feeder"})
     def test_prefix_contract_falls_back_to_feeder_bucket(self, _gs):
         client = _fake({"suspicious-feeder": [
             "sub-1/260-aaa/260-aaa.eml",

@@ -254,7 +254,7 @@ class ReadMailHeadersTest(TestCase):
     def test_a_feeder_mail_stored_under_its_submission_prefix(self):
         self.archive("Haruto_Sato-1")
         store = self.store({"feeder": {f"Haruto_Sato-1/{self.MAIL}/{self.MAIL}.headers": b"From: a@corp.test"}})
-        with patch("settings.config.get_section", return_value={"feeder_bucket": "feeder"}):
+        with patch("settings.config.plain_section", return_value={"feeder_bucket": "feeder"}):
             self.assertEqual(self.read(store), "From: a@corp.test")
 
     def test_a_web_upload_has_no_trusted_headers_and_is_never_overruled(self):
@@ -279,12 +279,12 @@ class ReadMailHeadersTest(TestCase):
 
     def test_a_feeder_mail_missing_from_the_store_is_not_read_from_its_tar(self):
         self.archive("Haruto_Sato-1", {"./ref.txt": b"body", "./ref.headers": b"From: a@corp.test"})
-        with patch("settings.config.get_section", return_value={"feeder_bucket": "feeder"}):
+        with patch("settings.config.plain_section", return_value={"feeder_bucket": "feeder"}):
             self.assertEqual(self.read(self.store({"feeder": {}})), "")
 
     def test_a_mail_with_no_stored_object_and_no_archive_has_no_headers(self):
         self.archive("Haruto_Sato-1")
-        with patch("settings.config.get_section", return_value={"feeder_bucket": "feeder"}):
+        with patch("settings.config.plain_section", return_value={"feeder_bucket": "feeder"}):
             self.assertEqual(self.read(self.store({"feeder": {}})), "")
         self.assertEqual(self.read(self.store({})), "")
 
