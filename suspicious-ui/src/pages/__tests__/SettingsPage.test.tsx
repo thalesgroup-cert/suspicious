@@ -29,7 +29,7 @@ vi.mock("@/features/settings/api", () => ({
     provider: "s3", endpoint: "rustfs:9000", public_address: "", region: "", secure: false, sign_in: "keys", universe_domain: "",
     buckets: [{ purpose: "Avatars", name: "suspicious-avatars" }],
   })),
-  testStorage: vi.fn(),
+  testStorage: vi.fn(), saveStorage: vi.fn(),
   fetchBrandingImages: vi.fn(async () => [
     { slot: "company", label: "Company logo", help: "Help.", image: "", uploaded: false, last_change: null },
   ]),

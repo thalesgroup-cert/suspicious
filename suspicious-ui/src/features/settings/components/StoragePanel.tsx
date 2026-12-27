@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 
 import { fetchStorage, testStorage, type StorageResult } from "@/features/settings/api";
 import { InnerCard } from "@/features/settings/components/cards";
+import { StorageForm } from "@/features/settings/components/StorageForm";
 
 const LABELS: Record<StorageResult["result"], string> = {
   ok: "OK", failed: "Failed", missing: "Not created yet", skipped: "Not tested",
@@ -57,7 +58,7 @@ export function StoragePanel() {
           ))}
         </Stack>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-          Set in settings.json or .env; this page changes nothing.
+          {info.form ? "Change it below." : "Only a superuser can change it."}
         </Typography>
       </InnerCard>
 
@@ -102,6 +103,8 @@ export function StoragePanel() {
           </TableBody>
         </Table>
       </TableContainer>
+
+      {info.form && <StorageForm saved={info.form} />}
     </Stack>
   );
 }

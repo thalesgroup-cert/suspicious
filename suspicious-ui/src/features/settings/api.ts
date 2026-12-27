@@ -493,12 +493,28 @@ export async function testSignIn(kind: "ldap" | "oidc", fields: SignInFields, us
 export type StorageBucket = { purpose: string; name: string };
 export type StorageInfo = {
   provider: string; endpoint: string; public_address: string; region: string; secure: boolean; sign_in: string; universe_domain: string; buckets: StorageBucket[];
+  form?: StorageSetup; // superusers only
 };
 export type StorageResult = StorageBucket & { result: "ok" | "missing" | "failed" | "skipped"; detail: string };
 export type StorageTest = { error: string; buckets: StorageResult[] };
 
 export async function fetchStorage(): Promise<StorageInfo> {
   return (await api.get<StorageInfo>(`/settings/storage/`)).data;
+}
+
+export type StorageSetup = {
+  provider: "s3" | "gcs";
+  s3: { endpoint: string; secure: boolean; region: string; credentials: string; access_key: string;
+        public_endpoint: string; public_secure: boolean };
+  gcs: { project: string; location: string; credentials: string; universe_domain: string;
+         signing_service_account_email: string };
+  buckets: Record<string, string>;
+  locked: string[]; has_secret_key: boolean; has_service_account_json: boolean; can_save_secrets: boolean;
+  bundle_host: string;
+};
+
+export async function saveStorage(body: object): Promise<StorageInfo> {
+  return (await api.put<StorageInfo>(`/settings/storage/`, body)).data;
 }
 
 export async function testStorage(): Promise<StorageTest> {

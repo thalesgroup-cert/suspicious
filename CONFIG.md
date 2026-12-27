@@ -481,6 +481,23 @@ If a proxy is set in the container environment, list an external
 `storage.s3.endpoint` in `NO_PROXY` or storage traffic goes through the proxy.
 
 
+#### Setting up storage on the web page
+
+Superusers can set the provider, address, sign-in, keys and bucket names on **Settings > Storage**. A save
+runs the bucket test on the typed values first and is refused if a bucket fails. It applies to every process
+within about a minute, with no restart, and what is saved there is kept over `settings.json` at each deploy.
+
+- A new S3 address (endpoint or signed-link address) needs the secret key typed again.
+- A change of provider, address, universe domain, project or bucket name asks for a confirmation: **files
+  are not copied**. Copy them yourself first if you need the old mails, attachments, reports and avatars.
+- Typed secrets are stored as `integrations.storage.s3_secret_key` and
+  `integrations.storage.gcs_service_account_json` (Vault, or the database encrypted with
+  `SECRETS_MASTER_KEY`); the old `storage.*` paths are read while these are empty.
+- Still in files: `storage.gcs.api_endpoint`, `AI_BUNDLE_HOSTS` (the page shows the line to set), and the
+  report bucket, which is a setting of the Markdown report connector.
+
+Avatars are served by the backend, so browsers need no access to the store.
+
 #### Sign-in without stored keys
 
 A deployment can use its platform's own identity, so that there is no storage key to rotate or leak.

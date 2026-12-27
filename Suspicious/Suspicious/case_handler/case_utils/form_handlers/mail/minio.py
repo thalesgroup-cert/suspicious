@@ -1,9 +1,8 @@
 import logging
 from pathlib import Path
-from datetime import timedelta
 from typing import Optional, Dict
 
-from common.storage import FREE_FORM_BUCKET_TAGS, ObjectStore, StoreError, get_presign_store, get_store
+from common.storage import FREE_FORM_BUCKET_TAGS, ObjectStore, StoreError, get_store
 
 logger = logging.getLogger(__name__)
 
@@ -14,7 +13,7 @@ TAG_KEY_STATUS = "Status"
 class MinioManager:
     """
     A utility class to manage MinIO interactions: client initialization,
-    bucket lifecycle, file uploads, and presigned URL generation.
+    bucket lifecycle and file uploads.
     """
 
     def __init__(self):
@@ -22,7 +21,6 @@ class MinioManager:
         Initialize the MinIO client from the shared ``storage.s3`` runtime config.
         """
         self.client = self._default_client()
-        self.presign_client = self._presign_client()
 
     def _default_client(self) -> Optional[ObjectStore]:
         """
@@ -37,19 +35,6 @@ class MinioManager:
             return client
         except Exception as e:
             logger.critical("Failed to initialize MinIO client: %s", e, exc_info=True)
-            return None
-
-    def _presign_client(self) -> Optional[ObjectStore]:
-        """
-        Client for signing browser-facing URLs (storage.s3.public_endpoint).
-
-        Returns:
-            ObjectStore | None: Initialized client or None on failure.
-        """
-        try:
-            return get_presign_store()
-        except Exception as e:
-            logger.critical("Failed to initialize MinIO presign client: %s", e, exc_info=True)
             return None
 
     def bucket_exists(self, bucket_name: str) -> bool:
@@ -160,28 +145,3 @@ class MinioManager:
                 rel = str(file_path.relative_to(source_dir)).replace("\\", "/")
                 obj_name = f"{base_object_path.rstrip('/')}/{rel}" if base_object_path else rel
                 self.upload_file(bucket_name, file_path, obj_name, default_tags)
-
-    def generate_presigned_url(self, bucket_name: str, object_name: str, expires_seconds: int = 7 * 24 * 3600, method: str = "get") -> Optional[str]:
-        """
-        Generate a presigned URL for object GET or PUT operations.
-
-        Args:
-            bucket_name (str): Target bucket name.
-            object_name (str): Target object name/path.
-            expires_seconds (int): Expiry time in seconds (default: 7 days).
-            method (str): 'get' for download or 'put' for upload.
-
-        Returns:
-            str | None: Presigned URL or None on failure.
-        """
-        if not self.presign_client:
-            logger.error("MinIO presign client unavailable for presigned URL.")
-            return None
-        expires = timedelta(seconds=expires_seconds)
-        try:
-            if method.lower() == "get":
-                return self.presign_client.presign_get(bucket_name, object_name, expires)
-            return self.presign_client.presign_put(bucket_name, object_name, expires)
-        except Exception as e:
-            logger.error("Failed to generate presigned URL for '%s/%s': %s", bucket_name, object_name, e)
-            return None

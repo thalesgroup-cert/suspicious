@@ -3,7 +3,7 @@ import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/utils";
 
-vi.mock("@/features/settings/api", () => ({ fetchStorage: vi.fn(), testStorage: vi.fn() }));
+vi.mock("@/features/settings/api", () => ({ fetchStorage: vi.fn(), testStorage: vi.fn(), saveStorage: vi.fn() }));
 
 import { fetchStorage, testStorage } from "@/features/settings/api";
 import { StoragePanel } from "@/features/settings/components/StoragePanel";

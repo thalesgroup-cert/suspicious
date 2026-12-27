@@ -112,8 +112,7 @@ class HandlerUsesOneSharedBucketTests(SimpleTestCase):
 
 class MinioManagerSharedBucketTests(SimpleTestCase):
     def _manager(self, store):
-        with mock.patch.object(MinioManager, "_default_client", return_value=store), \
-                mock.patch.object(MinioManager, "_presign_client", return_value=None):
+        with mock.patch.object(MinioManager, "_default_client", return_value=store):
             return MinioManager()
 
     def _store(self):

@@ -47,7 +47,7 @@ from api.views.investigations import (
 from api.views.profile import (
     ProfileView,
     AppearanceView,
-    AvatarUploadView,
+    AvatarUploadView, AvatarFileView,
     PreferencesView,
     SemanticColorsView,
     ResetSemanticColorsView,
@@ -163,6 +163,7 @@ urlpatterns = [
 
     path("profile/",                         ProfileView.as_view(),                     name="profile"),
     path("profile/appearance/",              AppearanceView.as_view(),                  name="profile-appearance"),
+    path("profile/avatar/file/", AvatarFileView.as_view(), name="profile-avatar-file"),
     path("profile/avatar/upload/",           AvatarUploadView.as_view(),                name="profile-avatar-upload"),
     path("profile/preferences/",             PreferencesView.as_view(),                 name="profile-preferences"),
     path("profile/colors/",                  SemanticColorsView.as_view(),              name="profile-colors"),

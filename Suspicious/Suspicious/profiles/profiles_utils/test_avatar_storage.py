@@ -10,7 +10,7 @@ from profiles.profiles_utils.avatar_storage import (
     AVATAR_DIMENSION,
     InvalidAvatarImage,
     delete_avatar,
-    presigned_avatar_url,
+    avatar_url,
     process_avatar_image,
     store_avatar,
 )
@@ -76,7 +76,6 @@ class ProcessAvatarImageTest(SimpleTestCase):
 
 BUCKET = "suspicious-avatars"
 _GET = "profiles.profiles_utils.avatar_storage.get_store"
-_PRESIGN = "profiles.profiles_utils.avatar_storage.get_presign_store"
 
 
 class StoreAvatarTest(SimpleTestCase):
@@ -124,16 +123,7 @@ class DeleteAvatarTest(SimpleTestCase):
             delete_avatar("avatars/1/abc.jpg")  # must not raise
 
 
-class PresignedAvatarUrlTest(SimpleTestCase):
-    def test_returns_url_from_presign_store(self):
-        store = FakeObjectStore()
-        with mock.patch(_PRESIGN, return_value=store):
-            url = presigned_avatar_url("avatars/1/abc.jpg")
-        self.assertEqual(url, f"fake://{BUCKET}/avatars/1/abc.jpg?expires=3600")
-
-    def test_returns_none_on_failure(self):
-        store = mock.MagicMock()
-        store.presign_get.side_effect = StoreError("unavailable")
-        with mock.patch(_PRESIGN, return_value=store):
-            url = presigned_avatar_url("avatars/1/abc.jpg")
-        self.assertIsNone(url)
+class AvatarUrlTest(SimpleTestCase):
+    def test_the_address_is_on_the_backend_and_names_the_key_only_signed(self):
+        url = avatar_url("avatars/1/abc.jpg")
+        self.assertTrue(url.startswith("/api/profile/avatar/file/?token="))

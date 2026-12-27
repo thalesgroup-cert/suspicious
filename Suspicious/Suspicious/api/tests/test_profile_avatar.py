@@ -1,3 +1,4 @@
+import io
 from unittest import mock
 
 from django.contrib.auth import get_user_model
@@ -8,7 +9,6 @@ from common.storage import FakeObjectStore
 from profiles.profiles_utils.avatar_storage import AVATAR_MAX_BYTES
 
 _GET = "profiles.profiles_utils.avatar_storage.get_store"
-_PRESIGN = "profiles.profiles_utils.avatar_storage.get_presign_store"
 
 User = get_user_model()
 
@@ -171,7 +171,7 @@ class AvatarPresignedUrlExpansionTests(APITestCase):
         profile.save(update_fields=["avatar"])
 
         with mock.patch(
-            "api.serializers.profile.presigned_avatar_url",
+            "api.serializers.profile.avatar_url",
             return_value="https://rustfs/signed-url",
         ):
             resp = self.client.get("/api/profile/")
@@ -179,36 +179,6 @@ class AvatarPresignedUrlExpansionTests(APITestCase):
         self.assertEqual(resp.data["avatar"]["style"], "upload")
         self.assertEqual(resp.data["avatar"]["seed"], "avatars/1/abc.jpg")
         self.assertEqual(resp.data["avatar"]["url"], "https://rustfs/signed-url")
-
-    def test_get_profile_omits_url_when_presign_fails(self):
-        from profiles.models import UserProfile
-        profile, _ = UserProfile.objects.get_or_create(user=self.user)
-        profile.avatar = {"style": "upload", "seed": "avatars/1/abc.jpg"}
-        profile.save(update_fields=["avatar"])
-
-        with mock.patch(
-            "api.serializers.profile.presigned_avatar_url", return_value=None
-        ):
-            resp = self.client.get("/api/profile/")
-        self.assertEqual(resp.status_code, 200)
-        self.assertNotIn("url", resp.data["avatar"])
-
-
-import io
-import os
-from PIL import Image
-
-
-def _jpeg_upload(width=300, height=300, name="photo.jpg", content_type="image/jpeg"):
-    from django.core.files.uploadedfile import SimpleUploadedFile
-    buf = io.BytesIO()
-    # ponytail: random noise (not a solid fill) so JPEG compression can't
-    # shrink a "big" image back under AVATAR_MAX_BYTES — a solid-color
-    # 3000x3000 JPEG compresses to ~140KB, which would silently defeat
-    # test_oversized_upload_rejected_without_storage_call.
-    raw = os.urandom(width * height * 3)
-    Image.frombytes("RGB", (width, height), raw).save(buf, format="JPEG")
-    return SimpleUploadedFile(name, buf.getvalue(), content_type=content_type)
 
 
 class AvatarUploadEndpointTests(APITestCase):
@@ -219,7 +189,7 @@ class AvatarUploadEndpointTests(APITestCase):
 
     def test_upload_sets_avatar_style_and_seed(self):
         store = FakeObjectStore()
-        with mock.patch(_GET, return_value=store), mock.patch(_PRESIGN, return_value=store):
+        with mock.patch(_GET, return_value=store):
             resp = self.client.post(
                 self.url, {"avatar": _jpeg_upload()}, format="multipart"
             )
@@ -227,7 +197,7 @@ class AvatarUploadEndpointTests(APITestCase):
         self.assertEqual(resp.data["avatar"]["style"], "upload")
         self.assertTrue(resp.data["avatar"]["seed"].startswith(f"avatars/{self.user.id}/"))
         key = resp.data["avatar"]["seed"]
-        self.assertEqual(resp.data["avatar"]["url"], f"fake://suspicious-avatars/{key}?expires=3600")
+        self.assertTrue(resp.data["avatar"]["url"].startswith("/api/profile/avatar/file/?token="), key)
         self.assertEqual(len(list(store.list("suspicious-avatars"))), 1)
 
     def test_oversized_upload_rejected_without_storage_call(self):
@@ -291,7 +261,7 @@ class AvatarUploadEndpointTests(APITestCase):
         store = FakeObjectStore()
         store.ensure_bucket("suspicious-avatars")
         store.put("suspicious-avatars", "avatars/1/old.jpg", io.BytesIO(b"old"))
-        with mock.patch(_GET, return_value=store), mock.patch(_PRESIGN, return_value=store):
+        with mock.patch(_GET, return_value=store):
             resp = self.client.post(
                 self.url, {"avatar": _jpeg_upload()}, format="multipart"
             )
@@ -307,9 +277,65 @@ class AvatarUploadEndpointTests(APITestCase):
             defaults={"function": "f", "gbu": "g", "country": "c", "region": "r"},
         )
         store = FakeObjectStore()
-        with mock.patch(_GET, return_value=store), mock.patch(_PRESIGN, return_value=store):
+        with mock.patch(_GET, return_value=store):
             resp = self.client.post(
                 self.url, {"avatar": _jpeg_upload()}, format="multipart"
             )
         self.assertEqual(resp.status_code, 200, resp.content)
         self.assertEqual(resp.data["avatar"]["style"], "upload")
+
+
+import io
+import os
+from PIL import Image
+
+
+def _jpeg_upload(width=300, height=300, name="photo.jpg", content_type="image/jpeg"):
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    buf = io.BytesIO()
+    # ponytail: random noise (not a solid fill) so JPEG compression can't
+    # shrink a "big" image back under AVATAR_MAX_BYTES — a solid-color
+    # 3000x3000 JPEG compresses to ~140KB, which would silently defeat
+    # test_oversized_upload_rejected_without_storage_call.
+    raw = os.urandom(width * height * 3)
+    Image.frombytes("RGB", (width, height), raw).save(buf, format="JPEG")
+    return SimpleUploadedFile(name, buf.getvalue(), content_type=content_type)
+
+
+class AvatarFileTest(APITestCase):
+    """The avatar is streamed by the backend: the browser needs no access to the store."""
+
+    def setUp(self):
+        from common.storage.fake import FakeObjectStore
+
+        self.store = FakeObjectStore()
+        self.store.ensure_bucket("suspicious-avatars")
+        self.store.put("suspicious-avatars", "avatars/1/abc.jpg", io.BytesIO(b"jpeg"), length=4)
+        for target in ("profiles.profiles_utils.avatar_storage.get_store", "api.views.profile.get_store"):
+            patcher = mock.patch(target, return_value=self.store)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def fetch(self, url):
+        return self.client.get(url)
+
+    def test_a_signed_address_streams_the_image_without_a_session(self):
+        from profiles.profiles_utils.avatar_storage import avatar_url
+
+        response = self.fetch(avatar_url("avatars/1/abc.jpg"))
+        self.assertEqual((response.status_code, b"".join(response.streaming_content)), (200, b"jpeg"))
+        self.assertEqual(response["Content-Type"], "image/jpeg")
+        self.assertEqual(response["X-Content-Type-Options"], "nosniff")
+
+    def test_nothing_is_streamed_for_a_forged_expired_or_missing_one(self):
+        from django.core import signing
+
+        from profiles.profiles_utils.avatar_storage import avatar_url
+
+        good = avatar_url("avatars/1/abc.jpg")
+        foreign = signing.TimestampSigner(salt="other").sign("avatars/1/abc.jpg")
+        for url in (good + "x", "/api/profile/avatar/file/", f"/api/profile/avatar/file/?token={foreign}",
+                    avatar_url("avatars/1/gone.jpg")):
+            self.assertEqual(self.fetch(url).status_code, 404, url)
+        with mock.patch("django.core.signing.time.time", return_value=4_000_000_000):
+            self.assertEqual(self.fetch(good).status_code, 404)
