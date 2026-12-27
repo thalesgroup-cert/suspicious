@@ -171,6 +171,11 @@ class GcsDefaultBucketWarningTests(SimpleTestCase):
         for name in ("suspicious-media", "suspicious-avatars", "mail-previews", "analyzer-screenshots"):
             self.assertIn(name, warnings[0].msg)
 
+    def test_aws_with_a_platform_role_and_default_names_warns_too(self):
+        # S3 bucket names are global as well: the role would write to whoever owns the name
+        self.assertEqual([w.id for w in self._check("s3", {"credentials": "platform"})], ["storage.W001"])
+        self.assertEqual(self._check("s3"), [])
+
     def test_explicit_names_are_not_listed(self):
         msg = self._check("gcs", {"media_bucket": "acme-media", "avatars_bucket": "acme-av"})[0].msg
         self.assertNotIn("suspicious-media", msg)

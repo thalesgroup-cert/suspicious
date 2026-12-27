@@ -14,7 +14,7 @@ from case_handler.case_utils.form_handlers.mail.mail_form import web_submission_
 from common import branding
 from common.storage.base import StoreError
 from common.storage.buckets import bucket_name, feeder_bucket
-from common.storage.registry import configured_provider_name, get_store
+from common.storage.registry import configured_provider_name, get_presign_store, get_store, reset_store_cache
 from connectors import registry
 from connectors.contrib.markdown_report.service import reports_bucket_name
 from connectors.delivery import get_state
@@ -67,7 +67,7 @@ def describe() -> dict:
             "endpoint": str(section.get("endpoint") or section.get("api_endpoint") or ""),
             "public_address": str(section.get("public_endpoint") or ""),
             "region": str(section.get("region") or section.get("location") or ""),
-            "secure": bool(section.get("secure", False)),
+            "secure": str(section.get("secure", False)).strip().lower() in ("true", "1", "yes"),
             "sign_in": str(section.get("credentials") or ("adc" if provider == "gcs" else "keys")).strip().lower(),
             "universe_domain": str(section.get("universe_domain") or ""),
             "buckets": [{"purpose": purpose, "name": name} for purpose, name in _buckets()]}
@@ -127,7 +127,9 @@ def _try(store, bucket: str, *, signed: bool) -> str:
 def check() -> dict:
     buckets = _buckets()
     try:
+        reset_store_cache()  # test the settings of now, not those this process first used
         store = get_store()
+        get_presign_store()  # the client that signs the browser's links
     except Exception as exc:  # noqa: BLE001  # a missing setting or a secret store that is down
         logger.warning("storage test: the store could not be set up (%s)", type(exc).__name__)
         return {"error": "The storage client could not be set up. Check the storage settings and the secret store.",

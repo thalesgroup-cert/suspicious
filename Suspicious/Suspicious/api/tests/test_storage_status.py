@@ -22,6 +22,7 @@ class StorageStatusTest(APITestCase):
         self.client.force_authenticate(User.objects.create_superuser("root", "root@corp.test", "x"))
         self.store = FakeObjectStore()
         for target, value in (("settings.storage_status.get_store", self.store),
+                              ("settings.storage_status.get_presign_store", self.store),
                               ("settings.storage_status.configured_provider_name", "s3"),
                               ("settings.storage_status.plain_section", SECTION)):
             patcher = mock.patch(target, return_value=value)
@@ -61,6 +62,18 @@ class StorageStatusTest(APITestCase):
             data = self.client.get(URL).data
         self.assertEqual((data["sign_in"], data["universe_domain"]), ("adc", "s3nsapis.fr"))
         self.assertNotIn("SECRET", str(data))
+
+    def test_tls_given_as_text_is_shown_as_the_store_reads_it(self):
+        with mock.patch.object(storage_status, "plain_section", return_value={**SECTION, "secure": "false"}):
+            self.assertIs(self.client.get(URL).data["secure"], False)
+
+    def test_the_test_uses_the_settings_of_now_and_checks_the_client_for_links(self):
+        with mock.patch.object(storage_status, "reset_store_cache") as reset, \
+                mock.patch.object(storage_status, "get_presign_store", side_effect=ValueError("public_secure")):
+            data = self.client.post(URL + "test/").data
+        reset.assert_called_once()
+        self.assertEqual((data["error"].startswith("The storage client could not be set up"), data["buckets"]),
+                         (True, []))
 
     def test_a_working_bucket_is_ok_and_left_empty_and_a_missing_one_is_not_created(self):
         self.store.ensure_bucket("suspicious-feeder")

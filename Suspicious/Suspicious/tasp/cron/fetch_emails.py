@@ -271,11 +271,13 @@ def fetch_and_process_emails(config_path: str = CONFIG_PATH) -> None:
     base_temp = cfg.temp_dir
     ensure_dir(base_temp)
     logger.info("Starting email fetch job")
-    try:
-        _process_minio_buckets(base_temp)
-        _process_prefix_submissions(base_temp, feeder_bucket())
-    except Exception:
-        logger.exception("Error in email fetch job")
+    # one try each: a role that may not list buckets must not stop the feeder's submissions
+    for scan in (lambda: _process_minio_buckets(base_temp),
+                 lambda: _process_prefix_submissions(base_temp, feeder_bucket())):
+        try:
+            scan()
+        except Exception:
+            logger.exception("Error in email fetch job")
     logger.info("Email fetch job completed")
 
 

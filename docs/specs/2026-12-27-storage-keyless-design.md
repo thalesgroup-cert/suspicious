@@ -40,7 +40,10 @@ links) to be true, because a temporary session token travels with each request a
 **`storage.gcs.universe_domain`**: optional, for example `s3nsapis.fr`. Passed to the Google client,
 which derives the API address, the link host and the signing service from it.
 
-**Old mail scanner**: its configuration accepts missing keys.
+**Old mail scanner**: its configuration no longer reads `storage.s3` at all (nothing used it), and a
+refused bucket listing no longer stops the feeder's submissions. After review: `platform` without an
+identity builds no client (so the next call tries again), the Storage test rebuilds the clients, and the
+default-bucket-name warning covers `platform` too.
 
 **Storage page**: shows the sign-in mode and the universe domain. No secret is shown.
 

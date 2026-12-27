@@ -60,9 +60,10 @@ class S3SignInTests(SimpleTestCase):
     CFG = {"endpoint": "s3.eu-west-3.amazonaws.com", "secure": True, "access_key": "ak", "secret_key": "sk"}
 
     def built(self, cfg, *, presign=False):
-        with patch("common.storage.s3.boto3.client") as client:
+        with patch("common.storage.s3.boto3.client") as client, \
+                patch("common.storage.s3.boto3.session.Session") as session:
             S3Store.from_config(cfg, presign=presign)
-        kwargs = client.call_args.kwargs
+        kwargs = (client if client.called else session.return_value.client).call_args.kwargs
         return kwargs["aws_access_key_id"], kwargs["aws_secret_access_key"]
 
     def test_the_stored_keys_are_used_by_default(self):
@@ -80,6 +81,14 @@ class S3SignInTests(SimpleTestCase):
     def test_keys_mode_still_requires_them(self):
         with self.assertRaises(KeyError):
             self.built({"endpoint": "rustfs:9000"})
+
+    def test_platform_without_an_identity_builds_no_client_so_the_next_call_tries_again(self):
+        with patch("common.storage.s3.boto3.session.Session") as session:
+            session.return_value.get_credentials.return_value = None
+            with self.assertRaises(StoreError) as caught:
+                S3Store.from_config({**self.CFG, "credentials": "platform"})
+        self.assertEqual(caught.exception.code, "access_denied")
+        session.return_value.client.assert_not_called()
 
     def test_an_unknown_mode_is_refused(self):
         with self.assertRaisesMessage(StorageConfigError, "credentials"):

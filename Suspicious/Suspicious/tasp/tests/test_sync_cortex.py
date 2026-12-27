@@ -10,13 +10,12 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 
 from cortex_job.models import Analyzer
-from tasp.cron.models import CortexConfig, CronConfig, MinioConfig
+from tasp.cron.models import CortexConfig, CronConfig
 from tasp.cron.sync_cortex import sync_cortex_analyzers
 
 
 def _fake_cron_config(url="http://cortex:9001/"):
     return CronConfig(
-        s3=MinioConfig(endpoint="rustfs:9000", access_key="a", secret_key="b"),
         cortex=CortexConfig(url=url, api_key="k"),
     )
 

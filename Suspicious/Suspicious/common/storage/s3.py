@@ -86,9 +86,17 @@ def _info(key, item) -> ObjectInfo:
 
 class S3Store(ObjectStore):
     def __init__(self, *, endpoint: str, access_key: str | None, secret_key: str | None, secure: bool = False,
-                 region: str = _DEFAULT_REGION, client=None):
+                 region: str = _DEFAULT_REGION, client=None, platform: bool = False):
         self._region = region
-        self._client = client or boto3.client(
+        source = boto3
+        if platform and client is None:
+            source = boto3.session.Session()
+            # Fail here, not on every later call: a client built while the metadata service did not
+            # answer stays without credentials, and the store cache would keep it until a restart.
+            with _errors():
+                if source.get_credentials() is None:
+                    raise StoreError("access_denied", "no platform identity was found")
+        self._client = client or source.client(
             "s3",
             endpoint_url=f"{'https' if secure else 'http'}://{endpoint}",
             aws_access_key_id=access_key,
@@ -126,7 +134,7 @@ class S3Store(ObjectStore):
             access_key = secret_key = None
         else:
             raise StorageConfigError(f"storage.s3.credentials must be keys or platform, got {mode!r}")
-        return cls(endpoint=endpoint, access_key=access_key, secret_key=secret_key,
+        return cls(endpoint=endpoint, access_key=access_key, secret_key=secret_key, platform=mode == "platform",
                    secure=secure, region=cfg.get("region", _DEFAULT_REGION))
 
     def put(self, bucket, key, data, *, length=None, content_type=None, metadata=None, tags=None):

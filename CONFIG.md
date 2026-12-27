@@ -494,9 +494,16 @@ A deployment can use its platform's own identity, so that there is no storage ke
 
 `platform` needs `secure` and, if set, `public_secure` to be `true`: a temporary session token travels with
 every request and signed link. Set `endpoint` to the regional one (`s3.<region>.amazonaws.com`) and `region`
-to match. The role needs `s3:ListAllMyBuckets`, `s3:ListBucket`, `s3:CreateBucket` (or create the buckets
-yourself), `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:AbortMultipartUpload`, the
-`Get`/`PutObjectTagging` and `Get`/`PutBucketTagging` actions, on your buckets.
+to match.
+
+The role needs, on your buckets and their objects: `s3:ListBucket`, `s3:CreateBucket` (or create the buckets
+yourself), `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:AbortMultipartUpload`, and the
+`Get`/`PutObjectTagging` and `Get`/`PutBucketTagging` actions. It also needs `s3:ListAllMyBuckets`, which AWS
+only accepts on `"Resource": "*"`.
+
+S3 bucket names are global: give every bucket a unique name (the keys are in the table under Google Cloud
+Storage below, plus `feeder_bucket`, `web_bucket`, `media_bucket` and `avatars_bucket`). A default name can
+belong to someone else.
 
 **Limit:** a link signed with temporary credentials stops working when that session ends, whatever
 lifetime was asked for. Model retraining hands out upload links for 4h15 when a job starts, so on AWS with
@@ -505,9 +512,18 @@ lifetime was asked for. Model retraining hands out upload links for 4h15 when a 
 **Google Cloud Storage** uses `storage.gcs.credentials: adc` (the default), which covers Workload Identity.
 The service account needs object access and `storage.buckets.get` on the buckets, and the right to sign
 links as itself (`roles/iam.serviceAccountTokenCreator` on its own account). For a sovereign cloud such as
-S3NS, also set `storage.gcs.universe_domain` (for example `s3nsapis.fr`).
+S3NS, also set `storage.gcs.universe_domain` (for example `s3nsapis.fr`), and list `storage.` and
+`iamcredentials.` under that domain where a proxy rule names the Google hosts.
 
-Test either setup with the **Test** button on Settings > Storage.
+The Helm chart in this repository has no service account setting: binding an IAM role or Workload Identity
+to the pods needs an edit of its templates.
+
+For model retraining and bundle loading, set `AI_BUNDLE_HOSTS` to the storage host **with its port**, or every
+link is refused: `s3.<region>.amazonaws.com:443`, or `storage.<universe_domain>:443`
+(`storage.googleapis.com:443` on Google Cloud).
+
+After a change, run `make seed-config` (if you edited `settings.json`) and recreate the backend and Celery
+containers: each keeps the client it first built. Then test with the **Test** button on Settings > Storage.
 
 #### Google Cloud Storage (`storage.gcs`)
 
