@@ -31,8 +31,9 @@ The feeder asks for links, sends each file with `requests`, then commits. The ba
 prefix (`<id>/`). Links are signed for `storage.s3.endpoint`, the address the feeder already uploads to, and last
 15 minutes.
 
-**What the backend refuses.** An id or file name with anything but the characters the feeder produces, `..`, an
-absolute name, or `_status.json`; more than 2000 files; a submission that is already committed (both endpoints);
+**What the backend refuses.** An id that is not a single path segment; a file name that the scanner's own check on
+object names would not accept (`..`, absolute names, control characters) or that is `_status.json`. Attachment names
+come from senders, so no narrower list of characters. Also more than 2000 files; a submission that is already committed (both endpoints);
 at commit, a missing file or a total size over four times `feeder.max_total_mb`. The backend builds the lists of
 mails and attachments in `_status.json` from what it finds in the store, with the rules the feeder uses today.
 
@@ -88,8 +89,7 @@ To roll back, roll both back; submissions already in `suspicious-feeder` are rea
 
 ## Left to the builder
 
-Module layout, the exact request and answer fields, the allowed characters (taken from what the feeder writes),
-retry and timeout values.
+Module layout, the exact request and answer fields, retry and timeout values.
 
 ## Stages 3 and 5, as agreed
 
