@@ -2,6 +2,7 @@ from django.urls import path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from api.views import ai_model as ai
+from api.views.storage_status import StorageTestView, StorageView
 from api.views.auth import LoginView, LogoutView, MeView
 from api.views.campaign_detail import CampaignDetailView
 from api.views.campaigns import (
@@ -194,6 +195,8 @@ urlpatterns = [
     path("settings/feeder-options/", FeederOptionsView.as_view(), name="settings-feeder-options"),
     path("settings/sign-in/", SignInView.as_view(), name="sign-in"),
     path("settings/sign-in/test/<str:kind>/", SignInTestView.as_view(), name="sign-in-test"),
+    path("settings/storage/", StorageView.as_view(), name="settings-storage"),
+    path("settings/storage/test/", StorageTestView.as_view(), name="settings-storage-test"),
     path("settings/outgoing-mail/", OutgoingMailView.as_view(), name="settings-outgoing-mail"),
     path("settings/outgoing-mail/test/", OutgoingMailTestView.as_view(), name="settings-outgoing-mail-test"),
     path("settings/analysis/", AnalysisOptionListView.as_view(), name="settings-analysis"),

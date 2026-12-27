@@ -1,0 +1,95 @@
+"""Settings > Storage: what is shown, and the test of each bucket."""
+from unittest import mock
+
+from django.contrib.auth.models import User
+from rest_framework.test import APITestCase
+
+from common.storage import StoreError
+from common.storage.fake import FakeObjectStore
+from settings import storage_status
+
+URL = "/api/settings/storage/"
+SECTION = {"endpoint": "rustfs:9000", "public_endpoint": "files.corp.test", "region": "eu", "secure": False,
+           "access_key": "AKIA-SECRET", "secret_key": "TOPSECRET", "something_new": "ALSOSECRET"}
+
+
+class StorageStatusTest(APITestCase):
+    def setUp(self):
+        self.client.force_authenticate(User.objects.create_superuser("root", "root@corp.test", "x"))
+        self.store = FakeObjectStore()
+        for target, value in (("settings.storage_status.get_store", self.store),
+                              ("settings.storage_status.configured_provider_name", "s3"),
+                              ("settings.storage_status.plain_section", SECTION)):
+            patcher = mock.patch(target, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        patcher = mock.patch("settings.storage_status._send", return_value=200)
+        self.send = patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def results(self):
+        response = self.client.post(URL + "test/")
+        self.assertEqual(response.status_code, 200)
+        return {row["name"]: row for row in response.data["buckets"]}
+
+    def test_only_admins_see_it(self):
+        self.client.force_authenticate(User.objects.create_user("analyst", "a@corp.test", "x"))
+        self.assertEqual(self.client.get(URL).status_code, 403)
+        self.assertEqual(self.client.post(URL + "test/").status_code, 403)
+
+    def test_it_shows_the_store_and_every_bucket_without_any_key(self):
+        response = self.client.get(URL)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual((response.data["provider"], response.data["endpoint"], response.data["public_address"]),
+                         ("s3", "rustfs:9000", "files.corp.test"))
+        names = [row["name"] for row in response.data["buckets"]]
+        self.assertIn("suspicious-feeder", names)
+        self.assertIn("ai-datasets", names)
+        self.assertEqual(len(names), 9)
+        self.assertNotIn("SECRET", str(response.data))
+
+    def test_a_working_bucket_is_ok_and_left_empty_and_a_missing_one_is_not_created(self):
+        self.store.ensure_bucket("suspicious-feeder")
+        rows = self.results()
+        self.assertEqual(rows["suspicious-feeder"]["result"], "ok")
+        self.assertEqual(rows["mail-previews"]["result"], "missing")
+        self.assertEqual(list(self.store.list("suspicious-feeder", "", True)), [])
+        self.assertEqual(self.store.list_buckets(), ["suspicious-feeder"])
+        self.assertEqual(self.send.call_count, 1)  # the signed upload, for the feeder bucket only
+
+    def test_a_refused_write_is_named_and_the_others_are_still_tested(self):
+        self.store.ensure_bucket("suspicious-feeder")
+        self.store.ensure_bucket("mail-previews")
+        put = self.store.put
+
+        def refuse(bucket, *args, **kwargs):
+            if bucket == "suspicious-feeder":
+                raise StoreError("access_denied", "key AKIA-SECRET refused")
+            return put(bucket, *args, **kwargs)
+
+        self.store.put = refuse
+        rows = self.results()
+        self.assertEqual((rows["suspicious-feeder"]["result"], rows["suspicious-feeder"]["detail"]),
+                         ("failed", "access denied"))
+        self.assertEqual(rows["mail-previews"]["result"], "ok")
+
+    def test_a_refused_signed_upload_fails_the_feeder_bucket_and_leaves_nothing(self):
+        self.store.ensure_bucket("suspicious-feeder")
+        self.send.return_value = 403
+        row = self.results()["suspicious-feeder"]
+        self.assertEqual((row["result"], row["detail"]), ("failed", "signed upload refused (HTTP 403)"))
+        self.assertEqual(list(self.store.list("suspicious-feeder", "", True)), [])
+
+    def test_a_store_that_does_not_answer_is_asked_once(self):
+        self.store.bucket_exists = mock.Mock(side_effect=StoreError("unavailable", "timed out"))
+        rows = list(self.results().values())
+        self.assertEqual(self.store.bucket_exists.call_count, 1)
+        self.assertEqual((rows[0]["result"], rows[0]["detail"]), ("failed", "no answer"))
+        self.assertEqual({row["result"] for row in rows[1:]}, {"skipped"})
+
+    def test_a_store_that_cannot_be_built_is_reported(self):
+        with mock.patch.object(storage_status, "get_store", side_effect=RuntimeError("storage.s3.secret_key")):
+            response = self.client.post(URL + "test/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data["buckets"], [])
+        self.assertIn("could not be set up", response.data["error"])
