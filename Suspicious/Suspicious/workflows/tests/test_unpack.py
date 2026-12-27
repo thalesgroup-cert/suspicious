@@ -299,6 +299,7 @@ class UnpackCheckTests(TestCase):
         results = check(mail(("a.zip", encrypted("a.txt", b"x", b"Blue42"))))
         self.assertEqual([r.status for r in results], [DONE, FAILED])
         self.assertTrue(results[0].outputs["not_opened"])
+        self.assertEqual(results[0].detail, "")  # "0 files inside" would read as an empty archive
         self.assertIn("encrypted_archive", {f.key for f in results[0].facts})
         self.assertEqual(results[1].detail, "an archive was not fully opened (password)")
         results = check(mail(("a.rar", b"Rar!\x1a\x07\x00rest")))

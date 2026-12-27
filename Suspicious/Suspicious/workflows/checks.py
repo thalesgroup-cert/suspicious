@@ -468,7 +468,7 @@ def _unpacked(data: bytes, name: str, item: Item, passwords: list[str], budget: 
     outputs = {"points": total(facts), "files": len(found.files), "links": len(links), "executable": executable,
                "nested": found.nested, "not_opened": bool(found.shut), "deny_listed": denied}
     inside = f"{_count(len(found.files), 'file')} and {_count(len(links), 'link')} inside"
-    results = [CheckResult(DONE, item=item, outputs=outputs, facts=facts, detail=inside)]
+    results = [CheckResult(DONE, item=item, outputs=outputs, facts=facts, detail="" if found.shut and not found.files else inside)]
     if found.shut:
         results.append(CheckResult(FAILED, item=item,
                                    detail=f"an archive was not fully opened ({', '.join(sorted(found.shut))})"))
