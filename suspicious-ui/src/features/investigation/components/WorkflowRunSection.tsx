@@ -33,6 +33,9 @@ function findings(i: WorkflowItem): string[] {
   ];
   const failed = i.sources.filter((s) => s.verdict === "failed").length;
   if (failed) out.push(`${failed} source${failed === 1 ? "" : "s"} failed`);
+  // With nothing listed, the detail is shown by clearText; a YARA detail only repeats the rule names of its facts.
+  const said = (part: string) => i.facts.some((f) => f.note.includes(part));
+  if (out.length && i.status === "done" && i.detail && !i.detail.split(", ").every(said)) out.push(i.detail);
   return out;
 }
 

@@ -106,6 +106,19 @@ describe("WorkflowRunSection", () => {
     }
   });
 
+  it("shows an item's detail beside its facts, unless the facts already say it", async () => {
+    const hit = (detail: string, ...notes: string[]) => item({ detail, facts: notes.map((note) => ({ points: 0, note })) });
+    get.mockResolvedValue(run({ steps: [
+      step("Known in MISP", { items: [hit("1 hit: MISP event 500", "Listed by another source."), hit("1 hit: MISP event 501", "Listed by another source.")] }),
+      step("YARA rules", { items: [hit("a/one, b/two", "A rule matched: a/one", "A rule matched: b/two")] }),
+    ] }));
+    renderWithProviders(<WorkflowRunSection caseId={7} />);
+    const misp = await row("Known in MISP");
+    expect(misp).toHaveTextContent("1 hit: MISP event 500");
+    expect(misp).toHaveTextContent("1 hit: MISP event 501");
+    expect(await row("YARA rules")).not.toHaveTextContent("a/one, b/two");
+  });
+
   it("does not call an item clear when no source gave a verdict, and names flagging or failed sources", async () => {
     get.mockResolvedValue(run({ steps: [
       step("Silent", { items: [item({ sources: [{ name: "A", verdict: "no-data" }] })] }),

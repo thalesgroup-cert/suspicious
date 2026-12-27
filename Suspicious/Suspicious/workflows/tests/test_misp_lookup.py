@@ -66,7 +66,7 @@ class MispLookupTests(TestCase):
         results, _ = run(mail(), [attribute(LINK)])
         [result] = hit(results)
         self.assertEqual((result.item.type, result.outputs), ("link", {"hits": 1, "points": 10}))
-        self.assertEqual(result.detail, "MISP events 7")
+        self.assertEqual(result.detail, "1 hit: MISP event 7")
         self.assertNotIn("partner secret", repr(results))
         self.assertNotIn("phishing URLs", repr(results))
 
@@ -81,6 +81,10 @@ class MispLookupTests(TestCase):
         self.assertEqual(hit(results)[0].outputs["points"], 5)
         results, _ = run(mail(), [attribute(LINK, age_days=400), attribute(LINK, event="9")])
         self.assertEqual(hit(results)[0].outputs, {"hits": 2, "points": 10})
+
+    def test_events_past_the_first_five_are_counted(self):
+        results, _ = run(mail(), [attribute(LINK, event=str(n)) for n in range(1, 8)])
+        self.assertEqual(hit(results)[0].detail, "7 hits: MISP events 1, 2, 3, 4, 5 and 2 more")
 
     def test_an_attachment_hash_in_a_composite_attribute(self):
         msg = mails._message(body="see attached")

@@ -449,6 +449,10 @@ def _inner_findings(files, unopened: list[str]) -> tuple[list[Finding], bool]:
     return found, executable
 
 
+def _count(n: int, word: str) -> str:
+    return f"{n} {word}" if n == 1 else f"{n} {word}s"
+
+
 def _unpacked(data: bytes, name: str, item: Item, passwords: list[str], budget: Budget, deny) -> list[CheckResult]:
     found = unpack(data, name, passwords, budget)
     findings, executable = _inner_findings(found.files, found.unopened)
@@ -463,7 +467,8 @@ def _unpacked(data: bytes, name: str, item: Item, passwords: list[str], budget: 
                           "A link inside the archive is on your deny list."))
     outputs = {"points": total(facts), "files": len(found.files), "links": len(links), "executable": executable,
                "nested": found.nested, "not_opened": bool(found.shut), "deny_listed": denied}
-    results = [CheckResult(DONE, item=item, outputs=outputs, facts=facts)]
+    inside = f"{_count(len(found.files), 'file')} and {_count(len(links), 'link')} inside"
+    results = [CheckResult(DONE, item=item, outputs=outputs, facts=facts, detail=inside)]
     if found.shut:
         results.append(CheckResult(FAILED, item=item,
                                    detail=f"an archive was not fully opened ({', '.join(sorted(found.shut))})"))
@@ -632,8 +637,10 @@ def _misp(m: Material) -> list[CheckResult]:
         old = all(is_old for _, is_old in hits)
         fact = Fact("misp_hit_old" if old else "misp_hit", "misp", 5 if old else 10,
                     "Listed in MISP by another source" + (", not updated for over a year." if old else "."))
+        numbers = f"MISP event{'s' if len(events) > 1 else ''} " + ", ".join(events[:5])
+        more = f" and {len(events) - 5} more" if len(events) > 5 else ""
         results.append(CheckResult(DONE, item=item, outputs={"hits": len(events), "points": fact.points}, facts=[fact],
-                                   detail="MISP events " + ", ".join(events[:5])))
+                                   detail=f"{_count(len(events), 'hit')}: {numbers}{more}"))
     return results + failed
 
 

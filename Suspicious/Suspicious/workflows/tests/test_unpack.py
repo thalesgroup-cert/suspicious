@@ -269,6 +269,7 @@ class UnpackCheckTests(TestCase):
         out = result.outputs
         self.assertEqual((out["files"], out["links"], out["executable"], out["nested"], out["not_opened"],
                           out["deny_listed"]), (3, 1, True, True, False, False))
+        self.assertEqual(result.detail, "3 files and 1 link inside")
         self.assertGreater(out["points"], 0)
 
     def test_a_disguised_program_inside_is_a_fact(self):
