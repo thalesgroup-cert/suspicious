@@ -88,6 +88,7 @@ def runtime(monkeypatch):
     monkeypatch.setenv("BACKEND_URL", "http://b")
     monkeypatch.setenv("FEEDER_API_TOKEN", "t")
     monkeypatch.setattr(main.classes.services.backend_storage, "BackendStorage", mock.Mock())
+    monkeypatch.setattr(main.classes.services.minio_service, "MinioService", mock.Mock())
     return main.Runtime(config(imaps={"a": box("a.example"), "b": box("b.example")}))
 
 
@@ -229,7 +230,9 @@ def test_in_file_mode_a_mailbox_unreachable_at_start_is_retried(monkeypatch, run
     monkeypatch.delenv("FEEDER_API_TOKEN", raising=False)
     monkeypatch.setattr(main, "_start_health_server", lambda: None)
     monkeypatch.setattr(main.pathlib.Path, "mkdir", lambda *a, **k: None)
-    load = mock.Mock(return_value=config(imaps={"a": box("a.example")}))
+    from_file = config(imaps={"a": box("a.example")})
+    from_file.minio.via_backend = False  # a config.json: storage keys of its own, no backend
+    load = mock.Mock(return_value=from_file)
     monkeypatch.setattr(main.classes.services.config_service, "load_config", load)
     monkeypatch.setattr(main, "process_emails_from_mailboxes", mock.Mock())
     monkeypatch.setattr(main, "_probe_minio_if_due", lambda s: None)
