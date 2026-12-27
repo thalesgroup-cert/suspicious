@@ -78,7 +78,7 @@ spike's write-up is on branch `spike/encoder-eval-2026-12`.
 - [ ] Change the default Ollama model away from `qwen2.5:7b-instruct`; tell the model that claims inside a mail are
       not facts; check both with the eval.
 - [ ] Tell the model what a failed analysis means; add an eval case.
-- [ ] MCP server ([mcp-server-backlog.md](mcp-server-backlog.md)).
+- [x] MCP server, built 2026-12-26; later items in ([mcp-server-backlog.md](mcp-server-backlog.md)).
 - [ ] System 1 overlap with `qwen3:8b`, then the classifier features
       ([ai-system1-backlog.md](ai-system1-backlog.md)).
 - [ ] Shared AI provider setting (idea taken from Windmill).

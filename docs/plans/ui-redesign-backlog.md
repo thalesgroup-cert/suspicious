@@ -54,7 +54,6 @@ Open entries only, brought up to date on 2026-12-26. Everything fixed or set asi
 - Focus returns to the page body after a drawer opened by deep link closes; mobile Campaigns shows its title twice.
 
 ## Settings on the web (2026-12)
-- No Storage section: object storage is still set in `.env`.
 - A superuser who is not in the Admin group cannot open Settings.
 - Saving both sign-in cards with Vault is not atomic: a failure halfway can keep one new secret.
 - Outlook shows no logo in the challenge mail and the feeder reply.

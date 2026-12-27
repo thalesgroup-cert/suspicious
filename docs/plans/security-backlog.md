@@ -4,7 +4,7 @@ Source: the "Audit de Sécurité & Posture d'Architecture" report of 2026-10-16 
 
 ## Open
 
-1. **Object storage stages 3 and 5.** Stage 4 (the feeder holds no storage key) was built on 2026-12-27, [design](../specs/2026-12-27-feeder-upload-links-design.md). Stage 3, a read-only storage status with a Test button, was built the same day, [design](../specs/2026-12-27-storage-status-design.md). Left: stage 5 (read fallback, `verify_storage_copy`, runbook), only if production has files to move from RustFS.
+1. **Object storage stage 5** (read fallback, `verify_storage_copy`, runbook): not needed for the current production, which already stores in S3NS buckets. Build it only for an install that has files to move off RustFS. Stages 3 and 4 were built on 2026-12-27 ([status page](../specs/2026-12-27-storage-status-design.md), [upload links](../specs/2026-12-27-feeder-upload-links-design.md)).
 2. **Secrets in container environments.** A container that can read Docker metadata can read every container's environment variables (82 from the Django container, 14 secret-looking). Moving secrets out of the environment is still worth doing. The Vault TLS upgrade of an existing Vault with data was verified in a throwaway spike; a full `make deploy` was not.
 3. **CISO in scope can still redo analysis, push a ticket and comment.** Decide whether they stay.
 4. **ChromaDB has no fixed release** above 1.5.9; the proxy forwards only the routes the app uses. Revisit when a newer release ships.
