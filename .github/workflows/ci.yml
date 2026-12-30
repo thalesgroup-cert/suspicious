@@ -112,8 +112,8 @@ jobs:
         run: bash scripts/ci/check-chromadb-version.sh
       - name: No real mail or datasets tracked
         run: bash scripts/ci/check-no-mail.sh
-      - name: CI script tests (check-no-mail)
-        run: pip install pytest && python -m pytest scripts/ci/tests/test_check_no_mail.py -v
+      - name: CI script tests (check-no-mail, pr_evidence)
+        run: pip install pytest && python -m pytest scripts/ci/tests/test_check_no_mail.py scripts/ci/tests/test_pr_evidence.py -v
       - run: pip install ruff==0.15.13
       - name: ruff check
         run: ruff check Suspicious/ email-feeder/ Analyzers/ mcp-server/
