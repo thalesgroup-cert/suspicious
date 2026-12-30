@@ -42,6 +42,12 @@ class UnreadFilesTests(TestCase):
         self.job("Yara", "Success", "j2")
         self.assertNotIn(SENTENCE, self.description())
 
+    def test_not_when_the_same_file_was_read_for_another_case(self):
+        self.job("FileInfo", "Failure", NOT_STARTED + "1")
+        self.job("Yara", "Success", "j2")
+        CaseAnalyzerJob.objects.filter(cortex_job_id="j2").delete()  # its report stays, and counts for this case too
+        self.assertNotIn(SENTENCE, self.description())
+
     def test_not_for_an_analyzer_that_started_and_failed(self):
         self.job("FileInfo", "Failure", "j1")
         self.assertNotIn(SENTENCE, self.description())
