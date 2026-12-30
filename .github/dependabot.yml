@@ -10,6 +10,10 @@ updates:
       opentelemetry:
         patterns:
           - "opentelemetry-*"
+    ignore:
+      # pymisp 3 needs python-dateutil 3; celery 5.7.0 pins 2.9.0. Remove when celery allows it.
+      - dependency-name: "pymisp"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: pip
     directory: /email-feeder
     schedule:
