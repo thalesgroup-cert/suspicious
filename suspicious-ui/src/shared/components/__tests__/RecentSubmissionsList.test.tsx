@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { screen } from "@testing-library/react";
 import { renderWithProviders } from "@/test/utils";
-import { RecentSubmissionsList } from "@/features/home/components/RecentSubmissionsList";
+import { RecentSubmissionsList } from "@/shared/components/RecentSubmissionsList";
 import type { SubmissionRow } from "@/features/home/api";
 
 const HASH = "a".repeat(64);

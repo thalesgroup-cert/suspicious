@@ -37,7 +37,7 @@ class PrefixIngestTests(unittest.TestCase):
              tempfile.TemporaryDirectory() as d:
 
             wrapper = os.path.join(d, "260326141159-aaa", "u-submission.eml")
-            os.makedirs(os.path.dirname(wrapper), exist_ok=True)
+            os.makedirs(os.path.join(os.path.dirname(wrapper), "260326141159-bbb"), exist_ok=True)
             open(wrapper, "wb").close()
             dl.return_value = wrapper
 
@@ -70,7 +70,7 @@ class PrefixIngestTests(unittest.TestCase):
              tempfile.TemporaryDirectory() as d:
 
             wrapper = os.path.join(d, "260326141159-aaa", "u-submission.eml")
-            os.makedirs(os.path.dirname(wrapper), exist_ok=True)
+            os.makedirs(os.path.join(os.path.dirname(wrapper), "260326141159-bbb"), exist_ok=True)
             open(wrapper, "wb").close()
             dl.return_value = wrapper
 

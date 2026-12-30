@@ -24,6 +24,7 @@ import {
   RESULT_LABELS,
   STATUS_LABELS,
 } from "@/styles/colorStore";
+import { readableOnTint } from "@/shared/lib/contrast";
 
 
 const RESULT_ICONS: Record<ResultKey, React.ReactElement> = {
@@ -77,7 +78,10 @@ function SemanticChip({
   const border = filled
     ? "none"
     : `1px solid ${alpha(color, isDark ? 0.4 : 0.35)}`;
-  const fg = filled ? contrastText(color) : color;
+  // The same adjustment list badges make, so a pale colour previews as it will be read.
+  const fg = filled
+    ? contrastText(color)
+    : readableOnTint(color, color, isDark ? 0.14 : 0.1, [theme.palette.background.paper, theme.palette.background.default]);
 
   const chip = (
     <Chip

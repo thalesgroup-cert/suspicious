@@ -7,7 +7,7 @@ from common.storage.buckets import DEFAULTS, bucket_name
 
 
 def section(**kw):
-    return patch("common.storage.buckets.get_section", return_value=kw)
+    return patch("settings.config.plain_section", return_value=kw)
 
 
 class BucketNameTests(SimpleTestCase):
@@ -41,11 +41,11 @@ class BucketNameTests(SimpleTestCase):
             self.assertEqual(bucket_name("previews"), "mail-previews")
 
     def test_a_config_that_cannot_be_read_gives_the_default(self):
-        with patch("common.storage.buckets.get_section", side_effect=RuntimeError("db down")):
+        with patch("settings.config.plain_section", side_effect=RuntimeError("db down")):
             self.assertEqual(bucket_name("ai_models"), "ai-models")
 
     def test_without_runtime_the_file_is_read_and_the_database_is_not(self):
-        with patch("common.storage.buckets.get_section", side_effect=AssertionError("db")), \
+        with patch("settings.config.plain_section", side_effect=AssertionError("db")), \
                 patch("common.storage.buckets.settings_get", return_value="from-file") as get:
             self.assertEqual(bucket_name("screenshots", runtime=False), "from-file")
         get.assert_called_once_with("storage.s3.screenshots_bucket", None)

@@ -158,6 +158,8 @@ def delete_old_reports(self):
     from tasp.cron.cleanup import delete_old_analyzer_reports
     try:
         delete_old_analyzer_reports()
+        from ioc_extract.store import purge_orphans
+        purge_orphans()
     except Exception as exc:
         raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries)
 

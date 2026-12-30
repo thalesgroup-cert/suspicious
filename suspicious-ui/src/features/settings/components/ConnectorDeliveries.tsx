@@ -24,6 +24,8 @@ import { StatusLabel, type StatusTone } from "@/features/settings/components/Sta
 import { useAccent } from "@/features/settings/useAccent";
 import { listDeliveries, type ConnectorDelivery } from "@/features/settings/components/connectors";
 import { DELIVERY_STATUS_LABEL } from "@/features/settings/labels";
+import { visuallyHidden as hidden } from "@/shared/lib/a11y";
+import { fmtDateTime } from "@/shared/lib/scoreUtils";
 
 const DELIVERY_LIMIT = 10;
 const LONG_ERROR = 80;
@@ -31,11 +33,7 @@ const LONG_ERROR = 80;
 const WIDE = "@container (min-width: 720px)";
 const wideOnly = { display: "none", [WIDE]: { display: "table-cell" } } as const;
 const foldedIn = { display: "block", [WIDE]: { display: "none" } } as const;
-const when = (d: ConnectorDelivery) => new Date(d.created_at).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
-const hidden = {
-  position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap",
-} as const;
-
+const when = (d: ConnectorDelivery) => fmtDateTime(d.created_at);
 const TONE: Record<ConnectorDelivery["status"], StatusTone> = { success: "ok", failed: "danger", skipped: "neutral" };
 
 const caseLink = (d: ConnectorDelivery, color: string) =>

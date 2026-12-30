@@ -25,7 +25,7 @@ def message_id_hash(normalised: str) -> str:
 def _headers(mail) -> dict[str, list[str]]:
     try:
         return parse_and_decode_defaultdict(mail.mail_header.header_value) if mail.mail_header_id else {}
-    except (ValueError, SyntaxError, MemoryError, RecursionError):
+    except (ValueError, SyntaxError, MemoryError, RecursionError, TypeError, AttributeError):
         return {}
 
 
@@ -57,11 +57,13 @@ def match_case(message_id: str, *, sender: str = "", date=None, subject: str = "
     same sender, UTC day and subject. None when nothing matches or the fallback is ambiguous."""
     wanted = normalise(message_id)
     if wanted:
-        # ponytail: LIKE scan of MailHeader.header_value (unindexed), then confirm by parsing; store the
-        # Message-ID hash on Mail to make it an indexed lookup. Ids with characters the repr escapes
-        # (backslash, mixed quotes) may be missed by the prefilter.
-        mails = Mail.objects.filter(mail_header__header_value__icontains=wanted).select_related("mail_header")
-        hits = [m for m in mails if wanted in {normalise(v) for v in _values(_headers(m), "message-id")}]
+        hits = list(Mail.objects.filter(message_id_hash=message_id_hash(wanted)))
+        if not hits and Mail.objects.filter(message_id_hash="", mail_header__isnull=False).exists():
+            # Rows not yet backfilled (backfill_message_id_hash): the old LIKE scan of MailHeader.header_value, then
+            # confirm by parsing. Gone once every mail with a header has its hash. Ids with characters the repr
+            # escapes (backslash, mixed quotes) may be missed by the prefilter.
+            mails = Mail.objects.filter(mail_header__header_value__icontains=wanted).select_related("mail_header")
+            hits = [m for m in mails if wanted in {normalise(v) for v in _values(_headers(m), "message-id")}]
         return next(iter(_cases_of(hits)), None) if hits else None
     if not (date and subject and sender):
         return None

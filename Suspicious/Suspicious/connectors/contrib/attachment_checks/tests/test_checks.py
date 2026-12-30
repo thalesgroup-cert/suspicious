@@ -134,6 +134,20 @@ class ZipAndPdfTests(SimpleTestCase):
         self.assertEqual(found[0].level, "info")
         self.assertEqual(kinds(checks.zip_findings("a.zip", "zip", make_zip(["setup.exe"]))), ["archive_with_executable"])
 
+    def test_the_size_guard_reads_the_directory_size_not_where_it_starts(self):
+        out = io.BytesIO()
+        with zipfile.ZipFile(out, "w", zipfile.ZIP_STORED) as archive:
+            archive.writestr("photo.jpg", b"x" * (3 * 1024 * 1024))
+            archive.writestr("setup.exe", b"x")
+        self.assertEqual(kinds(checks.zip_findings("a.zip", "zip", out.getvalue())), ["archive_with_executable"])
+
+    def test_a_large_directory_is_refused_whatever_the_end_record_says_elsewhere(self):
+        big = bytearray(make_zip([f"f{i}" for i in range(60_000)]))
+        end = big.rindex(b"PK\x05\x06")
+        big[end + 4:end + 8] = b"PK\x05\x06"  # the disk numbers, to move a naive search for the end record
+        with patch("zipfile.ZipFile", side_effect=AssertionError("must not parse")):
+            self.assertEqual(kinds(checks.zip_findings("a.zip", "zip", bytes(big))), ["archive_unlisted"])
+
     def test_a_broken_zip_is_nothing(self):
         self.assertEqual(checks.zip_findings("a.zip", "zip", b"PK\x03\x04 not really"), [])
 

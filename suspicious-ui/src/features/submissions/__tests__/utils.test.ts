@@ -13,7 +13,6 @@ import {
   readStatus,
   readType,
   toBackendOrdering,
-  withinDates,
 } from "@/features/submissions/utils";
 
 const report = (over: Partial<SubmissionAnalyzerReport>) =>
@@ -123,15 +122,6 @@ describe("prettySummary", () => {
   });
 });
 
-describe("withinDates", () => {
-  it("is inclusive of the day bounds and true when unbounded", () => {
-    expect(withinDates("2026-06-10T12:00:00Z")).toBe(true);
-    expect(withinDates("2026-06-10T12:00:00", "2026-06-01", "2026-06-30")).toBe(true);
-    expect(withinDates("2026-07-10T12:00:00", "2026-06-01", "2026-06-30")).toBe(false);
-    expect(withinDates("2026-05-10T12:00:00", "2026-06-01")).toBe(false);
-  });
-});
-
 describe("toBackendOrdering", () => {
   it("maps UI sort keys to backend ordering", () => {
     expect(toBackendOrdering("date_desc")).toBe("-created_at");
@@ -166,5 +156,28 @@ describe("groupReportsByArtifact", () => {
     const [g] = groupReportsByArtifact([report({})]);
     expect(g.kind).toBe("UNKNOWN");
     expect(g.value).toBe("—");
+  });
+});
+
+import { plainWords, stripMarkdown } from "@/features/submissions/utils";
+
+import { analysesDone, finishedCount } from "@/features/submissions/utils";
+
+describe("analysis count", () => {
+  it("counts only runs that ended, in plain words", () => {
+    expect(finishedCount([{ status: "Success" }, { status: "InProgress" }, { status: "Waiting" }, { status: "Failure" }])).toBe(2);
+    expect(analysesDone(1)).toBe("1 analysis done");
+    expect(analysesDone(3)).toBe("3 analyses done");
+  });
+});
+
+describe("plain words", () => {
+  it("turns a raw category or verdict into words", () => {
+    expect(plainWords("Classic_phishing")).toBe("Classic phishing");
+    expect(plainWords("DANGEROUS")).toBe("Dangerous");
+    expect(prettyResult("Classic_phishing" as never)).toBe("Classic phishing");
+  });
+  it("drops markdown markers", () => {
+    expect(stripMarkdown("**a** `b` __c__")).toBe("a b c");
   });
 });

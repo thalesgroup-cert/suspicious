@@ -19,10 +19,12 @@ import { monoStack } from "@/styles/themes";
 
 import type { InvestigationDetails, InvestigationListResponse } from "@/features/investigation/api";
 import type { CaseComment } from "@/features/comments/api";
-import { ResultChip, useResultHex } from "@/shared/components/ResultChip";
+import { ResultChip, useResultHex, BADGE_W } from "@/shared/components/ResultChip";
 import { SheetAccent, SheetHeader, StepButton, headerTint } from "@/shared/components/SheetHeader";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
-import { Heading } from "@/features/submissions/components/AnalyzerGroups";
+import { Heading } from "@/shared/components/SheetSection";
+import { useAnalysisOpen } from "@/features/submissions/analysisOpen";
+import { analysesDone, finishedCount } from "@/features/submissions/utils";
 import { flatten } from "@/shared/lib/contrast";
 import { humanStatus } from "@/shared/lib/scoreUtils";
 import { InvestigationAnalysisTab } from "@/features/investigation/components/InvestigationAnalysisTab";
@@ -40,7 +42,6 @@ import {
   pickScore,
 } from "@/features/investigation/utils";
 
-const BADGE_W = 132;
 
 const TABS = ["overview", "analysis", "watcher", "discussion", "raw"] as const;
 type TabKey = (typeof TABS)[number];
@@ -97,6 +98,7 @@ export function InvestigationDrawer({
     () => (rawDetailsQuery.isPlaceholderData ? ({ ...rawDetailsQuery, data: undefined, isLoading: true } as unknown as typeof rawDetailsQuery) : rawDetailsQuery),
     [rawDetailsQuery],
   );
+  const analysisOpen = useAnalysisOpen(drawerRow?.id, open);
   const detailsReady = !!detailsQuery.data && !detailsQuery.isPlaceholderData && !detailsQuery.isError;
   const analyzerReports = React.useMemo(
     () => detailsQuery.data?.analyzer_reports ?? [],
@@ -151,11 +153,13 @@ export function InvestigationDrawer({
 
   const rawJson = JSON.stringify(detailsQuery.data?.raw ?? detailsQuery.data, null, 2);
 
+  // Same number as the Analysis tab once it is loaded; the stored counter lags.
+  const doneCount = drawerRow?.tests_done == null ? null : detailsReady ? finishedCount(analyzerReports) : drawerRow.tests_done;
   const tabLabel = (t: TabKey) =>
     t === "overview" ? "Overview"
     : t === "analysis" ? (detailsQuery.data ? `Analysis (${analyzerReports.length})` : "Analysis")
     : t === "watcher" ? `Watcher (${watcher.count})`
-    : t === "discussion" ? (commentsQuery.data ? `Discussion (${commentsQuery.data.length})` : "Discussion")
+    : t === "discussion" ? (commentsQuery.data ? `Comments (${commentsQuery.data.length})` : "Comments")
     : "Raw";
 
   // Edit verdict: back to Overview, seed the form from the saved values (as the old Edit button did); the Score field autofocuses.
@@ -216,7 +220,7 @@ export function InvestigationDrawer({
 
               {/* Row 2: Edit verdict sits beside the verdict it changes. Phones: when the buttons drop below the chip they start at the content edge. */}
               <Stack direction="row" useFlexGap sx={{ mt: 1.25, alignItems: "center", flexWrap: "wrap", gap: 1 }}>
-                <ResultChip result={drawerRow.result} minWidth={BADGE_W} size="medium" behind={[flatten(headerTint(theme), theme.palette.background.paper)]} />
+                <ResultChip result={drawerRow.result} status={drawerRow.status} minWidth={BADGE_W} size="medium" behind={[flatten(headerTint(theme), theme.palette.background.paper)]} />
                 <Stack direction="row" spacing={1} sx={{ alignItems: "center", ml: isPhone ? 0 : "auto" }}>
                   <PrimaryActions key={caseId} id={caseId} detailsReady={detailsReady} canEdit={canEdit} onEdit={startEdit} onChallenge={onChallenge} compact={isPhone} />
                 </Stack>
@@ -226,7 +230,7 @@ export function InvestigationDrawer({
                   humanStatus(drawerRow.status),
                   // Analysts read the raw type ("IOC", "MAIL"); only the typeless UNKNOWN gets a word.
                   caseType === "UNKNOWN" ? "Indicators" : drawerRow.type,
-                  drawerRow.tests_done == null ? null : `${drawerRow.tests_done} test${drawerRow.tests_done === 1 ? "" : "s"}`,
+                  doneCount == null ? null : analysesDone(doneCount),
                   fmtDate(drawerRow.created_at),
                 ].filter(Boolean).join(" · ")}
               </Typography>
@@ -243,7 +247,7 @@ export function InvestigationDrawer({
                   const c = tabLabelColors(theme);
                   return {
                     mt: 1, minHeight: 40, borderBottom: 0,
-                    // Phones: no 90px tab minimum, narrower padding, and no theme capitals or tracking (they widened "Discussion" past 390px), so all four labels fit.
+                    // Phones: no 90px tab minimum, narrower padding, and no theme capitals or tracking (they widened the longest tab label past 390px), so all four labels fit.
                     "& .MuiTab-root": {
                       minHeight: 40, minWidth: { xs: 0, sm: 90 }, color: c.unselected, textShadow: "none",
                       px: 1.5,
@@ -300,6 +304,8 @@ export function InvestigationDrawer({
                 {/* Keyed by case: another case starts from the default expansion (the drawer unmounts on close). */}
                 <InvestigationAnalysisTab
                   key={drawerRow.id}
+                  openState={analysisOpen.openState}
+                  onOpenState={analysisOpen.onOpenState}
                   reports={analyzerReports}
                   observableGroup={observableGroup}
                   isLoading={detailsQuery.isLoading}

@@ -8,9 +8,15 @@ This document describes every configuration file and environment variable requir
 |------|----------|---------|
 | `.env` | `deployment` | Docker Compose runtime: ports, paths, credentials, versions |
 | `settings.json` | `Suspicious/` | Main application: branding, behavior, integrations, mail |
-| `config.json` | `email-feeder/` | Email ingestion: mailbox connectors, storage, polling, notifications |
+| `config.json` | `email-feeder/` | Only for a feeder without the config API (standalone, Helm). Compose installs configure the feeder on **Settings > Email feeder** |
 
-> **`make init`** checks for these files and — if missing — creates them from sample templates (`.env.example`, `settings-sample.json`, `config-sample.json`). It also verifies directory structure, permissions, and certificates.
+> **A new install edits none of them.** `make init` creates `.env` with random passwords, then `make up` and
+> `make createsuperuser`. Without a `settings.json` (or with an empty one) the application uses
+> `suspicious/defaults.json` and takes `DJANGO_SECRET_KEY`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE`,
+> `MINIO_ROOT_USER`, `MINIO_ROOT_PASSWORD` and `DOMAIN_CORP` from `.env`. A file without a `database` section
+> overrides those defaults value by value; a file with one is read alone, as before. Secrets saved on the
+> Settings page are encrypted with `SECRETS_MASTER_KEY` (no Vault needed): losing that key loses them.
+> An existing `.env` is never rewritten.
 
 > **Tested baseline.** The full 13-service stack was brought up end-to-end with
 > the image versions in [§1.1](#11-application-versions). Four settings decide
@@ -41,7 +47,7 @@ SUSPICIOUS_FEEDER_VERSION=
 DB_SUSPICIOUS_VERSION=11.4
 RUSTFS_VERSION=1.0.0-alpha.90
 CORTEX_VERSION=4.1.0-1
-ELASTICSEARCH_VERSION=8.19.23
+ELASTICSEARCH_VERSION=8.19.27
 TRAEFIK_VERSION=v3.6
 CHROMADB_VERSION=1.5.9
 CHROMA_PROXY_VERSION=1.29-alpine   # nginx in front of chromadb (token check)
@@ -69,6 +75,30 @@ MINIO_PORT=35000         # MinIO / RustFS console — local access only
 CORTEX_PORT=9001
 ELASTICSEARCH_PORT=9200  # bound to 127.0.0.1; not published externally
 ```
+
+### 1.2a Optional Services
+
+The platform (web, workers, MariaDB, Redis, RustFS, mail renderer, Vault, Traefik) always
+starts. `COMPOSE_PROFILES`, a comma-separated list, adds:
+
+| Profile | Starts | For |
+|---|---|---|
+| `cortex` | Cortex, Elasticsearch, the two Docker proxies | the Cortex analyzers |
+| `search` | Elasticsearch | the `case_search` connector |
+| `chromadb` | ChromaDB and its proxy | similar cases and campaigns |
+| `ai` | `ai_inference` | the `ai_model` connector |
+| `feeder` | the IMAP poller | mail ingestion |
+
+`.env.example` ships `cortex`; an empty value starts the platform alone. `make up` and
+`make deploy` stop when the line is missing. On a new database, the `cortex` and `chromadb`
+connectors start disabled when their profile is not listed; a connector that already has a
+saved state is never changed. Compose stops when the line is missing. Do not pass `--profile`
+to `docker compose up`: it replaces the list.
+
+Taking a profile out of the list does not stop its containers, and `make down` leaves them
+running. Remove them by name, for example `docker compose --env-file .env rm -sf feeder`.
+
+Without `cortex`, `/api/health/` reports `"cortex": false`; the status code is not affected.
 
 ### 1.3 Network Configuration
 
@@ -174,7 +204,7 @@ only when Cortex must reach corporate-internal hosts directly; use dot-form
 | `CELERY_CONCURRENCY` | `4` | Prefork pool size of `suspicious_celery`. Keep it at 4 or more: the `ai_model` shadow seeding holds one worker for up to about 31 minutes per run, and live AI analysis, finalisation and sync tasks share the pool. |
 | `CELERY_MAX_MEMORY_PER_CHILD_KB` | `1000000` | A child is recycled after the task that pushes it past this RSS (KiB). |
 | `CELERY_MEM_LIMIT` | `8g` | Container memory cap; Docker restarts the worker if it exceeds it. |
-| `BACKEND_URL` / `FEEDER_API_TOKEN` | `http://suspicious:9020` / empty | Feeder config authority, see [Config authority](#config-authority-shared-config-across-services). Both blank keeps the feeder on its local `config.json`. |
+| `BACKEND_URL` / `FEEDER_API_TOKEN` | `http://suspicious:9020` / empty | Feeder config authority, see [Config authority](#config-authority-shared-config-across-services). `make init`, `make up` and `make deploy` create the token. Both blank keeps the feeder on its local `config.json`. |
 | `FEEDER_CA_BUNDLE` | `/etc/private/rootcafile.pem` | CA bundle the feeder uses for HTTPS calls (`REQUESTS_CA_BUNDLE`). Set it when the backend or an IMAPS server is signed by a different CA. Not in `.env.example`. |
 | `AI_INFERENCE_TOKEN` | empty | Bearer token of the `ai_inference` `/v2` API. Create it by hand (`openssl rand -hex 24`): neither `make init` nor `gen-service-secrets.sh` generates it. Put the same value in `integrations.ai_model.token`. Empty makes the token-protected routes answer 503. |
 | `AI_BUNDLE_HOSTS` | `rustfs:9000` | Hosts the server may use for presigned dataset and bundle URLs. |
@@ -224,17 +254,11 @@ Created by `make init` from `settings-sample.json` if absent.
     "company_name": "Test",
     "contact_email": "suspicious@test.com",
     "footer": "Your Group",
-    "intranet_link": "https://intranet.local",
-    "assets": {
-        "logo": "BASE64_LOGO",
-        "icon": "BASE64_ICON",
-        "banner": "BASE64_BANNER",
-        "signature": "BASE64_SIGNATURE"
-    }
+    "intranet_link": "https://intranet.local"
 }
 ```
 
-Assets accept either a `data:image/...;base64,...` string or an `https://` URL. These values drive the web UI appearance.
+The images of the outgoing mails are uploaded on **Settings > Branding**, not set here (see [2.10](#210-email--notification)).
 
 ### 2.3 Features
 
@@ -248,13 +272,41 @@ Assets accept either a `data:image/...;base64,...` string or an `https://` URL. 
 |-----|-------------|
 | `dual_storage_write` | Write artifacts to both local storage and MinIO simultaneously |
 
+### 2.3.1 Analysis workflows
+
+```json
+"workflows": {
+    "mode": {"mail": "off"},
+    "retention_days": 180
+}
+```
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `workflows.mode.mail` | string | `off` | `off` or `compare`. In `compare`, the mail workflow also runs on each finalised mail case and records its verdict and steps in the `workflows_*` tables, next to today's verdict. It changes nothing on the case, starts no analyzer and sends nothing. Any other value counts as `off` and logs a warning. |
+| `workflows.retention_days` | integer | `180` | Days a finished or failed workflow run is kept, with its steps. The beat task `workflows.tasks.delete_old_runs` deletes older ones on the first of each month at 00:30, 1,000 runs per query; a waiting or running run is never deleted. `0`, a negative number, a value that is not a whole number or a boolean keeps every run. Runs are also deleted with their case. |
+| `workflows.yara.shipped_rules` | boolean | `true` | Whether the workflow check `base.yara` uses the rules shipped with Suspicious. The rules in the `rules/` folder of `YARA_PATH` are always used. See [analysis workflows](docs/components/backend/workflows.md#yara-rules-check). |
+
+`workflows.mode.mail` and `workflows.retention_days` can also be set without a restart, as runtime config entries (Django admin) with keys `workflows.mode.mail` and `workflows.retention_days`. Saving or deleting that entry takes effect at once; the admin's bulk delete action, or a change made straight in the database, can take up to a minute. A change to `settings.json` needs a restart.
+
+While `scoring.trusted_authserv_ids` is empty, the workflow calls no mail Safe. See [analysis workflows](docs/components/backend/workflows.md).
+
+### 2.3.2 IOC extraction
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `ioc.extractor` | string | `old` | `old`, `record` or `new`. With `record`, analysis stays as with `old` and what the new extractor finds in a mail is only saved, to be judged in **Found in this mail** on the case page (`python manage.py ioc_review_stats` gives the counts); it costs up to 10 seconds of worker time a mail. With `new`, a reported mail's indicators come from the new extractor: it also reads headers, markup and attachments, undoes defanging and drops many false hashes, and it records where each value was seen. **Verdicts can change**, because what is analyzed changes: more domains and addresses (including the sender's), fewer hashes. Received server addresses are recorded, not analyzed. Links to a public IP address are analyzed. Addresses that only draw the mail (images, style files) are recorded but not analyzed, and are not listed on the case. No company address is passed on, so body addresses no longer create user accounts. Your own domains (from `branding.contact_email`, `email.smtp.username` and `email.content.global_domain`) are not analyzed unless deny-listed: check that none of them is a shared mail provider. Any other value counts as `old`. |
+
+Run `python manage.py ioc_compare --limit 50` before switching: it runs both extractors on the newest stored mails and reports, per type, what differs and how many analyzer runs the switch would add. It changes nothing; `--values` also prints the values that differ. Before going back to a release without this feature, empty the `ioc_extract_*` tables (or run `python manage.py migrate ioc_extract zero`): their rows would otherwise block mail deletion.
+
+The key can be set as a runtime config entry (Django admin) or in `settings.json` (`"ioc": {"extractor": "new"}`, needs a restart).
+
 ### 2.4 URL Analysis
 
 ```json
 "url_analysis": {
     "enabled": true,
     "max_per_domain": 5,
-    "reuse_ttl_days": 7,
     "shortener_domains": ["bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly"],
     "suspicious_tlds": ["zip", "mov", "xyz", "top", "click"]
 }
@@ -264,9 +316,28 @@ Assets accept either a `data:image/...;base64,...` string or an `https://` URL. 
 |-----|------|---------|-------------|
 | `enabled` | bool | `true` | Kill-switch for the URL analysis planner. Set `false` to disable URL planning globally without removing configuration. |
 | `max_per_domain` | int | `5` | Maximum number of URLs analyzed per registered domain per case. Lowest-interestingness URLs beyond this cap are marked `SKIPPED`. |
-| `reuse_ttl_days` | int | `7` | Cross-case result reuse window in days. A URL whose canonical key matches a prior URL with a fresh `AnalyzerReport` within this window is marked `REUSED` instead of re-analyzed. |
 | `shortener_domains` | list | `["bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly"]` | Known URL-shortener hostnames. Matching URLs receive a +30 interestingness boost because their final destination is unknown. Overrides the built-in list when non-empty. |
 | `suspicious_tlds` | list | `["zip", "mov", "xyz", "top", "click"]` | TLDs associated with phishing and abuse. URLs on these TLDs receive a +20 interestingness boost. Overrides the built-in list when non-empty. |
+
+#### Reusing IOC results
+
+```json
+"analysis": {
+    "reuse_hours": {"url": 24, "domain": 24, "ip": 24, "hash": 168}
+}
+```
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `analysis.reuse_hours` | object | off | Hours, per type (`url`, `domain`, `ip`, `hash`), during which a finished analysis of the same value is reused instead of started again. A type that is missing, zero, negative, not a whole number or a boolean is off; so is a value that is not an object. The values above are suggested, not the default. |
+
+When a new case holds a URL, domain, IP or hash that another case already analysed, and the analyzer's report is a `Success` made less than that many hours ago (counted from the report's creation, so reuse never extends it), the new case gets its own finished entry on that report and no job starts. Only an engine that opts in is concerned (today Cortex, an outside lookup); engines that read local settings, such as the company domains or the Watcher brand, always run. A report saved less than a minute ago, or still holding its placeholder, is not reused yet, and a failing lookup just runs the analyzer. A failed, unfinished, deleted or older report is never reused, a re-analysis always runs, and files and mail contents are always analysed again. The case's verdict is worked out as for a new run, with the current allow and deny lists.
+
+Trade-off: a site that turns bad inside the window is missed until the window ends or someone re-runs the analysis. The analyst sees the report's date, not a "reused" label. Two cases submitted at the same moment both run. It can also be set as a runtime config entry (Django admin) with key `analysis.reuse_hours`.
+
+### 2.4a Analysis options on the Settings page
+
+CERT and Admin users change these on **Settings > Analysis options**, without a file or a restart: URL grouping (`url_analysis.*`), result reuse (`analysis.reuse_hours`), derived observables, verdict re-checks and AI recovery (`scoring.recheck_*`, `scoring.ai_recovery_*`), trusted mail servers, young-domain handling, the IOC extractor, workflow comparison and retention, and the shipped YARA rules. A value saved on the page wins over `settings.json`, and a deploy keeps it. **Reset** returns to the file or shipped default. The page shows who changed each option and when.
 
 ### 2.5 Database
 
@@ -410,15 +481,76 @@ If a proxy is set in the container environment, list an external
 `storage.s3.endpoint` in `NO_PROXY` or storage traffic goes through the proxy.
 
 
+#### Setting up storage on the web page
+
+Superusers can set the provider, address, sign-in, keys and bucket names on **Settings > Storage**. A save
+runs the bucket test on the typed values first and is refused if a bucket fails. It applies to every process
+within about a minute, with no restart, and what is saved there is kept over `settings.json` at each deploy.
+
+- A new S3 address (endpoint or signed-link address), or going back to stored keys, needs the secret key typed
+  again. Two purposes cannot be given the same bucket. If no bucket exists yet, the save creates the feeder's.
+- A change of provider, address, universe domain, project or bucket name asks for a confirmation: **files
+  are not copied**. Copy them yourself first if you need the old mails, attachments, reports and avatars.
+- Typed secrets are stored as `integrations.storage.s3_secret_key` and
+  `integrations.storage.gcs_service_account_json` (Vault, or the database encrypted with
+  `SECRETS_MASTER_KEY`); the old `storage.*` paths are read while these are empty.
+- Still in files: `storage.gcs.api_endpoint`, `AI_BUNDLE_HOSTS` (the page shows the line to set), and the
+  report bucket, which is a setting of the Markdown report connector.
+
+Avatars are served by the backend, so browsers need no access to the store.
+
+#### Sign-in without stored keys
+
+A deployment can use its platform's own identity, so that there is no storage key to rotate or leak.
+
+**AWS S3** (`storage.s3.credentials`):
+
+| Value | Meaning |
+|---|---|
+| `keys` (default) | `access_key` and `secret_key`. RustFS and MinIO use this. |
+| `platform` | The IAM role of the workload: IRSA, EKS Pod Identity or an instance profile. Stored keys are ignored. The AWS library finds and renews the credentials. |
+
+`platform` needs `secure` and, if set, `public_secure` to be `true`: a temporary session token travels with
+every request and signed link. Set `endpoint` to the regional one (`s3.<region>.amazonaws.com`) and `region`
+to match.
+
+The role needs, on your buckets and their objects: `s3:ListBucket`, `s3:CreateBucket` (or create the buckets
+yourself), `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:AbortMultipartUpload`, and the
+`Get`/`PutObjectTagging` and `Get`/`PutBucketTagging` actions. It also needs `s3:ListAllMyBuckets`, which AWS
+only accepts on `"Resource": "*"`.
+
+S3 bucket names are global: give every bucket a unique name (the keys are in the table under Google Cloud
+Storage below, plus `feeder_bucket`, `web_bucket`, `media_bucket` and `avatars_bucket`). A default name can
+belong to someone else.
+
+**Limit:** a link signed with temporary credentials stops working when that session ends, whatever
+lifetime was asked for. Model retraining hands out upload links for 4h15 when a job starts, so on AWS with
+`platform` a long training run can fail when it uploads the model.
+
+**Google Cloud Storage** uses `storage.gcs.credentials: adc` (the default), which covers Workload Identity.
+The service account needs object access and `storage.buckets.get` on the buckets, and the right to sign
+links as itself (`roles/iam.serviceAccountTokenCreator` on its own account). For a sovereign cloud such as
+S3NS, also set `storage.gcs.universe_domain` (for example `s3nsapis.fr`), and list `storage.` and
+`iamcredentials.` under that domain where a proxy rule names the Google hosts.
+
+The Helm chart in this repository has no service account setting: binding an IAM role or Workload Identity
+to the pods needs an edit of its templates.
+
+For model retraining and bundle loading, set `AI_BUNDLE_HOSTS` to the storage host **with its port**, or every
+link is refused: `s3.<region>.amazonaws.com:443`, or `storage.<universe_domain>:443`
+(`storage.googleapis.com:443` on Google Cloud).
+
+After a change, run `make seed-config` (if you edited `settings.json`) and recreate the backend and Celery
+containers: each keeps the client it first built. Then test with the **Test** button on Settings > Storage.
+
 #### Google Cloud Storage (`storage.gcs`)
 
 Set `storage.provider` to `gcs` to use Google Cloud Storage. The provider is
 imported only when selected. The section is backend-only (the email feeder
 never receives it).
 
-**Not usable end to end yet.** Until the feeder and bucket-configuration
-stages land, the email feeder still writes to RustFS via `storage.s3`, and the
-backend still reads `feeder_bucket` and the avatar, media and feeder bucket
+A feeder configured by the backend uploads through links the active provider
+signs. **Still to do:** the backend reads `feeder_bucket` and the avatar, media and feeder bucket
 names from `storage.s3`. Keep a `storage.s3` section when selecting `gcs`.
 
 Bucket names are global on GCS. Set explicit, unique names and never keep the
@@ -446,6 +578,7 @@ on the backlog).
 | `location` | US multi-region | Location for buckets created by `ensure_bucket`. Google creates them in the US multi-region when this is unset, so set it explicitly. |
 | `credentials` | `adc` | `adc` (Application Default Credentials), `service_account` or `anonymous` (emulator only). |
 | `service_account_json` | none | Secret. The service account key as a JSON string; required when `credentials` is `service_account`. A parse failure names the key and never echoes the content. |
+| `universe_domain` | `googleapis.com` | Sovereign cloud domain, for example `s3nsapis.fr`. The API, signed link and signing addresses come from it, and the credentials must belong to it. |
 | `api_endpoint` | Google | Emulator or private endpoint, for example `http://fake-gcs:4443`. Use with `credentials: anonymous` for an emulator. Signed URLs use this host, so a private endpoint yields URLs browsers cannot reach, and the bearer token is sent to it: set it only to trusted endpoints. |
 | `signing_service_account_email` | ADC email | Service account used for keyless signed URLs. The ADC credential is refreshed first, because a Compute credential reports `default` until refreshed. |
 
@@ -526,7 +659,7 @@ identical `Mail` rows) is green in staging.
 | `url` | string | — | Cortex API base URL. |
 | `api_key` | string | — | Cortex API key. Generate via Cortex → Organization → User → API keys. |
 | `webhook_secret` | string | `""` (disabled) | Bearer token Cortex sends to `POST /api/cortex/webhook/`. Compared via `hmac.compare_digest` to defeat timing oracles. Empty → webhook returns 503; configure Cortex with the matching shared secret. |
-| `stale_job_timeout_seconds` | int | `7200` (2 h) | `CaseAnalyzerJob` rows pending past this window are auto-failed by the `fail_stale_jobs` Celery task every 600 s, so cases never stall when Cortex drops a delivery or loses a job in a restart. Raise it only if an analyzer legitimately runs longer. |
+| `stale_job_timeout_seconds` | int | `7200` (2 h) | `CaseAnalyzerJob` rows pending past this window are auto-failed by the `fail_stale_jobs` Celery task every 600 s, so cases never stall when Cortex drops a delivery or loses a job in a restart. Raise it only if an analyzer legitimately runs longer. Cortex fails any job that runs past its own `job.timeout` (30 minutes by default), so a job still InProgress after that is orphaned, usually by a Cortex restart (Cortex keeps jobs in Elasticsearch, so they do not disappear). Set this to `job.timeout` plus a margin for queue wait, for example `3600`; a value under the Cortex timeout fails jobs that are still running. |
 | `analyzers` | object | — | Analyzer names must match those installed in your Cortex instance, exactly. `ai` is the exception: there is no Cortex AI analyzer any more. It only names the `Analyzer` row that carries the AI vote of the `ai_model` connector (its ledger row, its weight, the historical Cortex AI reports); absent, the name is `AI_Mail_Analyzer`. Keep it on an upgraded instance, see [AI inference](docs/getting-started/ai-inference.md#10-upgrading-an-existing-instance). |
 
 The webhook view writes `cortex_job_processed:<jobId>` into the Redis cache with a 1 hour TTL on first delivery; duplicate Cortex retries short-circuit there. The cron fallback (`update_ongoing_cases`, every 300 s) covers any delivery that is missed entirely.
@@ -570,7 +703,7 @@ the `CHROMA_TOKEN` environment variable. Requests without it are rejected by
 }
 ```
 
-Enable to automatically create cases/alerts in TheHive from Suspicious verdicts.
+Alerts in TheHive for challenged cases and phishing campaigns. `enabled` here is no longer read: the connector's switch in Settings > Connectors decides. Challenged cases go to TheHive once the connector is on and has an address and a key; until then the CERT users are mailed.
 
 #### Watcher (optional)
 
@@ -583,6 +716,8 @@ Enable to automatically create cases/alerts in TheHive from Suspicious verdicts.
     "verify_ssl": false
 }
 ```
+
+`enabled` here is no longer read: the connector's switch in Settings > Connectors decides.
 
 #### MISP (optional)
 
@@ -634,7 +769,16 @@ Allows pushing indicators of compromise to one or more MISP instances.
 
 Configure either OIDC or LDAP (or both).
 
-**LDAP TLS verification.** `verify_ssl` defaults to `true` (`OPT_X_TLS_DEMAND` — full cert + hostname check). Setting it to `false` downgrades to `OPT_X_TLS_NEVER` and exposes bind credentials to any attacker on the network path; the boot logger emits a `WARNING` so the downgrade is visible in `make logs`. Use `false` only in local dev against a self-signed test LDAP, never in production. To support an internal CA, mount the CA bundle into the container and point libldap at it via the system trust store rather than disabling verification. This setting governs **both** LDAP code paths below.
+**No file is needed.** A superuser sets both on **Settings > Sign-in**, where each can be tested before it is
+saved. Changes apply at the next sign-in. What is saved there is kept over `settings.json` at each deploy.
+After editing these sections in `settings.json`, run `make seed-config` or `make deploy`: `make up` leaves
+saved sections alone.
+Secrets are stored as `integrations.ldap.bind_password` and `integrations.oidc.client_secret`. A
+`ca_certificate` field (PEM) in either section trusts your own certificate authority. Only superusers can
+change these: the chosen server decides who signs in, to any account. `verify_ssl` and the certificate apply
+to LDAP; OIDC certificates are always checked.
+
+**LDAP TLS verification.** `verify_ssl` defaults to `true` (full certificate and host name check). Setting it to `false` exposes the bind password to anyone on the network path and logs a warning at each connection: use it only for a local test server. For your own certificate authority, set `ca_certificate` (PEM) or paste it on Settings > Sign-in. Both settings govern **both** LDAP code paths below.
 
 **Two independent LDAP query paths.** This `filter` field (default `(uid=%(user)s)`) only controls the *login* search — `django_auth_ldap`'s `AUTH_LDAP_USER_SEARCH`, used when a user authenticates. A second, separate query — the periodic profile sync in `profiles/profiles_utils/ldap.py` (`Ldap.get_search_results`, run every 10 min by the `sync_user_profiles` Celery beat task for every active user) — is **not** driven by this config field at all. It uses a filter hardcoded in that module, matching on `mail`, and further restricted by two attributes (`Tpresent`, `TpreferredFirstName`) that are not part of any standard LDAP schema (core/cosine/inetOrgPerson) — they assume a directory-specific schema extension. Against a plain-vanilla test LDAP server without that extension, this search silently returns zero results (not an error) for every user, so profile sync, CISO auto-detection, and directory-derived group membership will appear to do nothing. If you're standing up a local test directory (e.g. `osixia/openldap`) to exercise this path, either extend its schema to define those two attributes or drive `Ldap.process_search_results()` directly with hand-built search results in the shape python-ldap would return.
 
@@ -648,7 +792,13 @@ Used to identify internal senders, auto-create users, and reduce false positives
 
 ### 2.10 Email & Notification
 
-Controls SMTP settings, email content, links, social icons, and per-template logos.
+Controls SMTP settings, email content, links and social icons.
+
+**No file is needed.** Admins and superusers set all of this on **Settings > Outgoing mail** (except
+`api_base`, `smtp.timeout` and `domain_aliases`), where a test mail can be sent. What is saved there is kept
+over `settings.json` at each deploy, and the password is stored as `integrations.smtp.password`. The sender
+address is `branding.contact_email`. The feeder's reply is sent from the SMTP login, or from the sender
+address when there is no login.
 
 ```json
 "email": {
@@ -686,13 +836,6 @@ Controls SMTP settings, email content, links, social icons, and per-template log
         "acknowledgement": "Suspicious – Submission Registered",
         "review":          "Your submission n°{case_id} has been reviewed as: {result}",
         "final":           "SUSPICIOUS EMAIL ANALYSIS - Your analysis [{case_id}] is completed"
-    },
-    "logos": {
-        "company":   "data:image/png;base64,BASE64_LOGO",
-        "acknowledge": "data:image/png;base64,BASE64_LOGO",
-        "final":     "data:image/png;base64,BASE64_LOGO",
-        "challenge": "data:image/png;base64,BASE64_LOGO",
-        "modif":     "data:image/png;base64,BASE64_LOGO"
     }
 }
 ```
@@ -710,7 +853,10 @@ Controls SMTP settings, email content, links, social icons, and per-template log
 | `links.glossary` | Link to your cybersecurity glossary, shown in all email footers |
 | `links.inquiry` | `mailto:` URI shown in the footer for general questions |
 | `templates.*` | Subject line templates. `{case_id}` and `{result}` are interpolated at send time |
-| `logos.*` | Per-template logos. Accept `data:image/png;base64,...`, `data:image/svg+xml;base64,...`, or `https://` URLs. Outlook-safe rendering is handled automatically |
+
+#### Mail images
+
+CERT and Admin users upload them on **Settings > Branding**: the company logo (top of the mails) and the Suspicious logo (only the reply to a submission without an attached mail). PNG, JPEG, GIF or WebP up to 1 MB, stored as PNG within 600 by 400 pixels in `storage.s3.media_bucket` and sent as inline attachments. `email.logos` is no longer read: `make up`, `make deploy` and the Helm migrate job move an existing company logo (`company-png`, `company-svg` or `company`) and reply banner (`acknowledge-badmail`) into the object store once. A logo given as a web address is not downloaded; upload the file. After a Reset or an upload the old value is never moved again. A feeder run from its own `config.json` no longer reads `mail.logos`: upload the images, and set `s3.media_bucket` in that file if the backend uses another bucket than `suspicious-media`. With `storage.provider` set to `gcs` the feeder still reads `storage.s3`, so an uploaded image does not reach its reply.
 
 ### 2.11 Observability
 
@@ -774,6 +920,13 @@ and start the Tempo + Grafana stack manually from its compose files under
 `make monitor-up` target has been removed.
 
 ## 3. `email-feeder/config.json` — Email Ingestion Service
+
+**Docker Compose installs do not need this file.** The feeder takes its mailboxes, check interval, IMAP IDLE and
+attachment limits from the backend: an Admin or superuser sets them on **Settings > Email feeder**, where each
+mailbox can be tested. `make up` and `make deploy` import an existing file once (`import_feeder_config`);
+certificate files are imported with their mailbox. What follows describes the file for a feeder run without the config
+API, and for the Helm chart. A feeder that has a token but whose backend has no mailbox configured yet also
+reads the mailboxes of this file.
 
 Created by `make init` from `config-sample.json` if absent.
 
@@ -870,7 +1023,8 @@ them with the local `mail-connectors`, `working-path`, `timer-inbox-emails` and
 | SMTP `server`, `port`, `username`, `password`, `tls` | `email.smtp.*` |
 | Footer, team name, domain, website | `email.content.footer`, `team_name`, `global_domain`, `website` |
 | Submissions portal, glossary, inquiry and security contacts | `email.links.submissions`, `glossary`, `inquiry`, `inquiry_text`, `security_contact`, `security_text` |
-| Social links, logos | `email.socials`, `email.logos` |
+| Social links | `email.socials` |
+| Mail images | uploaded on Settings > Branding, read from `storage.s3.media_bucket` |
 
 The mail settings drive the acknowledgement sent when a forwarded message
 cannot be processed; the keys are documented in [§2.10](#210-email--notification).
@@ -894,6 +1048,10 @@ the dev/CI fallback for both.
   from the Django admin, and read in code via `settings.config.get_config` /
   `settings.config.get_section`. When the DB has no seeded value, the accessor
   falls back to `settings.json`.
+  A field changed on the connector page (Settings > Connectors) is kept when `seed_config` runs again,
+  until `settings.json` holds the same value; the command prints the names of such fields. To hand one
+  back to the file sooner, remove it from the row's `page_values` in the Django admin and seed again.
+  Edits made in the Django admin to `value` are still overwritten.
 - **Secrets** (API keys, passwords, the Django secret key) live in **HashiCorp
   Vault** (KV v2 at `suspicious/<dotted-key>`, field `value`), read via
   `suspicious.secrets.get_secret` using AppRole auth. When `VAULT_ADDR` is unset,
@@ -948,7 +1106,7 @@ copies of shared values.
 |-------|---------------|
 | `shared` | `storage.s3`, all `email.*` sections, `branding` — values used by more than one service. Never requested directly; always merged into a real scope. |
 | `backend` | Integration settings (Cortex, TheHive, MISP, ChromaDB, LDAP/OIDC) and auth config. |
-| `feeder` | No feeder-specific keys yet; consumes `shared` (S3, SMTP, branding). |
+| `feeder` | The mailboxes with their passwords and the feeder options (only for the `feeder` account, once a mailbox was configured), plus `shared`. |
 
 `manage.py seed_config` seeds each `settings.json` section into its scope.
 
@@ -988,7 +1146,10 @@ group and prints a Knox token. Paste it into `deployment/.env` as
 
 #### Effect on the email feeder
 
-The feeder now fetches S3 credentials, SMTP settings, and branding from
+The feeder receives no storage key: it uploads each submission through signed
+links and asks the backend to commit it, into `storage.s3.feeder_bucket`
+(default `suspicious-feeder`). It fetches the storage address, SMTP settings and
+branding from
 `GET /api/config/feeder/` at boot when `BACKEND_URL` and `FEEDER_API_TOKEN`
 are set. It writes a last-good cache (`.config-cache.json`, mode 0600) and
 falls back to it on a backend blip; with no cache and no backend it exits

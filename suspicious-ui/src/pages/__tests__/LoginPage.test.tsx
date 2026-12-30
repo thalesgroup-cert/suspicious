@@ -9,6 +9,7 @@ import { mockMe } from "@/test/utils";
 // Module mocks — must be top-level (vitest hoists these before imports)
 // ---------------------------------------------------------------------------
 
+vi.mock("@/api/sso", () => ({ getSsoStatus: vi.fn().mockResolvedValue({ enabled: false }) }));
 vi.mock("@/api/auth", () => ({
   getMe: vi.fn(),
   login: vi.fn(),
@@ -58,6 +59,12 @@ describe("LoginPage", () => {
     await revealPasswordForm(user);
     expect(screen.getByLabelText(/username/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/^password/i)).toBeInTheDocument();
+  });
+
+  it("claims no system status it has not checked", async () => {
+    renderLogin();
+    await screen.findByRole("button", { name: /sign in with username and password/i });
+    expect(screen.queryByText(/all systems operational/i)).not.toBeInTheDocument();
   });
 
   it("submit button is disabled when fields are empty", async () => {

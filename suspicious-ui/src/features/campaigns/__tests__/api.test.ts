@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { api } from "@/api/client";
-import { getCampaignSummary, getMailVolume, getNeighbours, getPca } from "../api";
+import { getCampaignDetail, getCampaignSummary, getMailVolume, getNeighbours, getPca } from "../api";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() } }));
 
@@ -71,5 +71,19 @@ describe("campaigns api", () => {
       suspicious_case_id: "3", mail_subject: null, label: "SAFE", date: null, score: 0.7,
       nearest_dangerous_case_id: null, nearest_dangerous_similarity: null,
     });
+  });
+});
+
+describe("campaign page reference", () => {
+  it("keeps the reference of a summary row, null when there is none", async () => {
+    vi.mocked(api.get).mockResolvedValue({ data: { campaigns: [{ name: "a", ref: "261224-abcde" }, { name: "b" }] } });
+    const s = await getCampaignSummary(15);
+    expect(s.campaigns.map((c) => c.ref)).toEqual(["261224-abcde", null]);
+  });
+
+  it("treats an answer that is not the asked campaign as not found", async () => {
+    // /campaigns/summary/ answers 200 with another shape
+    vi.mocked(api.get).mockResolvedValue({ data: { campaigns: [] } });
+    await expect(getCampaignDetail("summary")).rejects.toMatchObject({ response: { status: 404 } });
   });
 });

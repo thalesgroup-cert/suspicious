@@ -2,6 +2,7 @@
 import { describe, it, expect } from "vitest";
 import { themes, edge, type ThemeName } from "@/styles/themes";
 import { createTheme, alpha } from "@mui/material/styles";
+import { contrastRatio } from "@/shared/lib/contrast";
 
 const FIRST_FAMILY: Partial<Record<ThemeName, string>> = {
   light: "Inter Variable",
@@ -64,6 +65,15 @@ describe("heading sizes", () => {
     expect([t.h1, t.h2, t.h3, t.h4, t.h5].map((v) => px(v.fontSize))).toEqual([28, 22, 18, 16, 14]);
   });
 
+  it("every theme's h1-h5 are 14-40px and never grow from h1 down to h5", () => {
+    for (const [name, theme] of Object.entries(themes)) {
+      const sizes = (["h1", "h2", "h3", "h4", "h5"] as const).map((v) => px(theme.typography[v].fontSize));
+      expect(Math.min(...sizes), name).toBeGreaterThanOrEqual(14);
+      expect(Math.max(...sizes), name).toBeLessThanOrEqual(40);
+      expect(sizes, name).toEqual([...sizes].sort((a, b) => b - a));
+    }
+  });
+
   it("every theme has a pageTitle variant: 20-28px, weight <= 800, not tightly tracked", () => {
     for (const [name, theme] of Object.entries(themes)) {
       const t = (theme.typography as unknown as Record<string, { fontSize?: unknown; fontWeight?: unknown; letterSpacing?: unknown }>).pageTitle;
@@ -75,6 +85,27 @@ describe("heading sizes", () => {
       const ls = String(t.letterSpacing ?? 0);
       const lsPx = ls.endsWith("em") ? parseFloat(ls) * size : parseFloat(ls);
       expect(lsPx, name).toBeGreaterThanOrEqual(-0.01 * size);
+    }
+  });
+});
+
+describe("chips", () => {
+  it("no theme recolours a chip by its position, which would override a verdict colour", () => {
+    const positional = Object.entries(themes).filter(([, theme]) => {
+      const root = theme.components?.MuiChip?.styleOverrides?.root;
+      const resolved = typeof root === "function" ? root({ theme, ownerState: { color: "default" } } as never) : root;
+      return JSON.stringify(resolved ?? {}).includes("nth-of-type");
+    });
+    expect(positional.map(([name]) => name)).toEqual([]);
+  });
+});
+
+describe("summer orange", () => {
+  it("is readable as text on the page and on cards", () => {
+    const { primary, warning, background } = themes.summer.palette;
+    for (const colour of [primary.main, warning.main]) {
+      expect(contrastRatio(colour, background.paper)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(colour, background.default)).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

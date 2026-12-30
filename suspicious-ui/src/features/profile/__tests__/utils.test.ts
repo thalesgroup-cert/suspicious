@@ -1,10 +1,7 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   apiErrorText,
   initials,
-  LOCAL_PROFILE_KEY,
-  readLocalProfile,
-  writeLocalProfile,
 } from "@/features/profile/utils";
 
 describe("initials", () => {
@@ -31,24 +28,5 @@ describe("apiErrorText", () => {
 
   it("defaults to a generic message", () => {
     expect(apiErrorText({})).toBe("Request failed");
-  });
-});
-
-describe("local profile persistence", () => {
-  beforeEach(() => localStorage.removeItem(LOCAL_PROFILE_KEY));
-
-  it("returns null when nothing is stored", () => {
-    expect(readLocalProfile()).toBeNull();
-  });
-
-  it("merges successive patches", () => {
-    writeLocalProfile({ theme: "metal" } as never);
-    writeLocalProfile({ auto_seasonal: true } as never);
-    expect(readLocalProfile()).toEqual({ theme: "metal", auto_seasonal: true });
-  });
-
-  it("returns null on a corrupt payload", () => {
-    localStorage.setItem(LOCAL_PROFILE_KEY, "{not json");
-    expect(readLocalProfile()).toBeNull();
   });
 });

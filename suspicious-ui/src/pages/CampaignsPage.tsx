@@ -88,6 +88,25 @@ export default function CampaignsPage() {
   // The empty state describes the data on screen, which is the old period while a new one loads.
   const shownDays = summaryQuery.data?.days ?? days;
 
+  // The map reads the whole store, not the period, so it is shown under the empty message too.
+  const mapCard = (
+          <SoftCard title="Embedding map" caption="A sample of the whole store: the period does not change it.">
+            <PanelState query={pcaQuery} what="the embedding map" height={360}>
+              {(pca) => (
+                <EmbeddingMap
+                  points={pca.points}
+                  explainedVariance={pca.explained_variance}
+                  campaigns={summaryQuery.data?.campaigns}
+                  maxCaseIds={summaryQuery.data?.max_case_ids}
+                  sampleLimit={SAMPLE}
+                  selectedCaseIds={selectedCaseIds}
+                  onSelectCases={setSelectedCaseIds}
+                />
+              )}
+            </PanelState>
+          </SoftCard>
+  );
+
   return (
     // The accent is a variable so the skip link (inside the map) reads it too; links and text buttons take it directly.
     <Box
@@ -109,7 +128,7 @@ export default function CampaignsPage() {
               Campaigns
             </Typography>
             <Typography variant="subtitle2" color="text.secondary" component="p">
-              Organisation-wide, from the message store.
+              Organization-wide, from the message store.
             </Typography>
             <Typography variant="caption" color="text.secondary" component="p">
               Campaign = messages sharing the same source references (inferred).
@@ -146,32 +165,27 @@ export default function CampaignsPage() {
 
       <Container maxWidth="xl" sx={{ py: 2.5 }}>
         {isEmpty ? (
+          <>
           <Box aria-busy={switching} sx={{ py: 8, opacity: switching ? 0.6 : 1 }}>
             <EmptyState title="No messages in this period." hint={`The message store has no mail dated in the last ${shownDays} days.`} />
           </Box>
+          <Box ref={mapRef} sx={{ minWidth: 0 }}>{mapCard}</Box>
+          </>
         ) : (
           <Stack spacing={2} aria-busy={switching} sx={{ opacity: switching ? 0.6 : 1, transition: "opacity .2s ease" }}>
             <PanelState query={summaryQuery} what="the indicators" height={120}>
               {(s) => <CampaignKpis summary={s} />}
             </PanelState>
 
+            <SoftCard title="Campaigns in this period">
+              <PanelState query={summaryQuery} what="the campaigns" height={160}>
+                {(s) => <CampaignTable campaigns={s.campaigns} onSelectCases={showInMap} />}
+              </PanelState>
+            </SoftCard>
+
             <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", md: "2fr 1fr" }, gap: 2 }}>
               <Box ref={mapRef} sx={{ minWidth: 0, scrollMarginTop: 96 }}>
-                <SoftCard title="Embedding map">
-                  <PanelState query={pcaQuery} what="the embedding map" height={360}>
-                    {(pca) => (
-                      <EmbeddingMap
-                        points={pca.points}
-                        explainedVariance={pca.explained_variance}
-                        campaigns={summaryQuery.data?.campaigns}
-                        maxCaseIds={summaryQuery.data?.max_case_ids}
-                        sampleLimit={SAMPLE}
-                        selectedCaseIds={selectedCaseIds}
-                        onSelectCases={setSelectedCaseIds}
-                      />
-                    )}
-                  </PanelState>
-                </SoftCard>
+                {mapCard}
               </Box>
               <SoftCard title="Messages to review" sx={{ minWidth: 0 }} fillHeight>
                 {/* On desktop the map sets the row height and the lists scroll inside it, instead of
@@ -205,12 +219,6 @@ export default function CampaignsPage() {
                 </PanelState>
               </SoftCard>
             </Box>
-
-            <SoftCard title="Campaigns in this period">
-              <PanelState query={summaryQuery} what="the campaigns" height={160}>
-                {(s) => <CampaignTable campaigns={s.campaigns} onSelectCases={showInMap} />}
-              </PanelState>
-            </SoftCard>
           </Stack>
         )}
       </Container>

@@ -21,6 +21,7 @@ class ConnectorSerializer(serializers.Serializer):
     description = serializers.CharField(allow_blank=True)
     author = serializers.CharField(allow_blank=True)
     docs_url = serializers.CharField(allow_blank=True)
+    setup_guide = serializers.CharField(allow_blank=True)
     category = serializers.CharField(allow_blank=True)
     events = serializers.ListField(child=serializers.CharField())
     schedules = ScheduleSerializer(many=True)
@@ -31,6 +32,8 @@ class ConnectorSerializer(serializers.Serializer):
     last_health_ok = serializers.BooleanField(allow_null=True)
     last_health_detail = serializers.CharField(allow_blank=True)
     last_health_at = serializers.DateTimeField(allow_null=True)
+    breaker = serializers.ChoiceField(choices=["closed", "open", "half-open", "unknown"], default="unknown")
+    breaker_since = serializers.CharField(allow_null=True, required=False)
 
 
 class ConnectorDeliverySerializer(serializers.Serializer):

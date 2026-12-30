@@ -1,15 +1,13 @@
 import { Box, Link, Typography } from "@mui/material";
 
 import { FactList, type Fact } from "@/features/settings/components/FactList";
+import { SetupGuide } from "@/features/settings/components/SetupGuide";
 import { StatusLabel, connectorStatus } from "@/features/settings/components/StatusLabel";
 import type { Connector } from "@/features/settings/components/connectors";
 import { cleanDescription } from "@/features/settings/labels";
-import { scheduleText } from "@/features/settings/connectorConfig";
+import { relativeTime, scheduleText } from "@/features/settings/connectorConfig";
 import { useAccent } from "@/features/settings/useAccent";
-
-const visuallyHidden = {
-  position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap",
-} as const;
+import { visuallyHidden } from "@/shared/lib/a11y";
 
 // A javascript: or data: URL from a connector manifest must never become a clickable href.
 function safeHttpUrl(raw: string): string | null {
@@ -48,6 +46,20 @@ export function ConnectorOverview({ connector }: { connector: Connector }) {
         </Box>
       ),
     },
+    ...(connector.breaker === "open" || connector.breaker === "half-open"
+      ? [{
+          key: "Circuit",
+          value: (
+            <Box>
+              <Box>{connector.breaker === "open" ? "Circuit open: calls are paused" : "Circuit half-open: testing one call"}</Box>
+              {/* Reported by whichever process saw it: say since when, so a stale report can be judged. */}
+              {connector.breaker_since ? (
+                <Typography variant="body2" color="text.secondary">Last reported {relativeTime(connector.breaker_since, new Date())}</Typography>
+              ) : null}
+            </Box>
+          ),
+        }]
+      : []),
     { key: "Events", value: connector.events.length ? connector.events.join(", ") : "None" },
     {
       key: "Schedules",
@@ -69,5 +81,14 @@ export function ConnectorOverview({ connector }: { connector: Connector }) {
       ),
     },
   ];
-  return <FactList items={items} />;
+  return (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+      <FactList items={items} />
+      <SetupGuide
+        key={connector.name}
+        text={connector.setup_guide}
+        open={!connector.enabled || connector.last_health_ok === false}
+      />
+    </Box>
+  );
 }

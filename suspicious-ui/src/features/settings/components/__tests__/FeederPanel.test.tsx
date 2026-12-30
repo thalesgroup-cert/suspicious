@@ -1,11 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderWithProviders } from "@/test/utils";
+import { renderWithProviders, createTestQueryClient } from "@/test/utils";
 
 vi.mock("@/features/settings/api", () => ({
   getFeederStatus: vi.fn(),
   setFeederStatus: vi.fn(),
+  fetchMailboxes: vi.fn(),
+  saveMailbox: vi.fn(),
+  deleteMailbox: vi.fn(),
+  testMailbox: vi.fn(),
+  fetchFeederOptions: vi.fn(),
+  saveFeederOption: vi.fn(),
+  resetFeederOption: vi.fn(),
   getFeederHealth: vi.fn(),
 }));
 
@@ -15,6 +22,7 @@ import { contrastRatio } from "@/shared/lib/contrast";
 import { themes } from "@/styles/themes";
 import { useColorStore } from "@/styles/colorStore";
 import { FeederPanel } from "@/features/settings/components/FeederPanel";
+import { fmtDateTime } from "@/shared/lib/scoreUtils";
 
 describe("FeederPanel", () => {
   beforeEach(() => {
@@ -24,6 +32,39 @@ describe("FeederPanel", () => {
       stale_seconds: 0, stale: false, checked_at: 0, error: null,
     });
     vi.mocked(setFeederStatus).mockResolvedValue({ enabled: false } as never);
+  });
+
+  it("shows the feeder's IMAP and object-store checks, and measures the last poll on the server's clock", async () => {
+    const polled = Math.floor(Date.now() / 1000) - 3600; // the browser clock runs an hour ahead of the server
+    vi.mocked(getFeederStatus).mockResolvedValue({ enabled: true } as never);
+    vi.mocked(getFeederHealth).mockResolvedValue({
+      online: true, last_successful_poll: polled, emails_processed_total: 5, errors_total: 0,
+      stale_seconds: 60, stale: false, checked_at: polled + 60, error: null,
+      checks: { imap: { ok: false, configured: 2, healthy: 1, last_ok: {} }, minio: { ok: true } },
+    } as never);
+    renderWithProviders(<FeederPanel />);
+    expect(await screen.findByText("1/2 stale")).toBeInTheDocument();
+    expect(screen.getByText("IMAP")).toBeInTheDocument();
+    expect(screen.getByText("Object store")).toBeInTheDocument();
+    expect(screen.getByText("1 min ago")).toBeInTheDocument();
+  });
+
+  it("does not report a fresh poll or healthy checks once the health read has failed", async () => {
+    const polled = Math.floor(Date.now() / 1000) - 3600;
+    vi.mocked(getFeederStatus).mockResolvedValue({ enabled: true } as never);
+    vi.mocked(getFeederHealth).mockResolvedValueOnce({
+      online: true, last_successful_poll: polled, emails_processed_total: 5, errors_total: 0,
+      stale_seconds: 60, stale: false, checked_at: polled + 60, error: null,
+      checks: { imap: { ok: true, configured: 2, healthy: 2, last_ok: {} }, minio: { ok: true } },
+    } as never);
+    const queryClient = createTestQueryClient();
+    renderWithProviders(<FeederPanel />, { queryClient });
+    expect(await screen.findByText("1 min ago")).toBeInTheDocument();
+    vi.mocked(getFeederHealth).mockRejectedValue(new Error("502"));
+    await queryClient.refetchQueries({ queryKey: ["feeder", "health"] });
+    await screen.findByText("Status unavailable");
+    expect(screen.queryByText("1 min ago")).not.toBeInTheDocument();
+    expect(screen.queryByText("2/2 OK")).not.toBeInTheDocument();
   });
 
   it("shows an error with Retry, not Disabled, when the status cannot be loaded", async () => {
@@ -186,13 +227,13 @@ describe("FeederPanel", () => {
 
     it("lists last poll as relative text in a time element with the exact time, plus the counts", async () => {
       const ts = Math.floor(Date.now() / 1000) - 300;
-      vi.mocked(getFeederHealth).mockResolvedValue(health({ last_successful_poll: ts }));
+      vi.mocked(getFeederHealth).mockResolvedValue(health({ last_successful_poll: ts, checked_at: Math.floor(Date.now() / 1000) }));
       renderWithProviders(<FeederPanel />);
       await screen.findByText("Online");
       const time = valueOf("Last poll").querySelector("time")!;
       expect(time).toHaveTextContent("5 min ago");
       expect(time.getAttribute("datetime")).toBe(new Date(ts * 1000).toISOString());
-      expect(time.getAttribute("title")).toBe(new Date(ts * 1000).toLocaleString());
+      expect(time.getAttribute("title")).toBe(fmtDateTime(new Date(ts * 1000).toISOString()));
       expect(valueOf("Emails processed")).toHaveTextContent("42");
       expect(valueOf("Errors")).toHaveTextContent("3");
       expect(fact("Reason")).toBeNull();

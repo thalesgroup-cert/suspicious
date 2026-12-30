@@ -92,13 +92,17 @@ volumes and networks once and pulls service definitions from the base files with
 | `docker-compose.dev-extras.yml` | Opt-in, never auto-loaded: GreenMail (SMTP 3025 / IMAP 3143), OpenLDAP, Ollama (GPU). Pass it with `-f docker-compose.yml -f docker-compose.dev-extras.yml` |
 | `compose.ci.yaml` | CI overlay: stub Cortex in the `cortex` slot plus GreenMail; used by `scripts/ci/bootstrap.sh` |
 
-`make` targets pass `--env-file .env --profile ai`.
+`make` targets pass `--env-file .env`. Which optional services run follows `COMPOSE_PROFILES`
+in `.env` ([CONFIG.md 1.2a](../CONFIG.md#12a-optional-services)).
 
 ### Profiles
 
 | Profile | Service | Notes |
 |---|---|---|
-| `ai` | `ai_inference` | AIMailAnalyzer model server called by the `ai_model` connector. Enabled by every `make` target; with plain `docker compose` add `--profile ai`. Weights live in `Analyzers/AIMailAnalyzer/models/` (git-ignored) |
+| `cortex` | `cortex`, `elasticsearch`, `docker_proxy_cortex`, `docker_policy_cortex` | The Cortex analyzers |
+| `search` | `elasticsearch` | The `case_search` connector |
+| `chromadb` | `chromadb`, `chromadb_proxy` | Similar cases and campaigns |
+| `ai` | `ai_inference` | AIMailAnalyzer model server called by the `ai_model` connector. Weights live in `Analyzers/AIMailAnalyzer/models/` (git-ignored) |
 | `replica` | `db_suspicious_replica` | MariaDB read replica, managed by `make db-replica-init` / `replica-up` |
 
 ### Networks
@@ -133,7 +137,7 @@ All scripts are in `scripts/` and expect to run from `deployment/` (they
 | `gen-service-secrets.sh` | Fill empty Redis/Elasticsearch/ChromaDB secrets with random hex, never overwriting |
 | `gen-vault-tls.sh` | Generate the Vault listener certificate and CA (`vault/tls`, `vault/ca`), idempotent |
 | `check-network.sh` | Create the external Docker network from `.env` if missing |
-| `check-mounts.sh` | Fail before `up` when a bind-mount host path (`settings.json`, `config.json`, log dirs) is missing, since Docker would create it as a root-owned directory |
+| `check-mounts.sh` | Fail before `up` when a bind-mount host path (`settings.json`, log dirs) is missing, since Docker would create it as a root-owned directory |
 | `check-secrets.sh` | Abort when placeholder secrets remain in `.env` |
 | `check-traefik-provider.sh` | Abort when `traefik.yaml` enables the Docker provider (Traefik has no Docker socket) |
 | `replace-tls.sh` | Rewrite the Traefik `tls.yaml` host rule to `DOMAIN_CORP` |

@@ -4,8 +4,10 @@ Secret config fields are masked on read; on write they are routed to Vault
 via set_secret and are NEVER persisted to the RuntimeConfig DB row.
 Non-secret fields are written to RuntimeConfig as before."""
 import copy
+import inspect
 import logging
 from dataclasses import asdict
+from pathlib import Path
 
 from django.db import transaction
 from django.utils import timezone
@@ -21,11 +23,15 @@ from api.serializers.connectors import (
     ConnectorDeliverySerializer,
     ConnectorSerializer,
 )
+from common.http_client import breaker_state
 from connectors.base import URL_ERROR, PROVIDER_KIND_ANALYSIS, HealthStatus, _dotted_get, url_errors
 from connectors.delivery import get_state
+from connectors.engines import enabled_engines
 from connectors.models import ConnectorDelivery, ConnectorState
 from connectors.registry import registry
-from settings.config import SECRET_FIELDS, get_section, invalidate_cache
+from settings import page_values
+from settings.management.commands.seed_config import _strip_secrets as strip_file_secrets
+from settings.config import SECRET_FIELDS, get_config, get_section, invalidate_cache
 from suspicious._config_common import settings_get
 from suspicious.secrets import SecretStoreUnavailable, get_secret, set_secret, ui_overrides
 
@@ -83,17 +89,27 @@ def _compute_status(name: str, config_schema, enabled: bool, section: dict) -> s
     return "connected" if len(filled) == len(required) else "partial"
 
 
+def _setup_guide(cls) -> str:
+    """The SETUP.md beside the connector's module, "" when a connector ships none."""
+    try:
+        return Path(inspect.getfile(cls)).with_name("SETUP.md").read_text(encoding="utf-8")
+    except (OSError, TypeError, UnicodeDecodeError):
+        return ""
+
+
 def _serialize_connector(name: str) -> dict:
     cls = registry.get(name)
     manifest = cls.manifest
     state = get_state(name)
     section = get_section(f"integrations.{name}")
+    breaker = breaker_state(name)
     return {
         "name": manifest.name,
         "version": manifest.version,
         "description": manifest.description,
         "author": manifest.author,
         "docs_url": manifest.docs_url,
+        "setup_guide": _setup_guide(cls),
         "category": manifest.category,
         "events": list(manifest.events),
         "schedules": [asdict(s) for s in manifest.schedules],
@@ -105,6 +121,8 @@ def _serialize_connector(name: str) -> dict:
         "last_health_ok": state.last_health_ok,
         "last_health_detail": state.last_health_detail,
         "last_health_at": state.last_health_at,
+        "breaker": breaker["state"],
+        "breaker_since": breaker["since"],
     }
 
 
@@ -119,6 +137,7 @@ class EnabledConnectorsView(APIView):
     def get(self, request):
         return Response({
             "enabled": [n for n in registry.names() if get_state(n).enabled],
+            "analysis_engine": bool(enabled_engines()),
         })
 
 
@@ -241,6 +260,14 @@ def _mask_secret_leaves(payload: dict, schema) -> dict:
     return _apply_to_secret_leaves(payload, schema, mask)
 
 
+def _merged(saved: dict, sent: dict) -> dict:
+    """``sent`` over ``saved``, section by section: the page sends only the fields it shows."""
+    out = dict(saved)
+    for key, value in sent.items():
+        out[key] = _merged(out[key], value) if isinstance(value, dict) and isinstance(out.get(key), dict) else value
+    return out
+
+
 class ConnectorConfigView(APIView):
     permission_classes = [IsAuthenticated, IsAdminOrCERT]
 
@@ -259,22 +286,32 @@ class ConnectorConfigView(APIView):
         schema = cls.manifest.config_schema
         payload = request.data if isinstance(request.data, dict) else {}
 
+        from settings.models import RuntimeConfig
+        key = f"integrations.{name}"
+        # The row itself, not the 60 s cache: changes are measured against it.
+        row = RuntimeConfig.objects.filter(scope="backend", key=key).first()
+        saved = row.value if row else get_config(key)
+        saved = saved if isinstance(saved, dict) else {}
+        merged = _merged(saved, payload)  # the page sends only what changed
+
         errors = {}
         secret_writes = []
         for field in schema:
-            value = _dotted_get(payload, field.key)
             if field.type == "secret":
+                value = _dotted_get(payload, field.key)
                 if value not in (None, SECRET_MASK):
                     secret_writes.append(
                         (f"integrations.{name}.{field.key}", value, field.key)
                     )
-            elif field.required and value in (None, ""):
+                continue
+            value = _dotted_get(merged, field.key)
+            if field.required and value in (None, ""):
                 errors[field.key] = "this field is required"
             elif value is not None and field.type == "int" and not isinstance(value, int):
                 errors[field.key] = "must be an integer"
             elif value is not None and field.type == "bool" and not isinstance(value, bool):
                 errors[field.key] = "must be a boolean"
-        errors = {**url_errors(schema, payload), **errors}
+        errors = {**url_errors(schema, merged), **errors}
         if errors:
             return Response({"errors": errors}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -300,15 +337,17 @@ class ConnectorConfigView(APIView):
                     status=status.HTTP_502_BAD_GATEWAY,
                 )
 
-        from settings.models import RuntimeConfig
-        key = f"integrations.{name}"
-        non_secret = _strip_secret_leaves(payload, schema)
+        # ``saved`` may come from settings.json, which also holds secrets no schema declares.
+        non_secret = strip_file_secrets(key, _strip_secret_leaves(merged, schema))
+        sent = strip_file_secrets(key, _strip_secret_leaves(payload, schema))
         RuntimeConfig.objects.update_or_create(
-            scope="backend", key=key, defaults={"value": non_secret}
+            scope="backend", key=key,
+            defaults={"value": non_secret,
+                      "page_values": page_values.record(row.page_values if row else {}, saved, sent)},
         )
         invalidate_cache(key)
         _sync_dev_engine_rows(name)
-        return Response({"config": _mask_secret_leaves(payload, schema)})
+        return Response({"config": _mask_secret_leaves(_merged(non_secret, payload), schema)})
 
 
 def cls_schema(name: str):
@@ -335,7 +374,7 @@ class ConnectorTestView(APIView):
             health = HealthStatus(ok=False, detail=str(exc))
         try:
             masked = ui_overrides([f"integrations.{name}.{f.key}" for f in cls_schema(name) if f.type == "secret"])
-        except Exception:  # noqa: BLE001: a note must never fail the test button
+        except Exception:  # noqa: BLE001  # a note must never fail the test button
             masked = []
         if masked:
             fields = ", ".join(k.rsplit(".", 1)[-1] for k in masked)

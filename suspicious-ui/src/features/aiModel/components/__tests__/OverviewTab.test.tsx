@@ -139,7 +139,7 @@ describe("OverviewTab", () => {
         </SnackbarProvider>
       </QueryClientProvider>,
     );
-    expect(await screen.findByText(/44 labelled mails ready to train on, 1 flagged/)).toBeInTheDocument();
+    expect(await screen.findByText(/44 labeled mails ready to train on, 1 flagged/)).toBeInTheDocument();
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(screen.getByRole("button", { name: "See the labels" }));
     expect(onSeeLedger).toHaveBeenCalled();

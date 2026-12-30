@@ -62,7 +62,7 @@ describe("KpiTrendPanels", () => {
     renderWithProviders(<KpiTrendPanels summary={summary} />);
     const card = screen.getByRole("region", { name: "Dangerous" });
     expect(within(card).getByText("60")).toBeInTheDocument();
-    expect(within(card).getByText("12% of 491 cases with a verdict")).toBeInTheDocument();
+    expect(within(card).getByText("12% of 491 finished cases")).toBeInTheDocument();
     expect(within(card).getByText("vs September: +5 (+9%) from 55")).toBeInTheDocument();
     // No weekly series exists for dangerous cases: no sparkline is invented.
     expect(within(card).queryByRole("img")).not.toBeInTheDocument();
@@ -77,7 +77,7 @@ describe("KpiTrendPanels", () => {
         <OutcomesPanel outcomes={outcomes} inProgress={0} reports={35} />
       </>
     );
-    expect(screen.getByText("48% of 35 cases with a verdict")).toBeInTheDocument();
+    expect(screen.getByText("48% of 35 finished cases")).toBeInTheDocument();
     expect(screen.getAllByRole("listitem")[3]).toHaveTextContent("Dangerous1748%");
   });
 
@@ -116,7 +116,7 @@ describe("OutcomesPanel", () => {
       .map((r) => r.lastElementChild!.textContent!.match(/^(\d+)%$/)?.[1])
       .reduce((sum, p) => sum + Number(p ?? 0), 0);
     expect(total).toBe(100);
-    expect(within(panel).getByRole("img", { name: /^Outcomes of 491 cases with a verdict/ })).toBeInTheDocument();
+    expect(within(panel).getByRole("img", { name: /^Outcomes of 491 finished cases/ })).toBeInTheDocument();
   });
 
   it("shows in-progress cases on their own line, outside the outcomes", () => {
@@ -150,7 +150,7 @@ describe("OutcomesPanel", () => {
   it("counts finished cases without one of the five outcomes on their own line", () => {
     const outcomes = { safe: 3, inconclusive: 1, suspicious: 1, dangerous: 1, failure: 1 };
     renderWithProviders(<OutcomesPanel outcomes={outcomes} inProgress={1} reports={10} />);
-    expect(screen.getByText("7 cases with a verdict")).toBeInTheDocument();
+    expect(screen.getByText("7 finished cases")).toBeInTheDocument();
     expect(screen.getByText("Allow-listed / other: 2 (not counted in the outcomes)")).toBeInTheDocument();
     expect(screen.getAllByRole("listitem").map((r) => r.textContent)).not.toContain(expect.stringMatching(/other/i));
   });
@@ -172,7 +172,7 @@ describe("OutcomesPanel", () => {
   it("uses the singular for one case", () => {
     const one = { safe: 1, inconclusive: 0, suspicious: 0, dangerous: 0, failure: 0 };
     renderWithProviders(<OutcomesPanel outcomes={one} inProgress={0} reports={1} />);
-    expect(screen.getByText("1 case with a verdict")).toBeInTheDocument();
+    expect(screen.getByText("1 finished case")).toBeInTheDocument();
   });
 });
 

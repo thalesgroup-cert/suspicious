@@ -1,6 +1,6 @@
 from unittest.mock import MagicMock, patch
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 
 from case_handler.models import Case
 from mail_feeder.job_handler.attachments.attachments import AttachmentJobLauncherService
@@ -41,3 +41,21 @@ class AttachmentDispatchPendingTest(TestCase):
         result = self.service.dispatch_pending(self.case)
         self.assertEqual(result, [])
         self.assertEqual(self.service.pending_dispatch_intents, [])
+
+
+MOD = "mail_feeder.job_handler.attachments.attachments"
+
+
+class AllowListedPathTest(SimpleTestCase):
+    def _run(self, path):
+        file_model = MagicMock(tmp_path=path)
+        with patch(f"{MOD}.AllowListFile") as listed:
+            listed.objects.filter.return_value.exists.return_value = True
+            AttachmentJobLauncherService()._process_jobs_or_allowlist(file_model, MagicMock())
+        return file_model.tmp_path
+
+    def test_a_tmp_path_comes_back_as_it_was(self):
+        self.assertEqual(self._run("/tmp/upload.bin"), "/tmp/upload.bin")
+
+    def test_a_full_path_outside_tmp_is_left_alone(self):
+        self.assertEqual(self._run("/app/case/files/tmp/a.bin"), "/app/case/files/tmp/a.bin")

@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   clamp,
+  fmtDate,
+  fmtDateTime,
   getConfidenceTone,
   getRiskTone,
   groupReportsByArtifact,
@@ -86,5 +88,21 @@ describe("groupReportsByArtifact (generic)", () => {
     expect(groups.map((g) => g.key)).toEqual(["URL::a.com", "FILE::x"]);
     expect(groups[0].reports[0].id).toBe(1);
     expect(groups[0].reports).toHaveLength(2);
+  });
+});
+
+describe("fmtDate and fmtDateTime", () => {
+  it("give an em dash for a missing or invalid date", () => {
+    for (const v of [undefined, null, "", "not-a-date"]) {
+      expect(fmtDate(v)).toBe("—");
+      expect(fmtDateTime(v)).toBe("—");
+    }
+  });
+
+  it("write the same day in both, the time only in fmtDateTime", () => {
+    const iso = "2026-06-22T10:30:00Z";
+    expect(fmtDate(iso)).not.toBe("—");
+    expect(fmtDateTime(iso).startsWith(fmtDate(iso).slice(0, 3))).toBe(true);
+    expect(fmtDateTime(iso).length).toBeGreaterThan(fmtDate(iso).length);
   });
 });

@@ -16,7 +16,8 @@ DEFAULT_INDEX = "suspicious-cases"
 DEFAULT_TIMEOUT = 2.0      # search path: the user is waiting
 INDEX_TIMEOUT = 10.0       # event/backfill path: a Celery worker is waiting
 MIN_QUERY, MAX_QUERY = 3, 20
-MAX_IDS = 10_000
+MAX_IDS = 10_000  # the newest this many matches: the search sorts by creation date, newest first
+DATE_FIELD = {"created": {"type": "date"}}
 MAX_VALUE_CHARS = 512
 MAX_DESCRIPTION_CHARS = MAX_VALUE_CHARS * 8
 TEXT_FIELDS = ("description", "reporter", "mail_subject", "file_name", "observables")
@@ -74,12 +75,15 @@ def index_body() -> dict:
                 },
             },
         },
-        "mappings": {"properties": {name: dict(text) for name in TEXT_FIELDS}},
+        "mappings": {"properties": {**{name: dict(text) for name in TEXT_FIELDS}, **DATE_FIELD}},
     }
 
 
 def ensure_index(client, index: str) -> None:
     if client.indices.exists(index=index):
+        # An index made before the date field existed gets it added (a no-op when it is there); documents
+        # indexed earlier have no date until `reindex_cases` runs, and sort last.
+        client.indices.put_mapping(index=index, properties=DATE_FIELD)
         return
     body = index_body()
     from elasticsearch import BadRequestError
@@ -110,6 +114,7 @@ def build_document(case) -> dict:
         "mail_subject": mail.subject if mail else "",
         "file_name": [],
         "observables": [],
+        "created": case.creation_date.isoformat(),
     }
     for instance, data_type in collect_case_targets(case):
         value = _value(instance, data_type)
@@ -137,6 +142,7 @@ def search_ids(client, index: str, query: str) -> list[int]:
     resp = client.search(
         index=index,
         query={"multi_match": {"query": query, "fields": list(TEXT_FIELDS)}},
+        sort=[{"created": {"order": "desc", "unmapped_type": "date"}}],
         source=False,
         size=MAX_IDS,
         track_total_hits=False,
@@ -158,7 +164,11 @@ def search_case_ids(query: str | None) -> list[int] | None:
             return None
         config = registry.instantiate("case_search").config
         client = get_client(config, timeout=float(config.get("timeout_seconds") or DEFAULT_TIMEOUT))
-        return search_ids(client, config.get("index") or DEFAULT_INDEX, q)
+        from common.http_client import get_breaker
+
+        # An open breaker raises at once, so a down ES costs one fallback, not a 2 s wait per search.
+        with get_breaker("case_search").calling():
+            return search_ids(client, config.get("index") or DEFAULT_INDEX, q)
     except Exception:  # noqa: BLE001 — search must degrade, never fail
         logger.warning("ES case search failed; falling back to ORM search", exc_info=True)
         return None

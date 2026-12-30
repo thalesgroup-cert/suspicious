@@ -19,6 +19,7 @@ from email import policy
 from email.utils import parseaddr, parsedate_to_datetime
 
 from ai_model.messageid import normalise
+from common.mail_limits import oversized_headers
 from connectors.contrib.ai_model.mailtext import text_from_message
 
 logger = logging.getLogger(__name__)
@@ -197,6 +198,8 @@ def _review_mail(raw: bytes, folder: str, uidvalidity: int, uid: int) -> ReviewM
     """The labelled mail is the FIRST message/rfc822 part in document order (depth-first), so the
     outermost forward wins and later sibling attachments are ignored. Message/rfc822 parts nested
     inside it only contribute their Message-IDs to `inner_message_ids`, a match fallback."""
+    if oversized_headers(raw):  # the full parser would take far too long
+        return None
     outer = email.message_from_bytes(raw, policy=policy.default)
     part = next((p for p in outer.walk() if p.get_content_type() == "message/rfc822"), None)
     if part is None:

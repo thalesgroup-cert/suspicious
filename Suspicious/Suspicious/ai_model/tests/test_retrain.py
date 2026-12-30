@@ -9,6 +9,7 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
 
+from ai_model.tests import set_preprocessing
 from ai_model import registry, retrain, tasks
 from ai_model.models import LabelRecord, ModelVersion, RetrainJob
 from ai_model.tests.test_label_sync import CONFIG
@@ -149,7 +150,7 @@ class StartTest(RetrainBase):
         self.assertEqual(job.version.manifest["excluded_rows"], 1)
 
     def test_export_refusal_passes_through_and_records_nothing(self):
-        LabelRecord.objects.update(preprocessing_version="legacy-first128")
+        set_preprocessing(LabelRecord.objects.all(), "legacy-first128")
         with self.assertRaisesRegex(retrain.RetrainRefused, "ai_model_reembed_ledger"):
             retrain.start_retrain()
         self.assertFalse(RetrainJob.objects.exists())
@@ -526,12 +527,12 @@ class ScheduleTest(RetrainBase):
     def test_a_refused_scheduled_start_backs_off_for_seven_days(self):
         registry.ensure_version_zero()
         ModelVersion.objects.update(created_at=timezone.now() - timedelta(days=31))
-        LabelRecord.objects.update(preprocessing_version="legacy-first128")
+        set_preprocessing(LabelRecord.objects.all(), "legacy-first128")
         tasks.maybe_start_retrain()
         refused = RetrainJob.objects.get()
         self.assertEqual((refused.state, refused.error, refused.running_slot, refused.trigger),
                          (J.FAILED, "Refused", None, "schedule"))
-        LabelRecord.objects.update(preprocessing_version="chunkmean-tokens-v1")
+        set_preprocessing(LabelRecord.objects.all(), "chunkmean-tokens-v1")
         tasks.maybe_start_retrain()  # within 7 days: nothing
         self.assertEqual(RetrainJob.objects.count(), 1)
         RetrainJob.objects.update(started_at=timezone.now() - timedelta(days=8))
@@ -610,7 +611,7 @@ class CommandTest(RetrainBase):
         self.assertIn("rows 64, left out 1", self.run_cmd())
 
     def test_export_refusal_becomes_a_command_error(self):
-        LabelRecord.objects.update(preprocessing_version="legacy-first128")
+        set_preprocessing(LabelRecord.objects.all(), "legacy-first128")
         with self.assertRaisesRegex(CommandError, "ai_model_reembed_ledger"):
             self.run_cmd()
 

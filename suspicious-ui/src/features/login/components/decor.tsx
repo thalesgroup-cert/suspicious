@@ -101,59 +101,6 @@ export function Background() {
   );
 }
 
-// ─── System-health pill ───────────────────────────────────────────────────
-export function StatusPill() {
-  const theme = useTheme();
-  const ok = theme.palette.success.main;
-  const reduce = useReducedMotion();
-
-  return (
-    <Stack
-      direction="row"
-      spacing={1}
-      sx={{ alignItems: "center" }}
-      role="status"
-      aria-live="polite"
-    >
-      <Box sx={{ position: "relative", width: 8, height: 8 }}>
-        <Box
-          sx={{
-            position: "absolute",
-            inset: 0,
-            borderRadius: "50%",
-            bgcolor: ok,
-            boxShadow: `0 0 8px ${alpha(ok, 0.7)}`,
-          }}
-        />
-        {!reduce && (
-          <MotionBox
-            aria-hidden
-            sx={{
-              position: "absolute",
-              inset: 0,
-              borderRadius: "50%",
-              bgcolor: ok,
-            }}
-            animate={{ scale: [1, 2.4, 1], opacity: [0.5, 0, 0.5] }}
-            transition={{ duration: 2.2, repeat: Infinity, ease: "easeOut" }}
-          />
-        )}
-      </Box>
-      <Typography
-        variant="caption"
-        sx={{
-          fontWeight: 600,
-          fontSize: 11.5,
-          color: "text.secondary",
-          letterSpacing: "0.02em",
-        }}
-      >
-        All systems operational
-      </Typography>
-    </Stack>
-  );
-}
-
 // ─── Brand stamp ──────────────────────────────────────────────────────────
 export function BrandStamp({ size = "lg" }: { size?: "lg" | "sm" }) {
   const theme = useTheme();

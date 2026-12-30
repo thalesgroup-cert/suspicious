@@ -13,10 +13,11 @@
 #   make check-updates    → compare running images vs registry
 
 -include .env
+FEEDER_CONFIG := $(or $(FEEDER_PATH),../email-feeder)/config.json
 
-# --profile ai: include ai_inference (AIMailAnalyzer's model server), which the
-# ai_model connector calls; see docker-compose.yml.
-COMPOSE         := docker compose --env-file .env --profile ai
+# Optional services follow COMPOSE_PROFILES in .env; see docker-compose.yml.
+# No --profile here: it would replace that list.
+COMPOSE         := docker compose --env-file .env
 SCRIPTS         := ./scripts
 
 BACKUP_DIR      := ./backups
@@ -55,7 +56,7 @@ help:
 	@echo "$(BOLD)Deployment$(RESET)"
 	@echo "  deploy           Zero-downtime rolling deploy (pull → migrate → restart)"
 	@echo "  upgrade          Alias for deploy"
-	@echo "  up               Start all services (no pull, no migration)"
+	@echo "  up               Start all services and apply migrations (no pull)"
 	@echo "  redeploy [s=<svc>]  Force-recreate containers (picks up new images)"
 	@echo "  install-hooks    Configure git core.hooksPath -> .githooks (commit-msg validator)"
 	@echo "  provision-vault  Enable KV+AppRole in Vault, write role/secret IDs to .env"
@@ -159,6 +160,11 @@ create-certs:
 secrets-init:
 	@bash $(SCRIPTS)/gen-service-secrets.sh .env
 
+## The feeder's token, and the key that encrypts the passwords saved on the Settings page (never overwrites)
+feeder-keys:
+	@if [ -f .env ]; then ONLY=FEEDER_API_TOKEN bash $(SCRIPTS)/gen-service-secrets.sh .env; \
+		if ! grep -qE '^VAULT_ADDR=.+' .env; then bash $(SCRIPTS)/new-env.sh --keys .env; fi; fi
+
 ## Check every data service rejects anonymous access and accepts the credential
 db-auth-check:
 	@bash $(SCRIPTS)/db-auth-check.sh
@@ -172,7 +178,7 @@ db-auth-migrate:
 	$(OK) "Data services now require authentication."
 
 ## Zero-downtime rolling deploy (recommended)
-deploy: check-secrets
+deploy: feeder-keys check-secrets
 	$(call require_script,$(SCRIPTS)/deploy.sh)
 	@$(SCRIPTS)/deploy.sh
 	$(OK) "Deploy complete."
@@ -180,8 +186,9 @@ deploy: check-secrets
 ## Alias — communicates intent more clearly in upgrade contexts
 upgrade: deploy
 
-## Start all services (no pull or migration)
-up: check-secrets
+## Start all services, apply migrations and load the default settings (no pull)
+up: feeder-keys check-secrets
+	@bash $(SCRIPTS)/check-profiles.sh .env
 	$(call require_script,$(SCRIPTS)/check-mounts.sh)
 	$(call require_script,$(SCRIPTS)/check-network.sh)
 	$(call require_script,$(SCRIPTS)/replace-tls.sh)
@@ -191,10 +198,17 @@ up: check-secrets
 	@echo "Starting services…"
 	@$(SCRIPTS)/gen-vault-tls.sh
 	@$(COMPOSE) up -d vault --remove-orphans
-	@$(SCRIPTS)/unseal-vault.sh
-	@$(COMPOSE) up -d elasticsearch
-	@bash $(SCRIPTS)/es-security-bootstrap.sh
+	@if [ -n "$$VAULT_ADDR" ] || grep -qE '^VAULT_ADDR=.+' .env; then $(SCRIPTS)/unseal-vault.sh; fi
+	@if $(COMPOSE) config --services | grep -x elasticsearch >/dev/null; then \
+		$(COMPOSE) up -d elasticsearch && bash $(SCRIPTS)/es-security-bootstrap.sh; \
+	fi
 	@$(COMPOSE) up -d --remove-orphans
+	@$(SCRIPTS)/health-wait.sh "$$($(COMPOSE) ps -q suspicious)" 300
+	@$(COMPOSE) exec -T suspicious python3 manage.py migrate --no-input
+	@$(COMPOSE) exec -T suspicious python3 manage.py seed_config --missing
+	@$(COMPOSE) exec -T suspicious python3 manage.py import_logos
+	@$(COMPOSE) exec -T suspicious python3 manage.py register_feeder_token
+	@bash $(SCRIPTS)/import-feeder-config.sh "$(FEEDER_CONFIG)" $(COMPOSE)
 	$(OK) "Services started."
 
 ## Unseal the Vault container: type the keys at the hidden prompt (needs a
@@ -225,12 +239,16 @@ restart:
 ## unseal it. So we bring Vault up and unseal it first, recreate everything
 ## else, then run unseal again as a backstop (covers s=vault and a Vault that
 ## was down). db_suspicious_replica is profile-gated and left to its own targets.
+## gen-vault-tls.sh runs first, so Vault has its certificate when it starts; a
+## Vault still on plain HTTP is recreated by unseal-vault.sh.
 ##
 ## Examples:
 ##   make redeploy             # all services (except Vault, kept up + unsealed)
 ##   make redeploy s=suspicious
 redeploy: check-secrets
+	$(call require_script,$(SCRIPTS)/gen-vault-tls.sh)
 	$(call require_script,$(SCRIPTS)/unseal-vault.sh)
+	@$(SCRIPTS)/gen-vault-tls.sh
 	@if [ -n "$(s)" ]; then \
 		echo "Force-recreating $(s)…"; \
 		$(COMPOSE) up -d --force-recreate --no-deps $(s); \
@@ -267,6 +285,7 @@ migrate:
 
 seed-config:
 	@$(COMPOSE) exec -T suspicious python3 manage.py seed_config
+	@$(COMPOSE) exec -T suspicious python3 manage.py import_logos
 	$(OK) "Runtime config seeded."
 
 collectstatic:

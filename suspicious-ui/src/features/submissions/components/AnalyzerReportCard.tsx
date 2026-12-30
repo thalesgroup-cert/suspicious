@@ -25,6 +25,7 @@ import {
   prettySummary,
   readStatus,
   readType,
+  plainWords,
   riskPalette,
   reportSucceeded,
   summarizeForReading,
@@ -88,7 +89,7 @@ function WasLine({ pre }: { pre: NonNullable<AnalyzerReportRow["pre_allowlist"]>
   const detail = [
     typeof pre.score === "number" ? `score ${pre.score}` : null,
     typeof pre.confidence === "number" ? `confidence ${Math.round(pre.confidence)}%` : null,
-    pre.category || null,
+    pre.category ? plainWords(pre.category) : null,
   ].filter(Boolean).join(", ");
   return <>{`Before the allow-list: ${was}${detail ? ` (${detail})` : ""}.`}</>;
 }
@@ -282,7 +283,7 @@ export function AnalyzerReportCard({
 
               <Typography color="text.secondary" variant="body2">Categories</Typography>
               <Typography variant="body2">
-                {report.categories?.length ? report.categories.join(", ") : "None listed"}
+                {report.categories?.length ? report.categories.map(plainWords).join(", ") : "None listed"}
               </Typography>
 
               <Typography color="text.secondary" variant="body2">Result</Typography>

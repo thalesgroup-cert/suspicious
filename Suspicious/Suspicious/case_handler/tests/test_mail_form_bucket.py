@@ -81,7 +81,7 @@ class HandlerUsesOneSharedBucketTests(SimpleTestCase):
             user = SimpleNamespace(username=username)
             with mock.patch(f"{mod}.MinioManager") as minio, \
                     mock.patch(f"{mod}.ProcessEmailService"), \
-                    mock.patch("settings.config.get_section", return_value=settings or {}), \
+                    mock.patch("settings.config.plain_section", return_value=settings or {}), \
                     mock.patch(f"{mod}.WebSubmissionService") as web:
                 MailFormHandler(user, base_path=Path(tmp) / "case").handle(mail_file)
         return minio.return_value.upload_directory.call_args.kwargs, web
@@ -104,16 +104,15 @@ class HandlerUsesOneSharedBucketTests(SimpleTestCase):
         self.assertNotEqual(a["base_object_path"], b["base_object_path"])
 
     def test_bucket_name_is_configurable(self):
-        with mock.patch("settings.config.get_section", return_value={"web_bucket": " custom-mails "}):
+        with mock.patch("settings.config.plain_section", return_value={"web_bucket": " custom-mails "}):
             self.assertEqual(web_submission_bucket(), "custom-mails")
-        with mock.patch("settings.config.get_section", return_value={}):
+        with mock.patch("settings.config.plain_section", return_value={}):
             self.assertEqual(web_submission_bucket(), DEFAULT_WEB_BUCKET)
 
 
 class MinioManagerSharedBucketTests(SimpleTestCase):
     def _manager(self, store):
-        with mock.patch.object(MinioManager, "_default_client", return_value=store), \
-                mock.patch.object(MinioManager, "_presign_client", return_value=None):
+        with mock.patch.object(MinioManager, "_default_client", return_value=store):
             return MinioManager()
 
     def _store(self):

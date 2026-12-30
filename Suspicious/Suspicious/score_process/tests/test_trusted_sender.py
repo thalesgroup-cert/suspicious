@@ -28,6 +28,24 @@ class AuthenticatedSenderTest(SimpleTestCase):
     def ok(self, raw, trusted=TRUSTED):
         return trusted_sender.authenticated_company_sender(raw, trusted, COMPANY)
 
+    def test_a_quoted_semicolon_is_not_a_method_boundary(self):
+        raw = headers('mx.corp.test; dmarc=fail header.from=corp.test; spf=pass smtp.mailfrom="x; dmarc=pass header.from=corp.test y"@b.test')
+        self.assertFalse(self.ok(raw))
+
+    def test_a_repeated_dmarc_with_a_fail_is_not_a_pass(self):
+        self.assertFalse(self.ok(headers("mx.corp.test; dmarc=pass header.from=corp.test; dmarc=fail header.from=corp.test")))
+
+    def test_a_header_from_inside_another_value_is_not_the_aligned_domain(self):
+        self.assertFalse(self.ok(headers('mx.corp.test; dmarc=pass reason="header.from=corp.test" header.from=evil.example')))
+        self.assertFalse(self.ok(headers("mx.corp.test; dmarc=pass note=header.from=corp.test header.from=evil.example")))
+
+    def test_a_stray_quote_before_a_real_fail_still_fails(self):
+        self.assertFalse(self.ok(headers('mx.corp.test; spf=pass smtp.mailfrom=a"b@x.example; dmarc=fail header.from=corp.test')))
+
+    def test_a_comment_is_not_a_method(self):
+        self.assertFalse(self.ok(headers("mx.corp.test; dmarc=fail (x; dmarc=pass header.from=corp.test)")))
+        self.assertTrue(self.ok(headers("mx.corp.test (gateway; one); dmarc=pass (policy ok) header.from=corp.test")))
+
     def test_a_trusted_gateway_reporting_dmarc_pass_for_a_company_sender(self):
         self.assertTrue(self.ok(headers(PASS)))
         self.assertTrue(self.ok(headers("mx.corp.test; dmarc=pass header.from=mail.corp.test", sender="a@mail.corp.test")))
@@ -38,6 +56,21 @@ class AuthenticatedSenderTest(SimpleTestCase):
     def test_without_a_trusted_gateway_configured_nothing_counts(self):
         self.assertFalse(self.ok(headers(PASS), trusted=[]))
         self.assertFalse(self.ok(headers(PASS), trusted=None))
+
+    def test_a_setting_that_is_not_a_list_trusts_no_gateway(self):
+        # a bare string is not read as its characters: the one-letter server "x" is not believed
+        self.assertFalse(self.ok(headers("x; dmarc=pass header.from=corp.test"), trusted="mx.corp.test"))
+        self.assertFalse(self.ok(headers(PASS), trusted="mx.corp.test"))
+        self.assertFalse(self.ok(headers(PASS), trusted={"mx.corp.test": True}))
+        self.assertTrue(self.ok(headers(PASS), trusted=("mx.corp.test",)))
+
+    def test_a_setting_that_is_not_a_list_is_logged_once(self):
+        with patch.object(trusted_sender, "_warned", False), self.assertLogs(trusted_sender.logger, "WARNING") as logs:
+            self.ok(headers(PASS), trusted="mx.corp.test")
+            self.ok(headers(PASS), trusted="mx.corp.test")
+            self.ok(headers(PASS))
+        self.assertEqual(len(logs.records), 1)
+        self.assertNotIn("mx.corp.test", logs.output[0])
 
     def test_dmarc_must_pass_and_be_aligned_with_the_from_domain(self):
         self.assertFalse(self.ok(headers("mx.corp.test; dmarc=fail header.from=corp.test")))
@@ -221,7 +254,7 @@ class ReadMailHeadersTest(TestCase):
     def test_a_feeder_mail_stored_under_its_submission_prefix(self):
         self.archive("Haruto_Sato-1")
         store = self.store({"feeder": {f"Haruto_Sato-1/{self.MAIL}/{self.MAIL}.headers": b"From: a@corp.test"}})
-        with patch("settings.config.get_section", return_value={"feeder_bucket": "feeder"}):
+        with patch("settings.config.plain_section", return_value={"feeder_bucket": "feeder"}):
             self.assertEqual(self.read(store), "From: a@corp.test")
 
     def test_a_web_upload_has_no_trusted_headers_and_is_never_overruled(self):
@@ -246,12 +279,12 @@ class ReadMailHeadersTest(TestCase):
 
     def test_a_feeder_mail_missing_from_the_store_is_not_read_from_its_tar(self):
         self.archive("Haruto_Sato-1", {"./ref.txt": b"body", "./ref.headers": b"From: a@corp.test"})
-        with patch("settings.config.get_section", return_value={"feeder_bucket": "feeder"}):
+        with patch("settings.config.plain_section", return_value={"feeder_bucket": "feeder"}):
             self.assertEqual(self.read(self.store({"feeder": {}})), "")
 
     def test_a_mail_with_no_stored_object_and_no_archive_has_no_headers(self):
         self.archive("Haruto_Sato-1")
-        with patch("settings.config.get_section", return_value={"feeder_bucket": "feeder"}):
+        with patch("settings.config.plain_section", return_value={"feeder_bucket": "feeder"}):
             self.assertEqual(self.read(self.store({"feeder": {}})), "")
         self.assertEqual(self.read(self.store({})), "")
 

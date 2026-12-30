@@ -29,6 +29,8 @@ _PLACEHOLDER_URL = "https://cortex.example.com"
 
 
 class CortexConnector(Connector):
+    reusable_results = True
+
     manifest = ConnectorManifest(
         name="cortex",
         version="1.0.0",

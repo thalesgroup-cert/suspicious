@@ -5,9 +5,11 @@ from django.test import SimpleTestCase, TestCase
 from cortex_job.models import Analyzer, AnalyzerReport
 from file_process.models import File
 from hash_process.models import Hash
+from url_process.models import URL
 from score_process.scoring.processing import (
     compute_weighted_scores,
     process_file_ioc,
+    process_ioc,
     process_mail,
 )
 
@@ -116,3 +118,50 @@ class ProcessMailScoreArtifactsFlagTest(TestCase):
         spy.assert_not_called()
         self.assertEqual(scores, [])
         self.assertEqual(failures, 0)
+
+
+@patch("score_process.scoring.cortex_analyzers.reports.CortexAnalyzerReports.process_analyzer_reports",
+       return_value=0)
+class UnweightedLabelTest(TestCase):
+    """A score of 0 that no weighted analyzer gave is not a verdict: the label stays what it was."""
+
+    def _report(self, name, weight, kind, **target):
+        analyzer = Analyzer.objects.create(name=name, analyzer_cortex_id=name, weight=weight)
+        AnalyzerReport.objects.create(
+            cortex_job_id=name, type=kind, status="Success", analyzer=analyzer, level="malicious",
+            confidence=100, score=10, report_summary={}, report_taxonomy={}, report_full={}, **target)
+
+    def test_an_observable_with_no_weighted_analyzer_is_not_labelled_safe(self, _parsed):
+        url = URL.objects.create(address="https://unweighted.example.com")
+        self._report("off", 0.0, "url", url=url)
+
+        scores, confidences = [], []
+        process_ioc(url, "url", [], scores, confidences, 0)
+
+        url.refresh_from_db()
+        self.assertEqual((url.ioc_level, url.ioc_score, url.ioc_confidence), ("info", 0, 0))
+        self.assertEqual((scores, confidences), ([0], [0]))  # the case verdict reads the same as before
+
+    def test_a_file_and_its_hash_with_no_weighted_analyzer_are_not_labelled_safe(self, _parsed):
+        hash_ = Hash.objects.create(value="a" * 64)
+        file = File.objects.create(linked_hash=hash_, file_path="files/a.bin", tmp_path="", other_names="")
+        self._report("off_file", 0.0, "file", file=file)
+        self._report("off_hash", 0.0, "hash", hash=hash_)
+
+        process_file_ioc(file, [], [], [], 0, 1)
+
+        file.refresh_from_db()
+        hash_.refresh_from_db()
+        self.assertEqual((file.file_level, hash_.ioc_level), ("info", "info"))
+
+    def test_a_weighted_hash_still_labels_its_unweighted_file(self, _parsed):
+        hash_ = Hash.objects.create(value="b" * 64)
+        file = File.objects.create(linked_hash=hash_, file_path="files/b.bin", tmp_path="", other_names="")
+        self._report("off_file", 0.0, "file", file=file)
+        self._report("on_hash", 0.5, "hash", hash=hash_)
+
+        process_file_ioc(file, [], [], [], 0, 1)
+
+        file.refresh_from_db()
+        hash_.refresh_from_db()
+        self.assertEqual((file.file_level, hash_.ioc_level), ("MALICIOUS", "MALICIOUS"))

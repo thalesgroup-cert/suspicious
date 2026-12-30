@@ -5,7 +5,8 @@ import { StatusChip } from "@/shared/components/StatusChip";
 import { CalmStatusChip } from "@/features/submissions/components/CalmStatusChip";
 import { ResultChip } from "@/shared/components/ResultChip";
 import type { SubmissionRow } from "@/features/home/api";
-import { fmtDate, short } from "@/features/home/utils";
+import { short } from "@/features/home/utils";
+import { fmtDate } from "@/shared/lib/scoreUtils";
 
 /** Phone layout: verdict next to the ID, artifact on one line, meta below. */
 export function RecentSubmissionsList<R extends SubmissionRow>({
@@ -46,7 +47,7 @@ export function RecentSubmissionsList<R extends SubmissionRow>({
             >
               {r.id}
             </Button>
-            <ResultChip result={r.result as any} minWidth={96} />
+            <ResultChip result={r.result as any} status={r.status} minWidth={96} />
           </Stack>
           <Typography noWrap title={r.artifact ?? ""} sx={{ minWidth: 0, mt: 0.75 }}>
             {short(r.artifact, 64) || "—"}

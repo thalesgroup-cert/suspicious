@@ -14,6 +14,7 @@ vi.mock("@/features/settings/api", () => ({
 
 import { addItems, listItems, removeItem, setIncludeSubdomains } from "@/features/settings/api";
 import { EditableListPanel } from "@/features/settings/components/EditableListPanel";
+import { fmtDate, fmtDateTime } from "@/shared/lib/scoreUtils";
 
 const mockList = vi.mocked(listItems);
 const mockAdd = vi.mocked(addItems);
@@ -74,7 +75,7 @@ describe("EditableListPanel", () => {
       <EditableListPanel section="domains_allow" title="Domains allowlist" placeholder="Add domains" />
     );
 
-    expect(await screen.findByText("No entries yet. Paste values above or import a file.")).toBeInTheDocument();
+    expect(await screen.findByText("No entries yet in Domains allowlist. Paste values above or import a file.")).toBeInTheDocument();
   });
 
   it("parses multi-value input and submits it through addItems", async () => {
@@ -112,11 +113,17 @@ describe("EditableListPanel", () => {
     await screen.findByText("evil.com");
 
     const add = screen.getByRole("button", { name: /^add$/i });
+    // Nothing yet: the page has not been asked anything, so it does not scold.
+    expect(screen.queryByText("Enter at least one value")).not.toBeInTheDocument();
+
+    const field = screen.getByPlaceholderText("Add domains");
+    await user.type(field, "a.com");
+    expect(add).toBeEnabled();
+    await user.clear(field);
     expect(add).toHaveAccessibleDescription("Enter at least one value");
     expect(screen.getByText("Enter at least one value")).toBeVisible();
 
-    await user.type(screen.getByPlaceholderText("Add domains"), "a.com");
-    expect(add).toBeEnabled();
+    await user.type(field, "a.com");
     expect(screen.queryByText("Enter at least one value")).not.toBeInTheDocument();
   });
 
@@ -326,7 +333,7 @@ describe("EditableListPanel", () => {
       await user.click(screen.getByRole("button", { name: "Delete 3" }));
       await user.click(await screen.findByRole("button", { name: "Delete" }));
 
-      await screen.findByText("No entries yet. Paste values above or import a file.");
+      await screen.findByText("No entries yet in Domains denylist. Paste values above or import a file.");
       expect(screen.getAllByText("3 of 3 deleted")).toHaveLength(1);
       // The closing dialog keeps the page aria-hidden for a moment, so wait for the region to be reachable.
       expect(await screen.findByRole("status")).toHaveTextContent("3 of 3 deleted");
@@ -394,11 +401,11 @@ describe("EditableListPanel", () => {
         <EditableListPanel section="domains_allow" title="Domains allowlist" placeholder="Add domains" />
       );
       await screen.findByText("dated.com");
-      expect(screen.getByText(`Added ${new Date(iso).toLocaleDateString()}`)).toBeInTheDocument();
+      expect(screen.getByText(`Added ${fmtDate(iso)}`)).toBeInTheDocument();
       expect(screen.getAllByText(/^Added /)).toHaveLength(1);
       const time = document.querySelector("time")!;
       expect(time).toHaveAttribute("datetime", iso);
-      expect(time).toHaveAttribute("title", new Date(iso).toLocaleString());
+      expect(time).toHaveAttribute("title", fmtDateTime(iso));
     });
 
     it("renders nothing for an invalid created_at instead of Invalid Date", async () => {
@@ -535,5 +542,22 @@ describe("EditableListPanel value validation", () => {
     await user.type(screen.getByPlaceholderText("Add domains"), "anything goes");
     await user.click(screen.getByRole("button", { name: /^add$/i }));
     await waitFor(() => expect(mockAdd).toHaveBeenCalledWith("domains_allow", ["anything", "goes"]));
+  });
+
+  it("asks before a file type is allow-listed, naming what it skips", async () => {
+    const user = userEvent.setup();
+    mockList.mockResolvedValue([]);
+    mockAdd.mockResolvedValue({ created: [".iso"] } as never);
+    renderWithProviders(<EditableListPanel section="filetypes_allow" title="Filetypes allowlist" placeholder="Add types" />);
+    await user.type(screen.getByPlaceholderText("Add types"), ".iso");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    const dialog = await screen.findByRole("dialog", { name: "Skip analysis for a file type" });
+    expect(dialog).toHaveTextContent(".iso");
+    expect(dialog).toHaveTextContent(/every file of this type/i);
+    expect(mockAdd).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Skip analysis" }));
+    // Still fading out: its text must not empty itself.
+    expect(dialog).toHaveTextContent(".iso");
+    await waitFor(() => expect(mockAdd).toHaveBeenCalledWith("filetypes_allow", [".iso"]));
   });
 });

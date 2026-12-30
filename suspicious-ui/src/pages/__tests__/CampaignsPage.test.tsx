@@ -67,7 +67,7 @@ describe("CampaignsPage", () => {
     it("has the title and subtitle, and no decorative Live chip", async () => {
       renderWithProviders(<CampaignsPage />, { initialPath: "/campaigns" });
       expect(await screen.findByRole("heading", { level: 1, name: "Campaigns" }, T)).toBeInTheDocument();
-      expect(screen.getByText("Organisation-wide, from the message store.")).toBeInTheDocument();
+      expect(screen.getByText("Organization-wide, from the message store.")).toBeInTheDocument();
       expect(screen.getByText(/messages sharing the same source references \(inferred\)/)).toBeInTheDocument();
       expect(screen.queryByText("Live")).not.toBeInTheDocument();
     });
@@ -184,6 +184,18 @@ describe("CampaignsPage", () => {
       expect(screen.queryByRole("region", { name: "Messages" })).not.toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Messages per day" })).not.toBeInTheDocument();
     });
+
+    it("keeps the embedding map under the empty message: it does not depend on the period", async () => {
+      vi.mocked(getCampaignSummary).mockResolvedValue({
+        ...fixtureCampaignSummary, messages: 0, dangerous: 0, dangerous_share: null, peak_day: null,
+        mix: { SAFE: 0, UNWANTED: 0, SUSPICIOUS: 0, DANGEROUS: 0 }, unclassified: 0, campaigns: [],
+        active_campaigns: 0, largest_campaign: null,
+      });
+      renderWithProviders(<CampaignsPage />, { initialPath: "/campaigns" });
+      await screen.findByText("No messages in this period.", {}, T);
+      expect(await screen.findByText("Embedding map", {}, T)).toBeInTheDocument();
+      expect(await screen.findByTestId("map3d", {}, T)).toBeInTheDocument();
+    });
   });
 
   describe("a selection when the review lists are not available", () => {
@@ -290,6 +302,20 @@ describe("CampaignsPage", () => {
       await user.click(within(row as HTMLElement).getByRole("button", { name: "Show in map" }));
       expect(scroll).toHaveBeenCalledWith({ behavior, block: "start" });
       scroll.mockRestore();
+    });
+
+    it("puts the campaign table before the map", async () => {
+      renderWithProviders(<CampaignsPage />, { initialPath: "/campaigns" });
+      const table = await screen.findByText("Campaigns in this period", {}, T);
+      const map = await screen.findByText("Embedding map", {}, T);
+      expect(table.compareDocumentPosition(map) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it("shows the map slot as loading, and says up front that it ignores the period", async () => {
+      vi.mocked(getPca).mockReturnValue(new Promise(() => {}) as never);
+      renderWithProviders(<CampaignsPage />, { initialPath: "/campaigns" });
+      expect(await screen.findByText("Loading the embedding map", {}, T)).toBeInTheDocument();
+      expect(screen.getByText("A sample of the whole store: the period does not change it.")).toBeInTheDocument();
     });
 
     it("explains the variance of the three plotted components and what the sample is", async () => {

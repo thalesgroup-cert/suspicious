@@ -16,6 +16,9 @@ order) is [Upgrading from 1.9.0](upgrading-from-1.9.0.md).
 To roll back, redeploy the previous image tags (set in `deployment/.env`) and
 run `make deploy` again.
 
+`deployment/.env` needs a `COMPOSE_PROFILES` line listing the optional services to run
+([CONFIG.md 1.2a](../../CONFIG.md#12a-optional-services)); `make deploy` stops without it.
+
 `make deploy` stops until the data services enforce authentication, so an
 existing stack must run `make db-auth-migrate` once first (next section).
 `make db-auth-check` verifies the result at any time.
@@ -23,7 +26,7 @@ existing stack must run `make db-auth-migrate` once first (next section).
 ## AI model (ai_model connector)
 
 The Cortex AI analyzer is removed. The AI vote comes from `ai_inference`, which
-`make deploy` builds and starts, called by the `ai_model` connector. The
+`make deploy` builds and starts when `ai` is in `COMPOSE_PROFILES`, called by the `ai_model` connector. The
 connector is **off by default**, so an upgraded instance has no AI vote until
 you do this once:
 
@@ -66,8 +69,8 @@ Before you run it:
   volume), so migrate when the queue is quiet. Ongoing cases are re-synced by
   `update_ongoing_cases` within about 5 minutes; Cortex jobs in flight are lost
   and restarted by that sweep.
-- The Elasticsearch and Cortex containers are required in this path even when
-  `case_search` is off (Cortex stores its data in Elasticsearch).
+- With `cortex` in `COMPOSE_PROFILES`, the Elasticsearch and Cortex containers are
+  part of this path (Cortex stores its data in Elasticsearch).
 - If the script dies after stopping the app tier, the app stays down. Re-run
   `make db-auth-migrate`: every step is idempotent. If everything is already
   authenticated it prints "already migrated" and exits (`--force` reruns).

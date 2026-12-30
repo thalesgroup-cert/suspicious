@@ -15,6 +15,25 @@ vi.mock("@/api/auth", () => ({
 }));
 vi.mock("@/features/aiModel/api", () => ({}));
 vi.mock("@/features/settings/api", () => ({
+  fetchAnalysisOptions: vi.fn(async () => [
+    { key: "url_analysis.enabled", group: "URL analysis", label: "Group similar links", help: "Help.", kind: "bool",
+      choices: [], minimum: null, maximum: null, confirm: [], value: true, default: true, changed: false, last_change: null },
+    { key: "scoring.recheck_mode", group: "Re-checks", label: "Verdict re-checks", help: "Help.", kind: "choice",
+      choices: ["off", "enforce"], minimum: null, maximum: null, confirm: ["enforce"], value: "off", default: "off",
+      changed: false, last_change: null },
+  ]),
+  fetchStorage: vi.fn(async () => ({
+    provider: "s3", endpoint: "rustfs:9000", public_address: "", region: "", secure: false, sign_in: "keys", universe_domain: "",
+    buckets: [{ purpose: "Avatars", name: "suspicious-avatars" }],
+  })),
+  testStorage: vi.fn(), saveStorage: vi.fn(),
+  fetchBrandingImages: vi.fn(async () => [
+    { slot: "company", label: "Company logo", help: "Help.", image: "", uploaded: false, last_change: null },
+  ]),
+  uploadBrandingImage: vi.fn(),
+  resetBrandingImage: vi.fn(),
+  saveAnalysisOption: vi.fn(),
+  resetAnalysisOption: vi.fn(),
   listItems: vi.fn(),
   addItems: vi.fn(),
   removeItem: vi.fn(),
@@ -26,10 +45,24 @@ vi.mock("@/features/settings/api", () => ({
   createWatchRule: vi.fn(),
   updateWatchRule: vi.fn(),
   deleteWatchRule: vi.fn(),
+  testWatchRule: vi.fn(),
   addFromFile: vi.fn(),
   fetchListHistory: vi.fn(),
   getFeederStatus: vi.fn(),
   setFeederStatus: vi.fn(),
+  fetchMailboxes: vi.fn(),
+  fetchOutgoingMail: vi.fn(),
+  saveOutgoingMail: vi.fn(),
+  testOutgoingMail: vi.fn(),
+  fetchSignIn: vi.fn(),
+  saveSignIn: vi.fn(),
+  testSignIn: vi.fn(),
+  saveMailbox: vi.fn(),
+  deleteMailbox: vi.fn(),
+  testMailbox: vi.fn(),
+  fetchFeederOptions: vi.fn(),
+  saveFeederOption: vi.fn(),
+  resetFeederOption: vi.fn(),
   getFeederHealth: vi.fn(),
   listAnalyzers: vi.fn(),
   updateAnalyzerWeight: vi.fn(),
@@ -41,7 +74,7 @@ const connectors = vi.hoisted(() => {
     version: "1.0.0",
     description: "Pushes finalised cases.",
     author: "Thales CERT",
-    docs_url: "",
+    docs_url: "", setup_guide: "",
     category: "Threat intel",
     events: ["case_finalised"],
     schedules: [{ name: "sync", interval_seconds: 3600 }],
@@ -107,6 +140,8 @@ const SECTIONS: [string, string][] = [
   ["ciso_users", "CISO users"],
   ["email_feeder", "Email feeder"],
   ["scoring", "Analyzer scoring"],
+  ["analysis_options", "Analysis options"],
+  ["branding", "Branding"],
   ["connectors", "Connectors"],
   ["connectors?connector=misp&tab=overview", "Connectors"],
   ["connectors?connector=misp&tab=configuration", "Connectors"],
@@ -158,7 +193,7 @@ describe("SettingsPage: structure for assistive technology", () => {
       expect(headings.filter((h) => h.level === 2)).toEqual([{ level: 2, name: title }]);
       headings.slice(1).forEach((h, i) => expect(h.level - headings[i].level, `${headings[i].name} -> ${h.name}`).toBeLessThanOrEqual(1));
       const inDialog = all.filter((h) => h.closest("[role=dialog]")).map(info);
-      expect(inDialog).toEqual(path.includes("connector=") ? [{ level: 2, name: "misp" }] : []);
+      expect(inDialog).toEqual(path.includes("connector=") ? [{ level: 2, name: "MISP" }] : []);
     });
 
     it("names every region, landmark, table and tab panel once", async () => {
@@ -319,7 +354,7 @@ describe("SettingsPage: structure for assistive technology", () => {
       const user = userEvent.setup();
       await phone();
       await user.click(screen.getByRole("button", { name: "Configure misp" }));
-      const dialog = await screen.findByRole("dialog", { name: "misp" });
+      const dialog = await screen.findByRole("dialog", { name: "MISP" });
       await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true), T);
       expect(dialog.getBoundingClientRect().width).toBe(390);
     });
@@ -353,7 +388,7 @@ describe("SettingsPage: structure for assistive technology", () => {
       await page.viewport(390, 800);
       stubMatchMedia({ phone: true });
       await open("connectors?connector=misp");
-      const dialog = await screen.findByRole("dialog", { name: "misp" });
+      const dialog = await screen.findByRole("dialog", { name: "MISP" });
       await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true), T);
       await user.keyboard("{Escape}");
       await waitFor(() => expect(screen.getByRole("button", { name: "Configure misp" })).toHaveFocus(), T);

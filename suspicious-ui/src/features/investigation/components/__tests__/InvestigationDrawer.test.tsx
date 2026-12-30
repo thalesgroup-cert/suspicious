@@ -85,13 +85,21 @@ describe("InvestigationDrawer", () => {
 });
 
 describe("InvestigationDrawer - header band", () => {
+  it("the header count is the Analysis tab count when every run has ended", async () => {
+    renderWithProviders(<InvestigationDrawer {...props()} />);
+    const tab = await screen.findByRole("tab", { name: /^Analysis \(\d+\)/ });
+    const n = /\((\d+)\)/.exec(tab.textContent ?? "")![1];
+    const word = n === "1" ? "analysis" : "analyses";
+    expect(within(screen.getByTestId("sheet-header")).getByText(new RegExp(` · ${n} ${word} done · `))).toBeInTheDocument();
+  });
+
   it("ID once as the h2, one verdict chip, a quiet meta line", async () => {
     renderWithProviders(<InvestigationDrawer {...props()} />);
     const header = await screen.findByTestId("sheet-header");
     expect(screen.getAllByText("#7")).toHaveLength(1);
     expect(within(header).getByRole("heading", { level: 2, name: "#7" })).toBeInTheDocument();
     expect(within(header).getAllByText("SUSPICIOUS")).toHaveLength(1);
-    expect(within(header).getByText(/^Done · URL · 3 tests · /)).toBeInTheDocument();
+    expect(within(header).getByText(/^Done · URL · \d+ analys[ie]s? done · /)).toBeInTheDocument();
     expect(screen.getByTestId("verdict-accent")).toBeInTheDocument();
     // The old strip and chips row are gone.
     expect(screen.queryByText("Tests run")).toBeNull();
@@ -108,7 +116,7 @@ describe("InvestigationDrawer - header band", () => {
   it("tabs with counts, linked to their panel, reset to Overview for another case", async () => {
     const { rerender } = renderWithProviders(<InvestigationDrawer {...props({ commentsQuery: { data: [{ id: 1 }, { id: 2 }], isLoading: false } as never })} />);
     expect(screen.getByRole("tablist", { name: "Investigation sections" })).toBeInTheDocument();
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Overview", "Analysis (1)", "Discussion (2)", "Raw"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Overview", "Analysis (1)", "Comments (2)", "Raw"]);
     const overview = screen.getByRole("tab", { name: "Overview" });
     const panel = screen.getByRole("tabpanel");
     expect(overview).toHaveAttribute("aria-controls", panel.id);
@@ -125,7 +133,7 @@ describe("InvestigationDrawer - header band", () => {
       detailsQuery: { data: undefined, isLoading: true, isError: false, isFetching: true, isPlaceholderData: false } as never,
       commentsQuery: { data: undefined, isLoading: true } as never,
     })} />);
-    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Overview", "Analysis", "Discussion", "Raw"]);
+    expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Overview", "Analysis", "Comments", "Raw"]);
   });
 
   it("previous and next are disabled off the page and navigate within it", async () => {
@@ -228,6 +236,15 @@ describe("InvestigationDrawer - overview", () => {
     ]);
   });
 
+  it("shows the AI summary right after the verdict explanation, as plain text", () => {
+    const narration = { text: "<b>Plain</b> words.", model: "example-model", generated_at: "2026-12-01T10:00:00Z" };
+    renderWithProviders(<InvestigationDrawer {...props({ detailsQuery: loaded(details({ narration })) })} />);
+    const hs = headings();
+    expect(hs.indexOf("AI-written summary")).toBe(hs.indexOf("Why this verdict") + 1);
+    expect(screen.getByText(/AI-written summary, checked against the verdict, not reviewed by an analyst · model example-model/)).toBeInTheDocument();
+    expect(screen.getByText("<b>Plain</b> words.")).toBeInTheDocument();
+  });
+
   it("shows the real explanation text with its source breakdown", async () => {
     renderWithProviders(<InvestigationDrawer {...props()} />);
     expect(screen.getByText("Two reputation sources flagged the URL.")).toBeInTheDocument();
@@ -295,8 +312,8 @@ describe("InvestigationDrawer - overview", () => {
   it("AI with a score keeps its chips", () => {
     const d = details({ case_infos: { ...details().case_infos, score_ai: 7, confidence_ai: 80 } });
     renderWithProviders(<InvestigationDrawer {...props({ detailsQuery: loaded(d) })} />);
-    expect(screen.getByText("score 7")).toBeInTheDocument();
-    expect(screen.getByText("conf 80%")).toBeInTheDocument();
+    expect(screen.getByText("Score 7")).toBeInTheDocument();
+    expect(screen.getByText("Confidence 80%")).toBeInTheDocument();
     expect(screen.queryByText("Not classified")).toBeNull();
   });
 
@@ -306,13 +323,13 @@ describe("InvestigationDrawer - overview", () => {
       <InvestigationDrawer {...props({ detailsQuery: loaded(details({ case_infos: ci, ai_assessment: { result: "Dangerous", sub_class: "CREDENTIAL_PHISHING", tier: "high", runner_up: null, model_version: "v1", analysed_at: "2026-09-21T10:00:00Z", reads: "body only", similar_cases: [], campaign: null, cross_check: { facts: [], disagrees: false } } })) })} />
     );
     expect(screen.getByRole("heading", { name: "AI model assessment" })).toBeInTheDocument();
-    expect(screen.queryByText("score 7")).toBeNull();
+    expect(screen.queryByText("Score 7")).toBeNull();
     expect(screen.queryByText("AI classifier")).toBeNull();
     unmount();
     renderWithProviders(
       <InvestigationDrawer {...props({ detailsQuery: loaded(details({ case_infos: ci, ai_assessment: null })) })} />
     );
-    expect(screen.getByText("score 7")).toBeInTheDocument();
+    expect(screen.getByText("Score 7")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "AI model assessment" })).toBeNull();
   });
 
@@ -337,7 +354,7 @@ describe("InvestigationDrawer - overview", () => {
     expect(screen.getByRole("heading", { name: "Summary" })).toBeInTheDocument();
     expect(screen.getByText("6 observables")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Artifact" })).toBeNull();
-    expect(within(screen.getByTestId("sheet-header")).getByText(/^Done · IOC · 49 tests · /)).toBeInTheDocument();
+    expect(within(screen.getByTestId("sheet-header")).getByText(/^Done · IOC · \d+ analys[ie]s? done · /)).toBeInTheDocument();
   });
 
   it("a case with no observable (UNKNOWN) keeps the Summary view without crashing", () => {
@@ -383,6 +400,7 @@ describe("InvestigationDrawer - overview", () => {
   it("the override panel sits after the reporter's context and before the artifact", () => {
     const d = details({ challenge_proposed_result: "Safe", reporter_note: "n" });
     renderWithProviders(<InvestigationDrawer {...props({ detailsQuery: loaded(d), editMode: true, editScore: "6", editConfidence: "70", editClassification: "SUSPICIOUS" })} />);
+    expect(screen.getByText(/replaces the current verdict and clears its explanation/i)).toHaveTextContent(/search index and SIEM are updated, and the reporter may be emailed/i);
     const h = headings();
     expect(h.indexOf("Verdict override")).toBe(h.indexOf("Reporter's context") + 1);
     expect(h.indexOf("Artifact")).toBe(h.indexOf("Verdict override") + 1);
@@ -543,10 +561,10 @@ describe("InvestigationDrawer - analysis tab", () => {
 });
 
 describe("InvestigationDrawer - discussion and raw tabs", () => {
-  it("Discussion shows the thread with the count in the tab label", async () => {
+  it("Comments shows the thread with the count in the tab label", async () => {
     const comments = [{ id: 1, body: "Looks like a credential lure.", author_email: "elena@x.test", created_at: "2026-01-01T00:00:00Z" }];
     renderWithProviders(<InvestigationDrawer {...props({ commentsQuery: { data: comments, isLoading: false } as never })} />);
-    await userEvent.click(screen.getByRole("tab", { name: "Discussion (1)" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Comments (1)" }));
     expect(screen.getByText("Looks like a credential lure.")).toBeInTheDocument();
   });
 
@@ -576,7 +594,7 @@ describe("InvestigationDrawer - accessibility", () => {
 
   it("every button in the drawer has a name, on every tab", async () => {
     renderWithProviders(<InvestigationDrawer {...props()} />);
-    for (const t of ["Overview", /^Analysis/, /^Discussion/, "Raw"]) {
+    for (const t of ["Overview", /^Analysis/, /^Comments/, "Raw"]) {
       await userEvent.click(screen.getByRole("tab", { name: t }));
       for (const b of within(screen.getByRole("dialog")).getAllByRole("button")) {
         expect(b).toHaveAccessibleName();

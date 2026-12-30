@@ -389,6 +389,7 @@ const CAMPAIGN_SUMMARY = {
       dangerous_share: 0.89,
       sample_subject: "Action required: payroll update for October",
       case_ids: ["1100", "1098", "1095"],
+      ref: null,
       active: true,
     },
     {
@@ -400,6 +401,7 @@ const CAMPAIGN_SUMMARY = {
       dangerous_share: 0.55,
       sample_subject: "Your parcel could not be delivered",
       case_ids: ["1090", "1088"],
+      ref: null,
       active: false,
     },
     {
@@ -411,6 +413,7 @@ const CAMPAIGN_SUMMARY = {
       dangerous_share: 1,
       sample_subject: "Invoice Q3 attached",
       case_ids: ["1070"],
+      ref: null,
       active: false,
     },
   ],

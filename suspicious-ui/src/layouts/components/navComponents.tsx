@@ -153,13 +153,15 @@ export function NavSection({
 
   return (
     <Box component="section">
-      {slim ? (
-        <Divider sx={{ mx: 1.5, mb: 1, opacity: isDark ? 0.15 : 0.35 }} />
-      ) : (
+      {/* The label keeps its height in the slim rail, so items do not move when the rail opens. */}
+      <Box sx={{ position: "relative" }}>
         <Typography
           variant="overline"
           sx={{
             display: "block",
+            visibility: slim ? "hidden" : "visible",
+            whiteSpace: "nowrap",
+            overflow: "hidden",
             px: 1.75,
             pb: 0.4,
             pt: 0.2,
@@ -171,7 +173,10 @@ export function NavSection({
         >
           {label}
         </Typography>
-      )}
+        {slim ? (
+          <Divider sx={{ position: "absolute", left: 12, right: 12, top: "50%", opacity: isDark ? 0.15 : 0.35 }} />
+        ) : null}
+      </Box>
 
       <List disablePadding sx={{ px: 0.5 }}>
         {items.map((item) => (
@@ -211,6 +216,7 @@ export function LogoutButton({ slim, onLogout }: { slim: boolean; onLogout: () =
             cursor: "pointer",
             width: 38,
             height: 38,
+            my: "7px", // as tall a slot as the open row (the Stack uses flex gap, so margins hold)
             borderRadius: 2.5,
             display: "grid",
             placeItems: "center",
@@ -318,7 +324,7 @@ export function HelpButton({ slim }: { slim: boolean }) {
             if (e.key === "Enter" || e.key === " ") { e.preventDefault(); start(); }
           }}
           sx={{
-            cursor: "pointer", width: 38, height: 38, borderRadius: 2.5,
+            cursor: "pointer", width: 38, height: 38, borderRadius: 2.5, my: "7px",
             display: "grid", placeItems: "center", mx: "auto",
             color: alpha(theme.palette.text.primary, isDark ? 0.7 : 0.75),
             border: `1px solid ${alpha(theme.palette.divider, isDark ? 0.22 : 0.6)}`,

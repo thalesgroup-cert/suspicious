@@ -7,12 +7,15 @@ because every link of a protected mailbox points at the gateway.
 from __future__ import annotations
 
 import re
+from itertools import islice
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import tldextract
 from bs4 import BeautifulSoup
 
 MAX_LINKS = 100
+_HEAD = 300  # of a link's text: room for a scheme, "www.", the longest hostname and a port
+_MAX_HOST = 253
 # Private suffixes included: alice.github.io and bob.github.io are different sites.
 _tld = tldextract.TLDExtract(cache_dir=None, suffix_list_urls=(), fallback_to_snapshot=True, include_psl_private_domains=True)
 _ADDRESS = re.compile(r"^(?:https?://)?(?:www\.)?([a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::\d+)?(?:[/?#]\S*)?$", re.IGNORECASE)
@@ -69,19 +72,25 @@ def find_link_mismatches(html: str, limit: int = MAX_LINKS) -> list[dict[str, st
     """[{"shown": text, "target": address}] for each link showing one site and going to another.
     Never raises: a mail that cannot be parsed has no mismatches, and the rest of the ingest goes on."""
     try:
-        return _find(html, limit)
+        return [found for _, _, found in _find(html, limit)]
     except Exception:  # noqa: BLE001
         return []
 
 
-def _find(html: str, limit: int) -> list[dict[str, str]]:
-    out: list[dict[str, str]] = []
+def _find(html: str, limit: int) -> list[tuple[str, str, dict[str, str]]]:
+    """(shown host, target host, what is stored) for each mismatch; raises on what it cannot parse."""
+    out: list[tuple[str, str, dict[str, str]]] = []
     seen: set[tuple[str, str]] = set()
     for a in BeautifulSoup(html or "", "html.parser").find_all("a", href=True, limit=limit):
-        shown = " ".join(a.get_text(" ").split())
-        m = _ADDRESS.match(shown)
         href = (a["href"] or "").strip()
-        if not m or not re.match(r"^https?://", href, re.IGNORECASE):
+        if not re.match(r"^https?://", href, re.IGNORECASE):
+            continue
+        # Unclosed <a> tags nest, so a body can give each of them all the text that follows. Two strings are enough (a
+        # second one puts a space in the text, which is then no address), and only the head of the text is matched.
+        strings = list(islice(a.stripped_strings, 2))
+        shown = strings[0][:_HEAD] if len(strings) == 1 else ""
+        m = _ADDRESS.match(shown)
+        if not m or len(m.group(1)) > _MAX_HOST:
             continue
         target = unwrap(href)
         if target is None:
@@ -92,5 +101,5 @@ def _find(html: str, limit: int) -> list[dict[str, str]]:
         key = (shown.lower(), target)
         if key not in seen:
             seen.add(key)
-            out.append({"shown": shown[:200], "target": target[:500]})
+            out.append((m.group(1), target_host, {"shown": shown[:200], "target": target[:500]}))
     return out

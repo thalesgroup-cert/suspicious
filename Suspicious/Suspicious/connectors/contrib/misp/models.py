@@ -10,5 +10,5 @@ class MISPConfig(BaseModel):
 
 class MISPSettings(BaseModel):
     suspicious: MISPConfig
-    security:   MISPConfig
+    security:   Optional[MISPConfig] = None  # no second server
     tags:       Optional[Dict[str, Any]] = Field(default_factory=dict)

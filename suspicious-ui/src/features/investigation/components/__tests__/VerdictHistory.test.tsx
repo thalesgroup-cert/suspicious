@@ -19,7 +19,7 @@ describe("VerdictHistory", () => {
     expect(rows[0]).toHaveTextContent("Safe");
     expect(rows[0]).toHaveTextContent("First analysis");
     expect(rows[1]).toHaveTextContent("Dangerous (was Safe)");
-    expect(rows[1]).toHaveTextContent("Analysed again");
+    expect(rows[1]).toHaveTextContent("Analyzed again");
   });
 
   it("names the AI recovery as the AI analysis completing", () => {
@@ -33,13 +33,13 @@ describe("VerdictHistory", () => {
     expect(row).toHaveTextContent("AI analysis completed");
   });
 
-  it("shows a reason it does not know as it is, and a date it cannot read as it is", () => {
+  it("shows a reason it does not know as it is, and a dash for a date it cannot read", () => {
     renderWithProviders(
       <VerdictHistory entries={[{ at: "not a date", reason: "other", classification: "", score: null, confidence: null, previous: null }]} />,
     );
     const row = screen.getByRole("listitem");
     expect(row).toHaveTextContent("Unknown");
     expect(row).toHaveTextContent("other");
-    expect(row).toHaveTextContent("not a date");
+    expect(row).toHaveTextContent("—");
   });
 });

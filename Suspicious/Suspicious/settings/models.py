@@ -189,6 +189,11 @@ class RuntimeConfig(models.Model):
     scope = models.CharField(max_length=20, choices=SCOPE_CHOICES, default="backend")
     key = models.CharField(max_length=200)
     value = models.JSONField()
+    page_values = models.JSONField(
+        # db_default: a process still running the previous release can insert a row during a deploy
+        default=dict, db_default={}, blank=True,
+        help_text="Fields changed on the connector page. seed_config keeps them over settings.json.",
+    )
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
@@ -252,6 +257,8 @@ class WatchRule(models.Model):
     is_regex = models.BooleanField(default=False)
     # Subset of WATCH_FIELDS; empty means all of them.
     fields = models.JSONField(default=list, blank=True)
+    # more patterns for this rule: {"join": "all"|"any", "more": [...]}; {} = the pattern alone
+    conditions = models.JSONField(default=dict, blank=True)
     enabled = models.BooleanField(default=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     creation_date = models.DateTimeField(auto_now_add=True)
@@ -290,3 +297,38 @@ class StoredSecret(models.Model):
 
     def __str__(self):
         return self.key
+
+
+class SettingChange(models.Model):
+    """One save or reset of an analysis option on the Settings page."""
+
+    key = models.CharField(max_length=200, db_index=True)
+    reset = models.BooleanField(default=False)
+    old_value = models.JSONField(null=True)
+    new_value = models.JSONField(null=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f"{self.key} at {self.created_at:%Y-%m-%d %H:%M}"
+
+
+class Mailbox(models.Model):
+    """One mailbox the email feeder reads. Its password and client key are in the secret store, never here."""
+
+    ENCRYPTION = (("tls", "TLS"), ("none", "None"))
+
+    name = models.CharField(max_length=100, unique=True)
+    enabled = models.BooleanField(default=True)
+    host = models.CharField(max_length=253)
+    port = models.PositiveIntegerField()
+    encryption = models.CharField(max_length=4, choices=ENCRYPTION, default="tls")
+    login = models.CharField(max_length=320)
+    folder = models.CharField(max_length=200, default="INBOX")
+    ca_cert = models.TextField(blank=True, default="")
+    client_cert = models.TextField(blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return self.name

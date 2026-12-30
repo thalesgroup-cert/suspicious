@@ -46,8 +46,6 @@ class GetScopeConfigTest(TestCase):
                                      value={"portal": "p"})
         RuntimeConfig.objects.create(scope="shared", key="email.socials",
                                      value={"x": "@acme"})
-        RuntimeConfig.objects.create(scope="shared", key="email.logos",
-                                     value={"header": "logo.png"})
         with mock.patch.object(cfg, "get_secret", return_value="S"):
             result = cfg.get_scope_config("feeder")
         email = result["email"]
@@ -56,7 +54,6 @@ class GetScopeConfigTest(TestCase):
         self.assertEqual(email["content"]["subject"], "s")
         self.assertEqual(email["links"]["portal"], "p")
         self.assertEqual(email["socials"]["x"], "@acme")
-        self.assertEqual(email["logos"]["header"], "logo.png")
 
 
 class GcsScopeTests(TestCase):

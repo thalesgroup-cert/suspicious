@@ -21,12 +21,22 @@ uploaded submissions up (`tasp.cron.fetch_emails`).
 
 Upload layouts:
 
-- Prefix contract (when `s3.feeder_bucket` is set): one bucket, one prefix per
-  submission (`<submission_id>/...`), with `_status.json` written last so the
-  consumer never sees a partial submission.
-- Legacy mode (`feeder_bucket` empty): one bucket per submission.
+- Configured by the backend (`BACKEND_URL` and `FEEDER_API_TOKEN`): the feeder
+  holds no storage key. It asks the backend for one upload link per file, sends
+  the files, then asks the backend to commit; the backend checks them and writes
+  `_status.json`. Everything goes to one bucket (`storage.s3.feeder_bucket`,
+  default `suspicious-feeder`), one prefix per submission.
+- Own `config.json`, with `s3.feeder_bucket`: the same layout, written by the
+  feeder with its own keys, `_status.json` last.
+- Own `config.json`, `feeder_bucket` empty: one bucket per submission.
 
 ## Configuration
+
+In the Docker Compose stack everything is set on the backend's **Settings > Email feeder** page (Admins and
+superusers): mailboxes, check interval, IMAP IDLE and attachment limits. The feeder fetches them with its token
+and applies a change within a minute, without a restart. With no mailbox it waits.
+
+The rest of this section describes the local file, for a feeder run on its own or from the Helm chart.
 
 The feeder reads a JSON file (default `config.json` in the working directory,
 override with `FEEDER_CONFIG_PATH`). Start from `config-sample.json`.
@@ -56,11 +66,13 @@ to interval polling.
 
 ### S3 and mail settings come from the backend
 
-In a deployed stack the `s3` and `mail` blocks are not in `config.json`. When
+When
 both `BACKEND_URL` and `FEEDER_API_TOKEN` are set, the feeder calls
 `GET {BACKEND_URL}/api/config/feeder/` with `Authorization: Token <token>`
 (5 attempts, 2 s apart), builds the `s3` and `mail` blocks from the response and
-merges them with the local file (connectors, working path, timers, caps). The
+lays them over the local file, if there is one. Once a mailbox was saved or
+imported in the backend, the response also carries the mailboxes, timers and
+caps, which then replace the file's; only `working-path` still comes from it. The
 merged result is cached next to the config file as `.config-cache.json`
 (mode 0600) and used if the backend is unreachable at the next start or reload.
 With no cache and no backend, startup fails.
@@ -78,12 +90,11 @@ Mapping from the backend `settings.json` (see `CONFIG.md` at the repository root
 | `mail.suspicious_web` | `email.links.submissions` |
 | `mail.glossary`, `inquiry`, `inquiry_text` | `email.links.glossary`, `inquiry`, `inquiry_text` |
 | `mail.security`, `security_msg` | `email.links.security_contact`, `security_text` |
-| `mail.socials`, `mail.logos` | `email.socials`, `email.logos` |
+| `mail.socials` | `email.socials` |
+| `s3.media_bucket` | `storage.s3.media_bucket` |
 
-In API mode the whole `s3` block is replaced by the API values, including
-`storage.s3.feeder_bucket`: set it in `settings.json` to use the prefix
-contract, leave it empty for legacy bucket-per-submission mode. A local
-`s3.feeder_bucket` is ignored.
+In API mode the whole `s3` block is replaced by the API values, which carry no
+keys; a local `s3` block is ignored.
 
 Without `BACKEND_URL`/`FEEDER_API_TOKEN` (standalone or development), put the
 `s3` and `mail` blocks in `config.json` yourself:
@@ -113,11 +124,7 @@ Without `BACKEND_URL`/`FEEDER_API_TOKEN` (standalone or development), put the
     "inquiry_text": "inquiry@example.com",
     "security": "mailto:security@example.com",
     "security_msg": "security@example.com",
-    "socials": {"linkedin": "https://www.linkedin.com/company/test"},
-    "logos": {
-      "company": "data:image/png;base64,...",
-      "acknowledge-badmail": "data:image/png;base64,..."
-    }
+    "socials": {"linkedin": "https://www.linkedin.com/company/test"}
   }
 }
 ```
@@ -126,12 +133,17 @@ Without `BACKEND_URL`/`FEEDER_API_TOKEN` (standalone or development), put the
 `password` and `tls` (the other keys have the defaults shown in
 `classes/models/configs/internals/mail.py`).
 
+The images of the reply mail (company logo and banner) are not configured here:
+they are uploaded on the backend's Settings page and read from
+`s3.media_bucket` (default `suspicious-media`) when a mail is sent. Without
+them, the reply shows the company name as text and a small Suspicious logo.
+
 ### Environment variables
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `BACKEND_URL` | unset | Backend base URL (`http://suspicious:9020` in compose) |
-| `FEEDER_API_TOKEN` | unset | Service token for `/api/config/feeder/`; create it with the `create_service_token` management command in the backend |
+| `FEEDER_API_TOKEN` | unset | Service token for `/api/config/feeder/`; the compose stack creates and registers it (`make up`); elsewhere use the `create_service_token` management command in the backend |
 | `FEEDER_CONFIG_PATH` | `config.json` | Path of the local config file |
 | `FEEDER_CA_BUNDLE` | `/etc/private/rootcafile.pem` | Compose-level variable, passed to the container as `REQUESTS_CA_BUNDLE` so the config call trusts the internal CA |
 | `LOG_LEVEL` | `INFO` | Log level |

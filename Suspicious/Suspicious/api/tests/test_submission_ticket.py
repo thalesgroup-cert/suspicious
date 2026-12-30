@@ -190,6 +190,22 @@ class SubmissionTicketPushTests(TestCase):
         self.assertEqual((rec.username, rec.outcome, rec.alert_id), (self.user.username, "failed", "~abc"))
         self.assertIn("boom", rec.error)
 
+    def test_an_unexpected_error_is_audited_without_its_text(self):
+        with mock.patch("connectors.registry.registry.instantiate") as inst, \
+             mock.patch("connectors.contrib.thehive.phishing.create_new_alert",
+                        return_value={"_id": "~999"}), \
+             mock.patch("connectors.contrib.thehive.phishing.add_observables_to_item",
+                        side_effect=KeyError("secret-key-name")), \
+             self.assertLogs("audit.thehive_push", "INFO") as logs:
+            inst.return_value.config = self._cfg()
+            r = self.client.post(self._url())
+        self.assertEqual(r.status_code, 502)
+        self.assertEqual(r.json()["detail"], "TheHive push failed.")
+        rec = logs.records[0]
+        self.assertEqual((rec.username, rec.outcome), (self.user.username, "failed"))
+        self.assertEqual(rec.error, "KeyError")
+        self.assertNotIn("secret-key-name", rec.error)
+
     def test_ticket_and_alert_description_carry_classification_and_failed_analyzers(self):
         from cortex_job.models import Analyzer as A, AnalyzerReport as R
         a, _ = A.objects.get_or_create(name="Shodan", defaults={"analyzer_cortex_id": "sh1", "tier": 2})
@@ -226,6 +242,15 @@ class EnabledConnectorsViewTests(TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("thehive", r.json()["enabled"])
         self.assertNotIn("misp", r.json()["enabled"])
+
+    def test_says_whether_an_analysis_engine_is_enabled(self):
+        ConnectorState.objects.update_or_create(name="cortex", defaults={"enabled": False})
+        ConnectorState.objects.update_or_create(name="ai_model", defaults={"enabled": False})
+        c = APIClient()
+        c.force_authenticate(User.objects.create_user("any", password="x"))
+        self.assertFalse(c.get("/api/connectors/enabled/").json()["analysis_engine"])
+        ConnectorState.objects.filter(name="cortex").update(enabled=True)
+        self.assertTrue(c.get("/api/connectors/enabled/").json()["analysis_engine"])
 
     def test_requires_auth(self):
         self.assertIn(APIClient().get("/api/connectors/enabled/").status_code, (401, 403))

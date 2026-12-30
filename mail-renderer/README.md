@@ -10,7 +10,7 @@ renderer") for the isolation it runs under.
 - Limits (env): `RENDER_MAX_HTML_BYTES` 2 MB, `RENDER_PAGE_TIMEOUT_MS` 10000,
   `RENDER_REQUEST_TIMEOUT_S` 30, `RENDER_QUEUE_MAX` 4 (a full queue answers 503),
   `RENDER_WATCHDOG_S` 45 (a stuck render exits the process; the container restarts).
-- `seccomp_profile.json` is Playwright's own profile for `v1.63.0`
+- `seccomp_profile.json` is Playwright's own profile for `v1.66.1`
   (`utils/docker/seccomp_profile.json`, Apache-2.0); replace it when you bump
   `PLAYWRIGHT_VERSION` in the Dockerfile. The image tag and the pip package must
   be the same version.

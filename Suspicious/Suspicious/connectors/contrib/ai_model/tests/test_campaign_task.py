@@ -239,6 +239,36 @@ class CampaignTaskTest(TestCase):
         self.assertEqual([r.levelname for r in logs.records], ["INFO"])
         self.assertIn("987654", logs.output[0])
 
+    def delete_during_detection(self, error=None):
+        """Run the task with the case deleted while detect_campaign runs; return the removal's mock."""
+        _assessment(self.case)
+
+        def run(case, *args):
+            type(case).objects.filter(pk=case.pk).delete()
+            if error:
+                raise error
+
+        with mock.patch(f"{C}.detect_campaign", side_effect=run), \
+                mock.patch.object(tasks.forget_case_mail, "delay") as delay:
+            # the last retry, so a failure logs and ends instead of raising Retry
+            run_campaign_detection.apply(args=(self.case.id,), retries=run_campaign_detection.max_retries)
+        return delay
+
+    def test_a_case_deleted_during_detection_has_its_mail_removed_again(self):
+        # the delete's own removal may run before detection writes the document
+        case_id = self.case.id
+        self.delete_during_detection().assert_called_once_with(case_id)
+
+    def test_also_when_detection_fails_after_the_write(self):
+        case_id = self.case.id
+        self.delete_during_detection(RuntimeError("after the write")).assert_called_once_with(case_id)
+
+    def test_a_case_still_there_keeps_its_mail(self):
+        _assessment(self.case)
+        with mock.patch.object(tasks.forget_case_mail, "delay") as delay:
+            self.run_task()
+        delay.assert_not_called()
+
     def test_malformed_headers_still_detect_with_no_headers(self):
         _assessment(self.case)
         self.seed()

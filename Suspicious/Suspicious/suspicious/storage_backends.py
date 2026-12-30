@@ -42,21 +42,29 @@ class MinioMediaStorage(Storage):
     """
 
     def __init__(self, *, client=None, bucket: str | None = None):
-        self._client = client
-        self._bucket = bucket or getattr(
-            settings, "MINIO_STORAGE_MEDIA_BUCKET_NAME", "suspicious-media"
-        )
+        self._injected = client
+        self._fixed_bucket = bucket
+        self._ready = None  # (store, bucket) already made sure of
         self._auto_create = _to_bool(
             getattr(settings, "MINIO_STORAGE_AUTO_CREATE_MEDIA_BUCKET", True), True
         )
 
     @property
+    def _bucket(self) -> str:
+        from common.branding import media_bucket
+
+        return self._fixed_bucket or media_bucket()
+
+    @property
     def client(self):
-        if self._client is None:
-            self._client = get_store()
-            if self._auto_create:
-                self._client.ensure_bucket(self._bucket)
-        return self._client
+        # asked each time: the Settings page can change the store and the bucket while this process runs
+        if self._injected is not None:
+            return self._injected
+        store, bucket = get_store(), self._bucket
+        if self._auto_create and self._ready != (store, bucket):
+            store.ensure_bucket(bucket)
+            self._ready = (store, bucket)
+        return store
 
     # -- Storage API ----------------------------------------------------
 

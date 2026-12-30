@@ -3,33 +3,40 @@ from datetime import datetime, timezone as dt_tz
 from django.contrib.auth.models import Group, User
 from rest_framework.test import APITestCase
 
-from dashboard.models import TotalCasesStats, UserCasesMonthlyStats
+from case_handler.models import Case, Status
+from dashboard.models import UserCasesMonthlyStats
 
 
 class HomeSummaryTests(APITestCase):
     URL = "/api/home/summary/?month=10&year=2026"
 
-    def setUp(self):
-        row = TotalCasesStats.objects.create(total_cases=182)
-        # auto_now_add ignores create(); force the October 2026 date.
-        TotalCasesStats.objects.filter(pk=row.pk).update(
-            creation_date=datetime(2026, 10, 5, tzinfo=dt_tz.utc)
-        )
-
     def _get(self, user):
         self.client.force_authenticate(user)
         return self.client.get(self.URL)
 
-    def test_regular_user_sees_own_count(self):
+    def _case(self, user, month=10, results="Safe", status=Status.DONE):
+        case = Case.objects.create(description="d", reporter=user, status=status, results=results)
+        Case.objects.filter(pk=case.pk).update(creation_date=datetime(2026, month, 5, tzinfo=dt_tz.utc))
+
+    def test_counts_are_the_cases_not_the_stored_counter(self):
         user = User.objects.create_user("u1", password="x")
+        other = User.objects.create_user("other", password="x")
         UserCasesMonthlyStats.objects.create(
-            user=user, month="10", year="2026", total_cases=3, safe_cases=3
+            user=user, month="10", year="2026", total_cases=17, safe_cases=17
         )
+        self._case(user)
+        self._case(user, results="Dangerous")
+        self._case(user, results="Dangerous", status=Status.ONGOING)  # no verdict yet
+        self._case(user, month=9)
+        self._case(other)
         data = self._get(user).data
         self.assertEqual(data["monthly"]["user_items"], 3)
-        self.assertEqual(data["monthly"]["everyone_items"], 182)
+        self.assertEqual(data["monthly"]["everyone_items"], 4)
+        self.assertEqual(
+            data["danger_counts"],
+            {"safe": 1, "inconclusive": 0, "suspicious": 0, "dangerous": 1},
+        )
         self.assertIn("You have submitted 3 items", data["spotlight"]["description"])
-        self.assertNotIn("182", data["spotlight"]["description"])
 
     def test_regular_user_without_stats(self):
         user = User.objects.create_user("u2", password="x")
@@ -45,7 +52,7 @@ class HomeSummaryTests(APITestCase):
         data = self._get(user).data
         self.assertTrue(
             data["spotlight"]["description"].startswith(
-                "There have been 182 submitted cases this month."
+                "There have been 0 submitted cases this month."
             )
         )
 
@@ -63,9 +70,7 @@ class HomeSummaryTests(APITestCase):
 
     def test_regular_user_singular(self):
         user = User.objects.create_user("u5", password="x")
-        UserCasesMonthlyStats.objects.create(
-            user=user, month="10", year="2026", total_cases=1, safe_cases=1
-        )
+        self._case(user)
         self.assertEqual(
             self._get(user).data["spotlight"]["description"],
             "You have submitted 1 item this month.",

@@ -6,6 +6,25 @@ import path from "node:path";
 export default defineConfig({
   plugins: [
     react(),
+    {
+      // The 3D map's libraries must load only with the lazy map: fail the build if any chunk the entry loads
+      // statically (vendor, or one it imports) holds a three.js module.
+      name: "three-stays-out-of-the-entry",
+      generateBundle(_options, bundle) {
+        const heavy = /[\\/]node_modules[\\/](three|@react-three)[\\/]/;
+        const seen = new Set<string>();
+        const walk = (file: string) => {
+          const chunk = bundle[file];
+          if (seen.has(file) || chunk?.type !== "chunk") return;
+          seen.add(file);
+          if (Object.keys(chunk.modules).some((m) => heavy.test(m))) {
+            this.error(`A three.js module is in ${file}, which the entry loads on every page; widen manualChunks in vite.config.ts.`);
+          }
+          chunk.imports.forEach(walk);
+        };
+        for (const chunk of Object.values(bundle)) if (chunk.type === "chunk" && chunk.isEntry) walk(chunk.fileName);
+      },
+    },
     boneyardPlugin({
       out: "./src/bones",
       framework: "react",

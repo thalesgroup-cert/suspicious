@@ -1,6 +1,6 @@
 import { api } from "@/api/client";
 import { parseObservableGroup, type ObservableGroup } from "./observableGroup";
-import type { AiAssessment } from "@/features/submissions/api";
+import type { AiAssessment, CaseNarration } from "@/features/submissions/api";
 import type { AnalyzerReportRow } from "@/features/submissions/components/AnalyzerReportCard";
 
 export type InvestigationStatus =
@@ -164,6 +164,7 @@ export type InvestigationDetails = {
   is_exercise?: boolean;
   is_reviewed?: boolean;
   ai_assessment?: AiAssessment | null;
+  narration?: CaseNarration | null;
   /** Relative URL to the rendered .eml→png preview, or null when absent / not a mail. */
   mail_preview_url?: string | null;
   /** Relative URL to the captured page screenshot, or null when none was captured. */
@@ -534,4 +535,75 @@ export async function bulkSetVerdict(
 export async function bulkRedoAnalysis(caseIds: number[]): Promise<BulkResult[]> {
   const res = await api.post("/investigations/bulk/redo-analysis/", { case_ids: caseIds });
   return res.data.results;
+}
+
+export async function askCaseQuestion(
+  caseId: number,
+  question: string,
+): Promise<{ answer: string; provider: string; model: string }> {
+  const res = await api.post(`/investigations/${caseId}/ask/`, { question });
+  return res.data;
+}
+
+export type WorkflowStatus = "done" | "nothing" | "no_data" | "failed" | "skipped";
+export type WorkflowItem = {
+  item: string;
+  status: WorkflowStatus;
+  facts: { points: number; note: string }[];
+  sources: { name: string; verdict: string }[];
+  detail: string;
+};
+export type WorkflowStep = {
+  label: string;
+  layer: string;
+  status: WorkflowStatus;
+  way: string;
+  points: number;
+  /** Worst first. */
+  items: WorkflowItem[];
+};
+export type WorkflowRun = {
+  workflow: string;
+  /** Null when a try ran a draft that is not a published version. */
+  version: number | null;
+  finished_at: string;
+  duration_ms: number;
+  today: string;
+  level: string;
+  score: number;
+  confidence: number;
+  points: number;
+  rule: string;
+  reason: string;
+  left_out: Record<string, number>;
+  steps: WorkflowStep[];
+  /** Labels of the checks the run did not get to. */
+  not_reached: string[];
+  /** Every block the run went through, in order: the way it took, and for a check what it found and how long it took. */
+  path?: PathStop[];
+};
+export type PathStop = { block: string; way: string; status: string; points: number; duration_ms: number };
+
+export async function getWorkflowRun(caseId: number): Promise<WorkflowRun | null> {
+  const res = await api.get(`/investigations/${caseId}/workflow-run/`);
+  return res.data.run;
+}
+
+export type Finding = {
+  id: number;
+  kind: string;
+  value: string;
+  places: string[];
+  decision: "analyze" | "record" | "rejected";
+  reason: string;
+  real: boolean | null;
+};
+
+export async function getFindings(caseId: number): Promise<Finding[]> {
+  const res = await api.get(`/investigations/${caseId}/findings/`);
+  return res.data.findings;
+}
+
+export async function setFindingReview(caseId: number, findingId: number, real: boolean | null): Promise<void> {
+  await api.put(`/investigations/${caseId}/findings/${findingId}/`, { real });
 }

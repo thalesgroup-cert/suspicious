@@ -151,7 +151,9 @@ connectors/
 | `case_search` | Search | `case_created`, `case_modified`, `case_finalised` | off | Keeps the `suspicious-cases` Elasticsearch index current for the investigations search box. Run `manage.py reindex_cases` before enabling; see [backend/connectors](../../../docs/components/backend/connectors.md) |
 | `ai_model` | AI | `case_finalised`; scheduled `label-sync` (daily) | off | Provides `analysis` for `mail_archive` only (the mail AI verdict, from the `ai_inference` server, as a deferred engine job), detects campaigns on `case_finalised`, syncs analyst labels from an IMAP review mailbox. See [`ai_model/README.md`](../ai_model/README.md) |
 | `watcher` | Threat Intelligence | scheduled (every 300s) | off | Reconciles the allow/deny domain lists against the Watcher service — moved here from `tasp`; see `tasp/README.md` |
-| `ai_narration` | AI | `case_finalised` | off | See below — the one connector with an extra, hardcoded data-governance allowlist on its automatic path |
+| `ai_narration` | AI | `case_finalised`, `case_reassessed` | off | See below — the one connector with an extra, hardcoded data-governance allowlist on its automatic path |
+| `case_assistant` | AI | none (`POST /api/investigations/<case_id>/ask/`) | off | Answers an analyst's question about one case with Ollama or an OpenAI-compatible endpoint. The case's text, mail body included, is sent to the configured address. See [Connectors](../../../docs/components/backend/connectors.md#case_assistant) |
+| `ocsf` | SIEM | none (`GET /api/cases/<case_id>/report.ocsf.json`) | off | Serves a finalised case as an OCSF 1.9.0 Detection Finding; sends nothing on its own. See [Connectors](../../../docs/components/backend/connectors.md#ocsf) |
 | `template` | — | — | — | Not a real connector; copy this directory to start a new one |
 
 ### `ai_narration`'s automatic-path allowlist
@@ -194,10 +196,52 @@ it declares that endpoint trusted. Pointing it at a vendor-hosted endpoint
 is a deliberate decision to send case content to that vendor. See
 `docs/specs/2026-10-14-ai-narration-openai-compatible-design.md` (and
 `2026-09-21-ai-narration-event-wiring-design.md`) for the full reasoning.
-Generated narration is currently observable only via an INFO log line
-(`connectors.contrib.ai_narration`, which carries `provider=<name>`); no
-report/email/UI rendering exists yet, pending resolution of the same
-prompt-injection concern for a reader-facing surface.
+**What the model is asked.** The prompt (`score_process/scoring/narration/prompt.py`) gives
+the fixed verdict facts, the analyzer findings as a numbered list fenced as untrusted data,
+and rules: plain text with no markdown, one paragraph of at most five short sentences
+(about 600 characters), only facts present in the data, no interpretation of a finding
+whose meaning the data does not give, "not available" for a missing result, no check
+that is not in the data, and one closing sentence on what an analyst should check next.
+In the findings given to the model, e-mail addresses become `[email]` and a band word that is a
+whole token of an analyzer name is dropped (`Suspicious_Mail_Signals` is shown as `Mail_Signals`), so
+an echoed name is not read by the lock as another band; stored analyzer names do not change.
+Abuse_Finder reports (a host's abuse contact, not evidence about the mail) are left out before the
+20-report cap. The mail header analyzer's SPF/DKIM/DMARC `none` is given as "no result in the mail
+headers", and DomainMailSPFDMARC's `yes`/`no` and "SPF ok" category as "domain publishes (no) ...
+record", so neither reads as a passed or failed check. Stored reports and scoring are unchanged.
+Before the lock, the connector trims the answer and removes `**`, `__` and leading `#`,
+so a model that ignores the format rule still stores clean text; nothing else is cut
+except the 4,000-character cap.
+
+**Where the narration goes.** The text is checked by the verdict lock
+(`score_process/scoring/narration/verdict_lock.py`): it fails when it states
+another band or a confidence far from the case's, or, for a Suspicious,
+Dangerous or Inconclusive case, when it uses a reassuring phrase such as
+"harmless", "benign", "is legitimate", "safe to open" or "no further action"
+(a negation elsewhere in the sentence does not excuse it; "not" or "never"
+right before the phrase does, and so does a "-looking" suffix). The check is English and word-based: other
+languages and synonyms still pass. An empty answer counts as a failure. A
+rejected text is generated once more, with a timeout cut so the hook ends
+before Celery's soft time limit (540 s); with under 60 s left the retry is
+skipped. A provider error is not retried by the connector; the delivery
+ledger retries a failed delivery up to 3 times. A text that passes is
+stored in `Case.narration` (`text` capped at 4,000 characters, `provider`,
+`model`, `generated_at` and `verdict`, the `[results, final_score, rounded
+final_confidence]` it was written for; a narration stored with the older
+two-value key reads as stale). A text that fails is not stored, and a stored
+narration of an older verdict is cleared. After a store or a clear, only
+`markdown_report` is queued (`case_modified`, when it is enabled) so its
+archived report is rendered again; no other connector is woken. Readers go
+through `adapters.current_narration`, which hides a narration once the
+case's verdict changed. The API (`narration` on both detail endpoints) gives
+only `text`, `model` and `generated_at`. It is shown, labelled "AI-written
+summary, checked against the verdict, not reviewed by an analyst" and as
+plain text, on the investigation overview, in the submission drawer and as
+the "AI summary" section of the HTML and Markdown case reports. The INFO log
+line (`connectors.contrib.ai_narration`) keeps event, provider, status,
+attempts, the lock's reasons and the text length, not the text. The
+connector runs on `case_finalised` and on `case_reassessed` (a living-verdict
+or AI-recovery rescore), so a changed verdict gets a new narration.
 
 ---
 

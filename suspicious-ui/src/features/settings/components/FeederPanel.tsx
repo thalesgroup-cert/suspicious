@@ -5,6 +5,8 @@ import { alpha, useTheme } from "@mui/material/styles";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSnackbar } from "notistack";
 
+import { getMe } from "@/api/auth";
+import { can } from "@/api/permissions";
 import { getFeederStatus, setFeederStatus } from "@/features/settings/api";
 import { feederHealthStatus, useFeederHealth } from "@/features/settings/useFeederHealth";
 import { relativeTime } from "@/features/settings/connectorConfig";
@@ -12,8 +14,10 @@ import { FactList, type Fact } from "@/features/settings/components/FactList";
 import { StatusLabel } from "@/features/settings/components/StatusLabel";
 import { InnerCard } from "@/features/settings/components/cards";
 import { ConfirmDialog } from "@/features/settings/components/ConfirmDialog";
+import { FeederConfigPanel } from "@/features/settings/components/FeederConfigPanel";
 import { readableOnTint } from "@/shared/lib/contrast";
 import { useResultColors } from "@/styles/colorStore";
+import { fmtDateTime } from "@/shared/lib/scoreUtils";
 
 export function FeederPanel() {
   const qc = useQueryClient();
@@ -43,26 +47,35 @@ export function FeederPanel() {
     onError: () => enqueueSnackbar("Failed to update feeder status.", { variant: "error" }),
   });
 
+  // Everyone here sees and switches the feeder; only who holds manage_feeder sees its mailboxes and options.
+  const me = useQuery({ queryKey: ["me"], queryFn: getMe });
+
   const healthQuery = useFeederHealth();
   const health = healthQuery.data;
   const healthLabel = feederHealthStatus(healthQuery);
 
   // Only what the payload carries: an unreachable feeder is reported with zeroed counters that are not real readings.
   const facts: Fact[] = [];
-  const polled = health?.last_successful_poll ? new Date(health.last_successful_poll * 1000) : null;
+  // After a failed read the cached numbers are old: no poll age or check results, rather than a frozen "just now".
+  const fresh = !healthQuery.isError;
+  const polled = fresh && health?.last_successful_poll ? new Date(health.last_successful_poll * 1000) : null;
   // An absurd epoch gives an Invalid Date whose toISOString throws; leave the row out instead.
   if (polled && Number.isFinite(polled.getTime())) {
     const d = polled;
     facts.push({
       key: "Last poll",
       value: (
-        <time dateTime={d.toISOString()} title={d.toLocaleString()}>
-          {relativeTime(d.toISOString(), new Date())}
+        <time dateTime={d.toISOString()} title={fmtDateTime(d.toISOString())}>
+          {/* the server's clock, not the browser's: a skewed browser clock must not age the poll */}
+          {relativeTime(d.toISOString(), health?.checked_at ? new Date(health.checked_at * 1000) : new Date())}
         </time>
       ),
     });
   }
-  if (health?.online) {
+  if (fresh && health?.online) {
+    const { imap, minio } = health.checks ?? {};
+    if (imap) facts.push({ key: "IMAP", value: imap.ok ? `${imap.healthy}/${imap.configured} OK` : `${imap.healthy}/${imap.configured} stale` });
+    if (minio) facts.push({ key: "Object store", value: minio.ok ? "OK" : "stale" });
     if (typeof health.emails_processed_total === "number") facts.push({ key: "Emails processed", value: health.emails_processed_total });
     if (typeof health.errors_total === "number") facts.push({ key: "Errors", value: health.errors_total });
   }
@@ -162,11 +175,13 @@ export function FeederPanel() {
         )}
 
         <Typography variant="body2" color="text.secondary" sx={{ px: 2.5, py: 2, borderTop: 1, borderColor: "divider" }}>
-          When enabled, the feeder polls the configured mailbox and automatically creates
+          When enabled, the feeder reads the mailboxes and automatically creates
           new analysis cases for each suspicious message. Disabling it will stop ingestion
           immediately. Existing cases are unaffected.
         </Typography>
       </InnerCard>
+
+      {can(me.data, "manage_feeder") && <FeederConfigPanel />}
 
       <ConfirmDialog
         open={confirmOff}

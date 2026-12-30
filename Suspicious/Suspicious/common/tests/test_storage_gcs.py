@@ -473,6 +473,16 @@ def _key_credentials():
     return service_account.Credentials.from_service_account_info(_key_info())
 
 
+class GcsUniverseTests(SimpleTestCase):
+    def test_a_sovereign_domain_gives_its_own_api_and_link_hosts(self):
+        key = {**_key_info(), "universe_domain": "s3nsapis.fr"}
+        store = GcsStore.from_config({"credentials": "service_account", "service_account_json": key,
+                                      "universe_domain": "s3nsapis.fr"})
+        self.assertEqual(store._client.universe_domain, "s3nsapis.fr")
+        url = store.presign_get("b", "k", timedelta(minutes=5))
+        self.assertEqual(urlsplit(url).netloc, "storage.s3nsapis.fr")
+
+
 class GcsPresignTests(SimpleTestCase):
     def _signed(self):
         return GcsStore(client=_real_client(), signing=Signer(credentials=_key_credentials()))

@@ -1,10 +1,14 @@
 import logging
+import os
+import shutil
+from uuid import uuid4
 from pathlib import Path
 from typing import Any, Optional, Tuple, Dict, Union
 
 from cortex_job.models import AnalyzerReport
 from case_handler.case_utils.case_creator import CaseCreator
 from case_handler.models import Case
+from common.mail_limits import NOT_ANALYZED
 
 from hash_process.hash_utils.hash_handler import HashHandler
 from file_process.file_utils.file_handler import FileHandler
@@ -101,7 +105,7 @@ class CaseHandler:
             return None, None, allow_listed, ""
 
         try:
-            file_inst, hash_inst = FileHandler.handle_file(file)
+            file_inst, hash_inst = FileHandler.handle_file(mail=self._keep_upload(file))
             if not file_inst or not hash_inst:
                 return file_inst, hash_inst, allow_listed, ""
 
@@ -119,6 +123,13 @@ class CaseHandler:
         except Exception:
             logger.exception("Error processing file form")
             return None, None, allow_listed, ""
+
+    def _keep_upload(self, file) -> str:
+        """Copy the upload to the case directory the worker shares: the analyzers start there, after the
+        request has ended and Django has deleted its temporary file."""
+        directory = self.base_case_path / "files" / uuid4().hex
+        directory.mkdir(parents=True)
+        return str(shutil.copy(file.temporary_file_path(), directory / os.path.basename(file.name)))
 
     def _allow_list_file(self, file_inst, hash_inst):
         file_inst.update_allow_listed()
@@ -248,7 +259,7 @@ class CaseHandler:
         case.reporter = self.request.user
         case.reporter_context = description
         case.external_ref = external_ref or ""
-        if description:
+        if description and case.description != NOT_ANALYZED:
             case.description = description
         case.save(update_fields=["reporter", "reporter_context", "external_ref", "description"])
         logger.info("Reusing case %s for the submitted mail", case)

@@ -303,7 +303,7 @@ class ObjectStoreFirstTest(SimpleTestCase):
         store.open = lambda bucket, key: (opened.append(key), real_open(bucket, key))[1]
         archive = mail_archive()
         archive.bucket_name = "sub-1"
-        with mock.patch("settings.config.get_section", return_value={"feeder_bucket": "suspicious-feeder"}):
+        with mock.patch("settings.config.plain_section", return_value={"feeder_bucket": "suspicious-feeder"}):
             self.assertEqual(self.read(store, archive), "Text from the prefix layout")
         self.assertEqual(sorted(opened), [f"sub-1/{MAIL}/ref.headers", f"sub-1/{MAIL}/ref.txt"])
 
@@ -339,7 +339,7 @@ class ReadArchiveMaterialTest(SimpleTestCase):
             store.put("suspicious-feeder", name, io.BytesIO(data), length=len(data))
         archive = mail_archive()
         archive.bucket_name = "sub-1"
-        with mock.patch("settings.config.get_section", return_value={"feeder_bucket": "suspicious-feeder"}):
+        with mock.patch("settings.config.plain_section", return_value={"feeder_bucket": "suspicious-feeder"}):
             material = self.read(store, archive)
         self.assertEqual(material, mailtext.MailMaterial(headers="From: a\n", text="Prefixed text"))
 

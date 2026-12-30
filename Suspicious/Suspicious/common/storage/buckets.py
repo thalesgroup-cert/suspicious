@@ -18,10 +18,12 @@ DEFAULTS = {
 }
 
 
-def get_section(name: str) -> dict:
-    from settings.config import get_section as _get
+def feeder_bucket() -> str:
+    """The one shared bucket of the feeder's submissions."""
+    # no secret is read and no error swallowed: a store that is down must not move the submissions elsewhere
+    from settings.config import plain_section
 
-    return _get(name)
+    return str(plain_section("storage.s3").get("feeder_bucket") or "suspicious-feeder")
 
 
 def bucket_name(kind: str, *, runtime: bool = True) -> str:
@@ -33,7 +35,9 @@ def bucket_name(kind: str, *, runtime: bool = True) -> str:
         return str(name)
     if runtime:
         try:
-            name = (get_section("storage.s3") or {}).get(key)
+            from settings.config import plain_section
+
+            name = plain_section("storage.s3").get(key)
         except Exception:  # noqa: BLE001 -- a bucket name must not need a working config store
             name = None
     else:

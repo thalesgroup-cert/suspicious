@@ -23,6 +23,16 @@ class LabelRecordTest(TestCase):
         self.assertFalse(make(trust="proposal").trainable)
         self.assertFalse(make(trust="verdict").trainable)
 
+    def test_queryset_update_obeys_the_same_rule(self):
+        rec = make()
+        for kwargs in ({"case": None}, {"label_class": "Safe"}, {"embedding": "[1]"}, {"label": "x", "status": "flagged"}):
+            with self.assertRaises(ValueError, msg=kwargs):
+                LabelRecord.objects.filter(pk=rec.pk).update(**kwargs)
+        with self.assertRaises(ValueError):
+            LabelRecord.objects.filter(pk=rec.pk).bulk_update([rec], ["label_class"])
+        self.assertEqual(LabelRecord.objects.filter(pk=rec.pk).update(status="flagged", flag_reason="x"), 1)
+        self.assertEqual(LabelRecord.objects.get(pk=rec.pk).label_class, "Unwanted")
+
     def test_append_only(self):
         user = get_user_model().objects.create_user(username="u", password="p")
         case = Case.objects.create(description="", reporter=user)

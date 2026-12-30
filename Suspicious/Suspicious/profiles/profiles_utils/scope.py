@@ -32,7 +32,7 @@ def parse_scope_groups(scope: str | None):
         return []
     if cleaned.upper() == "ALL":
         return None
-    return [part.strip() for part in cleaned.split("|") if part.strip()]
+    return list(dict.fromkeys(part.strip() for part in cleaned.split("|") if part.strip()))
 
 
 def scoped_case_queryset(queryset, user):

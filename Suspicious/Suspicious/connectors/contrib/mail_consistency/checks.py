@@ -154,7 +154,7 @@ def _hrefs(msg) -> list[str]:
         if part.get_content_type() == "text/html":
             try:
                 parser = _Hrefs()
-                parser.feed(part.get_content() if hasattr(part, "get_content") else (part.get_payload(decode=True) or b"").decode("utf-8", "replace"))
+                parser.feed(thread._decode(part))  # capped, and "" for a part that cannot be read
                 return parser.found
             except Exception:  # noqa: BLE001 -- hostile markup must not stop the mail from being read
                 return []

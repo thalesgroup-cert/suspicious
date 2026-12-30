@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Box, Link, Typography } from "@mui/material";
+import { visuallyHidden as hidden } from "@/shared/lib/a11y";
 
 export type Fact = {
   key: string;
@@ -8,10 +9,6 @@ export type Fact = {
 };
 
 // Screen readers hear "<label> <hiddenName>" instead of a bare "Change" repeated per row.
-const hidden = {
-  position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap",
-} as const;
-
 /** Key/value rows as a real description list (GOV.UK summary list pattern). */
 export function FactList({ items }: { items: Fact[] }) {
   return (

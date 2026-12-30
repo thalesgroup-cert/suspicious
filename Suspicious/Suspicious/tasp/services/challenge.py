@@ -6,6 +6,7 @@ from django.utils import timezone
 
 from dashboard.models import UserCasesMonthlyStats
 from connectors.contrib.thehive.challenge import ChallengeToTheHiveService
+from connectors.contrib.thehive.ready import thehive_ready
 from tasp.services.challenge_triage import triage
 
 logger = logging.getLogger(__name__)
@@ -14,11 +15,6 @@ logger = logging.getLogger(__name__)
 def _load_mail_config() -> dict:
     from settings.config import get_section
     return get_section("email")
-
-
-def _load_thehive_config() -> dict:
-    from settings.config import get_section
-    return get_section("integrations.thehive")
 
 
 def get_submissions_url() -> str:
@@ -109,7 +105,7 @@ class CaseChallengeService:
             self.logger.info("Challenge for case ID %s left to the analysts (%s); no alert sent",
                              self.case.id, row.reason_code)
             return
-        send_to_thehive = _load_thehive_config().get("enabled", False)
+        send_to_thehive = thehive_ready()
         mail_header = self._notify_header()
         self.logger.info(
             "Notifying about challenge for case ID %s. Send to TheHive: %s",
@@ -122,8 +118,17 @@ class CaseChallengeService:
             self.logger.info("Challenge notification to TheHive queued for case ID %s", self.case.id)
         else:
             cert_users = User.objects.filter(groups__name="CERT", is_active=True).exclude(email="")
+            failure, told = None, False
             for cert_user in cert_users:
-                ChallengeToTheHiveService(self.case, cert_user, mail_header).send()
+                try:
+                    ChallengeToTheHiveService(self.case, cert_user.email, mail_header).send()
+                    told = True
+                except Exception as exc:  # noqa: BLE001 - one bad address must not stop the others
+                    failure = exc
+                    self.logger.error("Challenge mail for case ID %s failed for user %s: %s",
+                                      self.case.id, cert_user.pk, type(exc).__name__)
+            if failure and not told:
+                raise failure
 
 
 HYPERCARE_REASON = "Hypercare: the reporter is on the hypercare list."

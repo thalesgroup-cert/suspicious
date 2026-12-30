@@ -11,7 +11,6 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
-import settings.config as settings_config
 from ai_model.mailinfo import dispatch_mail_ai
 from ai_model.models import AiAssessment
 from ai_model.taxonomy import FOLDERS
@@ -434,13 +433,7 @@ class ArchiveGoneBetweenAttemptsTest(TestCase):
         patcher = mock.patch.object(mailtext, "get_store", return_value=self.store)
         patcher.start()
         self.addCleanup(patcher.stop)
-        real_get_section = settings_config.get_section  # only storage.s3 is faked: the Cortex config is read too
-        patcher = mock.patch(
-            "settings.config.get_section",
-            side_effect=lambda name, *a, **k: (
-                {"feeder_bucket": "suspicious-feeder"} if name == "storage.s3" else real_get_section(name, *a, **k)
-            ),
-        )
+        patcher = mock.patch("settings.config.plain_section", return_value={"feeder_bucket": "suspicious-feeder"})
         patcher.start()
         self.addCleanup(patcher.stop)
 

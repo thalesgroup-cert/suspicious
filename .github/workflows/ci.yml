@@ -30,6 +30,8 @@ jobs:
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       feeder: ${{ steps.filter.outputs.feeder }}
+      mcp: ${{ steps.filter.outputs.mcp }}
+      deploy: ${{ steps.filter.outputs.deploy }}
       renderer: ${{ steps.filter.outputs.renderer }}
       dockerpolicy: ${{ steps.filter.outputs.dockerpolicy }}
       analyzers: ${{ steps.filter.outputs.analyzers }}
@@ -45,10 +47,15 @@ jobs:
               - 'Suspicious/**'
             feeder:
               - 'email-feeder/**'
+            mcp:
+              - 'mcp-server/**'
             renderer:
               - 'mail-renderer/**'
             dockerpolicy:
               - 'deployment/docker/docker-policy-proxy/**'
+            deploy:
+              - 'deployment/**'
+              - 'Suspicious/Suspicious/connectors/contrib/*/SETUP.md'
             analyzers:
               - 'Analyzers/**'
             ui:
@@ -73,6 +80,20 @@ jobs:
       - run: |
           npx --yes -p @commitlint/cli -p @commitlint/config-conventional commitlint --from HEAD~1 --to HEAD --config .github/commitlint.config.js
 
+  deploy-scripts:
+    needs: changes
+    if: >
+      needs.changes.outputs.deploy == 'true' ||
+      needs.changes.outputs.ci == 'true' ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compose profiles and the scripts that follow them
+        run: |
+          bash deployment/scripts/ci/test_compose_profiles.sh
+          bash deployment/scripts/ci/test_deploy_profiles.sh
+
   backend-lint:
     needs: changes
     if: >
@@ -89,9 +110,13 @@ jobs:
           python-version: "3.12"
       - name: ChromaDB server and client versions match
         run: bash scripts/ci/check-chromadb-version.sh
+      - name: No real mail or datasets tracked
+        run: bash scripts/ci/check-no-mail.sh
+      - name: CI script tests (check-no-mail, pr_evidence)
+        run: pip install pytest && python -m pytest scripts/ci/tests/test_check_no_mail.py scripts/ci/tests/test_pr_evidence.py -v
       - run: pip install ruff==0.15.13
       - name: ruff check
-        run: ruff check Suspicious/ email-feeder/ Analyzers/
+        run: ruff check Suspicious/ email-feeder/ Analyzers/ mcp-server/
 
   migration-check:
     needs: changes
@@ -171,6 +196,22 @@ jobs:
         # pytest runs BOTH the unittest.TestCase files and the pytest-style
         # tests; `unittest discover` silently skips the latter.
         run: python -m pytest tests -v
+
+  mcp-test:
+    needs: changes
+    if: >
+      needs.changes.outputs.mcp == 'true' ||
+      needs.changes.outputs.ci == 'true' ||
+      github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install and test the MCP server
+        working-directory: mcp-server
+        run: pip install . pytest && python -m pytest tests -v
 
   analyzers-test:
     needs: changes

@@ -1,9 +1,12 @@
 import io
 import logging
+import os
 import pathlib
 import typing
 
 
+import certifi
+import urllib3
 import minio
 import minio.error
 import minio.commonconfig
@@ -29,6 +32,7 @@ def _normalize_bucket_name(bucket_name: str) -> str:
 
 class MinioService:
     __minio_client: minio.Minio | None = None
+    __image_client: minio.Minio | None = None
 
     def __init__(
         self, config: classes.models.configs.internals.minio.MinioConfig
@@ -54,6 +58,23 @@ class MinioService:
         else:
             self.__minio_client.list_buckets()
 
+    def read_bytes(self, bucket_name: str, object_name: str) -> bytes | None:
+        """The object, or None when it is absent or the store cannot be read. Never raises."""
+        if self.__image_client is None:
+            return None
+        try:
+            response = self.__image_client.get_object(bucket_name, object_name)
+            try:
+                return response.read()
+            finally:
+                response.close()
+                response.release_conn()
+        except Exception as exc:  # noqa: BLE001  # a mail goes out without its image
+            if getattr(exc, "code", "") != "NoSuchKey":
+                logger.warning("Could not read '%s' from bucket '%s': %s", object_name, bucket_name,
+                               type(exc).__name__)
+            return None
+
     def upload_bytes(self, bucket_name: str, object_name: str, data: bytes,
                      content_type: str = "application/octet-stream") -> None:
         if self.__minio_client is None:
@@ -69,6 +90,20 @@ class MinioService:
             access_key=self.__config.access_key,
             secret_key=self.__config.secret_key,
             secure=self.__config.secure,
+        )
+        # Its own client for the mail images: the default one waits 300s and retries five times,
+        # which would hold the reply, and every mailbox behind it, on a store that hangs.
+        self.__image_client = minio.Minio(
+            self.__config.endpoint,
+            access_key=self.__config.access_key,
+            secret_key=self.__config.secret_key,
+            secure=self.__config.secure,
+            http_client=urllib3.PoolManager(
+                timeout=urllib3.Timeout(connect=3, read=5),
+                retries=False,
+                cert_reqs="CERT_REQUIRED",
+                ca_certs=os.environ.get("SSL_CERT_FILE") or certifi.where(),
+            ),
         )
         logger.info(
             "MinIO client connected: endpoint=%s secure=%s",

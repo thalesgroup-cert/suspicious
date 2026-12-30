@@ -63,6 +63,27 @@ class MatchRuleTest(SimpleTestCase):
         self.assertIsNotNone(match_rule(self.rule("needle"), {"body": ["needle" + "a" * 150_000]}))
 
 
+class GroupedConditionsTest(SimpleTestCase):
+    TEXTS = {"subject": ["Invoice 42"], "body": ["please wire the money"], "sender": ["cfo@evil.test"]}
+
+    def rule(self, join, *more, pattern="invoice", fields=("subject",)):
+        return SimpleNamespace(pattern=pattern, is_regex=False, fields=list(fields),
+                               conditions={"join": join, "more": list(more)} if more else {})
+
+    def cond(self, pattern, *fields, is_regex=False):
+        return {"pattern": pattern, "is_regex": is_regex, "fields": list(fields)}
+
+    def test_all_needs_every_condition_each_in_its_own_fields(self):
+        hit = match_rule(self.rule("all", self.cond("wire", "body"), self.cond(r"@evil\.", "sender", is_regex=True)), self.TEXTS)
+        self.assertEqual((hit[0], hit[1]), ("subject", "Invoice 42"))  # the first condition's match
+        self.assertIsNone(match_rule(self.rule("all", self.cond("wire", "subject")), self.TEXTS))
+
+    def test_any_needs_one_condition(self):
+        rule = self.rule("any", self.cond("wire", "body"), pattern="nothing")
+        self.assertEqual(match_rule(rule, self.TEXTS)[0], "body")
+        self.assertIsNone(match_rule(self.rule("any", self.cond("zzz"), pattern="nothing"), self.TEXTS))
+
+
 def _case(user, subject="Hello", body="plain", sender="a@x.test", urls=()):
     mail = Mail.objects.create(subject=subject, mail_from=sender, date=timezone.now(),
                                mail_body=MailBody.objects.create(body_value=body, fuzzy_hash="h"))
@@ -132,6 +153,14 @@ class ConnectorTest(TestCase):
             conn.on_case_finalised(SimpleNamespace(case_id=case.id))
         self.assertEqual(send.call_count, 1)
         self.assertTrue(CaseWatchHit.objects.get(case=case).alerted)
+
+    def test_a_stored_grouped_rule_hits_only_when_its_conditions_hold(self):
+        more = {"join": "all", "more": [{"pattern": "wire", "is_regex": False, "fields": ["body"]}]}
+        WatchRule.objects.create(name="Both", pattern="hello", conditions=more, user=self.user)
+        self._run(_case(self.user))
+        self.assertEqual(CaseWatchHit.objects.count(), 0)
+        self._run(_case(self.user, body="wire it"))
+        self.assertEqual(CaseWatchHit.objects.get().rule_name, "Both")
 
     def test_a_deleted_rule_keeps_its_hit(self):
         rule = WatchRule.objects.create(name="Hello", pattern="hello", user=self.user)

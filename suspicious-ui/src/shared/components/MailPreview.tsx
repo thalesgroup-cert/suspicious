@@ -64,6 +64,17 @@ export default function MailPreview({
 
   const isThumb = variant === "thumbnail";
 
+  // a thumbnail row shows just the button until asked: no empty preview box in every row
+  if (isThumb && status === "idle") {
+    return (
+      <Tooltip title="Load preview">
+        <IconButton size="small" onClick={(e) => { e.stopPropagation(); setStatus("loading"); }} aria-label="Load preview">
+          <VisibilityRoundedIcon fontSize="small" />
+        </IconButton>
+      </Tooltip>
+    );
+  }
+
   const handleError = () => {
     if (attempt < maxRetries) {
       timerRef.current = setTimeout(() => {
@@ -105,13 +116,6 @@ export default function MailPreview({
             bgcolor: "action.hover",
           }}
         >
-          {isThumb ? (
-            <Tooltip title="Load preview">
-              <IconButton size="small" onClick={() => setStatus("loading")} aria-label="Load preview">
-                <VisibilityRoundedIcon fontSize="small" />
-              </IconButton>
-            </Tooltip>
-          ) : (
             <Button
               size="small"
               startIcon={<VisibilityRoundedIcon />}
@@ -119,7 +123,6 @@ export default function MailPreview({
             >
               Load preview
             </Button>
-          )}
         </Box>
       )}
       {status === "loading" && (

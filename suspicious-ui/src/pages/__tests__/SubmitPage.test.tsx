@@ -38,6 +38,11 @@ function renderSubmit() {
   return renderWithProviders(<SubmitPage />, { initialPath: "/submit" });
 }
 
+async function renderIndicators() {
+  renderSubmit();
+  await userEvent.setup().click(await screen.findByRole("button", { name: /^Indicators/ }));
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -49,56 +54,75 @@ describe("SubmitPage", () => {
     mockApiGet.mockResolvedValue({ data: "suspicious@corp.test" } as never);
   });
 
+  it("tells an admin when no analysis engine is enabled", async () => {
+    mockGetMe.mockResolvedValue({ ...mockMe, permissions: ["manage_settings"] } as never);
+    mockApiGet.mockResolvedValue({ data: { analysis_engine: false } } as never);
+    renderSubmit();
+    expect(await screen.findByText(/submissions are not analyzed/)).toBeInTheDocument();
+  });
+
   describe("mode selector", () => {
     const group = async () => screen.findByRole("group", { name: "Submission type" });
     const dropzone = () => screen.queryByText("Drag and drop or click to browse");
 
-    it("defaults to Indicators: its panel shows, the file dropzone does not", async () => {
+    it("defaults to Report an email: the dropzone shows, the indicator field does not", async () => {
       renderSubmit();
-      expect(await screen.findByLabelText("Indicators")).toBeInTheDocument();
-      expect(dropzone()).not.toBeInTheDocument();
+      expect(await screen.findByText("Drag and drop or click to browse")).toBeInTheDocument();
+      expect(screen.queryByLabelText("Indicators")).not.toBeInTheDocument();
     });
 
-    it("is a two-button group, Indicators first and pressed", async () => {
+    it("is a two-button group, Report an email first and pressed", async () => {
       renderSubmit();
       const buttons = within(await group()).getAllByRole("button");
       expect(buttons).toHaveLength(2);
-      expect(buttons[0]).toHaveTextContent("Indicators");
-      expect(buttons[1]).toHaveTextContent("File");
+      expect(buttons[0]).toHaveTextContent("Report an email");
+      expect(buttons[1]).toHaveTextContent("Indicators");
       expect(buttons[0]).toHaveAttribute("aria-pressed", "true");
       expect(buttons[1]).toHaveAttribute("aria-pressed", "false");
     });
 
-    it("clicking File switches the panel and aria-pressed", async () => {
+    it("clicking Indicators switches the panel and aria-pressed", async () => {
       const user = userEvent.setup();
       renderSubmit();
-      const [ind, file] = within(await group()).getAllByRole("button");
-      await user.click(file);
-      expect(await screen.findByText("Drag and drop or click to browse")).toBeInTheDocument();
-      expect(file).toHaveAttribute("aria-pressed", "true");
-      expect(ind).toHaveAttribute("aria-pressed", "false");
+      const [mail, ind] = within(await group()).getAllByRole("button");
+      await user.click(ind);
+      expect(await screen.findByLabelText("Indicators")).toBeInTheDocument();
+      expect(ind).toHaveAttribute("aria-pressed", "true");
+      expect(mail).toHaveAttribute("aria-pressed", "false");
     });
 
     it("clicking the active button keeps the selection", async () => {
       const user = userEvent.setup();
       renderSubmit();
-      const [ind] = within(await group()).getAllByRole("button");
-      await user.click(ind);
+      const [mail] = within(await group()).getAllByRole("button");
+      await user.click(mail);
+      expect(mail).toHaveAttribute("aria-pressed", "true");
+      expect(await screen.findByText("Drag and drop or click to browse")).toBeInTheDocument();
+    });
+
+    it.each([[" "], ["{Enter}"]])("keyboard: arrow to Indicators and press %j switches", async (key) => {
+      const user = userEvent.setup();
+      renderSubmit();
+      const [mail, ind] = within(await group()).getAllByRole("button");
+      mail.focus();
+      expect(mail).toHaveFocus();
+      await user.keyboard("{ArrowRight}"); // roving tabindex: arrows move within the group
+      expect(ind).toHaveFocus();
+      await user.keyboard(key);
       expect(ind).toHaveAttribute("aria-pressed", "true");
       expect(await screen.findByLabelText("Indicators")).toBeInTheDocument();
     });
 
-    it.each([[" "], ["{Enter}"]])("keyboard: arrow to File and press %j switches", async (key) => {
-      const user = userEvent.setup();
+    it("says what is missing while Upload file is disabled", async () => {
       renderSubmit();
-      const [ind, file] = within(await group()).getAllByRole("button");
-      ind.focus();
-      expect(ind).toHaveFocus();
-      await user.keyboard("{ArrowRight}"); // roving tabindex: arrows move within the group
-      expect(file).toHaveFocus();
-      await user.keyboard(key);
-      expect(file).toHaveAttribute("aria-pressed", "true");
-      expect(await screen.findByText("Drag and drop or click to browse")).toBeInTheDocument();
+      expect(await screen.findByText("Choose a file to upload.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Upload file" })).toBeDisabled();
+    });
+
+    it("says what is missing while Submit is disabled", async () => {
+      await renderIndicators();
+      expect(await screen.findByText("Add at least one URL, domain, IP or hash to submit.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
     });
 
     it("has no Recommended or Selected chips", async () => {
@@ -114,7 +138,7 @@ describe("SubmitPage", () => {
 
     it("has one 'What to submit' card and no Accepted inputs or Guidance titles", async () => {
       renderSubmit();
-      await screen.findByLabelText("Indicators");
+      await screen.findByText("Drag and drop or click to browse");
       expect(screen.getAllByText("What to submit")).toHaveLength(1);
       expect(screen.queryByText("Accepted inputs")).not.toBeInTheDocument();
       expect(screen.queryByText("Guidance")).not.toBeInTheDocument();
@@ -122,18 +146,18 @@ describe("SubmitPage", () => {
 
     it("shows the correlation note once, in Indicators mode only", async () => {
       const user = userEvent.setup();
-      renderSubmit();
+      await renderIndicators();
       await screen.findByLabelText("Indicators");
       expect(screen.getAllByText(CORR)).toHaveLength(1);
-      const [, file] = within(await screen.findByRole("group", { name: "Submission type" })).getAllByRole("button");
-      await user.click(file);
+      const [mail] = within(await screen.findByRole("group", { name: "Submission type" })).getAllByRole("button");
+      await user.click(mail);
       await screen.findByText("Drag and drop or click to browse");
       expect(screen.queryByText(CORR)).not.toBeInTheDocument();
     });
 
     it("renders a disabled Submit visibly unlike an enabled one", async () => {
       const user = userEvent.setup();
-      renderSubmit();
+      await renderIndicators();
       const ta = await screen.findByLabelText("Indicators");
       const btn = screen.getByRole("button", { name: "Submit" });
       expect(btn).toBeDisabled();
@@ -144,7 +168,7 @@ describe("SubmitPage", () => {
     });
 
     it("a disabled Submit under a gradient theme has no gradient and a muted border", async () => {
-      renderSubmit();
+      await renderIndicators();
       const btn = await screen.findByRole("button", { name: "Submit" });
       act(() => {
         window.dispatchEvent(new CustomEvent("suspicious:theme-hydrate", { detail: { theme: "sunrise", autoSeasonal: false } }));
@@ -164,10 +188,7 @@ describe("SubmitPage", () => {
     });
 
     it("headings carry no tight letter-spacing or extra-heavy weight", async () => {
-      const user = userEvent.setup();
       renderSubmit();
-      const [, file] = within(await screen.findByRole("group", { name: "Submission type" })).getAllByRole("button");
-      await user.click(file);
       const h = await screen.findByText("File upload");
       const cs = getComputedStyle(h);
       const ls = cs.letterSpacing;
@@ -178,7 +199,7 @@ describe("SubmitPage", () => {
 
   it("indicators panel shows the textarea and IOC upload", async () => {
     const user = userEvent.setup();
-    renderSubmit();
+    await renderIndicators();
 
     await user.click((await screen.findAllByText("Indicators"))[0]);
 
@@ -188,9 +209,9 @@ describe("SubmitPage", () => {
     ).toBeInTheDocument();
   });
 
-  it("submit is disabled until a recognised indicator is entered", async () => {
+  it("submit is disabled until a recognized indicator is entered", async () => {
     const user = userEvent.setup();
-    renderSubmit();
+    await renderIndicators();
 
     await user.click((await screen.findAllByText("Indicators"))[0]);
     const field = await screen.findByLabelText("Indicators");
@@ -208,7 +229,7 @@ describe("SubmitPage", () => {
       data: { status: "success", case_id: 42, observable_count: 1, accepted: true, skipped: [] },
     } as never);
 
-    renderSubmit();
+    await renderIndicators();
     await user.click((await screen.findAllByText("Indicators"))[0]);
     await user.type(await screen.findByLabelText("Indicators"), "http://evil.example/x");
 
@@ -230,7 +251,7 @@ describe("SubmitPage", () => {
       data: { status: "success", indicators: "1.1.1.1\nevil.test", found: 2, skipped: [] },
     } as never);
 
-    renderSubmit();
+    await renderIndicators();
     await user.click((await screen.findAllByText("Indicators"))[0]);
     await screen.findByLabelText("Indicators");
 
@@ -252,7 +273,7 @@ describe("SubmitPage", () => {
     });
     const renderFile = async () => {
       renderSubmit();
-      await userEvent.setup().click(await screen.findByRole("button", { name: /^File/ }));
+      await userEvent.setup().click(await screen.findByRole("button", { name: /^Report an email/ }));
     };
     const fileInput = () => document.querySelector('input[type="file"]') as HTMLInputElement;
     const mk = (n: number, name = "a.eml") => new File([new Uint8Array(n)], name);
@@ -387,7 +408,7 @@ describe("SubmitPage", () => {
     });
     const open = async () => {
       const user = userEvent.setup();
-      renderSubmit();
+      await renderIndicators();
       await user.click((await screen.findAllByText("Indicators"))[0]);
       return { user, field: await screen.findByLabelText("Indicators") };
     };
@@ -399,15 +420,15 @@ describe("SubmitPage", () => {
       await user.paste("not a thing  mail.example.org 999.1.1.1");
       expect(await screen.findByText("1 will be submitted · 2 skipped")).toBeInTheDocument();
       expect(screen.getAllByText("skipped").length).toBe(2);
-      expect(screen.queryByText("unrecognised")).not.toBeInTheDocument();
+      expect(screen.queryByText("unrecognized")).not.toBeInTheDocument();
       expect(screen.queryByText(/indicator\(s\)/)).not.toBeInTheDocument();
     });
 
-    it("explains when nothing is recognisable", async () => {
+    it("explains when nothing is recognizable", async () => {
       const { user, field } = await open();
       await user.click(field);
       await user.paste("just words");
-      expect(await screen.findByText("Nothing recognisable yet. Add a URL, domain, IP or hash.")).toBeInTheDocument();
+      expect(await screen.findByText("Nothing recognizable yet. Add a URL, domain, IP or hash.")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Submit" })).toBeDisabled();
     });
 
@@ -431,22 +452,22 @@ describe("SubmitPage", () => {
       expect(screen.getByText(/Links to private or internal addresses are skipped/)).toBeInTheDocument();
     });
 
-    it("keeps an empty status region mounted and links Submit to it only when it has text", async () => {
+    it("keeps the status region mounted, saying what is missing, and links Submit to it only once there is text", async () => {
       const { user, field } = await open();
       const status = document.getElementById("indicators-summary") as HTMLElement;
       expect(status).toHaveAttribute("role", "status");
-      expect(status).toBeEmptyDOMElement();
+      expect(status).toHaveTextContent("Add at least one URL, domain, IP or hash to submit.");
       expect(screen.getByRole("button", { name: "Submit" })).not.toHaveAttribute("aria-describedby");
       await user.click(field);
       await user.paste("just words");
-      await waitFor(() => expect(status).not.toBeEmptyDOMElement());
+      await waitFor(() => expect(status).toHaveTextContent("Nothing recognizable yet"));
     });
 
     it("links the disabled Submit to the summary", async () => {
       const { user, field } = await open();
       await user.click(field);
       await user.paste("just words");
-      const status = await screen.findByText(/Nothing recognisable/);
+      const status = await screen.findByText(/Nothing recognizable/);
       expect(screen.getByRole("button", { name: "Submit" })).toHaveAttribute("aria-describedby", status.id);
     });
 

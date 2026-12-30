@@ -6,4 +6,7 @@ export const endpoints = {
   dashboardScopes: "/dashboard/scopes/",
   connectors: "/connectors/",
   aiModel: "/ai-model/",
+  workflows: "/workflows/",
+  yaraRules: "/yara-rules/",
+  operationsAnalyzers: "/operations/analyzers/",
 };

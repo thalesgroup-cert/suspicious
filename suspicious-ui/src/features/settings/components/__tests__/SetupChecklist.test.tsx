@@ -24,7 +24,7 @@ const CONNECTOR: Connector = {
   version: "1.0.0",
   description: "Push to MISP",
   author: "",
-  docs_url: "",
+  docs_url: "", setup_guide: "",
   category: "Threat intelligence",
   events: [],
   schedules: [],

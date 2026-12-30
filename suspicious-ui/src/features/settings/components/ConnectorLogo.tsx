@@ -1,12 +1,8 @@
 import { useState } from "react";
-import AutoAwesomeOutlined from "@mui/icons-material/AutoAwesomeOutlined";
 import { Box } from "@mui/material";
 
 import { CONNECTOR_LOGOS } from "../logos/logos";
 import { CONNECTOR_ICONS, DEFAULT_CONNECTOR_ICON } from "./connectorIcons";
-
-// ai_narration has no single brand (Ollama, OpenAI, Anthropic, Gemini), so it gets a neutral sparkle instead of the generic puzzle piece.
-const FALLBACK_ICONS = { ...CONNECTOR_ICONS, ai_narration: AutoAwesomeOutlined };
 
 /**
  * Fixed square tile. A bundled logo sits on white in every theme (brand marks are drawn for light
@@ -18,7 +14,7 @@ export function ConnectorLogo({ name, size = 40 }: { name: string; size?: number
   // Keyed by name so a tile reused for another connector does not stay on the fallback.
   const [failedFor, setFailedFor] = useState<string | null>(null);
   const failed = failedFor === name;
-  const Icon = FALLBACK_ICONS[name as keyof typeof FALLBACK_ICONS] ?? DEFAULT_CONNECTOR_ICON;
+  const Icon = CONNECTOR_ICONS[name] ?? DEFAULT_CONNECTOR_ICON;
   return (
     <Box
       data-testid="connector-logo"

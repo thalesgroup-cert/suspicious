@@ -189,9 +189,15 @@ class MeResponseSerializer(AuthenticatedUserSerializer):
     Subclasses AuthenticatedUserSerializer; adds the release the server runs.
     """
     version = serializers.SerializerMethodField()
+    read_only_key = serializers.SerializerMethodField()
 
     class Meta(AuthenticatedUserSerializer.Meta):
-        fields = (*AuthenticatedUserSerializer.Meta.fields, "version")
+        fields = (*AuthenticatedUserSerializer.Meta.fields, "version", "read_only_key")
+
+    def get_read_only_key(self, obj) -> bool:
+        from api.authentication import is_read_only_key
+
+        return is_read_only_key(getattr(self.context.get("request"), "auth", None))
 
     def get_version(self, obj) -> str:
         return settings.APP_VERSION

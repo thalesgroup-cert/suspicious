@@ -21,8 +21,16 @@ const AI_SCHEMA = [
 const spec = PROVIDER_SWITCH.ai_narration;
 
 describe("PROVIDER_SWITCH", () => {
-  it("describes ai_narration only: the automatic path allows Ollama and OpenAI-compatible", () => {
-    expect(Object.keys(PROVIDER_SWITCH)).toEqual(["ai_narration"]);
+  it("offers case_assistant the two allowed providers and no manual-run ones", () => {
+    const assistant = PROVIDER_SWITCH.case_assistant;
+    expect(assistant.key).toBe("provider");
+    expect(assistant.fallback).toBe("ollama");
+    expect(assistant.options).toEqual(spec.options);
+    expect(assistant.manual.fields).toEqual([]);
+  });
+
+  it("describes ai_narration: the automatic path allows Ollama and OpenAI-compatible", () => {
+    expect(Object.keys(PROVIDER_SWITCH)).toEqual(["ai_narration", "case_assistant"]);
     expect(spec.key).toBe("narration_provider");
     expect(spec.label).toBe("Provider used when narration runs automatically");
     expect(spec.options.map((o) => [o.value, o.label])).toEqual([
@@ -31,7 +39,7 @@ describe("PROVIDER_SWITCH", () => {
     ]);
     expect(spec.fallback).toBe("ollama");
     expect(spec.manual.label).toBe("Manual-run providers (OpenAI, Anthropic, Gemini)");
-    expect(spec.manual.note).toBe("These keys are used only by manual runs (manage.py test_ai_narration), not when a case is finalised.");
+    expect(spec.manual.note).toBe("These keys are used only by manual runs (manage.py test_ai_narration), not when a case is finalized.");
   });
 });
 

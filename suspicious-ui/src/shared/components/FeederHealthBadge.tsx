@@ -16,6 +16,7 @@ import { Chip, Tooltip, Stack, Typography, Box, type ChipProps } from "@mui/mate
 import CircleIcon from "@mui/icons-material/Circle";
 import type { FeederHealth } from "@/features/settings/api";
 import { feederTone, useFeederHealth, type FeederTone as Tone } from "@/features/settings/useFeederHealth";
+import { fmtDateTime } from "@/shared/lib/scoreUtils";
 
 const TONE_TO_COLOR: Record<Tone, ChipProps["color"]> = {
   online: "success",
@@ -34,7 +35,7 @@ const TONE_TO_LABEL: Record<Tone, string> = {
 function fmtUnix(ts: number | null): string {
   if (!ts) return "never";
   try {
-    return new Date(ts * 1000).toLocaleString();
+    return fmtDateTime(new Date(ts * 1000).toISOString());
   } catch {
     return String(ts);
   }

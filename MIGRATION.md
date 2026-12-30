@@ -118,6 +118,9 @@ authentication and verifies the result.
 
 ## Step 4 — Bring up the new services
 
+Add `COMPOSE_PROFILES=cortex,search,chromadb,feeder` to `.env` first
+([CONFIG.md 1.2a](CONFIG.md#12a-optional-services)).
+
 ```bash
 cd deployment
 docker compose --env-file .env build suspicious suspicious_ui feeder
@@ -210,10 +213,10 @@ same leaf name, just moved under a new parent (e.g. all of `mail.socials.*` →
 | `suspicious.company` | `branding.company_name` |
 | `suspicious.footer` | `branding.footer` |
 | `suspicious.link` | `branding.intranet_link` |
-| `suspicious.ico` | `branding.assets.icon` |
-| `suspicious.logo` | `branding.assets.logo` |
-| `suspicious.banner` | `branding.assets.banner` |
-| `suspicious.sign` | `branding.assets.signature` |
+| `suspicious.ico` | no longer read |
+| `suspicious.logo` | no longer read: upload on Settings > Branding |
+| `suspicious.banner` | no longer read |
+| `suspicious.sign` | no longer read |
 | `suspicious.oidc_server_url` | `authentication.oidc.server_url` |
 | `suspicious.oidc_client_id` | `authentication.oidc.client_id` |
 | `suspicious.oidc_client_secret` | `authentication.oidc.client_secret` |
@@ -274,7 +277,7 @@ same leaf name, just moved under a new parent (e.g. all of `mail.socials.*` →
 | `mail.security_msg` | `email.links.security_text` |
 | `mail.glossary` | `email.links.glossary` |
 | `mail.inquiry` / `.inquiry_text` | `email.links.inquiry` / `.inquiry_text` |
-| `mail.logos.*` | `email.logos.*` (unchanged sub-keys) |
+| `mail.logos.*` | no longer read: upload on Settings > Branding |
 | `mail.group`, `mail.global`, `mail.global_url`, `mail.suspicious_web` | Likely `email.content.team_name` / `.global_domain` / `.website` — **verify against the rendered email templates before relying on this one**, the correspondence wasn't confirmed against consuming code the way the rest of this table was |
 | `email_subjects.acknowledgement` / `.review` / `.final` | `email.templates.acknowledgement` / `.review` / `.final` |
 | *(none — new)* | `url_analysis.*` (on-demand URL re-analysis feature) |

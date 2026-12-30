@@ -1,3 +1,4 @@
+import { plainWords } from "@/features/submissions/utils";
 import { Chip, Tooltip } from "@mui/material";
 import { BugReportOutlined } from "@mui/icons-material";
 
@@ -11,7 +12,7 @@ const SOURCE_LABEL: Record<string, string> = {
 /** What kind of threat the case is (phishing kind, malware family), when known. */
 export function ThreatBadge({ value }: { value?: ThreatClassification | null }) {
   if (!value) return null;
-  const title = `${value.category} · ${SOURCE_LABEL[value.source] ?? value.source}`;
+  const title = `${plainWords(value.category)} · ${SOURCE_LABEL[value.source] ?? value.source}`;
   return (
     <Tooltip title={title}>
       <Chip

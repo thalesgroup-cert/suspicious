@@ -82,7 +82,7 @@ export default function KpiTrendPanels({ summary: s }: { summary: DashboardSumma
       <Kpi title="Dangerous" value={s.outcomes.dangerous} marker={onCard(result.dangerous.main, theme.palette, 3)}>
         {finished > 0 ? (
           <Line>
-            {o.dangerous > 0 && dangerousPct === 0 ? "<1" : dangerousPct}% of {plural(finished, "case")} with a verdict
+            {o.dangerous > 0 && dangerousPct === 0 ? "<1" : dangerousPct}% of {plural(finished, "finished case")}
           </Line>
         ) : null}
         <Line>{delta(prevMonth, s.outcomes.dangerous, s.previous.outcomes.dangerous, prevFinished > 0)}</Line>

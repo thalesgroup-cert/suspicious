@@ -118,7 +118,7 @@ docker compose --env-file .env exec suspicious_celery python -c \
   "import urllib.request; print(urllib.request.urlopen('http://ai_inference:8090/v2/health/ready').read())"
 ```
 
-Plain compose users add the profile: `docker compose --profile ai up -d`. Then enable the connector
+The server is the `ai` compose profile: list `ai` in `COMPOSE_PROFILES` in `deployment/.env`. Then enable the connector
 (see [Enabling the connector](#enabling-the-connector)).
 
 ### Troubleshooting "inference does not work"
@@ -240,6 +240,12 @@ and then logged at ERROR with the case id and the error class. An object store t
 the task runs is skipped with an INFO line, and headers that cannot be parsed are dropped (a WARNING
 with the case id and the error class) and the mail is detected without them. These failures are in
 the worker log (`suspicious_celery`), not in the connector's deliveries.
+
+**Deleted cases.** Deleting a case (admin, or any cascade) queues `connectors.tasks.forget_case_mail`,
+which removes the case's mail from every ChromaDB collection, so it no longer counts towards campaigns.
+It retries 5 times (after 1, 2, 4, 8 and 16 minutes) while ChromaDB is down. If it still fails, or the broker
+was down when the case was deleted, the document stays:
+the Campaigns page leaves it out, but detection can still count it until the age cleanup below removes it.
 
 **Collection cleanup.** The `chromadb` connector deletes items older than 15 days by default (its
 `threshold_days` config), once a day, from the collection named by its `collection_name` config,
@@ -881,7 +887,7 @@ recomputed by a promotion or a rollback.
 
 ### Operator runbook
 
-1. **Check the setup.** The connector is enabled, `ai_inference` runs with `--profile ai`, and a
+1. **Check the setup.** The connector is enabled, `ai_inference` runs (`ai` in `COMPOSE_PROFILES`), and a
    candidate with `eligible: true` exists (`GET /api/ai-model/versions/`, or `ai_model_retrain
    --status`). Only one shadow can exist: discard an old one first.
 2. **Start the shadow.** `POST /api/ai-model/shadow/start/` with the `version_id`. Seeding begins

@@ -11,14 +11,20 @@
 # Vault CLI ignore the CN and reject a certificate without them. It is signed by
 # a Vault-only CA so trusting it does not trust anything else in the stack.
 # The key is handed to the container's `vault` user (uid 100) with mode 640, so
-# it is not world-readable on the host.
+# it is not world-readable on the host. The directories stay owned by the host
+# user, so a rotation can write to them.
 #
 # Set VAULT_TLS_FORCE=1 to regenerate (rotation); restart Vault afterwards and
 # unseal it. VAULT_TLS_DAYS (default 825) sets the server certificate lifetime.
+# The files are staged next to the old ones and renamed into place once all of
+# them are ready, so a run that fails before the renames keeps the old pair (the
+# three renames themselves are separate steps).
 set -euo pipefail
 
 DEPLOY_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-VAULT_DIR="${VAULT_PATH:-$DEPLOY_DIR/vault}"
+# shellcheck source=vault-path.sh
+. "$DEPLOY_DIR/scripts/vault-path.sh"
+VAULT_DIR="$(vault_dir "$DEPLOY_DIR")"   # where Compose mounts it from
 TLS_DIR="$VAULT_DIR/tls"
 CA_DIR="$VAULT_DIR/ca"
 DAYS="${VAULT_TLS_DAYS:-825}"
@@ -28,8 +34,24 @@ if [ -f "$TLS_DIR/vault.pem" ] && [ -f "$TLS_DIR/vault.key" ] && [ -f "$CA_DIR/c
    && [ "${VAULT_TLS_FORCE:-0}" != 1 ]; then
   echo "Vault TLS material already present."
 else
-  mkdir -p "$TLS_DIR" "$CA_DIR"
-  work="$(mktemp -d)"; trap 'rm -rf "$work"' EXIT
+  # Root shell (as_root <dir> <command>, <dir> mounted at /t) in a throwaway
+  # container of the compose file's Vault image, so no sudo is needed on the
+  # host. The default tag is used when Compose cannot read its config.
+  image="$(cd "$DEPLOY_DIR" && docker compose --env-file .env config --images vault 2>/dev/null | head -n 1)" || true
+  image="${image:-hashicorp/vault:1.18}"
+  as_root() { docker run --rm -v "$1:/t" --entrypoint sh "$image" -c "$2"; }
+  for d in "$TLS_DIR" "$CA_DIR"; do
+    mkdir -p "$d" 2>/dev/null || { echo "ERROR: cannot create $d; create it as $(id -un) and re-run." >&2; exit 1; }
+    # Docker creates a missing mount source as root, and earlier versions gave
+    # vault/tls to uid 100 (mode 750): take the directory back.
+    if [ ! -w "$d" ] || [ ! -O "$d" ]; then
+      as_root "$d" "chown $(id -u):$(id -g) /t" \
+        || { echo "ERROR: $d is not writable by $(id -un); chown it to $(id -u):$(id -g) and re-run." >&2; exit 1; }
+    fi
+    chmod 755 "$d"
+  done
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work" "$TLS_DIR/.vault.key.new" "$TLS_DIR/.vault.pem.new" "$CA_DIR/.ca.pem.new"' EXIT
 
   openssl genrsa -out "$work/ca.key" 4096 2>/dev/null
   openssl req -x509 -new -nodes -key "$work/ca.key" -sha256 -days 3650 \
@@ -41,14 +63,17 @@ else
   openssl x509 -req -in "$work/vault.csr" -CA "$work/ca.pem" -CAkey "$work/ca.key" \
     -CAcreateserial -days "$DAYS" -sha256 -extfile "$work/ext.cnf" -out "$work/vault.pem" 2>/dev/null
 
-  install -m 644 "$work/ca.pem" "$CA_DIR/ca.pem"
-  install -m 644 "$work/vault.pem" "$TLS_DIR/vault.pem"
-  install -m 640 "$work/vault.key" "$TLS_DIR/vault.key"
   # The CA key is not kept: a certificate is re-issued by regenerating the pair.
+  install -m 644 "$work/ca.pem" "$CA_DIR/.ca.pem.new"
+  install -m 644 "$work/vault.pem" "$TLS_DIR/.vault.pem.new"
+  install -m 640 "$work/vault.key" "$TLS_DIR/.vault.key.new"
   # Hand the server key to the container user; the host user keeps group read.
-  # (A throwaway container, so no sudo is needed on the host.)
-  docker run --rm -v "$TLS_DIR:/t" --entrypoint sh hashicorp/vault:1.18 \
-    -c "chown $VAULT_UID:$(id -g) /t/vault.key /t && chmod 750 /t"
+  as_root "$TLS_DIR" "chown $VAULT_UID:$(id -g) /t/.vault.key.new"
+  # Everything is staged: renames in the same directories, which do not fail
+  # half-way the way a copy can.
+  mv -f "$TLS_DIR/.vault.key.new" "$TLS_DIR/vault.key"
+  mv -f "$TLS_DIR/.vault.pem.new" "$TLS_DIR/vault.pem"
+  mv -f "$CA_DIR/.ca.pem.new" "$CA_DIR/ca.pem"
   echo "Vault TLS material written to $TLS_DIR and $CA_DIR (valid ${DAYS} days)."
 fi
 

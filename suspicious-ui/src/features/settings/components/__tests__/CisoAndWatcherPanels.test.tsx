@@ -16,6 +16,7 @@ vi.mock("@/features/settings/api", () => ({
 import { listItems } from "@/features/settings/api";
 import { CisoUsersPanel } from "@/features/settings/components/CisoUsersPanel";
 import { DomainPairPanel } from "@/features/settings/components/ReadOnlyListPanel";
+import { fmtDate } from "@/shared/lib/scoreUtils";
 
 const USERS = [
   { id: "1", username: "adaeze", email: "a@x.io", scope: "EMEA", function: "CISO", gbu: "Cyber", country: "GB", region: "EMEA" },
@@ -143,7 +144,7 @@ describe("DomainPairPanel", () => {
 
     await user.click(await screen.findByRole("button", { name: "Show list" }));
     expect(await screen.findByText("watched.example")).toBeInTheDocument();
-    expect(screen.getByText(`First synced ${new Date("2026-03-04T10:00:00Z").toLocaleDateString()}`)).toBeInTheDocument();
+    expect(screen.getByText(`First synced ${fmtDate("2026-03-04T10:00:00Z")}`)).toBeInTheDocument();
     // Only the editable list's row offers deletion, and the block itself has no edit controls.
     expect(await screen.findAllByRole("button", { name: /^Delete / })).toHaveLength(1);
     const block = screen.getByRole("region", { name: "Synced from Watcher (read-only)" });

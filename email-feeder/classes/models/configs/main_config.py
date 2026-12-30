@@ -71,13 +71,13 @@ class MainConfig(pydantic.BaseModel):
             mail_connectors = MainConfigMailConnectorsConfig(
                 imap={
                     connector_name: classes.models.configs.internals.imap.IMAPConfig(
-                        **connector
+                        **{**connector, "name": connector_name}
                     )
                     for connector_name, connector in raw_mail_connectors_imap.items()
                 },
                 imaps={
                     connector_name: classes.models.configs.internals.imap.IMAPConfig(
-                        **{**connector, "use_ssl": True}
+                        **{**connector, "name": connector_name, "use_ssl": True}
                     )
                     for connector_name, connector in raw_mail_connectors_imaps.items()
                 },
@@ -100,7 +100,9 @@ class MainConfig(pydantic.BaseModel):
             access_key=raw_minio["access_key"],
             secret_key=raw_minio["secret_key"],
             secure=raw_minio.get("secure", False),
+            media_bucket=raw_minio.get("media_bucket") or "suspicious-media",
             feeder_bucket=raw_minio.get("feeder_bucket", ""),
+            via_backend=raw_minio.get("via_backend") is True,
         )
 
         raw_mail = json_object.get("mail")

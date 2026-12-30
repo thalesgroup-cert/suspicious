@@ -51,3 +51,16 @@ class RuntimeConfigAdminFormTest(TestCase):
     def test_a_valid_url_and_a_non_connector_key_are_saved(self):
         self.assertTrue(self.form("integrations.ai_model", {"url": "http://ai_inference:8090"}).is_valid())
         self.assertTrue(self.form("storage.s3", {"url": "file:///x"}).is_valid())
+
+
+class TrustedAuthservIdsFormTest(TestCase):
+    def valid(self, value):
+        from settings.admin import RuntimeConfigForm
+
+        return RuntimeConfigForm(data={"scope": "backend", "key": "scoring.trusted_authserv_ids",
+                                       "value": json.dumps(value)}).is_valid()
+
+    def test_only_a_list_of_server_names_is_saved(self):
+        assert self.valid(["mx.example.com"])
+        for wrong in ("mx.example.com", {"mx.example.com": True}, [5], [""]):
+            assert not self.valid(wrong), wrong

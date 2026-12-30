@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { permissionsFor } from "../src/test/permissions";
 
 // ---------------------------------------------------------------------------
 // Shared helpers
@@ -20,9 +21,16 @@ async function mockAuthenticated(page: Page) {
         username: "alice",
         email: "alice@corp.test",
         groups: ["CERT"],
+        permissions: permissionsFor(["CERT"]),
       }),
     })
   );
+}
+
+// The password form sits behind a disclosure: single sign-on comes first.
+async function openLogin(page: Page) {
+  await page.goto("/login");
+  await page.getByRole("button", { name: /sign in with username and password/i }).click();
 }
 
 // ---------------------------------------------------------------------------
@@ -38,15 +46,15 @@ test.describe("Login flow", () => {
 
   test("login page renders username and password fields", async ({ page }) => {
     await mockUnauthenticated(page);
-    await page.goto("/login");
+    await openLogin(page);
 
     await expect(page.getByLabel(/username/i)).toBeVisible();
-    await expect(page.getByLabel(/password/i)).toBeVisible();
+    await expect(page.getByLabel(/^password/i)).toBeVisible();
   });
 
   test("submit button is disabled when fields are empty", async ({ page }) => {
     await mockUnauthenticated(page);
-    await page.goto("/login");
+    await openLogin(page);
 
     const btn = page.getByRole("button", { name: /sign in|log in|login/i });
     await expect(btn).toBeDisabled();
@@ -69,6 +77,7 @@ test.describe("Login flow", () => {
             username: "alice",
             email: "alice@corp.test",
             groups: ["CERT"],
+            permissions: permissionsFor(["CERT"]),
           }),
         });
       }
@@ -82,7 +91,7 @@ test.describe("Login flow", () => {
       })
     );
 
-    await page.goto("/login");
+    await openLogin(page);
     await expect(page.getByLabel(/username/i)).toBeVisible();
 
     await page.fill('[aria-label*="sername" i], [name="username"], input[type="text"]:first-of-type', "alice");
@@ -103,14 +112,16 @@ test.describe("Login flow", () => {
       })
     );
 
-    await page.goto("/login");
+    await openLogin(page);
     await expect(page.getByLabel(/username/i)).toBeVisible();
 
     await page.fill('[aria-label*="sername" i], input[type="text"]:first-of-type', "alice");
     await page.fill('[aria-label*="assword" i], input[type="password"]', "wrong");
     await page.getByRole("button", { name: /sign in|log in|login/i }).click();
 
-    await expect(page.getByText(/invalid credentials/i)).toBeVisible({ timeout: 5_000 });
+    // The server's reason is not shown: a wrong name and a wrong password read the same.
+    await expect(page.getByText("Sign-in failed. Check your credentials and try again.")).toBeVisible({ timeout: 5_000 });
+    await expect(page.getByText(/invalid credentials/i)).toHaveCount(0);
   });
 
   test("authenticated user visiting /login is redirected to /", async ({ page }) => {

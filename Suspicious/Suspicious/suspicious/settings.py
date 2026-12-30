@@ -1,5 +1,4 @@
 
-import json
 import sys
 import warnings
 from datetime import timedelta
@@ -20,8 +19,9 @@ _is_test = (
     or not _os.path.isdir("/app/log")
 )
 
-with open(CONFIG_PATH) as _f:
-    _config = json.load(_f)
+from suspicious._config_common import load_settings
+
+_config = load_settings()
 
 from suspicious.config_schema import validate_config, ConfigValidationError
 
@@ -33,9 +33,6 @@ except ConfigValidationError as exc:
 
 _app        = _config.get("app", {})
 _db         = _config.get("database", {})
-_auth       = _config.get("authentication", {})
-_ldap_cfg   = _auth.get("ldap", {})
-_oidc       = _auth.get("oidc", {})
 _storage    = _config.get("storage", {})
 _minio      = _storage.get("s3", {})
 _integr     = _config.get("integrations", {})
@@ -152,6 +149,8 @@ INSTALLED_APPS = [
     "submission_queue.apps.SubmissionQueueConfig",
     "connectors.apps.ConnectorsConfig",
     "ai_model.apps.AiModelConfig",
+    "workflows.apps.WorkflowsConfig",
+    "ioc_extract.apps.IocExtractConfig",
 ]
 
 MIDDLEWARE = [
@@ -277,64 +276,11 @@ SESSION_COOKIE_HTTPONLY      = True
 SESSION_COOKIE_SAMESITE      = "Lax"
 
 
-AUTHENTICATION_BACKENDS = []
-
-_ldap_uri = _ldap_cfg.get("server_uri")
-if _ldap_uri:
-    try:
-        import ldap
-        from django_auth_ldap.config import LDAPSearch
-
-        AUTH_LDAP_SERVER_URI      = _ldap_uri
-        AUTH_LDAP_BIND_DN         = _ldap_cfg.get("bind_dn", "")
-        AUTH_LDAP_BIND_PASSWORD   = get_secret("authentication.ldap.bind_password", "")
-        AUTH_LDAP_USER_SEARCH     = LDAPSearch(
-            _ldap_cfg["base_dn"],
-            ldap.SCOPE_SUBTREE,
-            _ldap_cfg.get("filter", "(uid=%(user)s)"),
-        )
-        AUTH_LDAP_USER_ATTR_MAP   = {
-            "first_name": "givenName",
-            "last_name":  "sn",
-            "email":      "mail",
-        }
-        AUTH_LDAP_ALWAYS_UPDATE_USER = True
-
-        AUTH_LDAP_CACHE_TIMEOUT = 3600
- 
-        AUTH_LDAP_CONNECTION_OPTIONS = {
-            ldap.OPT_NETWORK_TIMEOUT: 5,
-            ldap.OPT_TIMEOUT:         10,
-        }
-
-        _verify_ssl = str(_ldap_cfg.get("verify_ssl", "True")).lower()
-        if _verify_ssl in ("false", "0", "no"):
-            logging.getLogger("suspicious.boot").warning(
-                "LDAP TLS verification disabled via settings.json "
-                "(integrations.ldap.verify_ssl=false). Bind credentials "
-                "are exposed to MITM. Set verify_ssl=true and supply a "
-                "trusted CA bundle for production."
-            )
-            AUTH_LDAP_GLOBAL_OPTIONS = {
-                ldap.OPT_X_TLS_REQUIRE_CERT: ldap.OPT_X_TLS_NEVER,
-            }
-        else:
-            AUTH_LDAP_GLOBAL_OPTIONS = {
-                ldap.OPT_X_TLS_REQUIRE_CERT: ldap.OPT_X_TLS_DEMAND,
-            }
-
-        AUTHENTICATION_BACKENDS.append("django_auth_ldap.backend.LDAPBackend")
-    except ImportError:
-        pass
-
-AUTHENTICATION_BACKENDS.append("django.contrib.auth.backends.ModelBackend")
-
-
-OIDC_SERVER_URL    = _oidc.get("server_url", "")
-OIDC_CLIENT_ID     = _oidc.get("client_id", "")
-OIDC_CLIENT_SECRET = get_secret("authentication.oidc.client_secret", "")
-OIDC_SCOPES        = _oidc.get("scopes", "openid email profile")
-OIDC_REDIRECT_URI  = _oidc.get("redirect_uri", "")
+# LDAP reads its settings at each sign-in; OIDC does the same in api/views/oidc.py.
+AUTHENTICATION_BACKENDS = [
+    "profiles.ldap_backend.ConfiguredLDAPBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
 
 
 # Django REST Framework
@@ -359,6 +305,7 @@ REST_FRAMEWORK = {
     "DEFAULT_THROTTLE_RATES": {
         "login": "5/min",
         "service_config": "30/min",
+        "case_assistant": "10/min",
         "user": "3000/hour",
         "anon": "100/hour",
     },
@@ -498,6 +445,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "tasp.tasks.run_rechecks",
         "schedule": 300.0,
     },
+    "sweep-workflow-runs": {
+        "task": "workflows.tasks.sweep_runs",
+        "schedule": 300.0,
+    },
     "recover-missing-ai": {
         "task": "tasp.tasks.recover_missing_ai",
         "schedule": 600.0,
@@ -530,6 +481,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "tasp.tasks.delete_old_reports",
         "schedule": crontab(day_of_month=1, hour=0, minute=0),
     },
+    "delete-old-workflow-runs": {
+        "task": "workflows.tasks.delete_old_runs",
+        "schedule": crontab(day_of_month=1, hour=0, minute=30),
+    },
     "purge-old-mail-previews": {
         "task": "tasp.tasks.purge_old_mail_previews",
         "schedule": crontab(hour=3, minute=0),
@@ -548,7 +503,7 @@ APP_LOGGERS = [
     "api", "case_handler", "cortex_job", "score_process", "connectors",
     "mail_feeder", "email_process", "url_process", "ip_process",
     "hash_process", "file_process", "domain_process", "dashboard",
-    "settings", "profiles", "tasp", "suspicious", "common", "ai_model",
+    "settings", "profiles", "tasp", "suspicious", "common", "ai_model", "workflows", "ioc_extract",
 ]
 assert len(APP_LOGGERS) == len(set(APP_LOGGERS)), "duplicate name in APP_LOGGERS"  # noqa: S101  # developer guard at import time
 
@@ -769,6 +724,17 @@ LOGGING = {
         "audit.cert_download": {
             "handlers":  ["audit"],
             "level":     _trace_level,
+            "propagate": False,
+        },
+
+        "audit.case_assistant": {
+            "handlers":  ["audit"],
+            "level":     "INFO",
+            "propagate": False,
+        },
+        "audit.workflows": {
+            "handlers":  ["audit"],
+            "level":     "INFO",
             "propagate": False,
         },
 

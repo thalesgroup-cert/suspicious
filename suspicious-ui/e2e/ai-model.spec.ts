@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { permissionsFor } from "../src/test/permissions";
 
 // Self-contained: every API call is mocked, only the Vite dev server is needed.
 // Response shapes follow features/aiModel/api.ts and the api/ai_model_views serializers.
@@ -101,7 +102,7 @@ async function setup(page: Page, groups: string[], m: Mock) {
   // A finished tour: the help tour overlay would otherwise sit over the page and swallow clicks.
   await page.route("**/api/profile/", (route) => route.fulfill(json({ tour_completed: true })));
   await page.route("**/api/auth/me/", (route) =>
-    route.fulfill(json({ id: 1, username: "root", email: "root@corp.test", groups })),
+    route.fulfill(json({ id: 1, username: "root", email: "root@corp.test", groups, permissions: permissionsFor(groups) })),
   );
   await page.route("**/api/connectors/enabled/", (route) => route.fulfill(json({ enabled: ["ai_model"] })));
   await page.route("**/api/ai-model/**", async (route) => {
@@ -172,7 +173,7 @@ test("retrain produces a candidate whose failed gate check blocks the shadow", a
   await page.getByRole("dialog").getByRole("button", { name: "Start retrain" }).click();
   await expect(page.getByText("Last training run: succeeded, 1200 mails, 30 left out")).toBeVisible();
 
-  await page.getByRole("button", { name: "See the new model" }).click();
+  await page.getByRole("button", { name: "See the new model" }).first().click();
   await expect(page.getByText("New model v2")).toBeVisible();
   await expect(page.getByRole("row", { name: /Dangerous mails called Safe in campaigns Failed/ })).toBeVisible();
   await expect(page.getByText(/did not pass the quality check: Dangerous mails called Safe in campaigns/)).toBeVisible();

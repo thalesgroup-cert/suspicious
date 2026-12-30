@@ -39,6 +39,36 @@ def test_hostile_markup_never_raises():
     assert html_to_visible("</b>just text").visible == "just text"
 
 
+def test_an_unclosed_head_ends_where_the_body_starts():
+    for html in ("<head><body><p>read me</p>", "<html><head><meta charset=utf-8><p>read me</p>"):
+        assert html_to_visible(html).visible == "read me"
+
+
+def test_what_a_template_or_a_title_in_the_head_holds_stays_out():
+    for html in ("<head><template><p>hidden words</p></template></head><p>read me</p>",
+                 "<head><title><b>hidden words</b></title></head><p>read me</p>"):
+        r = html_to_visible(html)
+        assert (r.visible, r.hidden) == ("read me", ""), html
+
+
+def test_a_head_end_inside_a_template_is_ignored():
+    r = html_to_visible("<head><template></head><p>HID</p></template><p>shown</p>")
+    assert r.visible == "shown"
+
+
+def test_text_directly_in_an_unclosed_head_is_shown():
+    for html in ("<head>Pay today", "<head><meta charset=utf-8>Pay today<br>", "<head><title>T</title>\n Pay today"):
+        assert html_to_visible(html).visible == "Pay today", html
+
+
+def test_conditional_comments_are_left_out_only_when_asked():
+    html = "<p>a</p><!--[if mso]> only <![endif]--><!--[if !mso]><!--><!--<![endif]--><!-- kept --><!--[if x] open -->"
+    assert html_to_visible(html, skip_conditional=True).hidden == "kept [if x] open"
+    markers = "<!--[if !mso]><!-- --><!--[if !mso]><!----><!--<![endif] --><!--[if a]>b<![endif] -->"
+    assert html_to_visible(markers, skip_conditional=True).hidden == ""
+    assert "only" in html_to_visible(html).hidden
+
+
 def _mb():
     mb = _Mailbox.__new__(_Mailbox)
     mb._Mailbox__logger = logging.getLogger("test")

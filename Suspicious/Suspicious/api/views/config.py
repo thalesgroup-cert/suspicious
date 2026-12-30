@@ -16,6 +16,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from settings.config import SCOPE_SECTIONS, get_scope_config
+from settings.feeder import feeder_payload
 
 
 def _allowed_scopes(user) -> set[str]:
@@ -32,6 +33,17 @@ class ServiceConfigView(APIView):
     def get(self, request, scope: str):
         if scope == "shared" or scope not in _allowed_scopes(request.user):
             return Response({"detail": "scope not permitted"}, status=status.HTTP_403_FORBIDDEN)
-        response = Response(get_scope_config(scope))
+        config = get_scope_config(scope)
+        if scope == "feeder":  # it uploads through signed links: no storage key leaves the backend for it
+            s3 = config.get("storage", {}).get("s3", {})
+            s3.pop("access_key", None)
+            s3.pop("secret_key", None)
+        # Mailbox passwords go to the feeder's account only, not to a superuser reading the scope.
+        if scope == "feeder" and request.user.groups.filter(name="feeder").exists():
+            try:
+                config.update(feeder_payload())
+            except RuntimeError:
+                return Response({"detail": "secret store unavailable"}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        response = Response(config)
         add_never_cache_headers(response)
         return response

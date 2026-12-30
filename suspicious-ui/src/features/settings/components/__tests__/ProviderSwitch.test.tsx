@@ -18,7 +18,7 @@ const AI: Connector = {
   version: "0.1.0",
   description: "Narrates verdicts.",
   author: "",
-  docs_url: "",
+  docs_url: "", setup_guide: "",
   category: "AI",
   events: [],
   schedules: [],
@@ -89,7 +89,7 @@ describe("provider switch", () => {
     expect(screen.getByRole("group", { name: LABEL })).toHaveAccessibleDescription(/narration_provider/);
   });
 
-  it("switching changes the visible fields and makes a draft, and the other provider's saved values are saved untouched", async () => {
+  it("switching changes the visible fields and makes a draft, and only the switch is saved, not the other provider's values", async () => {
     const { putConnectorConfig } = await import("../connectors");
     vi.mocked(putConnectorConfig).mockResolvedValueOnce({ ...SAVED, narration_provider: "openai_compatible" });
     await open();
@@ -101,14 +101,8 @@ describe("provider switch", () => {
     expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
     await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() => expect(putConnectorConfig).toHaveBeenCalled());
-    expect(vi.mocked(putConnectorConfig).mock.calls.at(-1)![1]).toMatchObject({
-      narration_provider: "openai_compatible",
-      ollama_url: "http://ollama:11434",
-      ollama_model: "qwen",
-      openai_compatible_base_url: "https://gw.example/v1",
-    });
-    // A stored secret that was not retyped is left out of the payload so the server keeps it.
-    expect(vi.mocked(putConnectorConfig).mock.calls.at(-1)![1]).not.toHaveProperty("openai_compatible_api_key");
+    // Only the switch is sent: the other provider's values and the stored secret stay as the server has them.
+    expect(vi.mocked(putConnectorConfig).mock.calls.at(-1)![1]).toEqual({ narration_provider: "openai_compatible" });
   });
 
   it("keeps what was typed for a provider when switching away and back", async () => {
@@ -162,11 +156,19 @@ describe("manual-run providers", () => {
     expect(screen.queryByText(/used only by manual runs/)).not.toBeInTheDocument();
   });
 
+  it("stays open when the tab is left and come back to", async () => {
+    await open();
+    await userEvent.click(screen.getByRole("button", { name: DISCLOSURE }));
+    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Configuration" }));
+    expect(await screen.findByRole("button", { name: DISCLOSURE })).toHaveAttribute("aria-expanded", "true");
+  });
+
   it("opens to the note and the six fields", async () => {
     await open();
     await userEvent.click(screen.getByRole("button", { name: DISCLOSURE }));
     expect(screen.getByRole("button", { name: DISCLOSURE })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByText("These keys are used only by manual runs (manage.py test_ai_narration), not when a case is finalised.")).toBeVisible();
+    expect(screen.getByText("These keys are used only by manual runs (manage.py test_ai_narration), not when a case is finalized.")).toBeVisible();
     for (const label of ["OpenAI API Key", "OpenAI Model", "Anthropic API Key", "Anthropic Model", "Gemini API Key", "Gemini Model"]) {
       expect(screen.getByLabelText(label)).toBeInTheDocument();
     }

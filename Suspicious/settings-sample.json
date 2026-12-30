@@ -16,13 +16,7 @@
         "company_name": "Test",
         "contact_email": "suspicious@test.com",
         "footer": "Your Group",
-        "intranet_link": "https://intranet.local",
-        "assets": {
-            "logo": "BASE64_LOGO",
-            "icon": "BASE64_ICON",
-            "banner": "BASE64_BANNER",
-            "signature": "BASE64_SIGNATURE"
-        }
+        "intranet_link": "https://intranet.local"
     },
     "features": {
         "dual_storage_write": false
@@ -185,13 +179,6 @@
             "acknowledgement": "Suspicious – Submission Registered",
             "review": "Your submission n°{case_id} has been reviewed as: {result}",
             "final": "SUSPICIOUS EMAIL ANALYSIS - Your analysis [{case_id}] is completed"
-        },
-        "logos" : {
-            "company" : "BASE64_LOGO",
-            "acknowledge" : "BASE64_LOGO",
-            "final" : "BASE64_LOGO",
-            "challenge" : "BASE64_LOGO",
-            "modif" : "BASE64_LOGO"
         }
     },
     "domains": [
@@ -200,8 +187,15 @@
     "url_analysis": {
         "enabled": true,
         "max_per_domain": 5,
-        "reuse_ttl_days": 7,
         "shortener_domains": ["bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly"],
         "suspicious_tlds": ["zip", "mov", "xyz", "top", "click"]
+    },
+    "analysis": {
+        "reuse_hours": {"url": 0, "domain": 0, "ip": 0, "hash": 0}
+    },
+    "workflows": {
+        "mode": {"mail": "off"},
+        "yara": {"shipped_rules": true},
+        "retention_days": 180
     }
 }

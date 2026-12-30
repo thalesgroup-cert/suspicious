@@ -1,4 +1,5 @@
 import time
+from unittest import mock
 from email.message import EmailMessage
 
 from django.test import SimpleTestCase
@@ -213,3 +214,23 @@ class LimitsTest(SimpleTestCase):
         text = "x" * (thread.MAX_CHARS + 5000) + "\n\nFrom: J <j@vendor.example>\nSent: Mon\nTo: S <s@meridian.example>\nSubject: x"
         h = thread.parse_history(text)
         self.assertLessEqual(len(h.current), thread.MAX_CHARS)
+
+
+class BodyCapTest(SimpleTestCase):
+    def _mail(self, html):
+        msg = EmailMessage()
+        msg["From"] = "a@x.example"
+        msg.set_content("plain " * 1000)
+        msg.add_alternative(html, subtype="html")
+        return msg
+
+    def test_a_body_is_read_up_to_the_cap_only(self):
+        msg = self._mail("<p>" + "a" * 1000 + "</p>")
+        with mock.patch.object(thread, "MAX_BODY_CHARS", 100):
+            self.assertEqual(len(thread._decode(msg.get_body(("plain",)))), 100)
+
+    def test_links_past_the_cap_are_not_read(self):
+        from connectors.contrib.mail_consistency import checks
+        msg = self._mail("<a href='http://early.example/'>x</a>" + " " * 500 + "<a href='http://late.example/'>y</a>")
+        with mock.patch.object(thread, "MAX_BODY_CHARS", 200):
+            self.assertEqual(checks._hrefs(msg), ["http://early.example/"])

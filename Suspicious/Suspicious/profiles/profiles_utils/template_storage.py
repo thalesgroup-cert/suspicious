@@ -16,7 +16,7 @@ import uuid
 from dataclasses import dataclass
 
 from common.storage import StoreError, get_store
-from settings.config import get_section
+from settings.config import plain_section
 
 logger = logging.getLogger(__name__)
 
@@ -42,7 +42,7 @@ class StoredTemplateObject:
 def templates_bucket_name() -> str:
     """Return configured S3 bucket for user report templates (default: `suspicious-templates`)."""
     try:
-        return (get_section("storage.s3") or {}).get("templates_bucket") or DEFAULT_TEMPLATES_BUCKET
+        return plain_section("storage.s3").get("templates_bucket") or DEFAULT_TEMPLATES_BUCKET
     except (Exception, AssertionError) as exc:
         logger.debug(
             "Failed to read templates_bucket from config (%s); using default %s",

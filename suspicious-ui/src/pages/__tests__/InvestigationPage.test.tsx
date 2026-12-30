@@ -1,5 +1,7 @@
+import { page } from "@vitest/browser/context";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders, mockMe } from "@/test/utils";
@@ -17,12 +19,15 @@ vi.mock("@/api/auth", () => ({
 }));
 
 vi.mock("@/features/investigation/api", () => ({
+  getWorkflowRun: vi.fn().mockResolvedValue(null),
+  getFindings: vi.fn().mockResolvedValue([]), setFindingReview: vi.fn(),
   getAllInvestigations: vi.fn(),
   getInvestigationDetails: vi.fn(),
   editGlobalCase: vi.fn(),
   redoAnalysis: vi.fn(),
   bulkSetVerdict: vi.fn(),
   bulkRedoAnalysis: vi.fn(),
+  askCaseQuestion: vi.fn(),
   setExercise: vi.fn(),
   buildSortOrdering: vi.fn((field: string, dir: string) => `${dir === "asc" ? "" : "-"}${field}`),
 }));
@@ -179,6 +184,10 @@ function Probe() {
     </div>
   );
 }
+function Go({ to }: { to: string }) {
+  const nav = useNavigate();
+  return <button onClick={() => nav(to)}>go</button>;
+}
 const withProbe = () => <><InvestigationPage /><Probe /></>;
 
 function renderInvestigation() {
@@ -216,11 +225,71 @@ describe("InvestigationPage", () => {
       expect(screen.queryByText("1 selected")).not.toBeInTheDocument();
     });
 
+    it("leaves room under the table for the bar once a row is picked", async () => {
+      const user = userEvent.setup();
+      renderInvestigation();
+      const box = await screen.findByRole("checkbox", { name: "Select case 7" });
+      const root = screen.getByTestId("investigation-page");
+      const before = parseFloat(getComputedStyle(root).paddingBottom);
+      await user.click(box);
+      expect(parseFloat(getComputedStyle(root).paddingBottom)).toBeGreaterThanOrEqual(before + 64);
+    });
+
+    it("a Needs review tab applies the review filter, and All takes it off", async () => {
+      const user = userEvent.setup();
+      renderInvestigation();
+      await screen.findByRole("checkbox", { name: "Select case 7" });
+      const tab = screen.getByRole("tab", { name: "Needs review" });
+      await user.click(tab);
+      expect(tab).toHaveAttribute("aria-selected", "true");
+      await waitFor(() => expect(mockGetAll).toHaveBeenLastCalledWith(expect.objectContaining({ reviewed: "false" })));
+      await user.click(screen.getByRole("tab", { name: "All cases" }));
+      await waitFor(() => expect(mockGetAll).toHaveBeenLastCalledWith(expect.not.objectContaining({ reviewed: "false" })));
+    });
+
     it("the header checkbox selects every case on the page", async () => {
       const user = userEvent.setup();
       renderInvestigation();
       await user.click(await screen.findByRole("checkbox", { name: "Select all cases on this page" }));
       expect(await screen.findByText("1 selected")).toBeInTheDocument();
+    });
+
+    const chooseVerdict = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(await screen.findByRole("combobox", { name: "Classification" }));
+      await user.click(await screen.findByRole("option", { name: "DANGEROUS" }));
+      await user.type(screen.getByLabelText("Score (0-10)"), "9");
+      await user.type(screen.getByLabelText("Confidence (0-100)"), "90");
+    };
+
+    it("Set verdict starts empty and cannot be applied until all three are chosen", async () => {
+      const user = userEvent.setup();
+      renderInvestigation();
+      await user.click(await screen.findByRole("checkbox", { name: "Select case 7" }));
+      await user.click(await screen.findByRole("button", { name: "Set verdict…" }));
+      const apply = await screen.findByRole("button", { name: "Apply to 1 case" });
+      expect(screen.getByLabelText("Score (0-10)")).toHaveValue(null);
+      expect(screen.getByLabelText("Confidence (0-100)")).toHaveValue(null);
+      expect(apply).toBeDisabled();
+      await user.type(screen.getByLabelText("Score (0-10)"), "9");
+      await user.type(screen.getByLabelText("Confidence (0-100)"), "90");
+      expect(apply).toBeDisabled(); // still no classification
+    });
+
+    it("Set verdict is empty again the next time it opens", async () => {
+      const user = userEvent.setup();
+      renderInvestigation();
+      await user.click(await screen.findByRole("checkbox", { name: "Select case 7" }));
+      await user.click(await screen.findByRole("button", { name: "Set verdict…" }));
+      await chooseVerdict(user);
+      await user.click(screen.getByRole("checkbox", { name: "Email each reporter about the new verdict" }));
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+
+      await user.click(screen.getByRole("button", { name: "Set verdict…" }));
+      expect(await screen.findByLabelText("Score (0-10)")).toHaveValue(null);
+      expect(screen.getByLabelText("Confidence (0-100)")).toHaveValue(null);
+      expect(screen.getByRole("checkbox", { name: "Email each reporter about the new verdict" })).not.toBeChecked();
+      expect(screen.getByRole("button", { name: "Apply to 1 case" })).toBeDisabled();
     });
 
     it("Set verdict sends the selected ids and reports a skipped case", async () => {
@@ -229,6 +298,7 @@ describe("InvestigationPage", () => {
       renderInvestigation();
       await user.click(await screen.findByRole("checkbox", { name: "Select case 7" }));
       await user.click(await screen.findByRole("button", { name: "Set verdict…" }));
+      await chooseVerdict(user);
       await user.click(await screen.findByRole("button", { name: "Apply to 1 case" }));
       await waitFor(() => expect(mockBulkVerdict).toHaveBeenCalledWith([7], 9, 90, "DANGEROUS", false));
       expect(await screen.findByText(/Case 7: Investigation not found\./)).toBeInTheDocument();
@@ -240,6 +310,7 @@ describe("InvestigationPage", () => {
       renderInvestigation();
       await user.click(await screen.findByRole("checkbox", { name: "Select case 7" }));
       await user.click(await screen.findByRole("button", { name: "Set verdict…" }));
+      await chooseVerdict(user);
       await user.click(await screen.findByRole("checkbox", { name: "Email each reporter about the new verdict" }));
       await user.click(screen.getByRole("button", { name: "Apply to 1 case" }));
       await waitFor(() => expect(mockBulkVerdict).toHaveBeenCalledWith([7], 9, 90, "DANGEROUS", true));
@@ -651,7 +722,7 @@ describe("InvestigationPage", () => {
     const row = screen.getByText(/phish\.evil\.com|reporter@corp/i).closest("tr") ??
                 screen.getByText(/phish\.evil\.com|reporter@corp/i);
     await user.click(row);
-    await user.click(await screen.findByRole("tab", { name: "Discussion (1)" }));
+    await user.click(await screen.findByRole("tab", { name: "Comments (1)" }));
 
     await waitFor(() => {
       expect(screen.getByText("please check")).toBeInTheDocument();
@@ -952,6 +1023,74 @@ describe("InvestigationPage", () => {
     expect(screen.getByRole("button", { name: "Next case" })).toBeDisabled();
   });
 
+  describe("typed search and the drawer", () => {
+    const search = () => screen.getByPlaceholderText<HTMLInputElement>(/id, user mail/i);
+
+    it("closing the drawer keeps what was typed over ?q=", async () => {
+      const user = userEvent.setup();
+      renderWithProviders(withProbe(), { initialPath: "/investigation?q=abc&open=7" });
+      const dialog = await screen.findByRole("dialog");
+      fireEvent.change(search(), { target: { value: "xyz" } });
+      await user.click(within(dialog).getByRole("button", { name: /^close/i }));
+      await waitFor(() => expect(screen.getByTestId("loc")).toHaveTextContent("/investigation?q=abc"));
+      expect(search()).toHaveValue("xyz");
+    });
+
+    it("an unreadable ?open= leaves what was typed alone", async () => {
+      renderWithProviders(
+        <><InvestigationPage /><Go to="/investigation?q=abc&open=abc" /></>,
+        { initialPath: "/investigation?q=abc" },
+      );
+      await screen.findByText(mockRow.info);
+      fireEvent.change(search(), { target: { value: "xyz" } });
+      fireEvent.click(screen.getByText("go"));
+      expect(search()).toHaveValue("xyz");
+    });
+  });
+
+  it("reloads the open drawer when its row changes status", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mockGetAll.mockResolvedValue({ ...mockListResponse, results: [{ ...mockRow, status: "IN_PROGRESS" }] } as never);
+    renderWithProviders(<InvestigationPage />, { initialPath: "/investigation", queryClient });
+    await openRow(user);
+    expect(mockGetDetails).toHaveBeenCalledTimes(1);
+    mockGetAll.mockResolvedValue(mockListResponse as never);
+    await queryClient.invalidateQueries({ queryKey: ["investigation"] });
+    await waitFor(() => expect(mockGetDetails).toHaveBeenCalledTimes(2));
+  });
+
+  it("a status change reloads quietly: what is on screen stays while it loads", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mockGetAll.mockResolvedValue({ ...mockListResponse, results: [{ ...mockRow, status: "IN_PROGRESS" }] } as never);
+    renderWithProviders(<InvestigationPage />, { initialPath: "/investigation", queryClient });
+    await openRow(user);
+    await showRaw(user);
+    await screen.findByText(/PhishingURLAnalyzer/i);
+    mockGetDetails.mockImplementation((() => new Promise(() => {})) as never);
+    mockGetAll.mockResolvedValue(mockListResponse as never);
+    await queryClient.invalidateQueries({ queryKey: ["investigation"] });
+    await waitFor(() => expect(mockGetDetails).toHaveBeenCalledTimes(2));
+    expect(screen.getByText(/PhishingURLAnalyzer/i)).toBeInTheDocument();
+  });
+
+  it("the open case leaving the list keeps the drawer as it is", async () => {
+    const user = userEvent.setup();
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    renderWithProviders(<InvestigationPage />, { initialPath: "/investigation", queryClient });
+    await openRow(user);
+    await showRaw(user);
+    await screen.findByText(/PhishingURLAnalyzer/i);
+    mockGetDetails.mockImplementation((() => new Promise(() => {})) as never);
+    mockGetAll.mockResolvedValue({ ...mockListResponse, count: 0, results: [] } as never);
+    await queryClient.invalidateQueries({ queryKey: ["investigation"] });
+    await screen.findByText("No cases yet");
+    expect(screen.getByRole("heading", { level: 2, name: "#7", hidden: true })).toBeInTheDocument();
+    expect(screen.queryByText("Select a row.")).not.toBeInTheDocument();
+    expect(mockGetDetails).toHaveBeenCalledTimes(1);
+  });
+
   describe("list: filters, pager, header", () => {
     // Server-side paging: the mock answers the page asked for, with the server total.
     const pageOf = (count: number) => async (p: { page: number; pageSize: number; search?: string }) => {
@@ -1015,6 +1154,16 @@ describe("InvestigationPage", () => {
       await userEvent.type(search(), "row");
       expect(await screen.findByText("…")).toBeInTheDocument();
       expect(screen.queryByText(/match/)).toBeNull();
+    });
+
+    it("the chip keeps the count while the next page loads", async () => {
+      mockGetAll.mockImplementation(((p: { page: number; pageSize: number }) =>
+        p.page ? new Promise(() => {}) : pageOf(250)(p)) as never);
+      renderInvestigation();
+      expect(await screen.findByText("250 total")).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: /next page/i }));
+      await waitFor(() => expect(mockGetAll).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 })));
+      expect(screen.getByText("250 total")).toBeInTheDocument();
     });
 
     it("a filter also says match; changing only the sort keeps total", async () => {
@@ -1289,5 +1438,23 @@ describe("InvestigationPage", () => {
       expect(await screen.findByRole("alert")).toHaveTextContent(/failed to challenge/i);
       expect(screen.getByRole("dialog", { name: /challenge/i })).toBeInTheDocument();
     });
+  });
+});
+
+describe("InvestigationPage reporter column", () => {
+  it("shows a long address whole in the Cyber theme", async () => {
+    localStorage.setItem("suspicious.theme", "cyber");
+    await page.viewport(1400, 900);
+    try {
+      const reporter = "firstname.lastname-reporting@subsidiary.example.test";
+      vi.mocked(getMe).mockResolvedValue(mockMe as never);
+      vi.mocked(getAllInvestigations).mockResolvedValue({ ...mockListResponse, results: [{ ...mockRow, reporter_email: reporter }] } as never);
+      renderWithProviders(<InvestigationPage />, { initialPath: "/investigation" });
+      const cell = await screen.findByText(reporter, {}, { timeout: 5000 });
+      expect(cell.scrollWidth).toBeLessThanOrEqual(cell.clientWidth);
+    } finally {
+      localStorage.removeItem("suspicious.theme");
+      await page.viewport(414, 896);
+    }
   });
 });

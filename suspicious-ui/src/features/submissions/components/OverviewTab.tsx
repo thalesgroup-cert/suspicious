@@ -1,9 +1,11 @@
 import * as React from "react";
 import { Box, Button, Chip, Stack, Typography } from "@mui/material";
-import type { AiAssessment, SubmissionAnalyzerReport, SubmissionCaseInfos, SubmissionResult, SubmissionRow } from "@/features/submissions/api";
-import { prettyResult, reportSucceeded, riskPalette } from "@/features/submissions/utils";
+import type { AiAssessment, CaseNarration, SubmissionAnalyzerReport, SubmissionCaseInfos, SubmissionResult, SubmissionRow } from "@/features/submissions/api";
+import { adviceFor } from "@/features/submissions/advice";
+import { plainWords, prettyResult, reportSucceeded, riskPalette } from "@/features/submissions/utils";
 import { RiskChip } from "@/features/submissions/components/AnalyzerReportCard";
 import { AiAssessmentSection } from "@/features/submissions/components/AiAssessmentSection";
+import { CaseNarrationSection } from "@/features/submissions/components/CaseNarrationSection";
 import { AllowListSection } from "@/features/submissions/components/AllowListSection";
 import { WatcherPreview } from "@/features/submissions/components/WatcherPreview";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
@@ -21,12 +23,15 @@ type OverviewTabProps = {
   noAnalyzersRan: boolean;
   verdictHex?: string;
   aiAssessment?: AiAssessment | null;
+  narration?: CaseNarration | null;
   onSeeAll: () => void;
   /** Opens the Watcher tab; the preview is left out without it. */
   onOpenWatcher?: () => void;
+  /** A reporter sees what to do and the plain summary, not scores, analyzers or classifier detail. */
+  reporterView?: boolean;
 };
 
-export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyzersRan, verdictHex, aiAssessment, onSeeAll, onOpenWatcher }: OverviewTabProps) {
+export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyzersRan, verdictHex, aiAssessment, narration, onSeeAll, onOpenWatcher, reporterView }: OverviewTabProps) {
   // Highest-risk successful analyzers above "Low risk": a failed run carries no verdict signal.
   const topRisks = React.useMemo(
     () =>
@@ -41,6 +46,49 @@ export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyz
   // Nothing ran, so nothing was computed: the API's 0 is a default, not a measurement.
   const score = noAnalyzersRan ? null : ci?.score;
   const confidence = noAnalyzersRan ? null : ci?.confidence;
+
+  // what the submission is: shown to everyone, so a reporter can tell which one the advice is about
+  const subject = (
+    <>
+    {multi ? (
+      <Section title="Summary">
+        <Typography variant="body2">{row.artifact || "—"}</Typography>
+        {observableCount > 0 ? (
+          <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
+            {observableCount} observable{observableCount !== 1 ? "s" : ""}
+          </Typography>
+        ) : null}
+      </Section>
+    ) : (
+      <Section title={String(row.type).toUpperCase() === "MAIL" ? "Subject" : "Artifact"}>
+        <Stack direction="row" spacing={0.5}
+          sx={{ alignItems: "flex-start", p: 1.25, borderRadius: 1, bgcolor: "action.hover", border: 1, borderColor: "divider" }}>
+          <Typography variant="body2" sx={{ flex: 1, minWidth: 0, fontFamily: monoStack, wordBreak: "break-all" }}>
+            {row.artifact || "—"}
+          </Typography>
+          {row.artifact ? <CopyIconButton text={row.artifact} title="Copy artifact" /> : null}
+        </Stack>
+      </Section>
+    )}
+    </>
+  );
+
+  if (reporterView) {
+    return (
+      <Stack>
+        <Section title="What to do">
+          <Typography variant="body2">{adviceFor(row.result, row.status)}</Typography>
+        </Section>
+        <CaseNarrationSection narration={narration} plain />
+        {subject}
+        {row.mail_preview_url ? (
+          <Section title="Email preview">
+            <MailPreview url={row.mail_preview_url} variant="full" alt={`Preview of email for case ${row.id}`} />
+          </Section>
+        ) : null}
+      </Stack>
+    );
+  }
 
   return (
     <Stack>
@@ -105,10 +153,10 @@ export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyz
                 ) : (
                   <Stack direction="row" useFlexGap spacing={0.75} sx={{ flexWrap: "wrap" }}>
                     {[
-                      ci.classification_ai ? String(ci.classification_ai) : null,
-                      `score ${ci.score_ai ?? "—"}`,
-                      `conf ${ci.confidence_ai ?? "—"}%`,
-                      ci.category_ai ? `cat ${ci.category_ai}` : null,
+                      ci.classification_ai ? plainWords(String(ci.classification_ai)) : null,
+                      `Score ${ci.score_ai ?? "—"}`,
+                      `Confidence ${ci.confidence_ai ?? "—"}%`,
+                      ci.category_ai ? plainWords(String(ci.category_ai)) : null,
                     ].filter((l): l is string => !!l).map((label) => (
                       <Chip key={label} size="small" label={label} variant="outlined" sx={{ typography: "caption" }} />
                     ))}
@@ -120,28 +168,11 @@ export function OverviewTab({ row, reports, ci, multi, observableCount, noAnalyz
         </Section>
       ) : null}
 
+      <CaseNarrationSection narration={narration} />
+
       {aiAssessment ? <AiAssessmentSection assessment={aiAssessment} /> : null}
 
-      {multi ? (
-        <Section title="Summary">
-          <Typography variant="body2">{row.artifact || "—"}</Typography>
-          {observableCount > 0 ? (
-            <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.5 }}>
-              {observableCount} observable{observableCount !== 1 ? "s" : ""}
-            </Typography>
-          ) : null}
-        </Section>
-      ) : (
-        <Section title={String(row.type).toUpperCase() === "MAIL" ? "Subject" : "Artifact"}>
-          <Stack direction="row" spacing={0.5}
-            sx={{ alignItems: "flex-start", p: 1.25, borderRadius: 1, bgcolor: "action.hover", border: 1, borderColor: "divider" }}>
-            <Typography variant="body2" sx={{ flex: 1, minWidth: 0, fontFamily: monoStack, wordBreak: "break-all" }}>
-              {row.artifact || "—"}
-            </Typography>
-            {row.artifact ? <CopyIconButton text={row.artifact} title="Copy artifact" /> : null}
-          </Stack>
-        </Section>
-      )}
+      {subject}
 
       {row.mail_preview_url ? (
         <Section title="Email preview">

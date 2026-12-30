@@ -26,6 +26,7 @@ import {
   isDefaultLayout,
   layoutStorageKey,
   loadLayouts,
+  keepAbsent,
   saveLayouts,
   type ResponsiveLayouts,
 } from "@/features/dashboard/layout";
@@ -75,7 +76,8 @@ function DashboardGrid(props: {
   const { width, containerRef, mounted } = useContainerWidth({ measureBeforeMount: true });
   const onStop = React.useCallback(
     (layout: Layout) => {
-      const next = { ...layouts, [getBreakpointFromWidth(BREAKPOINTS, width)]: layout };
+      const bp = getBreakpointFromWidth(BREAKPOINTS, width);
+      const next = { ...layouts, [bp]: keepAbsent(layouts[bp] ?? [], layout) };
       setLayouts(next);
       saveLayouts(storageKey, next);
     },

@@ -1,11 +1,9 @@
 """Tests for plan_url_analysis — Task 4 of the URL Analysis Planner."""
 import uuid
 from contextlib import contextmanager
-from datetime import timedelta
 from unittest import mock
 
 from django.test import TestCase
-from django.utils import timezone
 
 from url_process.models import URL
 from url_process.url_utils.url_planner import plan_url_analysis
@@ -102,35 +100,19 @@ class PlanUrlAnalysisTest(TestCase):
         for b in boring:
             self.assertIn(b, plan.skipped)
 
-    def test_cross_case_ttl_hit_reuses(self):
+    def test_a_fresh_report_on_another_url_does_not_stop_the_analysis(self):
+        # Cross-case reuse is done by connectors.engines (analysis.reuse_hours), not by the planner.
         analyzer = _mk_analyzer()
         prior = _mk("https://x.com/p?id=9", analysis_status=URL.AnalysisStatus.ANALYZED)
         prior.canonical_key = "https://x.com/p?id"
         prior.save(update_fields=["canonical_key"])
         _mk_report(prior, analyzer)
         fresh = _mk("https://x.com/p?id=10")
-        with override_config(reuse_ttl_days=7):
-            plan = plan_url_analysis([fresh])
-        self.assertEqual(len(plan.to_reuse), 1)
-        self.assertEqual(plan.to_reuse[0][1], prior)
+        plan = plan_url_analysis([fresh])
+        self.assertEqual(plan.to_analyze, [fresh])
+        self.assertEqual(plan.to_reuse, [])
         fresh.refresh_from_db()
-        self.assertEqual(fresh.analysis_status, URL.AnalysisStatus.REUSED)
-        self.assertEqual(fresh.analyzed_url_id, prior.id)
-
-    def test_cross_case_ttl_miss_analyzes(self):
-        from cortex_job.models import AnalyzerReport
-        analyzer = _mk_analyzer()
-        old = _mk("https://x.com/p?id=9", analysis_status=URL.AnalysisStatus.ANALYZED)
-        old.canonical_key = "https://x.com/p?id"
-        old.save(update_fields=["canonical_key"])
-        report = _mk_report(old, analyzer)
-        AnalyzerReport.objects.filter(pk=report.pk).update(
-            creation_date=timezone.now() - timedelta(days=30)
-        )
-        fresh = _mk("https://x.com/p?id=10")
-        with override_config(reuse_ttl_days=7):
-            plan = plan_url_analysis([fresh])
-        self.assertEqual(len(plan.to_analyze), 1)
+        self.assertEqual((fresh.analysis_status, fresh.analyzed_url_id), (URL.AnalysisStatus.PENDING, None))
 
     def test_fail_open_on_bad_url(self):
         bad = _mk("http://[::bad::]/")

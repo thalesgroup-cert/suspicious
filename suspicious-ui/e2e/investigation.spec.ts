@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { permissionsFor } from "../src/test/permissions";
 
 // ---------------------------------------------------------------------------
 // Shared fixtures
@@ -20,8 +21,7 @@ const INVESTIGATIONS_LIST = {
       id: 7,
       reporter_email: "bob@corp.test",
       status: "DONE",
-      info: "Suspicious credential harvesting page",
-      artifact: "http://phish.evil.com/login",
+      info: "http://phish.evil.com/login",
       created_at: "2026-04-01T10:00:00Z",
       tests_done: 3,
       type: "URL",
@@ -43,8 +43,8 @@ const INVESTIGATION_DETAIL = {
       analyzer_name: "PhishingURLAnalyzer",
       analyzer_id: "PhishingURLAnalyzer_1_0",
       level: "malicious",
-      confidence: 0.95,
-      score: 0.95,
+      confidence: 95,
+      score: 9.5,
       category: "Phishing",
       categories: ["Phishing"],
       report_summary: {},
@@ -53,7 +53,7 @@ const INVESTIGATION_DETAIL = {
       target: null,
     },
   ],
-  case_infos: { score: 0.95, confidence: 0.95, classification: "Phishing" },
+  case_infos: { score: 7, confidence: 80, classification: "Phishing" },
 };
 
 // ---------------------------------------------------------------------------
@@ -65,7 +65,7 @@ async function setupMocks(page: Page, { meGroups = ["CERT"] } = {}) {
     route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ ...ME_CERT, groups: meGroups }),
+      body: JSON.stringify({ ...ME_CERT, groups: meGroups, permissions: permissionsFor(meGroups) }),
     })
   );
 
@@ -115,13 +115,14 @@ test.describe("Case detail render (Investigation)", () => {
     await page.goto("/investigation");
 
     // Wait for the row to appear, then click it
-    const artifact = page.getByText(/phish\.evil\.com/i).first();
-    await expect(artifact).toBeVisible({ timeout: 10_000 });
-    await artifact.click();
+    const row = page.getByText(INVESTIGATIONS_LIST.results[0].info);
+    await expect(row).toBeVisible({ timeout: 10_000 });
+    await row.click();
 
-    // The drawer should show the analyzer name
+    // The analyzer is listed under the drawer's Analysis tab
+    await page.getByRole("tab", { name: "Analysis (1)" }).click();
     await expect(
-      page.getByText(/PhishingURLAnalyzer/i)
+      page.getByText(/PhishingURLAnalyzer/i).first()
     ).toBeVisible({ timeout: 5_000 });
   });
 
@@ -129,12 +130,12 @@ test.describe("Case detail render (Investigation)", () => {
     await setupMocks(page);
     await page.goto("/investigation");
 
-    await page.getByText(/phish\.evil\.com/i).first().click();
+    await page.getByText(INVESTIGATIONS_LIST.results[0].info).click();
+    await page.getByRole("tab", { name: "Analysis (1)" }).click();
+    await page.getByRole("button", { name: /PhishingURLAnalyzer/ }).click();
 
-    // The 95% confidence or score should render somewhere in the drawer
-    await expect(
-      page.getByText(/0\.95|95%|95/i).first()
-    ).toBeVisible({ timeout: 5_000 });
+    // The analyzer's own confidence: the case's is mocked as 80.
+    await expect(page.getByText("95%", { exact: true })).toBeVisible({ timeout: 5_000 });
   });
 
   test("non-elevated user cannot see the investigations list", async ({ page }) => {
@@ -142,10 +143,9 @@ test.describe("Case detail render (Investigation)", () => {
     await setupMocks(page, { meGroups: [] });
     await page.goto("/investigation");
 
-    // Should be redirected or show an access denied indicator;
-    // the investigations table should never load
-    await expect(
-      page.getByText(/phish\.evil\.com/i)
-    ).not.toBeVisible({ timeout: 5_000 });
+    // Redirected home; wait for that before checking the list is absent.
+    await expect(page).toHaveURL("/", { timeout: 10_000 });
+    await expect(page.getByRole("heading", { name: "Investigation" })).toHaveCount(0);
+    await expect(page.getByText(INVESTIGATIONS_LIST.results[0].info)).toHaveCount(0);
   });
 });

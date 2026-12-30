@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { fieldLabelSx, percents, scopeLabel, scopeName } from "../format";
+import { delta, fieldLabelSx, percents, scopeLabel, scopeName } from "../format";
 import { themes } from "@/styles/themes";
 import { contrastRatio } from "@/shared/lib/contrast";
 
@@ -41,5 +41,14 @@ describe("fieldLabelSx", () => {
         }
       }
     }
+  });
+});
+
+describe("delta", () => {
+  it("gives a percentage against a usual base", () => {
+    expect(delta("September", 512, 480, true)).toBe("vs September: +32 (+7%) from 480");
+  });
+  it("leaves the percentage out when the base is too small to mean anything", () => {
+    expect(delta("September", 394, 1, true)).toBe("vs September: +393 from 1");
   });
 });

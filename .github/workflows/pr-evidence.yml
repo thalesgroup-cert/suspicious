@@ -1,0 +1,34 @@
+# After CI finishes on a pull request, put a short report on its Artifacts tab (GitHub public preview): job results,
+# new migrations, changelog lines. A fork's own run has a read-only token, so this runs on workflow_run, from main,
+# with a token that can write to pull requests. It must never check out or run the pull request's code.
+name: PR evidence
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+
+concurrency:
+  group: pr-evidence-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # workflow_run checks out the default branch, not the pull request.
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Publish the report
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: python3 scripts/ci/pr_evidence.py "$RUN_ID"

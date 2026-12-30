@@ -165,19 +165,24 @@ def _read_from_vault(key: str) -> Any:
     return resp["data"]["data"]["value"]
 
 
-def get_secret(key: str, default: Any = None, *, fail_fast: bool = False) -> Any:
+def get_secret(key: str, default: Any = None, *, fail_fast: bool = False, fresh: bool = False) -> Any:
     """Resolve a secret by its dotted settings key.
 
     ``fail_fast`` exits the process on any Vault error (boot-critical keys).
+    ``fresh`` reads past this process's cache, for a value another process may have just changed.
     Cache entries carry a short TTL so a UI-driven Vault write propagates to
     other worker processes within ``_CACHE_TTL`` seconds.
     """
-    cached = _CACHE.get(key)
+    cached = None if fresh else _CACHE.get(key)
     if cached is not None and cached[1] > time.monotonic():
         return cached[0]
 
     if not os.environ.get("VAULT_ADDR"):
         if key not in _BOOT_CRITICAL and _fernet() is not None:
+            from django.apps import apps
+
+            if not apps.models_ready:  # settings.py is still loading: no database yet, and nothing to remember
+                return settings_get(key, default)
             value = _db_secret(key, default)
         else:
             value = settings_get(key, default)
@@ -231,3 +236,14 @@ def set_secret(key: str, value: str) -> None:
         path=key, secret={"value": value}, mount_point=_VAULT_MOUNT,
     ))
     _cache_set(key, value)
+
+
+def delete_secret(key: str) -> None:
+    """Forget a secret saved by ``set_secret``."""
+    if os.environ.get("VAULT_ADDR"):
+        set_secret(key, "")  # the shipped policy lets the backend write a secret, not delete one
+        return
+    from settings.models import StoredSecret
+
+    StoredSecret.objects.filter(key=key).delete()
+    _CACHE.pop(key, None)

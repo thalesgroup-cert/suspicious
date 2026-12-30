@@ -58,6 +58,6 @@ describe("TriagePanel", () => {
     expect(within(verdict).getByText("No finished case yet")).toBeInTheDocument();
     expect(within(verdict).queryByText(/vs September/)).toBeNull();
     expect(within(screen.getByRole("region", { name: "Handled without an analyst" })).getByText("-")).toBeInTheDocument();
-    expect(screen.getByText("No campaign this month")).toBeInTheDocument();
+    expect(screen.getByText("None among this month's cases")).toBeInTheDocument();
   });
 });

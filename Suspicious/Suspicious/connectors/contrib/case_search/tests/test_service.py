@@ -38,6 +38,7 @@ class BuildDocumentTests(TestCase):
         self.assertIn("alice", doc["reporter"])
         self.assertEqual(doc["observables"], ["http://evil.test/login"])
         self.assertEqual(doc["mail_subject"], "")
+        self.assertEqual(doc["created"], case.creation_date.isoformat())
 
     def test_mail_subject(self):
         case = _case(self.user)
@@ -103,6 +104,47 @@ class SearchCaseIdsTests(TestCase):
         client.search.side_effect = RuntimeError("index_not_found")
         with self._enabled(), mock.patch.object(service, "get_client", return_value=client):
             self.assertIsNone(service.search_case_ids("evil.test"))
+
+
+class SearchBreakerTests(TestCase):
+    """A down Elasticsearch stops costing the user's request its 2 s timeout once the breaker opens."""
+
+    def setUp(self):
+        from common.http_client import get_breaker
+        self.breaker = get_breaker("case_search")
+        self.breaker.close()
+        self.addCleanup(self.breaker.close)
+
+    def test_opens_after_repeated_failures_and_then_skips_es(self):
+        from common.http_client import BREAKER_FAIL_MAX
+        client = mock.Mock()
+        client.search.side_effect = RuntimeError("down")
+        with mock.patch("connectors.delivery.get_state", return_value=mock.Mock(enabled=True)), \
+                mock.patch.object(service, "get_client", return_value=client):
+            for _ in range(BREAKER_FAIL_MAX):
+                self.assertIsNone(service.search_case_ids("evil.test"))
+            calls = client.search.call_count
+            self.assertIsNone(service.search_case_ids("evil.test"))
+            self.assertEqual(client.search.call_count, calls)  # breaker open: ES not asked
+
+
+class NewestFirstTests(TestCase):
+    def test_search_sorts_by_creation_date_newest_first(self):
+        client = mock.Mock()
+        client.search.return_value = {"hits": {"hits": []}}
+        service.search_ids(client, "idx", "evil.test")
+        sort = client.search.call_args.kwargs["sort"]
+        self.assertEqual(list(sort[0]), ["created"])
+        self.assertEqual(sort[0]["created"]["order"], "desc")
+
+    def test_the_mapping_has_the_date_field(self):
+        self.assertEqual(service.index_body()["mappings"]["properties"]["created"], {"type": "date"})
+
+    def test_an_existing_index_gets_the_date_field_added(self):
+        client = mock.Mock()
+        client.indices.exists.return_value = True
+        service.ensure_index(client, "idx")
+        client.indices.put_mapping.assert_called_once_with(index="idx", properties={"created": {"type": "date"}})
 
 
 class FakeBadRequest(Exception):

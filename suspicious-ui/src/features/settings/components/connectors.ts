@@ -15,6 +15,7 @@ export type Connector = {
   description: string;
   author: string;
   docs_url: string;
+  setup_guide: string;
   category: string;
   events: string[];
   schedules: { name: string; interval_seconds: number }[];
@@ -25,6 +26,10 @@ export type Connector = {
   last_health_ok: boolean | null;
   last_health_detail: string;
   last_health_at: string | null;
+  /** The HTTP circuit breaker for this connector; missing from an older backend. */
+  breaker?: "closed" | "open" | "half-open" | "unknown";
+  /** When the breaker last changed state, as published by the process that changed it. */
+  breaker_since?: string | null;
 };
 
 export type ConnectorDelivery = {
@@ -70,6 +75,12 @@ export async function putConnectorConfig(
 export async function getEnabledConnectors(): Promise<string[]> {
   const { data } = await api.get(`${endpoints.connectors}enabled/`);
   return (data.enabled ?? []) as string[];
+}
+
+export async function getHasAnalysisEngine(): Promise<boolean> {
+  const { data } = await api.get(`${endpoints.connectors}enabled/`);
+  // Only an explicit no counts, so an older API shows no warning.
+  return data.analysis_engine !== false;
 }
 
 export async function testConnector(name: string) {

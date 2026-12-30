@@ -1,4 +1,5 @@
 import * as React from "react";
+import { readableOnTint } from "@/shared/lib/contrast";
 import {
   Alert,
   Box,
@@ -64,8 +65,6 @@ import {
 import {
   apiErrorText,
   initials,
-  readLocalProfile,
-  writeLocalProfile,
 } from "@/features/profile/utils";
 import { can } from "@/api/permissions";
 
@@ -99,7 +98,7 @@ function ToggleRow({
       <Box sx={{
         width: 40, height: 40, borderRadius: 2.5,
         display: "grid", placeItems: "center", flexShrink: 0,
-        background: checked ? alpha(color, 0.12) : alpha(theme.palette.action.hover, 0.5),
+        background: checked ? alpha(color, 0.12) : theme.palette.action.hover,
         border: `1px solid ${checked ? alpha(color, 0.28) : alpha(theme.palette.divider, isDark ? 0.14 : 0.5)}`,
         transition: "all .2s ease",
         "& svg": { fontSize: 20, color: checked ? color : theme.palette.text.secondary, transition: "color .2s ease" },
@@ -120,7 +119,7 @@ function ToggleRow({
           label={checked ? "On" : "Off"}
           sx={{
             fontWeight: 900, fontSize: 11, height: 22,
-            bgcolor: checked ? alpha(color, 0.12) : alpha(theme.palette.action.hover, 0.6),
+            bgcolor: checked ? alpha(color, 0.12) : "action.hover",
             color: checked ? color : "text.secondary",
             border: `1px solid ${checked ? alpha(color, 0.3) : alpha(theme.palette.divider, 0.4)}`,
             transition: "all .2s ease",
@@ -321,7 +320,8 @@ function AppearancePanel({
               icon={<DoneOutlined sx={{ fontSize: "12px !important" }} />}
               label="saved"
               sx={{
-                height: 20, bgcolor: alpha(statusColors.done.main, 0.1), color: statusColors.done.main,
+                height: 20, bgcolor: alpha(statusColors.done.main, 0.1),
+                color: readableOnTint(statusColors.done.main, statusColors.done.main, 0.1, [theme.palette.background.paper, theme.palette.background.default]),
                 border: `1px solid ${alpha(statusColors.done.main, 0.25)}`,
                 fontWeight: 800, "& .MuiChip-label": { px: 0.75, fontSize: 11 },
               }}
@@ -407,9 +407,8 @@ export default function ProfilePage() {
 
   const [wantsAck,     setWantsAck]     = React.useState(false);
   const [wantsResults, setWantsResults] = React.useState(false);
-  const [pickedTheme,  setPickedTheme]  = React.useState<ThemeName>(
-    (readLocalProfile()?.theme as ThemeName) ?? ("light" as ThemeName)
-  );
+  // The server holds the saved theme; until it loads, keep what is on screen.
+  const [pickedTheme,  setPickedTheme]  = React.useState<ThemeName>(themeName);
   const [avatarStyle, setAvatarStyle] = React.useState<string>("");
   const [avatarSeed,  setAvatarSeed]  = React.useState<string>("");
   const [avatarUrl,   setAvatarUrl]   = React.useState<string | undefined>(undefined);
@@ -422,46 +421,28 @@ export default function ProfilePage() {
   if (profileData !== prevProfileData) {
     setPrevProfileData(profileData);
     if (profileData) {
-      setWantsAck(!!profileData.wants_acknowledgement);
-      setWantsResults(!!profileData.wants_results);
-      const t = (profileData.theme as ThemeName) ?? ("light" as ThemeName);
-      setPickedTheme(t);
-      setAutoSeasonal(!!profileData.auto_seasonal);
-      setAvatarStyle(profileData.avatar?.style ?? "");
-      setAvatarSeed(profileData.avatar?.seed ?? "");
+      // Only what changed on the server is copied, so a save in one section keeps the unsaved choices of the others.
+      const prev = prevProfileData;
+      const changed = (key: keyof UserProfile) => !prev || prev[key] !== profileData[key];
+      if (changed("wants_acknowledgement")) setWantsAck(!!profileData.wants_acknowledgement);
+      if (changed("wants_results")) setWantsResults(!!profileData.wants_results);
+      if (changed("theme")) setPickedTheme((profileData.theme as ThemeName) ?? ("light" as ThemeName));
+      if (changed("auto_seasonal")) setAutoSeasonal(!!profileData.auto_seasonal);
+      // An uploaded photo's URL is signed anew on every fetch, so it is not part of the choice.
       setAvatarUrl(profileData.avatar?.url ?? undefined);
-      setAvatarOptions(profileData.avatar?.options ?? {});
+      const choice = ({ avatar }: UserProfile) =>
+        JSON.stringify([avatar?.style ?? "", avatar?.seed ?? "", avatar?.options ?? {}]);
+      if (!prev || choice(prev) !== choice(profileData)) {
+        setAvatarStyle(profileData.avatar?.style ?? "");
+        setAvatarSeed(profileData.avatar?.seed ?? "");
+        setAvatarOptions(profileData.avatar?.options ?? {});
+      }
     }
   }
-
-  const [localHydrated, setLocalHydrated] = React.useState(false);
-  if (!localHydrated) {
-    setLocalHydrated(true);
-    const lp = readLocalProfile();
-    if (lp) {
-      if (typeof lp.wants_acknowledgement === "boolean") setWantsAck(lp.wants_acknowledgement);
-      if (typeof lp.wants_results === "boolean") setWantsResults(lp.wants_results);
-      if (lp.theme) setPickedTheme(lp.theme as ThemeName);
-    }
-  }
-
-  React.useEffect(() => {
-    const lp = readLocalProfile();
-    if (lp?.theme) {
-      const t = lp.theme as ThemeName;
-      setThemeName(t);
-      queryClient.setQueryData<UserProfile>(["profile"], (prev) => ({
-        ...(prev ?? profileQuery.data as UserProfile),
-        theme: t,
-      }));
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   React.useEffect(() => {
     if (!pickedTheme || autoSeasonal) return;
     setThemeName(pickedTheme);
-    writeLocalProfile({ theme: pickedTheme });
   }, [pickedTheme, setThemeName, autoSeasonal]);
 
   // ── Mutations ────────────────────────────────────────────────────────────
@@ -507,12 +488,6 @@ export default function ProfilePage() {
   // ── Save / reset ─────────────────────────────────────────────────────────
 
   function savePreferences() {
-    writeLocalProfile({ wants_acknowledgement: wantsAck, wants_results: wantsResults });
-    queryClient.setQueryData<UserProfile>(["profile"], (prev) => ({
-      ...(prev ?? baseProfile as UserProfile),
-      wants_acknowledgement: wantsAck,
-      wants_results: wantsResults,
-    }));
     prefMutation.mutate({ wants_acknowledgement: wantsAck, wants_results: wantsResults });
   }
 
@@ -522,12 +497,6 @@ export default function ProfilePage() {
   }
 
   function saveAppearance() {
-    writeLocalProfile({ theme: pickedTheme, auto_seasonal: autoSeasonal } as any);
-    queryClient.setQueryData<UserProfile>(["profile"], (prev) => ({
-      ...(prev ?? baseProfile as UserProfile),
-      theme: pickedTheme,
-      auto_seasonal: autoSeasonal,
-    }));
     appearanceMutation.mutate({ theme: pickedTheme, auto_seasonal: autoSeasonal });
   }
 
@@ -543,10 +512,6 @@ export default function ProfilePage() {
       avatarStyle && avatarSeed
         ? { style: avatarStyle, seed: avatarSeed, ...(hasOptions ? { options: avatarOptions } : {}) }
         : {};
-    queryClient.setQueryData<UserProfile>(["profile"], (prev) => ({
-      ...(prev ?? baseProfile as UserProfile),
-      avatar: avatar as UserProfile["avatar"],
-    }));
     appearanceMutation.mutate({ avatar: avatar as any });
   }
 
@@ -598,7 +563,7 @@ export default function ProfilePage() {
   // ── Derived ───────────────────────────────────────────────────────────────
 
   const groups     = (me as any)?.groups ?? [];
-  const isElevated = groups.includes("CISO") || groups.includes("CERT");
+  const isElevated = can(me, "investigate");
   const scope      = (me as any)?.ciso_scope;
   const displayName = [me.first_name, me.last_name].filter(Boolean).join(" ") || me.username;
 

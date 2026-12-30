@@ -2,6 +2,7 @@ import { Box, Button, Paper, Stack, Typography } from "@mui/material";
 import { CheckCircle as CheckCircleIcon, RadioButtonUnchecked as RadioButtonUncheckedIcon } from "@mui/icons-material";
 
 import { CODE_TEXT } from "../labels";
+import { visuallyHidden } from "@/shared/lib/a11y";
 
 /** Each requirement in plain words. recheck_* are three faces of one requirement and show once. */
 const ROWS: { key: string; done: string; todo: string }[] = [
@@ -52,4 +53,3 @@ export function ReadinessCard({ conditions, busy, onPromote }: Props) {
   );
 }
 
-const visuallyHidden = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" } as const;

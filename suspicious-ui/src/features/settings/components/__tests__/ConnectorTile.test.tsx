@@ -18,7 +18,7 @@ const make = (name: string): Connector => ({
   version: "1.0.0",
   description: "d",
   author: "",
-  docs_url: "",
+  docs_url: "", setup_guide: "",
   category: "Maintenance",
   events: [],
   schedules: [],
@@ -57,7 +57,7 @@ describe("ai_model tile line", () => {
 
   it("leaves other tiles unchanged", async () => {
     renderTile("misp", ["Admin"]);
-    await screen.findByRole("heading", { name: "misp" });
+    await screen.findByRole("heading", { name: "MISP" });
     expect(screen.queryByText(LINE)).toBeNull();
     expect(screen.queryByRole("link")).toBeNull();
   });
@@ -92,5 +92,13 @@ describe("disabling the last analysis connector", () => {
     await userEvent.click(await screen.findByRole("switch"));
     await waitFor(() => expect(setEnabled).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("button", { name: "Disable" })).toBeNull();
+  });
+});
+
+describe("readable names", () => {
+  it("shows the connector's name, not its slug", async () => {
+    renderTile("ai_model", ["Admin"]);
+    expect(await screen.findByRole("heading", { name: "AI model" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "ai_model" })).toBeNull();
   });
 });

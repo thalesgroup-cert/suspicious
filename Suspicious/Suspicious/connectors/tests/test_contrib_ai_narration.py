@@ -7,9 +7,11 @@ from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase, TestCase
 
 from case_handler.models import Case, ObservableGroup
-from connectors.base import CaseEvent, EVENT_CASE_FINALISED
-from connectors.contrib.ai_narration.connector import AiNarrationConnector
+from connectors.base import CaseEvent, EVENT_CASE_FINALISED, EVENT_CASE_MODIFIED, EVENT_CASE_REASSESSED
+from connectors.contrib.ai_narration.adapters import current_narration, verdict_key
+from connectors.contrib.ai_narration.connector import AiNarrationConnector, _plain
 from connectors.contrib.ai_narration.select import PROVIDERS
+from connectors.models import ConnectorState
 from connectors.registry import registry
 
 
@@ -30,7 +32,7 @@ class AiNarrationManifestTest(SimpleTestCase):
         m = AiNarrationConnector.manifest
         m.validate()
         self.assertFalse(m.enabled_by_default)
-        self.assertEqual(m.events, (EVENT_CASE_FINALISED,))
+        self.assertEqual(m.events, (EVENT_CASE_FINALISED, EVENT_CASE_REASSESSED))
 
     def test_registered_as_a_builtin(self):
         registry.discover()
@@ -152,9 +154,9 @@ class AiNarrationOpenAICompatibleHealthCheckTest(SimpleTestCase):
         self.assertNotIn("Authorization", mock_get.call_args[1]["headers"])
 
 
-def _event(case, status="Done"):
+def _event(case, status="Done", name=EVENT_CASE_FINALISED):
     return CaseEvent(
-        event=EVENT_CASE_FINALISED, case_id=case.id, status=status, results=case.results,
+        event=name, case_id=case.id, status=status, results=case.results,
         final_score=case.final_score, confidence=case.final_confidence,
         reporter_email="", created_at="2026-09-21T00:00:00+00:00",
     )
@@ -199,7 +201,7 @@ class AiNarrationOnCaseFinalisedTest(TestCase):
         mock_generate.return_value = "This item is completely safe, nothing to worry about."
         with self.assertLogs("connectors.contrib.ai_narration", level="INFO") as cm:
             self.connector.on_case_finalised(_event(self.case, status="Done"))
-        mock_generate.assert_called_once()
+        self.assertEqual(mock_generate.call_count, 2)  # one retry after a lock failure
         joined = " ".join(cm.output)
         self.assertIn(f"case={self.case.id}", joined)
         self.assertIn("provider=ollama", joined)
@@ -211,6 +213,219 @@ class AiNarrationOnCaseFinalisedTest(TestCase):
         mock_generate.side_effect = RuntimeError("ollama unreachable")
         with self.assertRaises(RuntimeError):
             self.connector.on_case_finalised(_event(self.case, status="Done"))
+        mock_generate.assert_called_once()  # a provider error is not retried
+
+    _PASS = "This case is Dangerous: an authoritative source confirmed it malicious."
+    _FAIL = "This item is completely safe, nothing to worry about."
+
+    @provider_mock("ollama")
+    def test_pass_stores_the_narration_on_the_case(self, mock_generate):
+        mock_generate.return_value = self._PASS
+        self.connector.on_case_finalised(_event(self.case))
+        self.case.refresh_from_db()
+        stored = self.case.narration
+        self.assertEqual(stored["text"], self._PASS)
+        self.assertEqual(stored["provider"], "ollama")
+        self.assertEqual(stored["model"], "qwen2.5:7b-instruct")
+        self.assertTrue(stored["generated_at"])
+        self.assertEqual(current_narration(self.case), stored)
+
+    @provider_mock("ollama")
+    def test_log_line_carries_no_narration_text(self, mock_generate):
+        mock_generate.return_value = self._PASS
+        with self.assertLogs("connectors.contrib.ai_narration", level="INFO") as cm:
+            self.connector.on_case_finalised(_event(self.case))
+        joined = " ".join(cm.output)
+        self.assertNotIn("authoritative source", joined)
+        self.assertIn(f"length={len(self._PASS)}", joined)
+
+    @provider_mock("ollama")
+    def test_fail_twice_stores_nothing_and_keeps_a_current_narration(self, mock_generate):
+        kept = {"text": "Earlier.", "provider": "ollama", "model": "m", "generated_at": "t",
+                "verdict": verdict_key(self.case)}
+        self.case.narration = kept
+        self.case.save(update_fields=["narration"])
+        mock_generate.return_value = self._FAIL
+        self.connector.on_case_finalised(_event(self.case))
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.narration, kept)
+
+    @provider_mock("ollama")
+    def test_fail_twice_drops_a_narration_of_an_older_verdict(self, mock_generate):
+        self.case.narration = {"text": "Old.", "provider": "ollama", "model": "m", "generated_at": "t",
+                               "verdict": ["Safe", 0.0]}
+        self.case.save(update_fields=["narration"])
+        mock_generate.return_value = self._FAIL
+        self.connector.on_case_finalised(_event(self.case))
+        self.case.refresh_from_db()
+        self.assertIsNone(self.case.narration)
+
+    @provider_mock("ollama")
+    def test_retry_once_and_store_the_second_when_it_passes(self, mock_generate):
+        mock_generate.side_effect = [self._FAIL, self._PASS]
+        self.connector.on_case_finalised(_event(self.case))
+        self.assertEqual(mock_generate.call_count, 2)
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.narration["text"], self._PASS)
+
+    @provider_mock("ollama")
+    def test_narration_is_hidden_once_the_verdict_changes(self, mock_generate):
+        mock_generate.return_value = self._PASS
+        self.connector.on_case_finalised(_event(self.case))
+        self.case.refresh_from_db()
+        self.case.results, self.case.final_score = "Safe", 0.0
+        self.assertIsNone(current_narration(self.case))
+        self.case.results, self.case.final_score = "Dangerous", 3.0
+        self.assertIsNone(current_narration(self.case))
+
+
+class AiNarrationReviewFollowUpTest(TestCase):
+    """Time budget of the retry, empty output, length cap, archive re-render, case_reassessed."""
+
+    _PASS = "This case is Dangerous: an authoritative source confirmed it malicious."
+    _FAIL = "This item is completely safe, nothing to worry about."
+
+    def setUp(self):
+        registry.discover()
+        reporter = get_user_model().objects.create_user(username="r5", password="x")
+        group = ObservableGroup.objects.create(label="g5")
+        self.case = Case.objects.create(
+            observable_group=group, reporter=reporter, description="",
+            results="Dangerous", final_score=9.2, final_confidence=88,
+            verdict_explanation={"band": "Dangerous", "confidence": 88, "decisive_rule": "embedded-ioc-escalation"},
+        )
+        self.connector = AiNarrationConnector({})
+
+    def _run(self, event=None):
+        with mock.patch("connectors.tasks.deliver_event.delay") as delay:
+            with self.captureOnCommitCallbacks(execute=True):
+                self.connector.on_case_finalised(event or _event(self.case))
+        self.case.refresh_from_db()
+        return delay
+
+    @provider_mock("ollama")
+    def test_retry_timeout_is_cut_to_the_time_left(self, mock_generate):
+        mock_generate.side_effect = [self._FAIL, self._PASS]
+        with mock.patch("connectors.contrib.ai_narration.connector.monotonic", side_effect=[0.0, 400.0]):
+            self._run()
+        self.assertEqual(mock_generate.call_count, 2)
+        self.assertNotIn("timeout", mock_generate.call_args_list[0][0][1])
+        self.assertEqual(mock_generate.call_args_list[1][0][1]["timeout"], 110)  # 540 - 400 - 30
+        self.assertEqual(self.case.narration["text"], self._PASS)
+
+    @provider_mock("ollama")
+    def test_retry_is_skipped_when_too_little_time_is_left(self, mock_generate):
+        mock_generate.return_value = self._FAIL
+        with mock.patch("connectors.contrib.ai_narration.connector.monotonic", side_effect=[0.0, 460.0]):
+            with self.assertLogs("connectors.contrib.ai_narration", level="INFO") as cm:
+                delay = self._run()
+        mock_generate.assert_called_once()
+        self.assertIsNone(self.case.narration)
+        self.assertIn("status=FAIL", " ".join(cm.output))
+        delay.assert_not_called()
+
+    @provider_mock("ollama")
+    def test_provider_error_on_the_second_call_propagates_and_stores_nothing(self, mock_generate):
+        mock_generate.side_effect = [self._FAIL, RuntimeError("provider down")]
+        with self.assertRaises(RuntimeError):
+            self._run()
+        self.assertEqual(mock_generate.call_count, 2)
+        self.assertIsNone(self.case.narration)
+
+    @provider_mock("ollama")
+    def test_empty_output_is_a_failed_generation(self, mock_generate):
+        kept = {"text": "Earlier.", "model": "m", "generated_at": "t", "verdict": verdict_key(self.case)}
+        Case.objects.filter(pk=self.case.pk).update(narration=kept)
+        for output in ("", "   \n ", None):
+            with self.subTest(output=output):
+                mock_generate.reset_mock()
+                mock_generate.return_value = output
+                self._run()
+                self.assertEqual(mock_generate.call_count, 2)
+                self.assertEqual(self.case.narration, kept)
+
+    @provider_mock("ollama")
+    def test_output_is_stripped_and_capped_at_a_word_boundary(self, mock_generate):
+        mock_generate.return_value = "  " + "word " * 1000 + "  "
+        self._run()
+        text = self.case.narration["text"]
+        self.assertLessEqual(len(text), 4000)
+        self.assertGreater(len(text), 3990)
+        self.assertTrue(text.endswith("word"))
+
+    @provider_mock("ollama")
+    def test_markdown_is_stripped_before_storing(self, mock_generate):
+        mock_generate.return_value = "## Summary\n**This case is Dangerous**: a source confirmed it malicious."
+        self._run()
+        self.assertEqual(self.case.narration["text"], "Summary\nThis case is Dangerous: a source confirmed it malicious.")
+
+    @provider_mock("ollama")
+    def test_storing_queues_only_the_markdown_report_rerender(self, mock_generate):
+        ConnectorState.objects.update_or_create(name="markdown_report", defaults={"enabled": True})
+        mock_generate.return_value = self._PASS
+        delay = self._run()
+        delay.assert_called_once()
+        name, event_name, payload = delay.call_args[0]
+        self.assertEqual((name, event_name, payload["case_id"]), ("markdown_report", EVENT_CASE_MODIFIED, self.case.pk))
+
+    @provider_mock("ollama")
+    def test_clearing_a_stale_narration_queues_the_rerender(self, mock_generate):
+        ConnectorState.objects.update_or_create(name="markdown_report", defaults={"enabled": True})
+        Case.objects.filter(pk=self.case.pk).update(
+            narration={"text": "Old.", "model": "m", "generated_at": "t", "verdict": ["Safe", 0.0, 0]})
+        mock_generate.return_value = self._FAIL
+        delay = self._run()
+        self.assertIsNone(self.case.narration)
+        delay.assert_called_once()
+
+    @provider_mock("ollama")
+    def test_a_failed_narration_queues_nothing(self, mock_generate):
+        ConnectorState.objects.update_or_create(name="markdown_report", defaults={"enabled": True})
+        mock_generate.return_value = self._FAIL
+        self._run().assert_not_called()
+
+    @provider_mock("ollama")
+    def test_disabled_markdown_report_queues_nothing(self, mock_generate):
+        ConnectorState.objects.update_or_create(name="markdown_report", defaults={"enabled": False})
+        mock_generate.return_value = self._PASS
+        self._run().assert_not_called()
+        self.assertEqual(self.case.narration["text"], self._PASS)
+
+    @provider_mock("ollama")
+    def test_case_reassessed_runs_the_same_handler(self, mock_generate):
+        mock_generate.return_value = self._PASS
+        with mock.patch("connectors.tasks.deliver_event.delay"):
+            self.connector.on_case_reassessed(_event(self.case, name=EVENT_CASE_REASSESSED))
+        self.case.refresh_from_db()
+        self.assertEqual(self.case.narration["text"], self._PASS)
+
+    def test_verdict_key_carries_the_rounded_confidence_and_old_keys_are_stale(self):
+        self.case.final_score = 22 / 3
+        self.assertEqual(verdict_key(self.case), ["Dangerous", 22 / 3, 88])
+        self.case.narration = {"text": "x", "model": "m", "generated_at": "t", "verdict": ["Dangerous", 22 / 3]}
+        self.assertIsNone(current_narration(self.case))
+
+    @provider_mock("ollama")
+    def test_non_integral_score_round_trips_and_still_shows(self, mock_generate):
+        Case.objects.filter(pk=self.case.pk).update(final_score=22 / 3)
+        self.case.refresh_from_db()
+        mock_generate.return_value = self._PASS
+        self._run()
+        self.assertEqual(Case.objects.get(pk=self.case.pk).narration["verdict"][1], 22 / 3)
+        self.assertIsNotNone(current_narration(Case.objects.get(pk=self.case.pk)))
+
+
+class PlainTextTest(SimpleTestCase):
+    def test_removes_markdown_emphasis_and_heading_marks(self):
+        raw = "  ## Summary\n**This case is Dangerous** with __score__ 9.\n# Next\n  ### Check the link.  "
+        self.assertEqual(_plain(raw), "Summary\nThis case is Dangerous with score 9.\nNext\nCheck the link.")
+
+    def test_leaves_plain_text_alone(self):
+        text = "Score 9 of 10, confidence 88. Issue #4 and a*b stay."
+        self.assertEqual(_plain(text), text)
+
+    def test_markup_only_output_is_empty(self):
+        self.assertEqual(_plain(" **\n# __ \n"), "")
 
 
 class AiNarrationProviderDispatchTest(TestCase):

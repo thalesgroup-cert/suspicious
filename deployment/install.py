@@ -232,7 +232,7 @@ def section_versions(env: dict) -> None:
 
     for svc, default in [
         ("DB_SUSPICIOUS_VERSION",  "11.4"),
-        ("ELASTICSEARCH_VERSION",  "8.19.23"),
+        ("ELASTICSEARCH_VERSION",  "8.19.27"),
         ("CORTEX_VERSION",         "4.0.0-1"),
         ("CHROMADB_VERSION",       "0.6.3"),
         ("TRAEFIK_VERSION",        "v3.3.4"),
@@ -280,6 +280,7 @@ def main() -> None:
     # would silently keep the committed sample key.
     secret_key = gen_secret(50)
     env["SECRET_KEY"] = secret_key
+    env["DJANGO_SECRET_KEY"] = secret_key
 
     settings: dict[str, object] = {"app.secret_key": secret_key}
 
@@ -318,9 +319,12 @@ def main() -> None:
     # ── Start stack ───────────────────────────────────────────────────────
     header("Starting the stack")
     console.print("  This may take a few minutes on first run (image pull).\n")
-    subprocess.run(["docker", "compose", "--env-file", ".env", "up", "-d",
-                    "elasticsearch"], check=True)
-    run(["bash", "scripts/es-security-bootstrap.sh"])  # service accounts before the app starts
+    services = subprocess.run(["docker", "compose", "--env-file", ".env", "config", "--services"],
+                              check=True, capture_output=True, text=True).stdout.split()
+    if "elasticsearch" in services:  # off unless a profile in COMPOSE_PROFILES needs it
+        subprocess.run(["docker", "compose", "--env-file", ".env", "up", "-d",
+                        "elasticsearch"], check=True)
+        run(["bash", "scripts/es-security-bootstrap.sh"])  # service accounts before the app starts
     subprocess.run(["docker", "compose", "--env-file", ".env", "up", "-d",
                     "--remove-orphans"], check=True)
 

@@ -38,6 +38,7 @@ const CONNECTOR: Connector = {
   description: "Push to MISP",
   author: "Thales CERT",
   docs_url: "https://docs.example.test/misp",
+  setup_guide: "",
   category: "Threat Intelligence",
   events: ["case_finalised", "campaign_detected"],
   schedules: [{ name: "sync", interval_seconds: 900 }],
@@ -102,6 +103,21 @@ describe("header edge cases", () => {
     renderDetail("overview", { ...CONNECTOR, last_health_at: "garbage" });
     expect(screen.queryByText(/Last checked/)).not.toBeInTheDocument();
     expect(screen.getAllByText("Not checked yet").length).toBeGreaterThan(0);
+  });
+});
+
+describe("setup guide", () => {
+  const guided = { ...CONNECTOR, setup_guide: "## What it needs\n\nA server." };
+  const expanded = () => screen.getByRole("button", { name: "Setup guide" }).getAttribute("aria-expanded");
+
+  it.each([
+    ["disabled", { enabled: false }, "true"],
+    ["failing its test", { last_health_ok: false }, "true"],
+    ["enabled and healthy", {}, "false"],
+    ["enabled and never tested", { last_health_ok: null }, "false"],
+  ])("on a connector %s has aria-expanded %s", (_, over, want) => {
+    renderDetail("overview", { ...guided, ...over });
+    expect(expanded()).toBe(want);
   });
 });
 
@@ -290,6 +306,28 @@ describe("configuration", () => {
     await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
     await userEvent.click(screen.getByRole("tab", { name: "Configuration" }));
     expect(screen.getByLabelText("Timeout")).toBeInTheDocument();
+  });
+
+  it("keeps the optional settings open when the tab is left and come back to", async () => {
+    renderDetail("configuration", MIXED);
+    await userEvent.click(await screen.findByRole("button", { name: "Show optional settings (2)" }));
+    expect(screen.getByLabelText("Timeout")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Configuration" }));
+    expect(await screen.findByLabelText("Timeout")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Hide optional settings (2)" })).toBeInTheDocument();
+  });
+
+  it("says when the circuit breaker has paused calls to the connector", async () => {
+    renderDetail("overview", { ...CONNECTOR, breaker: "open", breaker_since: minutesAgo(5) });
+    expect(await screen.findByText("Circuit open: calls are paused")).toBeInTheDocument();
+    expect(screen.getByText("Last reported 5 min ago")).toBeInTheDocument();
+  });
+
+  it("shows no circuit line while the breaker is closed or unknown", async () => {
+    renderDetail("overview", { ...CONNECTOR, breaker: "closed" });
+    await screen.findByText("Health");
+    expect(screen.queryByText(/Circuit/)).not.toBeInTheDocument();
   });
 
   it("keeps a required-field error visible while optional fields are collapsed", async () => {

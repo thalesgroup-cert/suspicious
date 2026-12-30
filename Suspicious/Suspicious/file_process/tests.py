@@ -100,6 +100,15 @@ class FileHandlerProcessingTests(TestCase):
             file_instance.refresh_from_db()
             self.assertEqual(file_instance.times_sent, 1)
 
+    def test_handle_file_keeps_a_tmp_that_is_not_the_prefix(self):
+        """Only the leading /tmp/ is dropped from the stored path: one in the middle belongs to the name."""
+        file_mock = MagicMock()
+        file_mock.name = "files/testfile.txt"
+        file_mock.temporary_file_path.return_value = "/tmp/uploads/tmp/x/testfile.txt"
+        with patch.object(FileHandler, 'hash_file', return_value="hash-mid"):
+            file_instance, _ = FileHandler.handle_file(file=file_mock)
+        self.assertEqual(file_instance.tmp_path, "uploads/tmp/x/testfile.txt")
+
     def test_hash_from_file_relation_created(self):
         file_mock = MagicMock()
         file_mock.name = "files/testfile.txt"

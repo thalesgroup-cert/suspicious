@@ -64,8 +64,8 @@ class MinioMediaStorageTest(TestCase):
         with mock.patch("suspicious.storage_backends.get_store", return_value=fake):
             storage = MinioMediaStorage(bucket="fresh")
             storage.save("a.txt", ContentFile(b"x"))
+            self.assertTrue(storage.exists("a.txt"))
         self.assertTrue(fake.bucket_exists("fresh"))
-        self.assertTrue(storage.exists("a.txt"))
 
     def test_url_is_media_url_joined(self):
         storage = _minio_storage()

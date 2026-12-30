@@ -13,6 +13,7 @@ import classes.models.configs.main_config
 import classes.models.mail
 import classes.models.mail_tags
 import classes.services.config_service
+import classes.services.backend_storage
 import classes.services.minio_service
 import classes.services.submission_sink
 import classes.services.caps
@@ -57,8 +58,12 @@ _stats: dict = {
     "minio_last_ok": 0.0,
     # How many connectors are configured at boot (target).
     "mailboxes_configured": 0,
+    # name -> error class of the last login or fetch that failed
+    "mailbox_errors": {},
 }
 _stats_lock = threading.Lock()
+
+CONFIG_REFRESH_S = 60
 
 # Set by the SIGHUP handler; the poll loop reloads config on the next cycle.
 _reload_requested = threading.Event()
@@ -148,6 +153,7 @@ def _build_health_payload() -> dict:
                 "last_ok": {
                     name: int(ts) for name, ts in mailbox_last_ok.items()
                 },
+                "errors": dict(snap["mailbox_errors"]),
             },
             "minio": {
                 "ok": minio_overall,
@@ -265,7 +271,94 @@ def choose_sink(config, minio_service):
     return None
 
 
-def _wait_for_next_cycle(config, mailboxes, sleep_interval, logger):
+def _box_name(cfg) -> str:
+    return cfg.name or cfg.login or cfg.host
+
+
+def _mailbox_failed(name: str, error: str | None) -> None:
+    with _stats_lock:
+        if error:
+            _stats["mailbox_errors"][name] = error
+        else:
+            _stats["mailbox_errors"].pop(name, None)
+
+
+class Runtime:
+    """What the loop works with, rebuilt where a new configuration differs."""
+
+    def __init__(self, config):
+        self.config = None
+        self.mailboxes: list = []
+        self.errors: dict = {}
+        self.apply(config)
+
+    def _services(self, config) -> None:
+        if config.minio.via_backend:
+            self.minio_service = classes.services.backend_storage.BackendStorage(
+                os.environ["BACKEND_URL"], os.environ["FEEDER_API_TOKEN"])
+        else:
+            self.minio_service = classes.services.minio_service.MinioService(config.minio)
+        self.ack = classes.services.acknowledge_bad_mail_service.AcknowledgeBadMailService(
+            config=config.mail,
+            # Acknowledgement-mail send activity -> smtp.log + json stdout.
+            logger=logging.getLogger("email-feeder.smtp"),
+            image_loader=classes.services.acknowledge_bad_mail_service.image_loader(
+                self.minio_service, config.minio.media_bucket),
+        )
+        self.minio_service.connect()
+        _mark_minio_ok()
+        self.sink = self.minio_service if config.minio.via_backend else choose_sink(config, self.minio_service)
+        if config.minio.via_backend:
+            logger.info("Uploading through the backend's links.")
+        elif self.sink is not None:
+            logger.info("Using portable prefix contract (feeder bucket '%s').", config.minio.feeder_bucket)
+        else:
+            logger.info("Using legacy bucket-per-submission mode (no feeder_bucket set).")
+
+    def apply(self, config) -> None:
+        setup = classes.services.mailbox_setup_service
+        old = self.config
+        if old is None or (old.minio, old.mail) != (config.minio, config.mail):
+            self._services(config)
+        to_stop = setup.diff_mailbox_configs(old, config)[1] if old is not None else []
+        before = list(self.mailboxes)
+        # A mailbox whose last read failed may have lost its connection for good: log it in again.
+        with _stats_lock:
+            broken = set(_stats["mailbox_errors"])
+        if old is not None:
+            to_stop += [(name, c) for name, c in setup.connector_items(old).items() if name in broken and c.enable]
+        self.mailboxes = setup.apply_mailbox_diff(self.mailboxes, [], to_stop, config.working_path, logger)
+        wanted = [(name, c) for name, c in setup.connector_items(config).items() if c.enable]
+        live = {setup._mailbox_identity(m.config) for m in self.mailboxes}
+        missing = [(name, c) for name, c in wanted if setup._mailbox_identity(c) not in live]
+        names = {name for name, _ in wanted}
+        self.errors = {name: e for name, e in self.errors.items() if name in names}
+        self.mailboxes = setup.apply_mailbox_diff(
+            self.mailboxes, missing, [], config.working_path, logger, self.errors)
+        self.config = config
+        with _stats_lock:
+            _stats["mailboxes_configured"] = len(wanted)
+            _stats["mailbox_errors"] = dict(self.errors)
+            _stats["mailbox_last_ok"] = {n: t for n, t in _stats["mailbox_last_ok"].items() if n in names}
+        for mailbox in self.mailboxes:
+            if _box_name(mailbox.config) in {name for name, _ in missing}:
+                _mark_mailbox_ok(_box_name(mailbox.config))
+        return any(m not in before for m in self.mailboxes)
+
+    def refresh(self, load) -> bool:
+        """Read the configuration again and apply it; a failure keeps what is running.
+        True when it changed, or a mailbox was (re)started."""
+        try:
+            config = load()
+            changed = config != self.config
+            started = self.apply(config)
+            return changed or started
+        except Exception as e:  # noqa: BLE001
+            logger.error("Config reload failed; keeping current config: %s", e)
+            return False
+
+
+def _wait_for_next_cycle(config, mailboxes, sleep_interval, logger, refresh=None):
     """Block until the next poll cycle is due.
 
     With ``imap_idle`` and exactly one IDLE-capable mailbox, block in IMAP IDLE
@@ -274,17 +367,25 @@ def _wait_for_next_cycle(config, mailboxes, sleep_interval, logger):
     to SIGHUP. Anything else (idle disabled, multiple mailboxes, or no IDLE
     capability) degrades to a plain interval sleep.
     """
-    if (
+    idle = (
         getattr(config, "imap_idle", False)
         and len(mailboxes) == 1
         and mailboxes[0].has_idle_capability()
-    ):
-        logger.info(f"Waiting for new mail (IMAP IDLE, max {sleep_interval}s)...")
-        if mailboxes[0].idle_wait(sleep_interval):
-            logger.info("IDLE: mailbox change signalled — polling now.")
-        return
-    logger.info(f"Sleeping for {sleep_interval}s.")
-    time.sleep(sleep_interval)
+    )
+    logger.info(f"Waiting up to {sleep_interval}s{' (IMAP IDLE)' if idle else ''}.")
+    remaining = sleep_interval
+    while True:
+        # A long interval is cut up, so that a change made on the Settings page is seen within a minute.
+        step = min(remaining, CONFIG_REFRESH_S) if refresh else remaining
+        if idle:
+            if mailboxes[0].idle_wait(step):
+                logger.info("IDLE: mailbox change signalled — polling now.")
+                return
+        else:
+            time.sleep(step)
+        remaining -= step
+        if remaining <= 0 or refresh():
+            return
 
 
 def upload_valid_submission(sink, minio_service, submission_dir, submission_id,
@@ -322,7 +423,8 @@ def process_emails_from_mailboxes(
             email_list = mailbox.fetch_unseen_emails_and_process()
 
             # IMAP responded — record liveness even when no new mail.
-            _mark_mailbox_ok(mailbox_identifier)
+            _mark_mailbox_ok(_box_name(mailbox.config))
+            _mailbox_failed(_box_name(mailbox.config), None)
 
             if not email_list:
                 logger.info(
@@ -399,6 +501,14 @@ def process_emails_from_mailboxes(
                     cleanup_directory(sd, remove_parent_if_empty=False)
                     handled_ids.extend(_ids_for(d))
                     logger.info("Uploaded and cleaned valid submission: %s", sd)
+                except classes.services.backend_storage.Refused as ref:
+                    logger.warning("Submission %s refused by the backend (%s); acking as bad.", d, ref)
+                    try:
+                        acknowledge_bad_mail_service.send_bad_mail_ack(rep_by_dir[d])
+                        cleanup_directory(sd, remove_parent_if_empty=False)
+                        handled_ids.extend(_ids_for(d))
+                    except Exception as e:
+                        logger.error("Failed handling refused submission %s: %s", d, e, exc_info=True)
                 except Exception as e:
                     logger.error("Failed uploading submission %s: %s", d, e, exc_info=True)
 
@@ -412,6 +522,7 @@ def process_emails_from_mailboxes(
                 exc_info=True,
             )
             _inc("errors_total")
+            _mailbox_failed(_box_name(mailbox.config), type(e).__name__)
         logger.info(f"Finished processing cycle for mailbox: {mailbox_identifier}.")
 
 
@@ -424,153 +535,89 @@ def main() -> int:
     """
     logger.info("Application starting...")
 
-    try:
-        _backend_url = os.environ.get("BACKEND_URL")
-        _api_token = os.environ.get("FEEDER_API_TOKEN")
-        _config_path = pathlib.Path(os.environ.get("FEEDER_CONFIG_PATH", "config.json"))
-        _cache_path = _config_path.parent / ".config-cache.json"
+    _backend_url = os.environ.get("BACKEND_URL")
+    _api_token = os.environ.get("FEEDER_API_TOKEN")
+    _config_path = pathlib.Path(os.environ.get("FEEDER_CONFIG_PATH", "config.json"))
+    _cache_path = _config_path.parent / ".config-cache.json"
+    from_backend = bool(_backend_url and _api_token)
 
-        if _backend_url and _api_token:
-            config = classes.services.config_service.load_config_from_api(
-                _backend_url, _api_token, _config_path, _cache_path
-            )
-        else:
-            config = classes.services.config_service.load_config(_config_path, logger)
-        if not config:
-            logger.critical("Configuration could not be loaded. Exiting.")
-            return 1
-    except FileNotFoundError:
-        logger.critical("Configuration file (e.g., config.json) not found. Exiting.")
-        return 1
-    except Exception as e:
-        logger.critical(f"Failed to load configuration: {e}", exc_info=True)
-        return 1
-
-    acknowledge_bad_mail_service = (
-        classes.services.acknowledge_bad_mail_service.AcknowledgeBadMailService(
-            config=config.mail,
-            # Acknowledgement-mail send activity -> smtp.log + json stdout.
-            logger=logging.getLogger("email-feeder.smtp"),
-        )
-    )
-
-    minio_service = classes.services.minio_service.MinioService(config.minio)
-    try:
-        minio_service.connect()
-        logger.info("MinIO client initialized from config.")
-        # Initial MinIO connect counts as a fresh liveness signal — the
-        # /health endpoint will surface this until the next upload.
-        _mark_minio_ok()
-    except Exception as e:
-        logger.critical(f"Failed to initialize MinIO client from config: {e}")
-        return 1
-
-    sink = choose_sink(config, minio_service)
-    if sink is not None:
-        logger.info("Using portable prefix contract (feeder bucket '%s').",
-                    config.minio.feeder_bucket)
-    else:
-        logger.info("Using legacy bucket-per-submission mode (no feeder_bucket set).")
-
-    try:
-        logger.info("Setting up mailboxes...")
-        mailboxes = classes.services.mailbox_setup_service.setup_mailboxes(
-            config=config,
-            logger=logger,
-        )
-        if not mailboxes:
-            logger.warning(
-                "No mailboxes configured or failed to connect. Check logs from setup_mailboxes. Exiting."
-            )
-            return 1
-        logger.info(f"Successfully connected to {len(mailboxes)} mailboxes.")
-        _set("mailboxes_configured", len(mailboxes))
-        # Mailboxes successfully connected at setup time — seed the
-        # per-mailbox liveness map so /health does not report stale
-        # before the first poll cycle completes.
-        for mailbox in mailboxes:
-            _mark_mailbox_ok(mailbox.config.login or mailbox.config.host)
-    except Exception as e:
-        logger.critical(f"Failed to setup mailboxes: {e}", exc_info=True)
-        return 1
-
-    try:
-        config.working_path.mkdir(parents=True, exist_ok=True)
-        logger.info(f"Using case processing path: {config.working_path}")
-    except OSError as e:
-        logger.error(
-            f"Could not create or access case processing path '{config.working_path}': {e}. Check permissions."
-        )
-        return 1
-
-    sleep_interval = config.timer_inbox_emails
-    if sleep_interval <= 0:
-        default_interval = classes.models.configs.main_config.DEFAULT_SLEEP_INTERVAL
-        logger.warning(
-            "Invalid 'timer-inbox-emails' value (%s). Using default: %ss.",
-            sleep_interval, default_interval,
-        )
-        sleep_interval = default_interval
+    def load(**retry):
+        if from_backend:
+            return classes.services.config_service.load_config_from_api(
+                _backend_url, _api_token, _cache_path, local_path=_config_path, **retry)
+        return classes.services.config_service.load_config(_config_path, logger)
 
     _start_health_server()
 
-    # Hot config reload: SIGHUP -> reload connectors + caps + sink on the next
-    # cycle, adding/disabling a mailbox without a restart.
     try:
-        signal.signal(signal.SIGHUP, _sighup_handler)
-        logger.info("SIGHUP hot-reload enabled.")
-    except (ValueError, OSError) as e:
-        logger.warning("Could not install SIGHUP handler: %s", e)
+        config = None
+        while config is None:
+            try:
+                config = load()
+            except Exception as e:  # noqa: BLE001
+                if from_backend:
+                    # A new install starts the feeder before the backend has registered its token.
+                    logger.warning("Waiting for the backend's configuration: %s", e)
+                elif isinstance(e, FileNotFoundError):
+                    logger.warning("No FEEDER_API_TOKEN and no config.json: run `make up`, which creates the token.")
+                else:
+                    logger.critical(f"Failed to load configuration: {e}")
+                    return 1
+                time.sleep(10)
+        try:
+            config.working_path.mkdir(parents=True, exist_ok=True)
+            logger.info(f"Using case processing path: {config.working_path}")
+        except OSError as e:
+            logger.error(
+                f"Could not create or access case processing path '{config.working_path}': {e}. Check permissions."
+            )
+            return 1
+        try:
+            runtime = Runtime(config)
+        except Exception as e:  # noqa: BLE001
+            logger.critical(f"Failed to initialize from the configuration: {e}", exc_info=True)
+            return 1
+        if not runtime.mailboxes:
+            logger.warning("No mailbox is being read: add one under Settings > Email feeder.")
 
-    logger.info(f"Starting email processing loop. Interval: {sleep_interval}s")
-    try:
+        # Hot config reload: SIGHUP -> reload now; from the backend it is also read every minute.
+        try:
+            signal.signal(signal.SIGHUP, _sighup_handler)
+        except (ValueError, OSError) as e:
+            logger.warning("Could not install SIGHUP handler: %s", e)
+
+        fetched = time.monotonic()
+
+        def refresh(reread: bool = from_backend) -> bool:
+            # Without a backend the file is read on SIGHUP only; failed mailboxes are still retried.
+            nonlocal fetched
+            fetched = time.monotonic()
+            if not reread:
+                return runtime.refresh(lambda: runtime.config)
+            return runtime.refresh(lambda: load(retries=1) if from_backend else load())
+
         while True:
             if _reload_requested.is_set():
                 _reload_requested.clear()
                 logger.info("SIGHUP received — reloading configuration...")
-                try:
-                    if _backend_url and _api_token:
-                        new_config = classes.services.config_service.load_config_from_api(
-                            _backend_url, _api_token, _config_path, _cache_path
-                        )
-                    else:
-                        new_config = classes.services.config_service.load_config(
-                            _config_path, logger
-                        )
-                    if new_config:
-                        to_start, to_stop = (
-                            classes.services.mailbox_setup_service.diff_mailbox_configs(
-                                config, new_config
-                            )
-                        )
-                        mailboxes = classes.services.mailbox_setup_service.apply_mailbox_diff(
-                            mailboxes, to_start, to_stop, new_config.working_path, logger
-                        )
-                        config = new_config
-                        sink = choose_sink(config, minio_service)
-                        _set("mailboxes_configured", len(mailboxes))
-                        logger.info(
-                            "Config reloaded: +%d -%d mailbox(es); %d active.",
-                            len(to_start), len(to_stop), len(mailboxes),
-                        )
-                except Exception as e:
-                    logger.error(
-                        "Config reload failed; keeping current config: %s",
-                        e, exc_info=True,
-                    )
+                refresh(reread=True)
+            elif time.monotonic() - fetched >= CONFIG_REFRESH_S:
+                refresh()
 
-            _probe_minio_if_due(minio_service)
-            logger.info("Starting new email processing cycle...")
+            _probe_minio_if_due(runtime.minio_service)
             process_emails_from_mailboxes(
-                config=config,
-                acknowledge_bad_mail_service=acknowledge_bad_mail_service,
-                mailboxes=mailboxes,
-                minio_service=minio_service,
-                sink=sink,
+                config=runtime.config,
+                acknowledge_bad_mail_service=runtime.ack,
+                mailboxes=runtime.mailboxes,
+                minio_service=runtime.minio_service,
+                sink=runtime.sink,
             )
             _set("last_successful_poll", time.time())
-            logger.info("Email processing cycle complete.")
-            _wait_for_next_cycle(config, mailboxes, sleep_interval, logger)
+            interval = runtime.config.timer_inbox_emails
+            if interval <= 0:
+                interval = classes.models.configs.main_config.DEFAULT_SLEEP_INTERVAL
+            _wait_for_next_cycle(runtime.config, runtime.mailboxes, interval, logger,
+                                 refresh=refresh)
     except KeyboardInterrupt:
         logger.info("Keyboard interrupt received. Shutting down application...")
     except Exception as e:

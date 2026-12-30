@@ -2,7 +2,9 @@ from django.urls import path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from api.views import ai_model as ai
+from api.views.storage_status import StorageTestView, StorageView
 from api.views.auth import LoginView, LogoutView, MeView
+from api.views.campaign_detail import CampaignDetailView
 from api.views.campaigns import (
     CampaignClassificationCountsView,
     CampaignMailVolumeView,
@@ -10,7 +12,8 @@ from api.views.campaigns import (
     CampaignPcaView,
     CampaignSummaryView,
 )
-from api.views.case_report import CaseReportMarkdownView, CaseReportView
+from api.views.case_assistant import CaseQuestionView
+from api.views.case_report import CaseReportMarkdownView, CaseReportOcsfView, CaseReportView
 from api.views.case_screenshot import CaseScreenshotView
 from api.views.challenge import CaseChallengeTokenView
 from api.views.comments import CaseCommentListCreateView
@@ -29,6 +32,7 @@ from api.views.dashboard import (
 from api.views.downloads import DownloadCaseArchiveView
 from api.views.home import HomeSummaryView
 from api.views.feeder_health import FeederHealthView
+from api.views.feeder_upload import CommitView, FeederStorageView, UploadLinksView
 from api.views.health import HealthView
 from api.views.mail_preview import MailPreviewView
 from api.views.investigations import (
@@ -43,7 +47,7 @@ from api.views.investigations import (
 from api.views.profile import (
     ProfileView,
     AppearanceView,
-    AvatarUploadView,
+    AvatarUploadView, AvatarFileView,
     PreferencesView,
     SemanticColorsView,
     ResetSemanticColorsView,
@@ -51,6 +55,10 @@ from api.views.profile import (
     UserReportTemplatePreviewView,
 )
 from api.views.settings import (
+    AnalysisOptionListView,
+    AnalysisOptionView,
+    BrandingImageView,
+    BrandingListView,
     AnalyzerSettingsDetailView,
     AnalyzerSettingsListView,
     EmailFeederSettingsView,
@@ -59,8 +67,10 @@ from api.views.settings import (
     SettingsListView,
     WatchRuleDetailView,
     WatchRuleListView,
+    WatchRuleTryView,
 )
 from api.views.blocklist import BlocklistView
+from api.views.operations import OperationsAnalyzersView
 from api.views.submit import (
     SubmitConfigView,
     SubmitFileView,
@@ -77,7 +87,8 @@ from api.views.submissions import (
     SubmissionVerdictView,
     SubmissionDomainContextView,
 )
-from api.views.oidc import OIDCCallbackView, OIDCLoginView
+from api.views.sign_in import SignInTestView, SignInView
+from api.views.oidc import OIDCCallbackView, OIDCLoginView, OIDCStatusView
 from api.views.cortex_webhook import ConnectorWebhookView, CortexWebhookView
 from api.views.config import ServiceConfigView
 from api.views.connectors import (
@@ -89,7 +100,25 @@ from api.views.connectors import (
     EnabledConnectorsView,
 )
 from api.views.lookup import ObservableLookupView
+from api.views.mailboxes import FeederOptionsView, MailboxListView, MailboxTestView, MailboxView
+from api.views.outgoing_mail import OutgoingMailTestView, OutgoingMailView
 from api.views.url_analysis import SubmissionUrlAnalyzeView
+from api.views.ioc_findings import FindingReviewView, FindingsView
+from api.views.workflow_run import WorkflowRunView
+from api.views.yara_rules import YaraRuleDetailView, YaraRuleListView, YaraRuleTryView
+from api.views.workflows import (
+    WorkflowBlocksView,
+    WorkflowDetailView,
+    WorkflowDraftView,
+    WorkflowListView,
+    WorkflowPublishView,
+    WorkflowReplayStatusView,
+    WorkflowReplayView,
+    WorkflowTryPastedView,
+    WorkflowTryView,
+    WorkflowUseView,
+    WorkflowVersionView,
+)
 
 urlpatterns = [
     path("schema/", SpectacularAPIView.as_view(), name="schema"),
@@ -99,6 +128,7 @@ urlpatterns = [
     path("auth/logout/", LogoutView.as_view(), name="logout"),
     path("auth/me/", MeView.as_view(), name="me"),
 
+    path("oidc/status/",   OIDCStatusView.as_view(),   name="oidc-status"),
     path("oidc/login/",    OIDCLoginView.as_view(),    name="oidc-login"),
     path("oidc/callback/", OIDCCallbackView.as_view(), name="oidc-callback"),
 
@@ -119,6 +149,7 @@ urlpatterns = [
     path("cases/<int:case_id>/comments/", CaseCommentListCreateView.as_view(), name="case-comments"),
     path("cases/<int:case_id>/report/", CaseReportView.as_view(), name="case-report"),
     path("cases/<int:case_id>/report.md", CaseReportMarkdownView.as_view(), name="case-report-markdown"),
+    path("cases/<int:case_id>/report.ocsf.json", CaseReportOcsfView.as_view(), name="case-report-ocsf"),
 
     path("dashboard/summary/", DashboardSummaryView.as_view(), name="dashboard-summary"),
     path("dashboard/scopes/", DashboardScopesView.as_view(), name="dashboard-scopes"),
@@ -128,9 +159,11 @@ urlpatterns = [
     path("campaigns/mail-volume/", CampaignMailVolumeView.as_view(), name="campaign-mail-volume"),
     path("campaigns/summary/", CampaignSummaryView.as_view(), name="campaign-summary"),
     path("campaigns/neighbours/", CampaignNeighboursView.as_view(), name="campaign-neighbours"),
+    path("campaigns/<str:ref>/", CampaignDetailView.as_view(), name="campaign-detail"),
 
     path("profile/",                         ProfileView.as_view(),                     name="profile"),
     path("profile/appearance/",              AppearanceView.as_view(),                  name="profile-appearance"),
+    path("profile/avatar/file/", AvatarFileView.as_view(), name="profile-avatar-file"),
     path("profile/avatar/upload/",           AvatarUploadView.as_view(),                name="profile-avatar-upload"),
     path("profile/preferences/",             PreferencesView.as_view(),                 name="profile-preferences"),
     path("profile/colors/",                  SemanticColorsView.as_view(),              name="profile-colors"),
@@ -151,13 +184,32 @@ urlpatterns = [
     path("settings/consistency-review/", ConsistencyReviewListView.as_view(), name="settings-consistency-review"),
     path("settings/consistency-review/<int:case_id>/", ConsistencyReviewMarkView.as_view(), name="settings-consistency-review-mark"),
     path("settings/watch-rules/", WatchRuleListView.as_view(), name="settings-watch-rules"),
+    path("settings/watch-rules/test/", WatchRuleTryView.as_view(), name="settings-watch-rule-test"),
     path("settings/watch-rules/<int:pk>/", WatchRuleDetailView.as_view(), name="settings-watch-rule"),
     path("blocklist/<str:kind>/", BlocklistView.as_view(), name="blocklist"),
     path("settings/list/<str:section>/", SettingsListView.as_view(), name="settings-list"),
     path("settings/list/<str:section>/history/", SettingsListHistoryView.as_view(), name="settings-list-history"),
     path("settings/list/<str:section>/<int:item_id>/", SettingsListItemDeleteView.as_view(), name="settings-list-delete"),
+    path("settings/mailboxes/", MailboxListView.as_view(), name="settings-mailboxes"),
+    path("settings/mailboxes/test/", MailboxTestView.as_view(), name="settings-mailbox-test"),
+    path("settings/mailboxes/<int:pk>/", MailboxView.as_view(), name="settings-mailbox"),
+    path("settings/feeder-options/", FeederOptionsView.as_view(), name="settings-feeder-options"),
+    path("settings/sign-in/", SignInView.as_view(), name="sign-in"),
+    path("settings/sign-in/test/<str:kind>/", SignInTestView.as_view(), name="sign-in-test"),
+    path("settings/storage/", StorageView.as_view(), name="settings-storage"),
+    path("settings/storage/test/", StorageTestView.as_view(), name="settings-storage-test"),
+    path("settings/outgoing-mail/", OutgoingMailView.as_view(), name="settings-outgoing-mail"),
+    path("settings/outgoing-mail/test/", OutgoingMailTestView.as_view(), name="settings-outgoing-mail-test"),
+    path("settings/analysis/", AnalysisOptionListView.as_view(), name="settings-analysis"),
+    path("settings/analysis/<str:key>/", AnalysisOptionView.as_view(), name="settings-analysis-option"),
+    path("settings/branding/", BrandingListView.as_view(), name="settings-branding"),
+    path("settings/branding/<str:slot>/", BrandingImageView.as_view(), name="settings-branding-image"),
     path("settings/email-feeder/", EmailFeederSettingsView.as_view(), name="settings-email-feeder"),
     path("feeder/health/", FeederHealthView.as_view(), name="feeder-health"),
+    path("feeder/storage/", FeederStorageView.as_view(), name="feeder-storage"),
+    path("feeder/submissions/<str:submission_id>/upload-links/", UploadLinksView.as_view(), name="feeder-upload-links"),
+    path("feeder/submissions/<str:submission_id>/commit/", CommitView.as_view(), name="feeder-commit"),
+    path("operations/analyzers/", OperationsAnalyzersView.as_view(), name="operations-analyzers"),
     path("health/", HealthView.as_view(), name="suspicious-health"),
     path("settings/analyzers/", AnalyzerSettingsListView.as_view(), name="settings-analyzers"),
     path("settings/analyzers/<int:analyzer_id>/", AnalyzerSettingsDetailView.as_view(), name="settings-analyzer-detail"),
@@ -170,6 +222,28 @@ urlpatterns = [
     path("investigations/<int:case_id>/edit-global/", InvestigationGlobalEditView.as_view(), name="investigation-edit-global"),
     path("investigations/<int:case_id>/redo-analysis/",
          InvestigationRedoAnalysisView.as_view(), name="investigation-redo-analysis"),
+
+    path("investigations/<int:case_id>/findings/", FindingsView.as_view(), name="investigation-findings"),
+    path("investigations/<int:case_id>/findings/<int:finding_id>/", FindingReviewView.as_view(),
+         name="investigation-finding"),
+    path("investigations/<int:case_id>/ask/", CaseQuestionView.as_view(), name="investigation-ask"),
+    path("investigations/<int:case_id>/workflow-run/", WorkflowRunView.as_view(), name="investigation-workflow-run"),
+
+    path("yara-rules/", YaraRuleListView.as_view(), name="yara-rules"),
+    path("yara-rules/try/", YaraRuleTryView.as_view(), name="yara-rule-try"),
+    path("yara-rules/<int:pk>/", YaraRuleDetailView.as_view(), name="yara-rule"),
+
+    path("workflows/", WorkflowListView.as_view(), name="workflows"),
+    path("workflows/blocks/", WorkflowBlocksView.as_view(), name="workflow-blocks"),
+    path("workflows/<int:pk>/", WorkflowDetailView.as_view(), name="workflow-detail"),
+    path("workflows/<int:pk>/draft/", WorkflowDraftView.as_view(), name="workflow-draft"),
+    path("workflows/<int:pk>/publish/", WorkflowPublishView.as_view(), name="workflow-publish"),
+    path("workflows/<int:pk>/versions/<int:number>/", WorkflowVersionView.as_view(), name="workflow-version"),
+    path("workflows/<int:pk>/use/", WorkflowUseView.as_view(), name="workflow-use"),
+    path("workflows/<int:pk>/try/", WorkflowTryView.as_view(), name="workflow-try"),
+    path("workflows/<int:pk>/try-pasted/", WorkflowTryPastedView.as_view(), name="workflow-try-pasted"),
+    path("workflows/<int:pk>/replay/", WorkflowReplayView.as_view(), name="workflow-replay"),
+    path("workflows/<int:pk>/replay/<str:job>/", WorkflowReplayStatusView.as_view(), name="workflow-replay-status"),
 
     path("submit/config/", SubmitConfigView.as_view(), name="submit-config"),
     path("submit/url/", SubmitUrlView.as_view(), name="submit-url"),

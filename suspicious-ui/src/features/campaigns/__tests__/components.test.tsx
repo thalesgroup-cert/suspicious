@@ -231,6 +231,7 @@ describe("PointTable", () => {
     renderWithProviders(<PointTable points={pts} />);
     expect(screen.getByText("Showing 200 of 250")).toBeInTheDocument();
     expect(screen.getAllByRole("row")).toHaveLength(201);
+    expect(screen.getByRole("button", { name: "Show 50 more" })).toBeInTheDocument();
 
     const pc1 = screen.getByRole("columnheader", { name: /PC1/ });
     await user.click(within(pc1).getByRole("button"));
@@ -239,6 +240,15 @@ describe("PointTable", () => {
     expect(pc1).toHaveAttribute("aria-sort", "descending");
     const firstRow = screen.getAllByRole("row")[1];
     expect(within(firstRow).getByRole("link", { name: "249" })).toHaveAttribute("href", "/investigation?open=249");
+  });
+
+  it("shows 200 more at a time until every message is reachable", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<PointTable points={pts} />);
+    await user.click(screen.getByRole("button", { name: "Show 50 more" }));
+    expect(screen.getAllByRole("row")).toHaveLength(251);
+    expect(screen.queryByRole("button", { name: /more/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/^Showing/)).not.toBeInTheDocument();
   });
 });
 
@@ -378,5 +388,16 @@ describe("SelectedPanel", () => {
   it("says when the sample is too small for neighbours", () => {
     renderWithProviders(<SelectedPanel {...base} points={[sample[0]]} selectedCaseIds={["3"]} onSelectCases={() => {}} />);
     expect(screen.getByText("No other message in the sample.")).toBeInTheDocument();
+  });
+});
+
+describe("CampaignTable: campaigns with a page", () => {
+  const [first, second] = fixtureCampaignSummary.campaigns;
+
+  it.each([false, true])("links the name to the page only when a record exists (phone: %s)", (phone) => {
+    stub(phone);
+    renderWithProviders(<CampaignTable campaigns={[{ ...first, ref: "261224-abcde" }, second]} onSelectCases={() => {}} />);
+    expect(screen.getByRole("link", { name: first.name })).toHaveAttribute("href", "/campaigns/261224-abcde");
+    expect(screen.queryByRole("link", { name: second.name })).not.toBeInTheDocument();
   });
 });

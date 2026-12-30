@@ -20,6 +20,8 @@ import {
   MenuItem,
   Select,
   Stack,
+  Tab,
+  Tabs,
   Table,
   TableBody,
   TableCell,
@@ -60,11 +62,12 @@ import {
   type InvestigationStatus,
   type InvestigationType,
 } from "@/features/investigation/api";
+import { useReloadOnStatusChange } from "@/shared/hooks/useReloadOnStatusChange";
 import { useDebounced } from "@/shared/hooks/useDebounced";
 import { CalmStatusChip } from "@/features/submissions/components/CalmStatusChip";
 import { EmptyState } from "@/shared/components/EmptyState";
-import { RecentSubmissionsList } from "@/features/home/components/RecentSubmissionsList";
-import { ResultChip } from "@/shared/components/ResultChip";
+import { RecentSubmissionsList } from "@/shared/components/RecentSubmissionsList";
+import { ResultChip, BADGE_W } from "@/shared/components/ResultChip";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
 
 import { CisoScopeDialog } from "@/features/home/components/CisoScopeDialog";
@@ -219,6 +222,11 @@ export default function InvestigationPage() {
     typeof selectedId === "number" && Number.isFinite(selectedId) ? selectedId : NaN;
   const hasNumericSelectedId = Number.isFinite(selectedIdNum);
 
+  const rows = investigationsQuery.data?.results ?? [];
+  const selectedRow = selectedId != null
+    ? rows.find((r) => String(r.id) === String(selectedId))
+    : undefined;
+
   const detailsQuery = useQuery<InvestigationDetails>({
     queryKey: ["investigationDetails", selectedIdNum],
     queryFn: () => getInvestigationDetails(selectedIdNum),
@@ -228,6 +236,8 @@ export default function InvestigationPage() {
     gcTime: 10 * 60_000,
     placeholderData: (prev) => prev,
   });
+
+  useReloadOnStatusChange("investigationDetails", selectedIdNum, selectedRow?.status);
 
   const editMutation = useMutation({
     mutationFn: async (payload: {
@@ -289,13 +299,17 @@ export default function InvestigationPage() {
     },
   });
 
-  const urlSyncKey = `${searchParams.get("q") ?? ""}|${searchParams.get("open") ?? ""}`;
-  const [prevUrlSyncKey, setPrevUrlSyncKey] = React.useState<string | null>(null);
-  if (urlSyncKey !== prevUrlSyncKey) {
-    setPrevUrlSyncKey(urlSyncKey);
-    const urlQ = searchParams.get("q") ?? "";
+  const urlQ = searchParams.get("q") ?? "";
+  const [prevUrlQ, setPrevUrlQ] = React.useState("");
+  if (urlQ !== prevUrlQ) {
+    setPrevUrlQ(urlQ);
     if (urlQ) setQ(urlQ);
-    const open = searchParams.get("open");
+  }
+
+  const open = searchParams.get("open") ?? "";
+  const [prevOpen, setPrevOpen] = React.useState<string | null>(null);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     // Back removes ?open=; keep the drawer in step (row clicks leave the key unchanged).
     if (!open) setOpenDrawer(false);
     if (open) {
@@ -321,12 +335,11 @@ export default function InvestigationPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
 
-  const rows = investigationsQuery.data?.results ?? [];
   const total = investigationsQuery.data?.count ?? 0;
-
-  const selectedRow = selectedId != null
-    ? rows.find((r) => String(r.id) === String(selectedId))
-    : undefined;
+  // The filters behind the rows on screen: only a new filter, not a new page, makes the count stale.
+  const [shownFilterKey, setShownFilterKey] = React.useState(filterKey);
+  if (!investigationsQuery.isPlaceholderData && shownFilterKey !== filterKey) setShownFilterKey(filterKey);
+  const countPending = investigationsQuery.isPlaceholderData && shownFilterKey !== filterKey;
   // Placeholder details belong to the previous case: never let them stand in for a case missing from the page.
   const drawerRow = selectedRow || (detailsQuery.isPlaceholderData ? undefined : detailsQuery.data);
   // Drop ?open= on close so tapping the same phone ID link again re-triggers the URL sync.
@@ -365,19 +378,19 @@ export default function InvestigationPage() {
     return <Box sx={{ p: 3 }}><Alert severity="error">Failed to load investigations.</Alert></Box>;
   }
 
-  const BADGE_W = 132;
 
   const refreshBtnBorder = isDark
     ? "1px solid rgba(255,255,255,.10)"
     : `1px solid ${alpha(theme.palette.divider, 0.6)}`;
 
+  // pb: room under the last row for the fixed bulk bar once a row is picked
   return (
     <Skeleton
       name="investigation-page"
       loading={investigationsQuery.isPending || meQuery.isPending}
       animate="shimmer"
     >
-    <Box sx={{ p: { xs: 2, md: 3 } }}>
+    <Box data-testid="investigation-page" sx={{ p: { xs: 2, md: 3 }, pb: selected.size > 0 ? { xs: 14, md: 12 } : undefined }}>
       <Stack
         direction={{ xs: "column", md: "row" }}
         spacing={2}
@@ -395,7 +408,7 @@ export default function InvestigationPage() {
 
           <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: "wrap" }}>
             {/* While a new search loads, the count on screen belongs to the previous one: show no number rather than a wrong "match". */}
-            <Chip icon={<AssignmentTurnedInOutlined />} label={investigationsQuery.isPlaceholderData ? "…" : `${total} ${anyFilterActive ? "match" : "total"}`} variant="outlined" />
+            <Chip icon={<AssignmentTurnedInOutlined />} label={countPending ? "…" : `${total} ${anyFilterActive ? "match" : "total"}`} variant="outlined" />
           </Stack>
         </Stack>
 
@@ -588,6 +601,15 @@ export default function InvestigationPage() {
 
       <SoftCard>
         <CardContent sx={{ p: 0 }}>
+          <Tabs
+            aria-label="Case list"
+            value={reviewed === "ALL" || reviewed === "false" ? reviewed : false}
+            onChange={(_, v: "ALL" | "false") => setReviewed(v)}
+            sx={{ px: 1, borderBottom: 1, borderColor: "divider" }}
+          >
+            <Tab value="ALL" label="All cases" />
+            <Tab value="false" label="Needs review" />
+          </Tabs>
           {investigationsQuery.isFetching ? <LinearProgress /> : null}
 
           {total === 0 ? (
@@ -631,21 +653,21 @@ export default function InvestigationPage() {
                         />
                       </TableCell>
                     ) : null}
-                    <TableCell sx={{ fontWeight: 700, width: 140 }}>
+                    <TableCell sortDirection={sortField === "id" ? sortDir : false} sx={{ fontWeight: 700, width: 140 }}>
                       <TableSortLabel
                         active={sortField === "id"}
                         direction={sortField === "id" ? sortDir : "desc"}
                         onClick={() => handleColumnSort("id")}
                       >ID</TableSortLabel>
                     </TableCell>
-                    <TableCell sx={{ fontWeight: 700 }}>
+                    <TableCell sortDirection={sortField === "result" ? sortDir : false} sx={{ fontWeight: 700 }}>
                       <TableSortLabel
                         active={sortField === "result"}
                         direction={sortField === "result" ? sortDir : "desc"}
                         onClick={() => handleColumnSort("result")}
                       >Result</TableSortLabel>
                     </TableCell>
-                    <TableCell sx={{ fontWeight: 700, width: 130 }}>
+                    <TableCell sortDirection={sortField === "status" ? sortDir : false} sx={{ fontWeight: 700, width: 130 }}>
                       <TableSortLabel
                         active={sortField === "status"}
                         direction={sortField === "status" ? sortDir : "desc"}
@@ -653,7 +675,7 @@ export default function InvestigationPage() {
                       >Status</TableSortLabel>
                     </TableCell>
                     <TableCell sx={{ fontWeight: 700 }}>Artifact</TableCell>
-                    <TableCell sx={{ fontWeight: 700, width: 130 }}>
+                    <TableCell sortDirection={sortField === "creation_date" ? sortDir : false} sx={{ fontWeight: 700, width: 130 }}>
                       <TableSortLabel
                         active={sortField === "creation_date"}
                         direction={sortField === "creation_date" ? sortDir : "desc"}
@@ -719,7 +741,7 @@ export default function InvestigationPage() {
                       </TableCell>
 
                       <TableCell>
-                        <ResultChip result={r.result} minWidth={BADGE_W} />
+                        <ResultChip result={r.result} status={r.status} minWidth={BADGE_W} />
                       </TableCell>
 
                       <TableCell>
@@ -749,9 +771,9 @@ export default function InvestigationPage() {
                         <Chip label={r.type} size="small" variant="outlined" sx={{ fontSize: 11 }} />
                       </TableCell>
 
-                      <TableCell sx={{ maxWidth: 280 }}>
+                      <TableCell sx={{ minWidth: 200, maxWidth: 280 }}>
                         <Stack direction="row" spacing={0.5} sx={{ alignItems: "center", minWidth: 0 }} >
-                          <Typography variant="body2" noWrap title={r.reporter_email || undefined} sx={{ minWidth: 0 }}>
+                          <Typography variant="body2" title={r.reporter_email || undefined} sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
                             {r.reporter_email ?? "—"}
                           </Typography>
                           {r.reporter_email ? (
@@ -823,6 +845,7 @@ export default function InvestigationPage() {
 
       <ChallengeDialog
         caseId={challengeId}
+        current={rows.find((r) => Number(r.id) === challengeId)?.result}
         onClose={() => setChallengeId(null)}
         onSubmit={(request) => challengeMutation.mutate(request)}
         pending={challengeMutation.isPending}

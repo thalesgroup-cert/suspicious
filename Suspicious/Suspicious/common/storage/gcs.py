@@ -171,7 +171,8 @@ class GcsStore(ObjectStore):
         else:
             raise StorageConfigError(
                 f"storage.gcs.credentials must be adc, service_account or anonymous, got {mode!r}")
-        options = {"api_endpoint": cfg["api_endpoint"]} if cfg.get("api_endpoint") else None
+        # universe_domain: a sovereign cloud (S3NS); the library derives its API, link and signing hosts from it
+        options = {name: cfg[name] for name in ("api_endpoint", "universe_domain") if cfg.get(name)} or None
         client = storage.Client(project=project, credentials=creds, client_options=options)
         return cls(client=client, signing=signing, location=cfg.get("location") or None, project=project,
                    keyless=keyless)

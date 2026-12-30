@@ -3,6 +3,7 @@ from datetime import timedelta
 
 from django.utils import timezone
 
+from common.mail_limits import NOT_ANALYZED
 from connectors.dispatch import emit as emit_connector_event
 from cortex_job.cortex_utils.aggregate import CaseAggregate, aggregate_case
 from cortex_job.cortex_utils.cortex_and_job_management import CortexJobManager
@@ -36,16 +37,21 @@ def finalise(case) -> None:
     from score_process.scoring.collect import reapply_allow_list
     reapply_allow_list(reports_for_case(case, defer_full=True))
     agg = aggregate_case(case)
-    CortexAnalyzerReports.get_report(case)
-    case.description = _describe(agg, case.analysis_done)
+    if case.description == NOT_ANALYZED:
+        # nothing was analyzed: a report shared with another case must not give this one a verdict
+        case.results, case.final_score = Result.FAILURE, 0
+    else:
+        CortexAnalyzerReports.get_report(case)
+        case.description = _describe(agg, case.analysis_done)
     case.save()
 
 
 from case_handler.lifecycle import LifecycleState, transition
-from case_handler.models import record_verdict
+from case_handler.models import Result, record_verdict
 from case_handler.recheck import plan_safely as plan_rechecks
 from cortex_job.cortex_utils.derived_observables import ingest_derived_observables
 from cortex_job.models import CaseAnalyzerJob
+from workflows.compare import start_safely as compare_safely
 
 _TERMINAL = {LifecycleState.FINALIZED, LifecycleState.CONTESTED}
 
@@ -97,3 +103,4 @@ def reconcile_case_core(case) -> None:
     transition(case, LifecycleState.FINALIZED)
     plan_rechecks(case)
     emit_connector_event("case_finalised", case)
+    compare_safely(case)

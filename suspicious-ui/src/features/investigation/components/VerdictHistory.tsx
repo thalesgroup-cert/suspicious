@@ -2,10 +2,11 @@ import { Stack, Typography } from "@mui/material";
 
 import type { VerdictHistoryEntry } from "@/features/investigation/api";
 import { Section } from "@/shared/components/SheetSection";
+import { fmtDateTime } from "@/shared/lib/scoreUtils";
 
 const REASONS: Record<string, string> = {
   initial: "First analysis",
-  recheck: "Analysed again",
+  recheck: "Analyzed again",
   recovery: "AI analysis completed",
   analyst: "Analyst decision",
   challenge: "Challenge",
@@ -13,10 +14,7 @@ const REASONS: Record<string, string> = {
 
 const titled = (v: string) => (v ? v.charAt(0) + v.slice(1).toLowerCase() : "Unknown");
 
-function when(iso: string): string {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
-}
+const when = fmtDateTime;
 
 /** Every verdict the case has had, oldest first. Shown only once there is more than the first analysis. */
 export default function VerdictHistory({ entries }: { entries: VerdictHistoryEntry[] }) {

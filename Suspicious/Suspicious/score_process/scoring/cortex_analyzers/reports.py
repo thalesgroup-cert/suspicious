@@ -120,8 +120,7 @@ class CortexAnalyzerReports:
         is kept so the shadow's would-be verdict reuses it instead of re-reading.
 
         Flag `scoring.mail_embedded_categorical` default-ON — only an explicit
-        stored `False` routes back to the Phase B `_apply_derived_escalation`
-        (get_config returns None, not the default, for an unset warm-cache key);
+        stored `False` routes back to the Phase B `_apply_derived_escalation`;
         that path returns (verdict, None, False).
         """
         from settings.config import get_config

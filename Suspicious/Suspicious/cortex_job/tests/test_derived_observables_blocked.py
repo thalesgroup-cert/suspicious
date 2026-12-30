@@ -35,6 +35,17 @@ class BlockedTests(TestCase):
         self.assertTrue(reason)
         self.assertLess(elapsed, 4)  # ~1s cap, not the 10s sleep
 
+    @patch.object(derived_observables, "_SSRF_RESOLVE_TIMEOUT_S", 0.2)
+    def test_a_real_url_is_not_starved_by_hung_ones_before_it(self):
+        def resolve(value):
+            if "slow" in value:
+                time.sleep(1.5)
+        with patch("api.serializers.submit._check_no_ssrf_ip", side_effect=resolve):
+            slow = [_blocked(f"http://slow{i}.example/x", "url") for i in range(6)]
+            real = _blocked("http://real.example/login", "url")
+        self.assertTrue(all(slow))  # a hang fails closed
+        self.assertEqual(real, "")  # but the value after them still gets a thread
+
     def test_non_url_non_domain_types_are_allowed(self):
         self.assertEqual(_blocked("1.2.3.4", "ip"), "")
         self.assertEqual(_blocked("deadbeef" * 8, "hash"), "")

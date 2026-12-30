@@ -14,7 +14,7 @@ import { SourceTable } from "./SourceTable";
 import { monoStack } from "@/styles/themes";
 import { ScreenshotPanel } from "@/shared/components/ScreenshotPanel";
 import { RiskChip } from "@/features/submissions/components/AnalyzerReportCard";
-import { Heading } from "@/features/submissions/components/AnalyzerGroups";
+import { Heading } from "@/shared/components/SheetSection";
 import { ensureContrast } from "@/shared/lib/contrast";
 
 const BAND_TONE: Record<string, "error" | "warning" | "success"> = {
@@ -62,7 +62,7 @@ export function ObservableGroupPanel({ group }: { group: ObservableGroup }) {
 
   return (
     <Box component="section" sx={{ px: 2.25, pt: 2, pb: 1 }}>
-      {/* Same heading pattern as the Analysis section below, so the tab reads as two labelled sections. */}
+      {/* Same heading pattern as the Analysis section below, so the tab reads as two labeled sections. */}
       <Box sx={{ mb: 1 }}>
         <Heading title="Observables" count={`${group.observables.length} observable${group.observables.length === 1 ? "" : "s"}`} />
       </Box>

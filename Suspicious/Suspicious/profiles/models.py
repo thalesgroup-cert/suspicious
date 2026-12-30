@@ -48,6 +48,8 @@ class APIKey(models.Model):
     Manages creation, modification, and deletion of user API keys.
     """
     auth_token = models.OneToOneField(AuthToken, on_delete=models.CASCADE, null=True, blank=True)
+    read_only = models.BooleanField("Read only", default=False, db_default=False,
+                                    help_text="The key reads and changes nothing.")
 
     def __str__(self):
         return f"API Key for {self.auth_token.user.username}"

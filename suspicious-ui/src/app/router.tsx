@@ -12,10 +12,15 @@ const DashboardPage    = lazy(() => import("@/pages/DashboardPage"));
 const SubmitPage       = lazy(() => import("@/pages/SubmitPage"));
 const ProfilePage      = lazy(() => import("@/pages/ProfilePage"));
 const CampaignsPage    = lazy(() => import("@/pages/CampaignsPage"));
+const CampaignDetailPage = lazy(() => import("@/pages/CampaignDetailPage"));
 const SettingsPage     = lazy(() => import("@/pages/SettingsPage"));
 const SubmissionsPage  = lazy(() => import("@/pages/SubmissionsPage"));
 const InvestigationPage = lazy(() => import("@/pages/InvestigationPage"));
 const AboutPage        = lazy(() => import("@/pages/AboutPage"));
+const OperationsPage   = lazy(() => import("@/pages/OperationsPage"));
+const WorkflowsPage    = lazy(() => import("@/pages/WorkflowsPage"));
+const YaraRulesPage    = lazy(() => import("@/pages/YaraRulesPage"));
+const WorkflowEditorPage = lazy(() => import("@/pages/WorkflowEditorPage"));
 const NotFound         = lazy(() => import("@/pages/NotFound"));
 
 const fallback = <PageLoader />;
@@ -61,6 +66,14 @@ export const router = createBrowserRouter([
         ),
       },
       {
+        path: "campaigns/:ref",
+        element: (
+          <ProtectedRoute requirePerm="view_stats">
+            <S><CampaignDetailPage /></S>
+          </ProtectedRoute>
+        ),
+      },
+      {
         path: "dashboard",
         element: (
           <ProtectedRoute>
@@ -77,7 +90,42 @@ export const router = createBrowserRouter([
         ),
       },
 
+      {
+        path: "workflows",
+        element: (
+          <ProtectedRoute requirePerm="manage_workflows">
+            <S><WorkflowsPage /></S>
+          </ProtectedRoute>
+        ),
+      },
+
+      {
+        path: "workflows/yara",
+        element: (
+          <ProtectedRoute requirePerm="manage_workflows">
+            <S><YaraRulesPage /></S>
+          </ProtectedRoute>
+        ),
+      },
+
+      {
+        path: "workflows/:id",
+        element: (
+          <ProtectedRoute requirePerm="manage_workflows">
+            <S><WorkflowEditorPage /></S>
+          </ProtectedRoute>
+        ),
+      },
+
       // ── Admin (Admin / CERT) ───────────────────────────────────────────
+      {
+        path: "operations",
+        element: (
+          <ProtectedRoute requirePerm="manage_settings">
+            <S><OperationsPage /></S>
+          </ProtectedRoute>
+        ),
+      },
       {
         path: "settings/:section?",
         element: (

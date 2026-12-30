@@ -8,7 +8,7 @@
 #  - Queued Celery tasks are discarded (redis has no volume); migrate while the
 #    queue is quiet. Ongoing cases are re-synced by update_ongoing_cases within
 #    ~5 min; Cortex jobs in flight are lost and restarted by that sweep.
-#  - Elasticsearch and Cortex containers are required even if case_search is off.
+#  - Only the services COMPOSE_PROFILES turns on are recreated and checked.
 #  - If the script dies after stopping the app tier, the app stays down:
 #    re-run `make db-auth-migrate` (every step is idempotent).
 # Rollback: restore .env / .env.data from <file>.pre-db-auth.<epoch> (copied here
@@ -23,6 +23,7 @@ DATA_ENV_FILE="$(realpath "${DATA_ENV_FILE:-$(dirname "$ENV_FILE")/.env.data}")"
 COMPOSE="${COMPOSE:-docker compose --env-file $ENV_FILE}"
 export ENV_FILE DATA_ENV_FILE COMPOSE
 
+bash scripts/check-profiles.sh "$ENV_FILE"   # before the check below, which skips what is off
 if [ "$FORCE" != 1 ] && bash scripts/db-auth-check.sh >/dev/null 2>&1; then
   echo "Already migrated: every data service enforces authentication (use --force to rerun)."
   exit 0
@@ -38,13 +39,18 @@ done
 bash scripts/gen-service-secrets.sh "$ENV_FILE" "$DATA_ENV_FILE"   # also creates .env.data (mode 600)
 set -a; . "$ENV_FILE"; . "$DATA_ENV_FILE"; set +a
 P="${SVC_PREFIX:-}"
+# The services COMPOSE_PROFILES turns on. Naming a service on the command line would
+# start it even when its profile is off, so every optional one is asked about first.
+ACTIVE="$($COMPOSE config --services)"
+on() { grep -qx "$1" <<<"$ACTIVE"; }
+only_on() { local s; for s in "$@"; do if on "$s"; then echo "$s"; fi; done; }
 
-$COMPOSE pull suspicious feeder || $COMPOSE build suspicious feeder          # new image must know the credentials
+$COMPOSE pull $(only_on suspicious feeder) || $COMPOSE build $(only_on suspicious feeder)   # new image must know the credentials
 $COMPOSE stop -t 120 suspicious_celery                                       # warm shutdown: running tasks finish
 $COMPOSE stop suspicious_celery_beat suspicious feeder cortex
-$COMPOSE up -d --force-recreate --no-deps redis_broker redis_cache elasticsearch chromadb chromadb_proxy
-for c in redis_broker redis_cache elasticsearch chromadb_proxy; do bash scripts/health-wait.sh "${P}$c" 240; done
-bash scripts/es-security-bootstrap.sh
-$COMPOSE up -d --no-deps docker_proxy_cortex docker_policy_cortex suspicious suspicious_celery suspicious_celery_beat feeder cortex
+$COMPOSE up -d --force-recreate --no-deps $(only_on redis_broker redis_cache elasticsearch chromadb chromadb_proxy)
+for c in $(only_on redis_broker redis_cache elasticsearch chromadb_proxy); do bash scripts/health-wait.sh "${P}$c" 240; done
+if on elasticsearch; then bash scripts/es-security-bootstrap.sh; fi
+$COMPOSE up -d --no-deps $(only_on docker_proxy_cortex docker_policy_cortex suspicious suspicious_celery suspicious_celery_beat feeder cortex)
 bash scripts/health-wait.sh "${P}suspicious" 180
 bash scripts/db-auth-check.sh

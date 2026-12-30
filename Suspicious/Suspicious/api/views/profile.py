@@ -1,13 +1,15 @@
 import logging
 
+from django.http import StreamingHttpResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from jinja2.exceptions import SecurityError, TemplateError, TemplateSyntaxError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from api.storage import open_chunks
 from api.permissions.submissions import CanAccessSubmission, submission_queryset
 from api.serializers.profile import (
     AppearanceSerializer,
@@ -30,8 +32,11 @@ from api.utils.case_report_jinja import (
 )
 from api.utils.case_report_model import build_case_report
 from case_handler.models import Case
+from common.storage import StoreError, get_store
 from profiles.models import CISOProfile, UserProfile, UserReportTemplate
 from profiles.profiles_utils.avatar_storage import (
+    avatar_bucket,
+    signed_avatar_key,
     AVATAR_MAX_BYTES,
     InvalidAvatarImage,
     delete_avatar,
@@ -142,6 +147,31 @@ class ResetSemanticColorsView(APIView):
                 "profile": ProfileSerializerClass(profile).data,
             }
         )
+
+
+# GET /api/profile/avatar/file/?token=
+
+class AvatarFileView(APIView):
+    """An <img> sends no token header: the signed address, made for a signed-in viewer, is the permission."""
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = []  # a list of people is many images; the address cannot be guessed
+
+    def get(self, request):
+        key = signed_avatar_key(request.query_params.get("token", ""))
+        if not key:
+            return Response(status=404)
+        try:
+            chunks = open_chunks(get_store(), avatar_bucket(), key)
+        except StoreError as exc:
+            return Response(status=404 if exc.code == "not_found" else 503)
+        except Exception:  # noqa: BLE001  # the client or its secrets cannot be set up
+            return Response(status=503)
+        response = StreamingHttpResponse(chunks, content_type="image/jpeg")
+        response["X-Content-Type-Options"] = "nosniff"
+        response["Cache-Control"] = "private, max-age=3600"
+        return response
 
 
 # POST /api/profile/avatar/upload/

@@ -1,7 +1,16 @@
-import { render, screen } from "@testing-library/react";
-import { test, expect } from "vitest";
+import { screen } from "@testing-library/react";
+import { test, expect, vi, beforeEach } from "vitest";
+import { renderWithProviders as render } from "@/test/utils";
+import { fixtureMe } from "@/test/fixtures";
 import { AiAssessmentSection } from "../components/AiAssessmentSection";
 import type { AiAssessment } from "../api";
+
+vi.mock("@/api/auth", () => ({ getMe: vi.fn(), hydrateColorsAfterSso: vi.fn(), hydrateAppearanceFromMe: vi.fn() }));
+import { getMe } from "@/api/auth";
+beforeEach(() => vi.mocked(getMe).mockResolvedValue(fixtureMe));
+
+/** The line holds a link, so its text is spread over elements. */
+const paragraph = (text: string) => (_: string, el: Element | null) => el?.tagName === "P" && el.textContent === text;
 
 const base: AiAssessment = {
   result: "Dangerous",
@@ -26,7 +35,7 @@ test("renders heading, humanised class, version and age", () => {
   render(<AiAssessmentSection assessment={base} />);
   expect(screen.getByRole("heading", { name: "AI model assessment" })).toBeInTheDocument();
   expect(screen.getByText("Credential phishing")).toBeInTheDocument();
-  expect(screen.getByText(/Model v1\.2, analysed 3 h ago/)).toBeInTheDocument();
+  expect(screen.getByText(/Model v1\.2, analyzed 3 h ago/)).toBeInTheDocument();
   expect(screen.getByText(/body only/)).toBeInTheDocument();
 });
 
@@ -106,17 +115,17 @@ test("campaign line pluralises; disagreement and facts list", () => {
       }}
     />,
   );
-  expect(screen.getByText("Campaign 261031-865a1, 9 mails")).toBeInTheDocument();
+  expect(screen.getByText(paragraph("Campaign 261031-865a1, 9 mails"))).toBeInTheDocument();
   expect(screen.getByText("AI disagrees with the evidence")).toBeInTheDocument();
   expect(screen.getByRole("listitem")).toHaveTextContent("Decisive rule: deny-listed");
   rerender(<AiAssessmentSection assessment={{ ...base, campaign: { ref: "r", size: 1 } }} />);
-  expect(screen.getByText("Campaign r, 1 mail")).toBeInTheDocument();
+  expect(screen.getByText(paragraph("Campaign r, 1 mail"))).toBeInTheDocument();
 });
 
 test.each([[""], ["not a date"]])("omits the age when analysed_at is %j", (analysed_at) => {
   const { container } = render(<AiAssessmentSection assessment={{ ...base, analysed_at }} />);
   expect(screen.getByText(/Model v1\.2\./)).toBeInTheDocument();
-  expect(container.textContent).not.toContain("analysed");
+  expect(container.textContent).not.toContain("analyzed");
   expect(container.textContent).not.toContain("not checked yet");
 });
 
@@ -158,7 +167,7 @@ test("no labels line for a reporter (labels absent) or when no sibling is labell
   const { rerender } = render(
     <AiAssessmentSection assessment={{ ...base, campaign: { ref: "r", size: 3 } }} />,
   );
-  expect(screen.getByText("Campaign r, 3 mails")).toBeInTheDocument();
+  expect(screen.getByText(paragraph("Campaign r, 3 mails"))).toBeInTheDocument();
   expect(screen.queryByText(/Labelled by analysts/)).toBeNull();
   expect(screen.queryByText("Campaign members disagree")).toBeNull();
   rerender(
@@ -167,4 +176,17 @@ test("no labels line for a reporter (labels absent) or when no sibling is labell
     />,
   );
   expect(screen.queryByText(/Labelled by analysts/)).toBeNull();
+});
+
+test("the campaign reference links to its page", async () => {
+  render(<AiAssessmentSection assessment={{ ...base, campaign: { ref: "261224-abcde", size: 2 } }} />);
+  expect(await screen.findByRole("link", { name: "261224-abcde" })).toHaveAttribute("href", "/campaigns/261224-abcde");
+});
+
+test("without view_stats the campaign reference is plain text", async () => {
+  vi.mocked(getMe).mockResolvedValue({ ...fixtureMe, permissions: [] });
+  render(<AiAssessmentSection assessment={{ ...base, campaign: { ref: "261224-abcde", size: 2 } }} />);
+  await vi.waitFor(() => expect(getMe).toHaveBeenCalled());
+  expect(screen.getByText(paragraph("Campaign 261224-abcde, 2 mails"))).toBeInTheDocument();
+  expect(screen.queryByRole("link", { name: "261224-abcde" })).toBeNull();
 });

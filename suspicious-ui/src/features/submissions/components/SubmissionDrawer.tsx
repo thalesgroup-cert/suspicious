@@ -15,21 +15,21 @@ import { ChevronLeft, ChevronRight, DescriptionOutlined } from "@mui/icons-mater
 import type { UseQueryResult } from "@tanstack/react-query";
 import type { SubmissionDetails, SubmissionRow } from "@/features/submissions/api";
 import type { CaseComment } from "@/features/comments/api";
-import { ResultChip, useResultHex } from "@/shared/components/ResultChip";
+import { ResultChip, useResultHex, BADGE_W } from "@/shared/components/ResultChip";
 import { SheetAccent, SheetHeader, StepButton, headerTint } from "@/shared/components/SheetHeader";
 import { flatten } from "@/shared/lib/contrast";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
+import { useAnalysisOpen } from "@/features/submissions/analysisOpen";
 import { AnalysisTab } from "@/features/submissions/components/AnalysisTab";
 import { DrawerActions } from "@/features/submissions/components/DrawerActions";
 import { OverviewTab } from "@/features/submissions/components/OverviewTab";
 import { WatcherFindings } from "@/features/submissions/components/WatcherFindings";
 import { useWatcherTab } from "@/features/submissions/useAboutDomains";
 import { CommentThread } from "@/features/comments/CommentThread";
-import { fmtDate, groupReportsByArtifact } from "@/features/submissions/utils";
+import { analysesDone, finishedCount, fmtDate, groupReportsByArtifact } from "@/features/submissions/utils";
 import { humanStatus } from "@/shared/lib/scoreUtils";
 import { tabLabelColors } from "@/features/submissions/tabColors";
 
-const BADGE_W = 132;
 
 const TABS = ["overview", "analysis", "watcher", "comments"] as const;
 type TabKey = (typeof TABS)[number];
@@ -85,6 +85,7 @@ export function SubmissionDrawer({
     [detailsQuery.data]
   );
   const ci = detailsQuery.data?.case_infos;
+  const analysisOpen = useAnalysisOpen(selectedRow?.id, open);
   // Only claim "nothing ran" for a finished case; NEW/IN_PROGRESS also have 0 tests while analyzers run.
   const noAnalyzersRan =
     !!selectedRow && String(selectedRow.status).toUpperCase() === "DONE" && selectedRow.tests_done === 0 && analyzerReports.length === 0;
@@ -117,6 +118,8 @@ export function SubmissionDrawer({
     if (s === "prev" && prevId == null) nextBtn.current?.focus();
     if (s === "next" && nextId == null) prevBtn.current?.focus();
   }, [selectedRow?.id, prevId, nextId]);
+  // Same number as the Analysis tab once it is loaded; the stored counter lags.
+  const doneCount = selectedRow?.tests_done == null ? null : detailsQuery.data && !detailsQuery.isPlaceholderData ? finishedCount(analyzerReports) : selectedRow.tests_done;
   const tabLabel = (t: TabKey) =>
     t === "overview" ? "Overview"
     : t === "analysis" ? (detailsQuery.data ? `Analysis (${analyzerReports.length})` : "Analysis")
@@ -175,13 +178,13 @@ export function SubmissionDrawer({
               </Stack>
 
               <Box sx={{ mt: 1.25 }}>
-                <ResultChip result={selectedRow.result} minWidth={BADGE_W} size="medium" behind={[flatten(headerTint(theme), theme.palette.background.paper)]} />
+                <ResultChip result={selectedRow.result} status={selectedRow.status} minWidth={BADGE_W} size="medium" behind={[flatten(headerTint(theme), theme.palette.background.paper)]} />
               </Box>
               <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                 {[
                   humanStatus(selectedRow.status),
                   typeLabel,
-                  selectedRow.tests_done == null ? null : `${selectedRow.tests_done} test${selectedRow.tests_done === 1 ? "" : "s"}`,
+                  doneCount == null ? null : analysesDone(doneCount),
                   fmtDate(selectedRow.created_at),
                 ].filter(Boolean).join(" · ")}
               </Typography>
@@ -221,6 +224,8 @@ export function SubmissionDrawer({
                   noAnalyzersRan={noAnalyzersRan}
                   verdictHex={verdictHex}
                   aiAssessment={detailsQuery.data?.ai_assessment}
+                  narration={detailsQuery.data?.narration}
+                  reporterView={elevated === false}
                   onOpenWatcher={() => {
                     setTabState({ id: selectedRow.id, tab: "watcher" });
                     requestAnimationFrame(() => document.getElementById("submission-tab-watcher")?.focus());
@@ -236,6 +241,8 @@ export function SubmissionDrawer({
               <Panel value="analysis" tab={tab}>
                 <AnalysisTab
                   key={selectedRow.id}
+                  openState={analysisOpen.openState}
+                  onOpenState={analysisOpen.onOpenState}
                   submissionId={selectedIdNum}
                   reports={analyzerReports}
                   urlArtifacts={urlArtifacts}

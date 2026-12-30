@@ -1,4 +1,5 @@
 import { createTheme, alpha, type Theme, type ThemeOptions } from "@mui/material/styles";
+import { ensureContrast } from "@/shared/lib/contrast";
 
 // Font stacks
 
@@ -145,14 +146,17 @@ const base: ThemeOptions = {
     MuiChip: {
       defaultProps: { size: "small" },
       styleOverrides: {
-        root: ({ theme }) => ({
+        root: ({ theme, ownerState }) => ({
           borderRadius: 10,
           fontWeight: 600,
           height: 24,
-          backgroundColor:
-            theme.palette.mode === "dark" ? alpha("#FFFFFF", 0.06) : alpha("#0B1220", 0.05),
-          border:
-            edge(theme, theme.palette.mode === "dark" ? 0.12 : 0.1),
+          // Only the plain chip is painted: a coloured one keeps its own fill, or its label is unreadable.
+          ...(ownerState.color === "default" && {
+            backgroundColor:
+              theme.palette.mode === "dark" ? alpha("#FFFFFF", 0.06) : alpha("#0B1220", 0.05),
+            border:
+              edge(theme, theme.palette.mode === "dark" ? 0.12 : 0.1),
+          }),
         }),
       },
     },
@@ -301,7 +305,7 @@ function mkLight(opts: {
       success: { main: opts.success ?? "#067647" },
       warning: { main: opts.warning ?? "#B54708" },
       error: { main: opts.error ?? "#D92D20" },
-      text: { primary: textPrimary, secondary: alpha(textPrimary, 0.7) },
+      text: { primary: textPrimary, secondary: alpha(textPrimary, 0.7), disabled: alpha(textPrimary, 0.64) },
     },
     components: {
       ...base.components,
@@ -1569,6 +1573,8 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
             outline: "3px solid #FFD600 !important",
             outlineOffset: "2px !important",
           },
+          // Switches and checkboxes focus a hidden input: the ring has to go on the control around it.
+          ".MuiButtonBase-root.Mui-focusVisible": { outline: "3px solid #FFD600 !important" },
           "*, *::before, *::after": { outlineColor: "#FFD600 !important" },
           "::selection": { backgroundColor: "#FFD600", color: "#000000" },
           "@media (forced-colors: active)": {
@@ -1907,7 +1913,7 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
           outlined: {
             borderRadius: 999,
             border: `1.5px solid ${alpha("#F03D2F", 0.5)}`,
-            color: "#F03D2F",
+            color: "#C4200F", // coral itself is 3.9:1 on white
             "&:hover": {
               backgroundColor: alpha("#F03D2F", 0.07),
               borderColor: "#F03D2F",
@@ -1916,7 +1922,7 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
           },
           text: {
             borderRadius: 999,
-            color: "#F03D2F",
+            color: "#C4200F",
             "&:hover": {
               backgroundColor: alpha("#F03D2F", 0.08),
             },
@@ -1961,13 +1967,19 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
       },
       MuiChip: {
         styleOverrides: {
-          root: {
+          root: ({ ownerState, theme }) => ({
             borderRadius: 999,
             fontWeight: 700,
-            backgroundImage: `linear-gradient(135deg, ${alpha("#F03D2F", 0.12)}, ${alpha("#FF8C00", 0.1)})`,
-            border: `1px solid ${alpha("#F03D2F", 0.22)}`,
-            color: "#C4200F",
-          },
+            // As in the base: a coloured chip keeps its own fill. An outlined one keeps its colour for the label, lifted to read on the page.
+            ...(ownerState.variant === "outlined" && ownerState.color && ownerState.color !== "default" && {
+              color: ensureContrast(theme.palette[ownerState.color].main, theme.palette.background.paper),
+            }),
+            ...(ownerState.color === "default" && {
+              backgroundImage: `linear-gradient(135deg, ${alpha("#F03D2F", 0.12)}, ${alpha("#FF8C00", 0.1)})`,
+              border: `1px solid ${alpha("#F03D2F", 0.22)}`,
+              color: "#C4200F",
+            }),
+          }),
         },
       },
       MuiTableCell: {
@@ -2895,7 +2907,7 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
       info:      { main: "#37D6C7" },
       success:   { main: "#2DE39A" },
       warning:   { main: "#F2C94C" },
-      error:     { main: "#E1061B" },
+      error:     { main: "#FF6B6B" }, // not the primary red: Delete must not look like a primary action
       text: { primary: "#EDEDED", secondary: alpha("#EDEDED", 0.7) },
     },
     components: {
@@ -3224,7 +3236,7 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
           {
             props: { variant: "outlined", severity: "error" },
             style: {
-              borderColor: alpha("#E1061B", 0.6),
+              borderColor: alpha("#FF6B6B", 0.6),
               color: "#FF4050",
             },
           },
@@ -3703,11 +3715,6 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
             backgroundColor: alpha("#15803D", 0.08),
             border: `1px solid ${alpha("#15803D", 0.22)}`,
             color: "#166534",
-            "&:nth-of-type(3n+1)": {
-              backgroundColor: alpha("#5B21B6", 0.07),
-              borderColor: alpha("#5B21B6", 0.2),
-              color: "#4C1D95",
-            },
           },
         },
       },
@@ -3791,11 +3798,11 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
   summer: mkLight({
     bg: "#FFFBEA",
     paper: "#FFFFFF",
-    primary: "#D97706",
+    primary: "#B45309",
     secondary: "#DC2626",
     info: "#0369A1",
     success: "#15803D",
-    warning: "#D97706",
+    warning: "#B45309",
     error: "#DC2626",
     text: "#1A1000",
     components: {
@@ -3920,7 +3927,7 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
             props: { variant: "outlined", color: "primary" },
             style: {
               borderColor: alpha("#D97706", 0.55),
-              color: "#D97706",
+              color: "#B45309",
               "&:hover": {
                 borderColor: "#D97706",
                 backgroundColor: alpha("#D97706", 0.07),
@@ -5002,3 +5009,33 @@ export const themes: Record<ThemeName, ReturnType<typeof createTheme>> = {
     },
   }),
 };
+
+// Many themes colour their buttons without looking at `color`, which repainted color="error" ones
+// (Delete, Discard, Remove) like any other. For those, drop the theme's colours and keep its shape.
+const PAINT = ["color", "backgroundColor", "backgroundImage", "borderColor", "boxShadow"];
+
+function unpaint(style: object, edge: string): object {
+  return Object.fromEntries(Object.entries(style).flatMap(([key, value]): [string, unknown][] => {
+    if (PAINT.includes(key)) return [];
+    if (key === "&:hover") return [[key, unpaint(value as object, edge)]];
+    // The border gives the button its size, so it stays and only changes colour.
+    if (key === "border") return [[key, value], ["borderColor", edge]];
+    return [[key, value]];
+  }));
+}
+
+for (const theme of Object.values(themes)) {
+  const button = theme.components?.MuiButton;
+  if (!button?.styleOverrides) continue;
+  const overrides: Record<string, unknown> = { ...button.styleOverrides };
+  for (const slot of ["root", "text", "outlined"]) {
+    const style = overrides[slot];
+    if (!style) continue;
+    overrides[slot] = (props: { ownerState: { color?: string; variant?: string } }) => {
+      const own = typeof style === "function" ? style(props) : style;
+      if (props.ownerState.color !== "error") return own;
+      return unpaint(own as object, props.ownerState.variant === "contained" ? "transparent" : "currentColor");
+    };
+  }
+  theme.components = { ...theme.components, MuiButton: { ...button, styleOverrides: overrides } };
+}

@@ -9,6 +9,8 @@ import {
   Typography,
 } from "@mui/material";
 import { alpha, useTheme } from "@mui/material/styles";
+import { useResultColors } from "@/styles/colorStore";
+import { ensureContrast } from "@/shared/lib/contrast";
 import {
   ArrowForwardOutlined,
   CheckCircleOutlined,
@@ -24,12 +26,12 @@ export type Severity = "dangerous" | "suspicious" | "inconclusive" | "safe";
 
 const SEVERITY_CONFIG: Record<
   Severity,
-  { icon: React.ReactNode; colorKey: "error" | "warning" | "info" | "success"; label: string }
+  { icon: React.ReactNode; label: string }
 > = {
-  dangerous:    { icon: <WarningAmberOutlined />,   colorKey: "error",   label: "Dangerous" },
-  suspicious:   { icon: <ShieldOutlined />,         colorKey: "warning", label: "Suspicious" },
-  inconclusive: { icon: <HelpOutlineOutlined />,    colorKey: "info",    label: "Inconclusive" },
-  safe:         { icon: <CheckCircleOutlined />,    colorKey: "success", label: "Safe" },
+  dangerous:    { icon: <WarningAmberOutlined />,   label: "Dangerous" },
+  suspicious:   { icon: <ShieldOutlined />,         label: "Suspicious" },
+  inconclusive: { icon: <HelpOutlineOutlined />,    label: "Inconclusive" },
+  safe:         { icon: <CheckCircleOutlined />,    label: "Safe" },
 };
 
 export function SeverityCard(props: {
@@ -41,7 +43,8 @@ export function SeverityCard(props: {
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
   const cfg = SEVERITY_CONFIG[props.severity];
-  const tone = theme.palette[cfg.colorKey].main;
+  // The reader's own verdict colour, the one the chips use on every other page.
+  const tone = useResultColors()[props.severity].main;
 
   return (
     <SoftCard sx={{ height: "100%" }}>
@@ -58,7 +61,7 @@ export function SeverityCard(props: {
           <Stack direction="row" spacing={1.25} sx={{ alignItems: "center" }} >
             <IconBadge icon={cfg.icon} size={40} color={tone} />
             <Box>
-              <Typography sx={{ color: tone, fontWeight: 950, fontSize: 15 }}>
+              <Typography sx={{ color: ensureContrast(tone, theme.palette.background.paper), fontWeight: 950, fontSize: 15 }}>
                 {props.title}
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ fontSize: 12 }}>

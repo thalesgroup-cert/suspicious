@@ -110,19 +110,26 @@ export function useResultHex(result: string): string | undefined {
     : statusColors[meta.storeKey as StatusKey]?.main;
 }
 
+/** Shared minimum width of result and status chips so columns line up. */
+export const BADGE_W = 132;
+
 export function ResultChip({
   result,
   minWidth,
   size,
   behind,
+  status,
 }: {
   result: string;
+  /** The case status: an INCONCLUSIVE default on a case still being analyzed is not a verdict, so it is not drawn. */
+  status?: string;
   minWidth?: number;
   size?: "small" | "medium";
   behind?: string[];
 }) {
   const meta = metaFor(result);
   const hex = useResultHex(result);
+  if ((status === "NEW" || status === "IN_PROGRESS") && result === "INCONCLUSIVE") return <>—</>;
 
   return (
     <Badge

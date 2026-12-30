@@ -6,8 +6,10 @@ from django.contrib.auth.models import Group, User
 from django.core.cache import cache
 from rest_framework.test import APITestCase
 
+from api.services.campaigns.service import fetch_dominant_sample
 from api.services.campaigns.summary import ACTIVE_WINDOW_HOURS, MAX_CAMPAIGNS, MAX_CASE_IDS, get_campaign_summary
 from api.tests.test_campaigns_service import FakeCollection
+from case_handler.models import Case
 
 NOW = datetime(2026, 10, 13, 12, 0, tzinfo=timezone.utc)
 URL = "/api/campaigns/summary/"
@@ -24,12 +26,43 @@ def msg(i, when, classification="SAFE", refs=None, case=None, subject=None):
     return (f"m{i}", None, meta)
 
 
+class DeletedCaseTests(APITestCase):
+    def test_a_stored_mail_of_a_deleted_case_is_not_counted(self):
+        cache.clear()
+        user = User.objects.create_user("u", "u@x.io", "pw-12345")
+        kept = Case.objects.create(description="k", reporter=user)
+        rows = [
+            msg(1, "2026-10-08T09:00:00Z", refs=["ref-1"], case=str(kept.pk)),
+            msg(2, "2026-10-08T09:00:00Z", refs=["ref-2"], case=str(kept.pk + 1000)),
+        ]
+        with mock.patch("api.services.campaigns.summary._now", return_value=NOW), mock.patch(
+            "api.services.campaigns.summary.get_chroma_collection", return_value=FakeCollection(rows)
+        ):
+            s = get_campaign_summary(7)
+        self.assertEqual(s["messages"], 1)
+        self.assertEqual([c["name"] for c in s["campaigns"]], ["ref-1"])
+
+    def test_the_map_leaves_it_out_too(self):
+        # the deleted cases' vectors have another size and outnumber the live one: they must not pick the size
+        rows = [
+            ("m1", [1.0, 0.0, 0.0], {"suspicious_case_id": "999998"}),
+            ("m3", [0.0, 1.0, 0.0], {"suspicious_case_id": "999999"}),
+            ("m2", [0.0, 1.0], {}),
+        ]
+        _, selected, _, _ = fetch_dominant_sample(FakeCollection(rows), 10)
+        self.assertEqual([row_id for row_id, _, _ in selected], ["m2"])
+
+
 class SummaryServiceTests(APITestCase):
     def setUp(self):
         cache.clear()
         patcher = mock.patch("api.services.campaigns.summary._now", return_value=NOW)
         patcher.start()
         self.addCleanup(patcher.stop)
+        # the case ids below name no real case; DeletedCaseTests covers that filter
+        every_case_exists = mock.patch("api.services.campaigns.chroma.deleted_case_ids", return_value=set())
+        every_case_exists.start()
+        self.addCleanup(every_case_exists.stop)
 
     def summary(self, rows, days=7):
         with mock.patch(

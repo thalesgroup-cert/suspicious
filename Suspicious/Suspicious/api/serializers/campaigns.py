@@ -74,6 +74,8 @@ class CampaignSummaryCampaignSerializer(serializers.Serializer):
     sample_subject = serializers.CharField(allow_null=True)
     case_ids = serializers.ListField(child=serializers.CharField(), max_length=20, allow_empty=True)
     active = serializers.BooleanField()
+    #: the campaign reference when a record (and so a page) exists
+    ref = serializers.CharField(allow_null=True)
 
 
 class CampaignSummaryLargestSerializer(serializers.Serializer):

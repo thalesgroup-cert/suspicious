@@ -1,4 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
+import { permissionsFor } from "../src/test/permissions";
 
 // Self-contained: every API call is mocked, only the Vite dev server is needed.
 
@@ -34,7 +35,7 @@ async function setup(page: Page, aiAssessment: unknown) {
     route.fulfill({
       status: 200,
       contentType: "application/json",
-      body: JSON.stringify({ id: 1, username: "alice", email: "alice@corp.test", groups: ["CERT"] }),
+      body: JSON.stringify({ id: 1, username: "alice", email: "alice@corp.test", groups: ["CERT"], permissions: permissionsFor(["CERT"]) }),
     })
   );
   await page.route("**/api/submissions/**", (route) => {

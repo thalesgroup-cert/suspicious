@@ -1,13 +1,17 @@
-"""Downloadable per-case IOC analysis report (HTML and Jinja2 Markdown)."""
+"""Downloadable per-case IOC analysis report (HTML, Jinja2 Markdown and OCSF JSON)."""
 import base64
 import logging
 
+from django.conf import settings
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from django.template.loader import render_to_string
 from django.utils import timezone
+from drf_spectacular.types import OpenApiTypes
+from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.renderers import BaseRenderer, StaticHTMLRenderer
+from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from api.permissions.submissions import CanAccessSubmission, submission_queryset
@@ -15,8 +19,11 @@ from api.utils.ai_assessment import viewer_is_elevated
 from api.utils.case_report_jinja import render_case_report_markdown
 from api.utils.case_report_model import build_case_report
 from api.utils.report_facts import LEGEND
-from case_handler.models import Case
+from case_handler.lifecycle import LifecycleState
+from case_handler.models import Case, Status
 from common.storage import get_store
+from connectors.contrib.ocsf.service import build_finding
+from connectors.delivery import get_state
 from cortex_job.models import AnalyzerReport
 
 logger = logging.getLogger(__name__)
@@ -139,3 +146,22 @@ class CaseReportMarkdownView(APIView):
         resp["Content-Disposition"] = f'attachment; filename="case-{case.id}-report.md"'
         resp["X-Report-Template-Source"] = resolved.origin
         return resp
+
+
+class CaseReportOcsfView(APIView):
+    """The case as an OCSF Detection Finding, while the ``ocsf`` connector is enabled."""
+
+    permission_classes = [IsAuthenticated, CanAccessSubmission]
+
+    @extend_schema(responses={
+        200: OpenApiTypes.OBJECT,
+        404: OpenApiResponse(description="No such case for this user, or the ocsf connector is disabled."),
+        409: OpenApiResponse(description="The case is not finalised yet."),
+    })
+    def get(self, request, case_id):
+        if not get_state("ocsf").enabled:
+            return Response({"detail": "The ocsf connector is disabled."}, status=404)
+        case, report = _load_report(request, self, case_id)
+        if case.lifecycle_state != LifecycleState.FINALIZED and case.status != Status.DONE:
+            return Response({"detail": "This case is not finalised yet."}, status=409)
+        return Response(build_finding(case, report, product_version=settings.APP_VERSION))

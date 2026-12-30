@@ -10,7 +10,7 @@ log() {
 log "Using container name: $WEB_CONTAINER"
 
 # Ensure the container is running
-if ! docker compose ps --status running | grep -q "$WEB_CONTAINER"; then
+if [ -z "$(docker compose ps -q --status running suspicious)" ]; then
     log "Error: Suspicious container '$WEB_CONTAINER' is not running."
     log "Start the stack first:"
     echo "  docker compose up -d"
@@ -19,6 +19,6 @@ fi
 
 # Create Suspicious superuser interactively
 log "Launching Suspicious superuser creation..."
-docker compose exec "$WEB_CONTAINER" python manage.py createsuperuser
+docker compose exec suspicious python manage.py create_admin
 
 log "Superuser creation completed successfully."

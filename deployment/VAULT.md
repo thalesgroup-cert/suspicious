@@ -38,6 +38,12 @@ These thirteen boot-time keys are stored in Vault and overlaid onto the matching
 | `authentication.oidc.client_secret` | `authentication.oidc.client_secret` | optional |
 | `email.smtp.password` | `email.smtp.password` | optional |
 
+A bind password or client secret saved on Settings > Sign-in is written to `integrations.ldap.bind_password`
+or `integrations.oidc.client_secret`, with the same rule as below.
+
+A password saved on Settings > Outgoing mail is written to `integrations.smtp.password`. It then wins over
+`email.smtp.password` for the server it was typed for, so rotate it on the page (or at that path).
+
 Optional secrets that are not set are written empty by the seeder.
 
 Connector secrets set through the Settings UI or seeded from `settings.json` at
@@ -65,16 +71,32 @@ boot, so the unseal step is mandatory.
 1. **`make init`** — network, TLS certs, config files (creates `settings.json`
    from the sample if absent).
 2. **`make up`** — start the stack (including the Vault container). The Vault
-   listener uses TLS: `scripts/gen-vault-tls.sh` (run by `make up` and
-   `make deploy`, idempotent) creates a Vault-only CA and a server certificate
-   with SANs `vault`, `localhost`, `127.0.0.1` in `vault/tls/` (server key,
-   mounted into Vault only) and `vault/ca/ca.pem` (public, mounted into the app
-   containers as `VAULT_CACERT`). `VAULT_ADDR` must be `https://vault:8200`; an
-   existing `.env` with `http://` is switched for you (backup
-   `.env.bak-vault-tls`). To rotate: `VAULT_TLS_FORCE=1 bash scripts/gen-vault-tls.sh`,
-   then restart and unseal Vault. A Vault behind your own CA: put that CA in
-   `vault/ca/ca.pem` and your certificate and key in `vault/tls/` as
-   `vault.pem` / `vault.key` (readable by uid 100).
+   listener uses TLS: `scripts/gen-vault-tls.sh` (run by `make up`,
+   `make redeploy` and `make deploy`, idempotent) creates a Vault-only CA and a
+   server certificate with SANs `vault`, `localhost`, `127.0.0.1` in
+   `vault/tls/` (server key, mounted into Vault only) and `vault/ca/ca.pem`
+   (public, mounted into the app containers as `VAULT_CACERT`). `VAULT_ADDR`
+   must be `https://vault:8200`; an existing `.env` with `http://` is switched
+   for you (backup `.env.bak-vault-tls`).
+
+   A custom `VAULT_PATH` is read from the shell or from `.env`, as Compose reads
+   it: `export `, quotes, an inline ` # comment`, a leading `~` and `${HOME}`
+   are handled; a path using any other variable is refused, so write it out.
+
+   On an upgrade, a Vault container still serving plain HTTP is recreated
+   wherever `scripts/unseal-vault.sh` runs (`make up`, `make deploy`,
+   `make redeploy`, `make unseal`), and then unsealed; it restarts sealed, so
+   have the unseal keys ready. Without a terminal and a keys file (CI, cron)
+   it is left as is with a warning, unless `vault/config.hcl` has a `seal`
+   stanza: run `make unseal` from a terminal to recreate and unseal it. A Vault
+   that already serves TLS is not restarted.
+
+   To rotate: `VAULT_TLS_FORCE=1 bash scripts/gen-vault-tls.sh`, then restart
+   and unseal Vault. The new files are written beside the old ones and renamed
+   into place once all are ready, so a run that fails before that keeps the old
+   pair. A Vault behind your own CA: put that CA in `vault/ca/ca.pem` and your
+   certificate and key in `vault/tls/` as `vault.pem` / `vault.key` (readable
+   by uid 100).
 3. **Initialise + unseal Vault** (first boot only initialises). Vault runs as a
    Compose service, so run its CLI inside the container:
    ```bash
@@ -86,7 +108,8 @@ boot, so the unseal step is mandatory.
    opens; nothing is written to disk and no key reaches a command line or log.
    `make up` and `make deploy` run it too: from a terminal they prompt, without
    one (CI, cron) they leave Vault sealed and say so, so run `make unseal` once
-   from a terminal. Without the Makefile:
+   from a terminal. A Vault not initialised yet is not prompted for: they print
+   the `operator init` command above and carry on. Without the Makefile:
    `docker compose --env-file .env exec vault vault operator unseal`.
 
    > **Production: use auto-unseal.** Shamir keys typed by an operator mean a
@@ -178,7 +201,7 @@ this stanza, the UI feature stops working as follows:
   before.
 
 Boot-critical secrets (`app.secret_key`, `database.password`) and non-connector
-sections (s3, ldap, oidc, smtp) are **not** editable from the UI by design —
+sections (s3) are **not** editable from the UI by design —
 they stay Vault/ops-only.
 
 ### Auto-seeding connector secrets from settings.json

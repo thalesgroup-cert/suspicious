@@ -7,6 +7,7 @@ import {
   Divider,
   Drawer,
   IconButton,
+  Link,
   Stack,
   Toolbar,
   Tooltip,
@@ -33,7 +34,7 @@ import {
   getPageTitle,
   type NavItemConfig,
 } from "@/layouts/nav";
-import { can } from "@/api/permissions";
+import { can, type Permission } from "@/api/permissions";
 import { ACCOUNT_NAV, PRIMARY_NAV, SECTIONS, WORKSPACE_NAV } from "@/layouts/navConfig";
 import { HelpButton, LogoutButton, NavItem, NavSection, UserCard } from "@/layouts/components/navComponents";
 import { HelpTourProvider } from "@/features/help/HelpTourProvider";
@@ -136,9 +137,10 @@ export default function AppLayout() {
     if (!isDesktop) setHovered(false);
   }
 
-  const primaryItems   = React.useMemo(() => filterItems(PRIMARY_NAV,   isElevated), [isElevated]);
-  const workspaceItems = React.useMemo(() => filterItems(WORKSPACE_NAV, isElevated), [isElevated]);
-  const accountItems   = React.useMemo(() => filterItems(ACCOUNT_NAV,   isElevated), [isElevated]);
+  const has = React.useCallback((p: Permission) => can(me, p), [me]);
+  const primaryItems   = React.useMemo(() => filterItems(PRIMARY_NAV,   isElevated, has), [isElevated, has]);
+  const workspaceItems = React.useMemo(() => filterItems(WORKSPACE_NAV, isElevated, has), [isElevated, has]);
+  const accountItems   = React.useMemo(() => filterItems(ACCOUNT_NAV,   isElevated, has), [isElevated, has]);
 
   const allItems = React.useMemo(
     () => [...primaryItems, ...workspaceItems, ...accountItems],
@@ -146,6 +148,8 @@ export default function AppLayout() {
   );
 
   const pageTitle = getPageTitle(location.pathname, allItems);
+  React.useEffect(() => { document.title = `${pageTitle} · Suspicious`; }, [pageTitle]);
+  const mainRef = React.useRef<HTMLElement>(null);
 
   const isSlim = isDesktop && !pinned && !hovered;
   const drawerW = isDesktop ? (isSlim ? DRAWER_SLIM : DRAWER_WIDE) : DRAWER_WIDE;
@@ -276,7 +280,7 @@ export default function AppLayout() {
         aria-label="Primary navigation"
         sx={{ flex: 1, overflowY: "auto", overflowX: "hidden", py: 1.5, px: 0.5 }}
       >
-        <Stack spacing={isSlim ? 0.5 : 1.5}>
+        <Stack spacing={1.5}>
           <NavSection
             label="Primary"
             items={primaryItems}
@@ -315,7 +319,7 @@ export default function AppLayout() {
           }}
         />
       
-        <Stack spacing={0.75} sx={{ alignItems: isSlim ? "center" : "stretch" }}>
+        <Stack spacing={0.75} useFlexGap sx={{ alignItems: isSlim ? "center" : "stretch" }}>
           <Box data-tour="user-card" sx={{ width: isSlim ? "auto" : "100%" }}>
             <UserCard
               slim={isSlim}
@@ -332,7 +336,7 @@ export default function AppLayout() {
             <Typography
               data-testid="app-version"
               title={`Suspicious ${me.version}`}
-              sx={{ fontSize: 11, textAlign: "center", color: "text.disabled", userSelect: "text" }}
+              sx={{ fontSize: 11, textAlign: "center", color: "text.secondary", userSelect: "text" }}
             >
               {isSlim ? me.version.replace(/^v/, "").split("-")[0] : `Suspicious ${me.version}`}
             </Typography>
@@ -349,6 +353,17 @@ export default function AppLayout() {
   return (
     <HelpTourProvider>
     <Box sx={{ display: "flex", minHeight: "100vh", background: shellBg }}>
+      <Link
+        href="#main-content"
+        onClick={(e) => { e.preventDefault(); mainRef.current?.focus(); }}
+        sx={{
+          position: "absolute", left: 8, top: -48, zIndex: 2000, px: 2, py: 1, borderRadius: 1,
+          bgcolor: "background.paper", color: "text.primary", border: 1, borderColor: "divider",
+          "&:focus": { top: 8 },
+        }}
+      >
+        Skip to main content
+      </Link>
 
       {/* ── Mobile top AppBar ─────────────────────────────────────────── */}
       <AppBar
@@ -467,7 +482,11 @@ export default function AppLayout() {
       {/* ── Main content ──────────────────────────────────────────────── */}
       <Box
         component="main"
+        id="main-content"
+        ref={mainRef}
+        tabIndex={-1}
         sx={{
+          outline: "none",
           flexGrow: 1,
           minWidth: 0,
           width: { md: `calc(100% - ${drawerW}px)` },

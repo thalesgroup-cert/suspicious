@@ -1,8 +1,8 @@
 # LDAP Authentication and Database Connectivity
-django==6.1.2
+django==6.1.4
 django-auth-ldap==5.4.0
 django-mysql==4.19.0
-mysqlclient==2.3.0
+mysqlclient==2.3.2
 python-ldap==3.4.8
 djangorestframework==3.18.3
 django-rest-knox==5.1.0
@@ -17,13 +17,15 @@ docker==7.2.0
 beautifulsoup4==4.15.0
 compoundfiles==0.3
 compressed-rtf==1.0.7
-extract-msg==0.58.2
+extract-msg==0.60.1
 pyspf==2.0.14
 tldextract==5.4.0
 dkimpy==1.1.8
-email-validator==2.3.0
+email-validator==2.4.0
 # Allow-list HTML sanitiser for the mail preview body (Rust, prebuilt wheels).
 nh3==0.3.8
+# YARA rules of the workflow check (prebuilt wheels).
+yara-python==4.5.4
 
 # Natural Language Processing and Similarity Checking
 nltk==3.10.4
@@ -33,19 +35,19 @@ simhash==2.1.2
 fontawesomefree==6.6.0
 
 # Web Framework and Application Enhancements
-django-import-export==4.4.3
+django-import-export==4.4.8
 
 # Request Handling
 requests==2.34.2
-regex==2026.12.2
+regex==2026.12.32
 PyJWT==2.15.1
-boto3==1.44.10
-google-cloud-storage==3.17.2
+boto3==1.45.10
+google-cloud-storage==3.18.2
 tenacity==9.2.1
 pybreaker==1.4.1
 
 # Email Handling
-chardet==7.7.0
+chardet==7.8.0
 
 # Templating (Jinja2: TheHive challenge + scoring notification emails —
 # connectors/contrib/thehive/challenge.py, score_process/.../send_mail/utils.py.
@@ -53,19 +55,19 @@ chardet==7.7.0
 jinja2==3.1.6
 
 # Data Analysis and Machine Learning
-numpy==2.5.5
+numpy==2.6.0
 validators==0.36.0
 hashid==3.1.4
 
 # Cybersecurity and Incident Response
-thehive4py==2.1.0
+thehive4py==2.2.0
 cortex4py==2.1.0
 pymisp==2.5.34.4
 vt-py==0.22.0
 
 # Vector store
 chromadb==1.5.9
-elasticsearch>=8.19,<9
+elasticsearch>=8.19,<8.20  # same minor as the server (8.19.x); a 9.x client does not talk to an 8.x server
 
 # Logging
 python-json-logger==4.2.0  # v4.x changed the API; pin to v3 until we migrate
@@ -84,8 +86,8 @@ hvac==2.4.0
 # Observability
 # 1.28.0+ needed: opentelemetry-proto pins protobuf<5 below that, which
 # conflicts with the >=5.29.6 fix for PYSEC-2026-1805.
-opentelemetry-sdk==1.45.2
-opentelemetry-instrumentation-django==0.66b2
-opentelemetry-instrumentation-requests==0.66b2
-opentelemetry-instrumentation-celery==0.66b2
-opentelemetry-exporter-otlp-proto-http==1.45.2
+opentelemetry-sdk==1.46.2
+opentelemetry-instrumentation-django==0.67b2
+opentelemetry-instrumentation-requests==0.67b2
+opentelemetry-instrumentation-celery==0.67b2
+opentelemetry-exporter-otlp-proto-http==1.46.2

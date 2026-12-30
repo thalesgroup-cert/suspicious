@@ -25,7 +25,7 @@ export function CampaignLegend({ campaigns, colours, neutral, inMap, maxCaseIds 
             <Typography variant="body2" sx={{ overflowWrap: "anywhere" }}>
               {c.name}
               <Typography component="span" variant="caption" color="text.secondary">
-                {` · ${c.messages.toLocaleString()} messages, ${inMap[i]} coloured in the map`}
+                {` · ${c.messages.toLocaleString()} messages, ${inMap[i]} colored in the map`}
               </Typography>
             </Typography>
           </Stack>
@@ -36,7 +36,7 @@ export function CampaignLegend({ campaigns, colours, neutral, inMap, maxCaseIds 
         </Stack>
       </Box>
       <Typography variant="caption" color="text.secondary" component="p" sx={{ mt: 0.5 }}>
-        Colours cover the case ids the summary lists{maxCaseIds > 0 ? `, up to ${maxCaseIds} per campaign` : ""}; other messages are grey. A campaign is messages sharing the same source references (inferred).
+        Colors cover the case ids the summary lists{maxCaseIds > 0 ? `, up to ${maxCaseIds} per campaign` : ""}; other messages are grey. A campaign is messages sharing the same source references (inferred).
       </Typography>
     </>
   );

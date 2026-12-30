@@ -12,6 +12,7 @@ from __future__ import annotations
 import html.parser
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 
 # Zero-width and bidi controls, soft hyphen, Unicode tag characters (E0000-E007F) and variation selectors.
@@ -22,13 +23,25 @@ _INVISIBLE = re.compile(
     "|[\U000e0000-\U000e007f])"  # Unicode tag characters
 )
 _SKIP_TAGS = frozenset({"script", "style", "head", "title", "template"})
+_HEAD_TAGS = frozenset({"base", "link", "meta", "noframes", "noscript", "script", "style", "template", "title"})
 _VOID = frozenset({"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"})
 _BLOCK = frozenset({"address", "article", "blockquote", "br", "dd", "div", "dt", "footer", "h1", "h2", "h3", "h4", "h5",
                     "h6", "header", "hr", "li", "ol", "p", "pre", "section", "table", "td", "th", "tr", "ul"})
 _HIDDEN_STYLE = re.compile(
     r"display:none|visibility:hidden|mso-hide:all|font-size:0(?![.\d])|opacity:0(?![.\d])|text-indent:-\d{3,}"
-    r"|(?:left|top):-\d{4,}|(?:max-)?(?:height|width):0(?![.\d%]).*overflow:hidden|overflow:hidden.*(?:max-)?(?:height|width):0(?![.\d%])"
+    r"|(?:left|top):-\d{4,}"
 )
+_NO_SIZE = re.compile(r"(?:height|width):0(?![.\d%])")  # hides only with overflow:hidden; one pattern for both is quadratic
+
+# the two comments around content a conditional comment leaves visible: <!--[if !mso]><!--> (also written <!-- --> or
+# <!----> at its end) and <!--<![endif]-->
+_MARKER = re.compile(r"\[if [^\]]*\]>\s*<!(?:--)?|<!\[endif\]")
+
+
+def _is_conditional(comment: str) -> bool:
+    """An Outlook conditional comment: markup for one mail program."""
+    body = comment.rstrip()
+    return bool(body.startswith("[if") and body.endswith("<![endif]") or _MARKER.fullmatch(body))
 
 
 @dataclass(frozen=True)
@@ -49,25 +62,31 @@ def _is_hidden(attrs) -> bool:
     if "hidden" in d:
         return True
     style = re.sub(r"\s+", "", (d.get("style") or "").lower())
-    return bool(style and _HIDDEN_STYLE.search(style))
+    return bool(_HIDDEN_STYLE.search(style) or ("overflow:hidden" in style and _NO_SIZE.search(style)))
 
 
 class _Collector(html.parser.HTMLParser):
-    def __init__(self) -> None:
+    def __init__(self, skip_conditional: bool = False) -> None:
         super().__init__(convert_charrefs=True)
+        self._skip_conditional = skip_conditional
         self.visible: list[str] = []
         self.hidden: list[str] = []
         self._stack: list[tuple[str, bool]] = []  # (tag, hidden or skipped)
+        self._open: Counter[str] = Counter()  # open tags by name: no handler walks a deep stack
 
     def _off(self) -> bool:
         return bool(self._stack and self._stack[-1][1])
 
     def handle_starttag(self, tag, attrs):
+        # what a template or a title holds is not the body
+        if self._open["head"] and tag not in _HEAD_TAGS and not (self._open["template"] or self._open["title"]):
+            self.handle_endtag("head")  # a browser ends an unclosed head here; the text after it is read
         if tag in _VOID:
             if tag in _BLOCK and not self._off():
                 self.visible.append("\n")
             return
         self._stack.append((tag, self._off() or tag in _SKIP_TAGS or _is_hidden(attrs)))
+        self._open[tag] += 1
         if tag in _BLOCK and not self._off():
             self.visible.append("\n")
 
@@ -76,21 +95,28 @@ class _Collector(html.parser.HTMLParser):
             self.visible.append("\n")
 
     def handle_endtag(self, tag):
-        for i in range(len(self._stack) - 1, -1, -1):
-            if self._stack[i][0] == tag:
-                del self._stack[i:]
-                break
+        if tag == "head" and self._open["template"]:
+            return  # it ends nothing there: what the template holds stays out
+        if self._open[tag]:
+            while True:
+                closed = self._stack.pop()[0]
+                self._open[closed] -= 1
+                if closed == tag:
+                    break
         if tag in _BLOCK and not self._off():
             self.visible.append("\n")
 
     def handle_data(self, data):
+        if self._stack and self._stack[-1][0] == "head" and data.strip(" \t\r\n\f"):
+            self.handle_endtag("head")  # text cannot be in a head: a browser shows it
         if not self._stack or not self._stack[-1][1]:
             self.visible.append(data)
-        elif not any(t in _SKIP_TAGS for t, _ in self._stack):
+        elif not any(self._open[t] for t in _SKIP_TAGS):
             self.hidden.append(data)
 
     def handle_comment(self, data):
-        self.hidden.append(data)
+        if not (self._skip_conditional and _is_conditional(data)):
+            self.hidden.append(data)
 
 
 def _tidy(parts: list[str]) -> str:
@@ -99,10 +125,12 @@ def _tidy(parts: list[str]) -> str:
     return "\n".join(line for line in lines if line)
 
 
-def html_to_visible(html_text: str) -> VisibleText:
-    """The visible and the hidden text of an HTML document. Never raises: unparseable input is returned as empty."""
+def html_to_visible(html_text: str, skip_conditional: bool = False) -> VisibleText:
+    """The visible and the hidden text of an HTML document. Never raises: unparseable input is returned as empty.
+
+    ``skip_conditional`` leaves Outlook conditional comments out of the hidden text."""
     try:
-        collector = _Collector()
+        collector = _Collector(skip_conditional)
         collector.feed(html_text or "")
         collector.close()
     except Exception:  # noqa: BLE001 -- hostile markup must not stop the mail from being read
@@ -153,7 +181,7 @@ def _excerpt(text: str, limit: int = 160) -> str:
     return " ".join(text.split())[:limit]
 
 
-def content_flags(html_parts: list[str], plain_parts: list[str]) -> list[dict[str, str]]:
+def content_flags(html_parts: list[str], plain_parts: list[str], limit: int | None = None) -> list[dict[str, str]]:
     """What is odd about the way a mail hides or splits its content, as [{"flag", "detail"}], never the verdict.
 
     - ``ai_directed_text``: text (hidden or visible) that talks to an AI, with the pattern names. The strongest sign.
@@ -161,6 +189,8 @@ def content_flags(html_parts: list[str], plain_parts: list[str]) -> list[dict[st
     - ``unicode_tags``: Unicode tag characters, which have no place in mail text.
     - ``invisible_characters``: MIN_INVISIBLE_CHARS or more zero-width or bidi characters.
     - ``plain_html_differ``: both parts exist, each has at least 10 words, and they share under 30% of their words.
+
+    ``limit`` cuts each text given to the AI patterns; a caller that sets it must say when a text was longer.
     """
     flags: list[dict[str, str]] = []
     parsed = [html_to_visible(h) for h in html_parts if h]
@@ -168,7 +198,7 @@ def content_flags(html_parts: list[str], plain_parts: list[str]) -> list[dict[st
     visible = " ".join(p.visible for p in parsed if p.visible)
     plain = " ".join(p for p in plain_parts if p)
 
-    names = sorted(set(ai_directed(hidden)) | set(ai_directed(visible)) | set(ai_directed(plain)))
+    names = sorted({name for text in (hidden, visible, plain) for name in ai_directed(text[:limit])})
     if names:
         flags.append({"flag": "ai_directed_text", "detail": ", ".join(names)})
     if len(hidden.replace(" ", "")) >= MIN_HIDDEN_CHARS:

@@ -38,6 +38,13 @@ class ConnectorsApiTest(APITestCase):
         self.assertEqual(item["version"], "0.0.1")
         self.assertEqual(item["config_schema"][0]["key"], "url")
 
+    def test_list_carries_the_circuit_breaker_state(self):
+        with mock.patch("api.views.connectors.breaker_state", return_value={"state": "open", "since": "2026-12-01T10:00:00+00:00"}):
+            response = self.client.get("/api/connectors/")
+        [item] = [c for c in response.json()["connectors"] if c["name"] == "dummy"]
+        self.assertEqual(item["breaker"], "open")
+        self.assertEqual(item["breaker_since"], "2026-12-01T10:00:00+00:00")
+
     def test_list_forbidden_for_plain_user(self):
         plain = get_user_model().objects.create_user(username="u", password="x")
         self.client.force_authenticate(plain)

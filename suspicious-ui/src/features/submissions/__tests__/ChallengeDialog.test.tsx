@@ -89,3 +89,15 @@ describe("ChallengeDialog", () => {
     expect(submit()).toBeDisabled();
   });
 });
+
+describe("ChallengeDialog current verdict", () => {
+  it("treats an allow-listed case as Safe", () => {
+    setup({ current: "ALLOW_LISTED" });
+    expect(screen.queryByRole("button", { name: "Safe" })).toBeNull();
+  });
+  it("does not offer the verdict the case already has", () => {
+    setup({ current: "SAFE" });
+    expect(screen.queryByRole("button", { name: "Safe" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Dangerous" })).toBeInTheDocument();
+  });
+});

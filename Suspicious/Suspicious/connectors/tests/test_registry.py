@@ -58,3 +58,16 @@ class RegistryTest(SimpleTestCase):
             "connectors.contrib.chromadb.connector:ChromaDBConnector",
             BUILTIN_CONNECTOR_PATHS,
         )
+
+
+class ShownTextTests(SimpleTestCase):
+    def test_connector_text_shown_in_settings_is_plain(self):
+        from connectors.registry import registry
+
+        registry.discover()
+        marked = [
+            name for name, cls in registry.all().items()
+            for text in (cls.manifest.description, *(f.help for f in cls.manifest.config_schema))
+            if "`" in (text or "")
+        ]
+        self.assertEqual(marked, [])  # the page prints these as they are, backticks included

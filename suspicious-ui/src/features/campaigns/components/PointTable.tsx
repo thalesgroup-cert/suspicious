@@ -8,11 +8,11 @@ import { ensureContrast, flatten } from "@/shared/lib/contrast";
 import type { PcaPoint } from "@/features/campaigns/api";
 import { classLabel, sortRows, useSort } from "@/features/campaigns/utils";
 import { SortCell } from "./PanelState";
+import { visuallyHidden } from "@/shared/lib/a11y";
 
-// Thousands of DOM rows make the page sluggish; the map holds the rest.
-const MAX_ROWS = 200;
+// Thousands of DOM rows make the page sluggish, so the table opens a step at a time.
+const STEP = 200;
 // In sx a bare 1 is 100%, so the size is spelled in px.
-const visuallyHidden = { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" } as const;
 const NO_CASE = "This message has no case id, so it cannot be selected.";
 
 type Key = "subject" | "case" | "label" | "x" | "y" | "z";
@@ -72,7 +72,8 @@ export default function PointTable({
   onSelectCases?: (caseIds: string[]) => void;
 }) {
   const { sort, onSort } = useSort<Key>({ key: "label", dir: "asc" }, () => "asc");
-  const rows = sortRows(points, KEYS[sort.key], sort.dir).slice(0, MAX_ROWS);
+  const [shown, setShown] = React.useState(STEP);
+  const rows = sortRows(points, KEYS[sort.key], sort.dir).slice(0, shown);
   const cell = (k: Key, label: string, align?: "right") => (
     <SortCell id={k} sort={sort} onSort={onSort} align={align}>
       {label}
@@ -81,9 +82,9 @@ export default function PointTable({
 
   return (
     <>
-      {points.length > MAX_ROWS ? (
+      {points.length > shown ? (
         <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }}>
-          Showing {MAX_ROWS} of {points.length.toLocaleString()}
+          Showing {shown} of {points.length.toLocaleString()}
         </Typography>
       ) : null}
       <TableContainer sx={{ maxHeight: 420 }}>
@@ -130,6 +131,11 @@ export default function PointTable({
           </TableBody>
         </Table>
       </TableContainer>
+      {points.length > shown ? (
+        <Button size="small" onClick={() => setShown((n) => n + STEP)} sx={{ mt: 1 }}>
+          Show {Math.min(STEP, points.length - shown)} more
+        </Button>
+      ) : null}
     </>
   );
 }

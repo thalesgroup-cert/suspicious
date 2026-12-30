@@ -8,6 +8,7 @@ import {
   type ConsistencyReviewList, type ConsistencyReviewRow, type ConsistencyVerdict,
 } from "@/features/settings/api";
 import { EmptyList } from "@/features/settings/components/cards";
+import { fmtDate } from "@/shared/lib/scoreUtils";
 
 const KEY = ["settings", "consistency-review"];
 const WINDOWS = [7, 28, 90];
@@ -25,7 +26,7 @@ function Row({ row, busy, onMark }: { row: ConsistencyReviewRow; busy: boolean; 
         <Typography sx={{ fontWeight: 600, overflowWrap: "anywhere" }}>{row.subject || "(no subject)"}</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{row.sender}</Typography>
         <Box sx={{ flex: 1 }} />
-        <Typography variant="caption" color="text.secondary">{new Date(row.created).toLocaleDateString()}</Typography>
+        <Typography variant="caption" color="text.secondary">{fmtDate(row.created)}</Typography>
         <Chip size="small" variant="outlined" label={`${row.points} points`} />
         <Link component={RouterLink} to={`/investigation?open=${row.case_id}`} variant="body2" aria-label={`Open case ${row.case_id}`}>
           Case {row.case_id}

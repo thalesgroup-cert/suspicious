@@ -58,10 +58,11 @@ import {
   type SubmissionStatus,
   type SubmissionType,
 } from "@/features/submissions/api";
+import { useReloadOnStatusChange } from "@/shared/hooks/useReloadOnStatusChange";
 import { useDebounced } from "@/shared/hooks/useDebounced";
 import { CalmStatusChip } from "@/features/submissions/components/CalmStatusChip";
-import { ResultChip } from "@/shared/components/ResultChip";
-import { RecentSubmissionsList } from "@/features/home/components/RecentSubmissionsList";
+import { ResultChip, BADGE_W } from "@/shared/components/ResultChip";
+import { RecentSubmissionsList } from "@/shared/components/RecentSubmissionsList";
 import { EmptyState } from "@/shared/components/EmptyState";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
 import MailPreview from "@/shared/components/MailPreview";
@@ -75,7 +76,6 @@ import {
   STATUS_OPTIONS,
   TYPE_OPTIONS,
   fmtDate,
-  withinDates,
 } from "@/features/submissions/utils";
 
 // Page
@@ -95,7 +95,7 @@ export default function SubmissionsPage() {
   const [type, setType] = React.useState<SubmissionType | "ALL">("ALL");
   const [result, setResult] = React.useState<SubmissionResult | "ALL">("ALL");
 
-  const [sortField, setSortField] = React.useState<"created_at" | "id" | "status" | "result" | "artifact" | "type">("created_at");
+  const [sortField, setSortField] = React.useState<"created_at" | "id" | "status" | "result">("created_at");
   const [sortDir,   setSortDir]   = React.useState<"asc" | "desc">("desc");
 
   const backendOrderingFromSort = React.useMemo((): import("@/features/submissions/api").SubmissionOrdering => {
@@ -119,7 +119,8 @@ export default function SubmissionsPage() {
 
   const [from, setFrom] = React.useState("");
   const [to, setTo] = React.useState("");
-  const [sort, setSort] = React.useState<"date_desc" | "date_asc" | "id_desc" | "id_asc">("date_desc");
+  // the Sort box reads the table order; a column it has no entry for (status, result) leaves it empty
+  const sort = sortField === "created_at" ? `date_${sortDir}` : sortField === "id" ? `id_${sortDir}` : "";
   const [page, setPage] = React.useState(0);
   const [pageSize, setPageSize] = React.useState(10);
 
@@ -144,7 +145,6 @@ export default function SubmissionsPage() {
     setResult("ALL");
     setFrom("");
     setTo("");
-    setSort("date_desc");
     setSortField("created_at");
     setSortDir("desc");
     setPage(0);
@@ -165,12 +165,24 @@ export default function SubmissionsPage() {
   const backendOrdering = backendOrderingFromSort;
 
   const submissionsQuery = useQuery<PaginatedSubmissionsResponse>({
-    queryKey: ["submissions", { mine: true, ordering: backendOrdering, fetchSize: 100, search: qDebounced }],
+    queryKey: ["submissions", { mine: true, ordering: backendOrdering, page, pageSize, search: qDebounced, status, type, result, from, to }],
     queryFn: async () =>
-      listSubmissions({ mine: true, ordering: backendOrdering, page: 1, page_size: 100, search: qDebounced || undefined }),
+      listSubmissions({
+        mine: true,
+        ordering: backendOrdering,
+        page: page + 1,
+        page_size: pageSize,
+        search: qDebounced || undefined,
+        status: status === "ALL" ? undefined : status,
+        type: type === "ALL" ? undefined : type,
+        result: result === "ALL" ? undefined : result,
+        from_date: from || undefined,
+        to_date: to || undefined,
+      }),
     enabled: !!me,
     retry: false,
-    placeholderData: { count: 0, next: null, previous: null, results: [] },
+    // the rows already on screen stay up while a new search loads
+    placeholderData: (prev) => prev ?? { count: 0, next: null, previous: null, results: [] },
     refetchInterval: (query) => {
       const rows = (query.state.data as PaginatedSubmissionsResponse | undefined)?.results ?? [];
       const shouldPoll = rows.some((r) => {
@@ -185,6 +197,12 @@ export default function SubmissionsPage() {
   const selectedIdNum =
     typeof selectedId === "number" ? selectedId : selectedId ? Number(selectedId) : NaN;
   const hasNumericSelectedId = Number.isFinite(selectedIdNum);
+
+  useReloadOnStatusChange(
+    "submissionDetails",
+    selectedIdNum,
+    submissionsQuery.data?.results.find((r) => String(r.id) === String(selectedId))?.status ?? undefined,
+  );
 
   const detailsQuery = useQuery<SubmissionDetails>({
     queryKey: ["submissionDetails", selectedIdNum],
@@ -247,13 +265,17 @@ export default function SubmissionsPage() {
     }
   };
 
-  const urlSyncKey = `${searchParams.get("q") ?? ""}|${searchParams.get("open") ?? ""}`;
-  const [prevUrlSyncKey, setPrevUrlSyncKey] = React.useState<string | null>(null);
-  if (urlSyncKey !== prevUrlSyncKey) {
-    setPrevUrlSyncKey(urlSyncKey);
-    const urlQ = searchParams.get("q") ?? "";
+  const urlQ = searchParams.get("q") ?? "";
+  const [prevUrlQ, setPrevUrlQ] = React.useState("");
+  if (urlQ !== prevUrlQ) {
+    setPrevUrlQ(urlQ);
     if (urlQ) setQ(urlQ);
-    const open = searchParams.get("open");
+  }
+
+  const open = searchParams.get("open") ?? "";
+  const [prevOpen, setPrevOpen] = React.useState<string | null>(null);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
     // Back removes ?open=; keep the drawer in step (row clicks leave the key unchanged).
     if (!open) setOpenDrawer(false);
     if (open) {
@@ -276,22 +298,6 @@ export default function SubmissionsPage() {
     () => submissionsQuery.data?.results ?? [],
     [submissionsQuery.data]
   );
-  const clientSorted = React.useMemo(() => {
-    if (sortField !== "artifact" && sortField !== "type") return rows;
-    return [...rows].sort((a, b) => {
-      const va = (sortField === "artifact" ? a.artifact : a.type) ?? "";
-      const vb = (sortField === "artifact" ? b.artifact : b.type) ?? "";
-      const cmp = va.localeCompare(vb);
-      return sortDir === "asc" ? cmp : -cmp;
-    });
-  }, [rows, sortField, sortDir]);
-
-  const filtered = clientSorted
-    .filter((r) => (status === "ALL" ? true : r.status === status))
-    .filter((r) => (type === "ALL" ? true : r.type === type))
-    .filter((r) => (result === "ALL" ? true : r.result === result))
-    .filter((r) => withinDates(r.created_at, from || undefined, to || undefined));
-
   const canChallenge = (r: { is_challengeable?: boolean; is_challenged?: boolean }) =>
     !!r.is_challengeable && !r.is_challenged;
   const challengeButton = (r: { id: number | string }) => (
@@ -306,21 +312,16 @@ export default function SubmissionsPage() {
     </Button>
   );
 
-  const total = filtered.length;
-  // Filters that narrow the fetched rows client-side; q is applied by the server, sort never narrows.
-  const clientFiltered = status !== "ALL" || type !== "ALL" || result !== "ALL" || from !== "" || to !== "";
-  const serverCount = submissionsQuery.data?.count ?? total;
+  // The server filters, sorts and pages: rows is this page, count is every match.
+  const total = submissionsQuery.data?.count ?? 0;
   // The placeholder is an empty page, not this search's answer: no number until the server replies.
-  const totalLabel = submissionsQuery.isPlaceholderData ? "…" : clientFiltered
-    ? serverCount > rows.length
-      ? `${total} match in the first ${rows.length}`
-      : `${total} match`
-    : `${serverCount} ${qDebounced !== "" ? "match" : "total"}`;
-  const start = page * pageSize;
-  const end = Math.min(total, start + pageSize);
-  const pageRows = filtered.slice(start, end);
+  const narrowed = qDebounced !== "" || status !== "ALL" || type !== "ALL" || result !== "ALL" || from !== "" || to !== "";
+  const totalLabel = submissionsQuery.isPlaceholderData ? "…" : `${total} ${narrowed ? "match" : "total"}`;
+  const pageRows = rows;
   const showChallenge = pageRows.some(canChallenge);
-  const selectedRow = selectedId ? rows.find((r) => String(r.id) === String(selectedId)) : undefined;
+  // A link to a case on another page has no row here: its details carry the same fields.
+  const detailsRow = detailsQuery.data && String(detailsQuery.data.id) === String(selectedId) ? detailsQuery.data : undefined;
+  const selectedRow = selectedId ? rows.find((r) => String(r.id) === String(selectedId)) ?? detailsRow : undefined;
   // Previous/next stay within the page being shown, and stop at its ends.
   const at = pageRows.findIndex((r) => String(r.id) === String(selectedId));
   // A row that is not on this page (deep link, filtered out) has no neighbours: at is -1.
@@ -328,7 +329,6 @@ export default function SubmissionsPage() {
 
   // ── Derived values ──────────────────────────────────────────────────────
 
-  const BADGE_W = 132;
 
   const refreshBtnBorder = isDark
     ? "1px solid rgba(255,255,255,.10)"
@@ -336,8 +336,11 @@ export default function SubmissionsPage() {
 
   // ── Early returns (AFTER all hooks) ─────────────────────────────────────
 
+  // the spinner is for the first load only: a later search keeps the page, and the search box its focus
+  const [loadedOnce, setLoadedOnce] = React.useState(false);
+  if (!loadedOnce && submissionsQuery.isSuccess && !submissionsQuery.isPlaceholderData) setLoadedOnce(true);
   const submissionsLoading =
-    submissionsQuery.isFetching && submissionsQuery.data?.results.length === 0;
+    !loadedOnce && submissionsQuery.isFetching && submissionsQuery.data?.results.length === 0;
 
   if (meQuery.isLoading || submissionsLoading) {
     return (
@@ -349,6 +352,11 @@ export default function SubmissionsPage() {
 
   if (!me) {
     return <Box sx={{ p: 3 }}><Alert severity="error">Not authenticated.</Alert></Box>;
+  }
+
+  // The list shrank under the user (polling, a challenge) and their page is gone: the server says 404, go back to page 1.
+  if (submissionsQuery.isError && page > 0 && (submissionsQuery.error as { response?: { status?: number } })?.response?.status === 404) {
+    setPage(0);
   }
 
   if (submissionsQuery.isError) {
@@ -379,13 +387,6 @@ export default function SubmissionsPage() {
 
           <Stack direction="row" spacing={1} sx={{ mt: 1, flexWrap: "wrap" }}>
             <Chip icon={<AssignmentTurnedInOutlined />} label={totalLabel} variant="outlined" />
-            {(submissionsQuery.data?.count ?? 0) > rows.length ? (
-              <Chip
-                label={`Loaded ${rows.length} of ${submissionsQuery.data?.count ?? 0}`}
-                variant="outlined"
-                color="warning"
-              />
-            ) : null}
           </Stack>
         </Stack>
 
@@ -525,7 +526,6 @@ export default function SubmissionsPage() {
                       value={sort}
                       onChange={(e) => {
                         const v = e.target.value as "date_desc" | "date_asc" | "id_desc" | "id_asc";
-                        setSort(v);
                         if (v === "date_desc") { setSortField("created_at"); setSortDir("desc"); }
                         else if (v === "date_asc") { setSortField("created_at"); setSortDir("asc"); }
                         else if (v === "id_desc") { setSortField("id"); setSortDir("desc"); }
@@ -582,48 +582,36 @@ export default function SubmissionsPage() {
               <Table sx={{ minWidth: 1020 }}>
                 <TableHead>
                   <TableRow>
-                    <TableCell sx={{ fontWeight: 950, width: 140 }}>
+                    <TableCell sortDirection={sortField === "id" ? sortDir : false} sx={{ fontWeight: 950, width: 140 }}>
                       <TableSortLabel
                         active={sortField === "id"}
                         direction={sortField === "id" ? sortDir : "desc"}
                         onClick={() => handleColumnSort("id")}
                       >ID</TableSortLabel>
                     </TableCell>
-                    <TableCell sx={{ fontWeight: 950 }}>
+                    <TableCell sortDirection={sortField === "result" ? sortDir : false} sx={{ fontWeight: 950 }}>
                       <TableSortLabel
                         active={sortField === "result"}
                         direction={sortField === "result" ? sortDir : "desc"}
                         onClick={() => handleColumnSort("result")}
                       >Result</TableSortLabel>
                     </TableCell>
-                    <TableCell sx={{ fontWeight: 950, width: 120 }}>
+                    <TableCell sortDirection={sortField === "status" ? sortDir : false} sx={{ fontWeight: 950, width: 120 }}>
                       <TableSortLabel
                         active={sortField === "status"}
                         direction={sortField === "status" ? sortDir : "desc"}
                         onClick={() => handleColumnSort("status")}
                       >Status</TableSortLabel>
                     </TableCell>
-                    <TableCell sx={{ fontWeight: 950 }}>
-                      <TableSortLabel
-                        active={sortField === "artifact"}
-                        direction={sortField === "artifact" ? sortDir : "asc"}
-                        onClick={() => handleColumnSort("artifact")}
-                      >Artifact</TableSortLabel>
-                    </TableCell>
-                    <TableCell sx={{ fontWeight: 950, width: 130 }}>
+                    <TableCell sx={{ fontWeight: 950 }}>Artifact</TableCell>
+                    <TableCell sortDirection={sortField === "created_at" ? sortDir : false} sx={{ fontWeight: 950, width: 130 }}>
                       <TableSortLabel
                         active={sortField === "created_at"}
                         direction={sortField === "created_at" ? sortDir : "desc"}
                         onClick={() => handleColumnSort("created_at")}
                       >Date</TableSortLabel>
                     </TableCell>
-                    <TableCell sx={{ fontWeight: 950, width: 80 }}>
-                      <TableSortLabel
-                        active={sortField === "type"}
-                        direction={sortField === "type" ? sortDir : "asc"}
-                        onClick={() => handleColumnSort("type")}
-                      >Type</TableSortLabel>
-                    </TableCell>
+                    <TableCell sx={{ fontWeight: 950, width: 80 }}>Type</TableCell>
                     {showChallenge ? <TableCell sx={{ fontWeight: 950 }}>Challenge</TableCell> : null}
                   </TableRow>
                 </TableHead>
@@ -666,7 +654,7 @@ export default function SubmissionsPage() {
                         </TableCell>
 
                         <TableCell>
-                          <ResultChip result={r.result} minWidth={BADGE_W} />
+                          <ResultChip result={r.result} status={r.status} minWidth={BADGE_W} />
                         </TableCell>
 
                         <TableCell>
@@ -719,7 +707,6 @@ export default function SubmissionsPage() {
         </CardContent>
       </SoftCard>
 
-      {/* ponytail: client-side paging over the first 100 fetched rows (page_size: 100) */}
       {total > 0 ? (
       <TablePagination
         component="div"
@@ -759,6 +746,7 @@ export default function SubmissionsPage() {
 
       <ChallengeDialog
         caseId={challengeId}
+        current={(rows.find((r) => Number(r.id) === challengeId) ?? (Number(detailsRow?.id) === challengeId ? detailsRow : undefined))?.result}
         onClose={() => setChallengeId(null)}
         onSubmit={(request) => challengeMutation.mutate(request)}
         pending={challengeMutation.isPending}

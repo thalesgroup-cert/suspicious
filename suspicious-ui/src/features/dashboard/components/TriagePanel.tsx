@@ -32,18 +32,18 @@ export default function TriagePanel({ summary: s }: { summary: DashboardSummary 
       </Kpi>
 
       <Kpi title="Handled without an analyst" value={share(t.handled_without_analyst, t.finished)}>
-        <Line>{t.handled_without_analyst.toLocaleString()} of {t.finished.toLocaleString()} cases with a verdict</Line>
+        <Line>{t.handled_without_analyst.toLocaleString()} of {t.finished.toLocaleString()} finished cases</Line>
       </Kpi>
 
       <Kpi title="Challenged by reporters" value={share(t.challenged, t.finished)}>
-        <Line>{t.challenged.toLocaleString()} of {t.finished.toLocaleString()} cases with a verdict</Line>
+        <Line>{t.challenged.toLocaleString()} of {t.finished.toLocaleString()} finished cases</Line>
       </Kpi>
 
       <Kpi title="Campaigns" value={t.campaigns.count}>
         <Line>
           {t.campaigns.count > 0
             ? `${t.campaigns.cases.toLocaleString()} reports, the largest has ${t.campaigns.largest.toLocaleString()}`
-            : "No campaign this month"}
+            : "None among this month's cases"}
         </Line>
       </Kpi>
     </Box>

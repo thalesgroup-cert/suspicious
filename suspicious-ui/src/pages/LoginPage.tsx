@@ -32,6 +32,7 @@ import {
   type Variants,
 } from "framer-motion";
 import { getMe, login, hydrateColorsAfterSso } from "@/api/auth";
+import { getSsoStatus } from "@/api/sso";
 
 import {
   COMPANY_LINK,
@@ -45,7 +46,6 @@ import {
   Background,
   BrandStamp,
   FeatureMosaic,
-  StatusPill,
 } from "@/features/login/components/decor";
 
 const MotionBox = motion(Box);
@@ -71,6 +71,9 @@ export default function LoginPage() {
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
   const reduce = useReducedMotion();
+  // A logo that fails to load is dropped rather than left as a broken image.
+  const [logoFailed, setLogoFailed] = React.useState(false);
+  React.useEffect(() => { document.title = "Sign in · Suspicious"; }, []);
   const isDesktop = useMediaQuery(theme.breakpoints.up("md"));
 
   const [username, setUsername]         = React.useState("");
@@ -97,6 +100,9 @@ export default function LoginPage() {
     queryFn: getMe,
     retry: false,
   });
+
+  // Unknown (still asking, or the request failed) offers no button: the password sign-in is always there.
+  const { data: sso } = useQuery({ queryKey: ["sso-status"], queryFn: getSsoStatus, retry: false });
 
   React.useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
@@ -215,7 +221,7 @@ export default function LoginPage() {
         py: { xs: 3, sm: 4 },
       }}
     >
-      <h1 style={srOnly}>Sign in to {COMPANY_NAME} Suspicious</h1>
+      <h1 style={srOnly}>Sign in to Suspicious</h1>
 
       <Background />
 
@@ -234,7 +240,6 @@ export default function LoginPage() {
         }}
       >
         <BrandStamp size="lg" />
-        <StatusPill />
       </MotionBox>
 
       {/* ── Main content ────────────────────────────────────────────── */}
@@ -428,109 +433,113 @@ export default function LoginPage() {
               </AnimatePresence>
             </Box>
 
-            <MotionBox
-              whileHover={reduce ? undefined : { y: -1 }}
-              whileTap={reduce ? undefined : { y: 0, scale: 0.995 }}
-            >
-              <Button
-                onClick={onSSO}
-                disabled={ssoLoading}
-                aria-busy={ssoLoading}
-                size="large"
-                fullWidth
-                startIcon={
-                  ssoLoading ? (
-                    <CircularProgress size={18} color="inherit" aria-hidden />
-                  ) : (
-                    <SecurityOutlined sx={{ fontSize: "20px !important" }} />
-                  )
-                }
-                endIcon={
-                  !ssoLoading && (
-                    <ArrowForwardOutlined sx={{ fontSize: "18px !important" }} />
-                  )
-                }
-                sx={{
-                  height: 56,
-                  borderRadius: 3,
-                  textTransform: "none",
-                  fontWeight: 800,
-                  fontSize: 15.5,
-                  letterSpacing: "-0.01em",
-                  color: theme.palette.primary.contrastText,
-                  background: `linear-gradient(135deg, ${p} 0%, ${alpha(p, 0.78)} 100%)`,
-                  boxShadow: `0 8px 24px ${alpha(p, isDark ? 0.4 : 0.3)}, 0 1px 0 ${alpha("#fff", 0.2)} inset`,
-                  "&:hover": {
-                    background: `linear-gradient(135deg, ${alpha(p, 0.95)} 0%, ${alpha(p, 0.7)} 100%)`,
-                    boxShadow: `0 12px 32px ${alpha(p, isDark ? 0.5 : 0.4)}, 0 1px 0 ${alpha("#fff", 0.25)} inset`,
-                  },
-                  "&:disabled": {
-                    background: alpha(theme.palette.text.primary, isDark ? 0.1 : 0.08),
-                    color: alpha(theme.palette.text.primary, 0.4),
-                    boxShadow: "none",
-                  },
-                  transition: theme.transitions.create(
-                    ["background", "box-shadow"],
-                    { duration: 180 }
-                  ),
-                  "& .MuiButton-endIcon": { transition: "transform 0.2s" },
-                  "&:hover .MuiButton-endIcon": { transform: "translateX(3px)" },
-                }}
-              >
-                {ssoLoading ? "Redirecting…" : "Continue with SSO"}
-              </Button>
-            </MotionBox>
+            {sso?.enabled && (
+              <>
+                <MotionBox
+                  whileHover={reduce ? undefined : { y: -1 }}
+                  whileTap={reduce ? undefined : { y: 0, scale: 0.995 }}
+                >
+                  <Button
+                    onClick={onSSO}
+                    disabled={ssoLoading}
+                    aria-busy={ssoLoading}
+                    size="large"
+                    fullWidth
+                    startIcon={
+                      ssoLoading ? (
+                        <CircularProgress size={18} color="inherit" aria-hidden />
+                      ) : (
+                        <SecurityOutlined sx={{ fontSize: "20px !important" }} />
+                      )
+                    }
+                    endIcon={
+                      !ssoLoading && (
+                        <ArrowForwardOutlined sx={{ fontSize: "18px !important" }} />
+                      )
+                    }
+                    sx={{
+                      height: 56,
+                      borderRadius: 3,
+                      textTransform: "none",
+                      fontWeight: 800,
+                      fontSize: 15.5,
+                      letterSpacing: "-0.01em",
+                      color: theme.palette.primary.contrastText,
+                      background: `linear-gradient(135deg, ${p} 0%, ${alpha(p, 0.78)} 100%)`,
+                      boxShadow: `0 8px 24px ${alpha(p, isDark ? 0.4 : 0.3)}, 0 1px 0 ${alpha("#fff", 0.2)} inset`,
+                      "&:hover": {
+                        background: `linear-gradient(135deg, ${alpha(p, 0.95)} 0%, ${alpha(p, 0.7)} 100%)`,
+                        boxShadow: `0 12px 32px ${alpha(p, isDark ? 0.5 : 0.4)}, 0 1px 0 ${alpha("#fff", 0.25)} inset`,
+                      },
+                      "&:disabled": {
+                        background: alpha(theme.palette.text.primary, isDark ? 0.1 : 0.08),
+                        color: alpha(theme.palette.text.primary, 0.4),
+                        boxShadow: "none",
+                      },
+                      transition: theme.transitions.create(
+                        ["background", "box-shadow"],
+                        { duration: 180 }
+                      ),
+                      "& .MuiButton-endIcon": { transition: "transform 0.2s" },
+                      "&:hover .MuiButton-endIcon": { transform: "translateX(3px)" },
+                    }}
+                  >
+                    {ssoLoading ? "Redirecting…" : "Continue with SSO"}
+                  </Button>
+                </MotionBox>
 
-            <Typography
-              sx={{
-                mt: 1.25,
-                textAlign: "center",
-                fontSize: 12,
-                color: "text.secondary",
-              }}
-            >
-              Same login you use for other {COMPANY_NAME} apps.
-            </Typography>
+                <Typography
+                  sx={{
+                    mt: 1.25,
+                    textAlign: "center",
+                    fontSize: 12,
+                    color: "text.secondary",
+                  }}
+                >
+                  Same login you use for other {COMPANY_NAME} apps.
+                </Typography>
 
-            <Box
-              role="separator"
-              aria-orientation="horizontal"
-              sx={{
-                my: 2.5,
-                display: "flex",
-                alignItems: "center",
-                gap: 1.5,
-              }}
-            >
-              <Box
-                aria-hidden
-                sx={{
-                  flex: 1,
-                  height: 1,
-                  bgcolor: alpha(theme.palette.divider, isDark ? 0.3 : 0.6),
-                }}
-              />
-              <Typography
-                variant="caption"
-                sx={{
-                  fontWeight: 600,
-                  fontSize: 10.5,
-                  letterSpacing: "0.18em",
-                  textTransform: "uppercase",
-                  color: alpha(theme.palette.text.secondary, 0.7),
-                }}
-              >
-                Or
-              </Typography>
-              <Box
-                aria-hidden
-                sx={{
-                  flex: 1,
-                  height: 1,
-                  bgcolor: alpha(theme.palette.divider, isDark ? 0.3 : 0.6),
-                }}
-              />
-            </Box>
+                <Box
+                  role="separator"
+                  aria-orientation="horizontal"
+                  sx={{
+                    my: 2.5,
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1.5,
+                  }}
+                >
+                  <Box
+                    aria-hidden
+                    sx={{
+                      flex: 1,
+                      height: 1,
+                      bgcolor: alpha(theme.palette.divider, isDark ? 0.3 : 0.6),
+                    }}
+                  />
+                  <Typography
+                    variant="caption"
+                    sx={{
+                      fontWeight: 600,
+                      fontSize: 10.5,
+                      letterSpacing: "0.18em",
+                      textTransform: "uppercase",
+                      color: alpha(theme.palette.text.secondary, 0.7),
+                    }}
+                  >
+                    Or
+                  </Typography>
+                  <Box
+                    aria-hidden
+                    sx={{
+                      flex: 1,
+                      height: 1,
+                      bgcolor: alpha(theme.palette.divider, isDark ? 0.3 : 0.6),
+                    }}
+                  />
+                </Box>
+              </>
+            )}
 
             <AnimatePresence initial={false} mode="wait">
               {!passwordMode ? (
@@ -780,7 +789,7 @@ export default function LoginPage() {
                 Get Help
               </Link>
             </Typography>
-            {(COMPANY_LOGO_BASE64 || COMPANY_LOGO_URL) && (
+            {(COMPANY_LOGO_BASE64 || COMPANY_LOGO_URL) && !logoFailed && (
               <Box
                 component="a"
                 href={COMPANY_LINK}
@@ -804,6 +813,7 @@ export default function LoginPage() {
                   component="img"
                   src={COMPANY_LOGO_BASE64 || COMPANY_LOGO_URL}
                   alt={COMPANY_NAME}
+                  onError={() => setLogoFailed(true)}
                   sx={{
                     height: 20,
                     width: "auto",

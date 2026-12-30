@@ -6,6 +6,8 @@ default URL and no default model on purpose: see
 docs/specs/2026-10-14-ai-narration-openai-compatible-design.md."""
 import requests
 
+DEFAULT_TIMEOUT = 120
+
 
 def generate(prompt: str, config: dict) -> str:
     base = (config.get("openai_compatible_base_url") or "").strip().rstrip("/")
@@ -24,7 +26,7 @@ def generate(prompt: str, config: dict) -> str:
         headers=headers,
         json={"model": model, "messages": [{"role": "user", "content": prompt}]},
         # Must stay under Celery's task_soft_time_limit=540s (see ollama.py).
-        timeout=120,
+        timeout=config.get("timeout", DEFAULT_TIMEOUT),
     )
     response.raise_for_status()
     content = response.json()["choices"][0]["message"]["content"]

@@ -14,6 +14,7 @@ vi.mock("@/features/settings/api", () => ({
 
 import { addItems, fetchListHistory, listItems, removeItem } from "@/features/settings/api";
 import { EditableListPanel } from "@/features/settings/components/EditableListPanel";
+import { fmtDate, fmtDateTime } from "@/shared/lib/scoreUtils";
 
 const mockList = vi.mocked(listItems);
 const mockAdd = vi.mocked(addItems);
@@ -49,7 +50,7 @@ describe("EditableListPanel authorship", () => {
     mockList.mockResolvedValue([{ id: "1", value: "evil.com", created_at: "2026-10-20T09:00:00Z", added_by: null }]);
     panel();
     const row = (await screen.findByText("evil.com")).closest("li")!;
-    const expected = `Added ${new Date("2026-10-20T09:00:00Z").toLocaleDateString()}`;
+    const expected = `Added ${fmtDate("2026-10-20T09:00:00Z")}`;
     expect(row.querySelector("time")!.textContent).toBe(expected);
     expect(within(row).queryByText(/\bby\b|null/)).not.toBeInTheDocument();
   });
@@ -188,8 +189,8 @@ describe("EditableListPanel history", () => {
     const list = await screen.findByRole("list", { name: "Change history" });
     const times = [...list.querySelectorAll("time")];
     expect(times.map((t) => t.textContent)).toEqual([
-      `Removed ${new Date("2026-10-20T14:30:00Z").toLocaleString()} by bob`,
-      `Added ${new Date("2026-10-20T09:00:00Z").toLocaleString()} by alice`,
+      `Removed ${fmtDateTime("2026-10-20T14:30:00Z")} by bob`,
+      `Added ${fmtDateTime("2026-10-20T09:00:00Z")} by alice`,
     ]);
     expect(times[0].textContent).not.toBe(times[1].textContent);
   });

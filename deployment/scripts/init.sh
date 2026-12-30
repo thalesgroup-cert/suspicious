@@ -10,25 +10,10 @@ echo "============================================"
 # -------------------------------------------------
 echo "[1/11] Checking required binaries..."
 
-# Check for docker binary
-if ! command -v docker >/dev/null 2>&1; then
-    echo "ERROR: Missing required binary: docker"
-fi
-
-# Check that docker supports the compose subcommand
-if ! docker compose version >/dev/null 2>&1; then
-    echo "ERROR: Docker Compose is not available (docker compose subcommand required)"
-fi
-
-# Check curl
-if ! command -v curl >/dev/null 2>&1; then
-    echo "ERROR: Missing required binary: curl"
-fi
-
-# Check keytool
-if ! command -v keytool >/dev/null 2>&1; then
-    echo "ERROR: Missing required binary: keytool (part of JDK)"
-fi
+for binary in docker curl openssl; do
+    command -v "$binary" >/dev/null 2>&1 || { echo "ERROR: Missing required binary: $binary"; exit 1; }
+done
+docker compose version >/dev/null 2>&1 || { echo "ERROR: Docker Compose v2 is required (docker compose)"; exit 1; }
 
 echo "→ OK"
 
@@ -37,16 +22,7 @@ echo "→ OK"
 # -------------------------------------------------
 echo "[2/11] Checking .env..."
 
-if [ ! -f ".env" ]; then
-    if [ -f ".env.example" ]; then
-        cp .env.example .env
-        echo "→ .env created from .env.example"
-    else
-        echo "ERROR: Missing both .env and .env.example"
-    fi
-else
-    echo "→ .env present"
-fi
+bash ./scripts/new-env.sh .env.example .env
 
 if [ ! -f "../suspicious-ui/.env" ]; then
     if [ -f "../suspicious-ui/.env.example" ]; then
@@ -80,6 +56,7 @@ DIRS=(
     "${CORTEX_PATH}/jobs"
     "${CUSTOM_ANALYZERS_PATH}"
     "${YARA_PATH}"
+    "${YARA_PATH}/rules"
 )
 
 for dir in "${DIRS[@]}"; do
@@ -101,28 +78,13 @@ echo "→ Directory structure check complete"
 # -------------------------------------------------
 echo "[4/11] Checking application configuration..."
 
-# Suspicious settings.json
+# Nothing to configure here: the application has its defaults. Compose mounts the file,
+# so it has to exist; an existing one is kept and still applies.
 if [ ! -f "${SUSPICIOUS_PATH}/settings.json" ]; then
-    if [ -f "${SUSPICIOUS_PATH}/settings-sample.json" ]; then
-        cp "${SUSPICIOUS_PATH}/settings-sample.json" "${SUSPICIOUS_PATH}/settings.json"
-        echo "→ settings.json created from sample"
-    else
-        echo "ERROR: Missing both settings.json and settings-sample.json"
-    fi
-else
-    echo "→ settings.json present"
-fi
-
-# Email Feeder config.json
-if [ ! -f "${FEEDER_PATH}/config.json" ]; then
-    if [ -f "${FEEDER_PATH}/config-sample.json" ]; then
-        cp "${FEEDER_PATH}/config-sample.json" "${FEEDER_PATH}/config.json"
-        echo "→ config.json created from sample"
-    else
-        echo "ERROR: Missing both config.json and config-sample.json"
-    fi
-else
-    echo "→ Email Feeder config.json present"
+    (umask 022 && echo '{}' > "${SUSPICIOUS_PATH}/settings.json")
+    echo "→ empty settings.json placeholder created"
+    # with no file the keys must come from .env, also when .env was copied by hand
+    bash ./scripts/new-env.sh --keys .env
 fi
 
 # Email Feeder pplication.log
@@ -324,7 +286,10 @@ KEYSTORE="$CA_PATH/keystore.jks"
 # load failed at boot ("KeyStoreException: Short read of DER length"). Build it
 # with keytool. `-s` (non-empty) rather than `-f` so an existing 0-byte
 # keystore from an older init is healed on re-run.
-if [ "${FORCE_KEYSTORE:-0}" = "1" ] || [ ! -s "$KEYSTORE" ]; then
+if ! command -v keytool >/dev/null 2>&1; then
+    # only Cortex reads it
+    echo "→ keytool (JDK) not found: keystore not built. Install it and run make init again before enabling Cortex."
+elif [ "${FORCE_KEYSTORE:-0}" = "1" ] || [ ! -s "$KEYSTORE" ]; then
     rm -f "$KEYSTORE"
     if ! keytool -importcert -noprompt -alias rootca \
             -file "$ROOTCAFILE" -keystore "$KEYSTORE" \
@@ -348,9 +313,13 @@ RESPONDERS_URL="https://catalogs.download.strangebee.com/latest/json/responders.
 ANALYZERS_DEST="${CORTEX_PATH}/Cortex-Analyzers-Public/analyzers/analyzers.json"
 RESPONDERS_DEST="${CORTEX_PATH}/Cortex-Analyzers-Public/responders/responders.json"
 
-curl -fsSL "$ANALYZERS_URL" -o "$ANALYZERS_DEST"
-curl -fsSL "$RESPONDERS_URL" -o "$RESPONDERS_DEST"
-echo "→ Cortex catalogs OK"
+if curl -fsSL "$ANALYZERS_URL" -o "$ANALYZERS_DEST" && curl -fsSL "$RESPONDERS_URL" -o "$RESPONDERS_DEST"; then
+    echo "→ Cortex catalogs OK"
+elif grep -qE '^COMPOSE_PROFILES=.*cortex' .env; then
+    echo "ERROR: could not download the Cortex catalogs (behind a proxy, set HTTPS_PROXY in .env)"; exit 1
+else
+    echo "→ Cortex catalogs not downloaded: run make init again before enabling Cortex."
+fi
 
 # -------------------------------------------------
 # 11. Completion
@@ -358,9 +327,5 @@ echo "→ Cortex catalogs OK"
 echo "============================================"
 echo "    CHECKLIST COMPLETED"
 echo "    All required components are in place."
-echo "    You can now modify:"
-echo "        - ${SUSPICIOUS_PATH}/settings.json"
-echo "        - ${FEEDER_PATH}/config.json"
-echo "        - ${CORTEX_PATH}/application.conf"
-echo "        - ${TRAEFIK_PATH}/dynamic/tls.yaml"
+echo "    Next: make up, then make createsuperuser."
 echo "============================================"

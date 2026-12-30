@@ -14,6 +14,7 @@ vi.mock("../../api", () => ({
 import * as api from "../../api";
 import type { AiModelStatus, CandidateRow, Gate } from "../../api";
 import { CandidateTab } from "../CandidateTab";
+import { fmtDate } from "@/shared/lib/scoreUtils";
 
 const gate = (over: Partial<Gate> = {}): Gate => ({
   checks: {
@@ -58,10 +59,10 @@ describe("CandidateTab", () => {
 
   it("shows rows, excluded rows, trigger and date", async () => {
     renderTab([cand()]);
-    expect(await screen.findByText(/from 1200 labelled mails/)).toBeInTheDocument();
+    expect(await screen.findByText(/from 1200 labeled mails/)).toBeInTheDocument();
     expect(screen.getByText(/30 left out/)).toBeInTheDocument();
     expect(screen.getByText(/Trained by hand/)).toBeInTheDocument();
-    expect(screen.getByText(new Date("2026-11-01T00:00:00Z").toLocaleDateString())).toBeInTheDocument();
+    expect(screen.getByText(fmtDate("2026-11-01T00:00:00Z"))).toBeInTheDocument();
   });
 
   it("lists failed checks first, in words, with value and threshold", async () => {

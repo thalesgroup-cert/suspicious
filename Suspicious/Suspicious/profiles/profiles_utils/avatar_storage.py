@@ -10,11 +10,13 @@ import io
 import logging
 import uuid
 from datetime import timedelta
+from urllib.parse import urlencode
 
+from django.core import signing
 from PIL import Image, UnidentifiedImageError
 
-from common.storage import get_presign_store, get_store
-from settings.config import get_section
+from common.storage import get_store
+from settings.config import plain_section
 
 logger = logging.getLogger(__name__)
 
@@ -23,6 +25,7 @@ AVATAR_MAX_BYTES = 2 * 1024 * 1024
 AVATAR_ALLOWED_CONTENT_TYPES = {"image/jpeg", "image/png", "image/webp"}
 AVATAR_DIMENSION = 512
 AVATAR_URL_EXPIRES = timedelta(hours=1)
+_signer = signing.TimestampSigner(salt="avatar")
 
 
 class InvalidAvatarImage(Exception):
@@ -31,7 +34,7 @@ class InvalidAvatarImage(Exception):
 
 def _avatar_bucket_name() -> str:
     try:
-        return (get_section("storage.s3") or {}).get("avatars_bucket") or DEFAULT_AVATAR_BUCKET
+        return plain_section("storage.s3").get("avatars_bucket") or DEFAULT_AVATAR_BUCKET
     except Exception as exc:
         logger.warning(f"Failed to read avatars_bucket from config: {exc}. Using default: {DEFAULT_AVATAR_BUCKET}")
         return DEFAULT_AVATAR_BUCKET
@@ -88,12 +91,18 @@ def delete_avatar(key: str) -> None:
         logger.warning(f"Failed to delete avatar object {key!r}: {exc}")
 
 
-def presigned_avatar_url(key: str) -> str | None:
-    """Presigned GET URL for a stored avatar, or None on any failure."""
+def avatar_url(key: str) -> str:
+    """A short-lived address on the backend, which streams the file: the browser needs no access to the store."""
+    return f"/api/profile/avatar/file/?{urlencode({'token': _signer.sign(key)})}"
+
+
+def signed_avatar_key(token: str) -> str | None:
+    """The key in an address made by ``avatar_url``, None when it is forged or too old."""
     try:
-        return get_presign_store().presign_get(
-            _avatar_bucket_name(), key, AVATAR_URL_EXPIRES
-        )
-    except Exception as exc:
-        logger.warning(f"Failed to presign avatar URL for {key!r}: {exc}")
+        return _signer.unsign(token, max_age=AVATAR_URL_EXPIRES)
+    except signing.BadSignature:
         return None
+
+
+def avatar_bucket() -> str:
+    return _avatar_bucket_name()

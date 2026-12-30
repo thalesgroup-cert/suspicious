@@ -1,4 +1,4 @@
-from django.db.models import Sum
+from django.db.models import Count, Q, Sum
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework.permissions import IsAuthenticated
@@ -10,7 +10,8 @@ from api.serializers.home import (
     HomeSummaryResponseSerializer,
 )
 from case_handler.models import Case
-from dashboard.models import GroupMonthlyStats, UserCasesMonthlyStats, TotalCasesStats
+from dashboard.dash_utils.regional import FINISHED, OUTCOMES, month_cases
+from dashboard.models import GroupMonthlyStats
 from profiles.models import CISOProfile, UserProfile
 from profiles.profiles_utils.scope import clean_scope, parse_scope_groups
 
@@ -52,15 +53,8 @@ class HomeSummaryView(APIView):
         ciso_scope = clean_scope(getattr(ciso_profile, "scope", None)) if ciso_profile else None
         show_scope_modal = bool(is_ciso and not ciso_scope)
 
-        personal_stats = self._aggregate_user_stats(
-            user=request.user,
-            month=month_str,
-            year=year_str,
-        )
-        global_stats = self._aggregate_global_stats(
-            month=month_str,
-            year=year_str,
-        )
+        personal_stats = self._aggregate_user_stats(user=request.user, month=month, year=year)
+        global_stats = {"total_cases": month_cases(month, year).count()}
 
         scope_stats = None
         if is_ciso and ciso_scope:
@@ -114,23 +108,16 @@ class HomeSummaryView(APIView):
 
         return Response(payload)
 
+    # Counted from the cases, as the dashboard counts them: the stored per-user
+    # counters drift from the cases they were meant to mirror.
     @classmethod
-    def _aggregate_user_stats(cls, *, user, month: str, year: str) -> dict:
+    def _aggregate_user_stats(cls, *, user, month: int, year: int) -> dict:
+        outcomes = {
+            name: Count("pk", filter=Q(status__in=FINISHED, results=OUTCOMES[name]))
+            for name in ("safe", "inconclusive", "suspicious", "dangerous")
+        }
         return cls._normalize_stats(
-            UserCasesMonthlyStats.objects.filter(
-                user=user,
-                month=month,
-                year=year,
-            ).aggregate(**cls._build_aggregate_kwargs())
-        )
-
-    @classmethod
-    def _aggregate_global_stats(cls, *, month: str, year: str) -> dict:
-        return cls._normalize_stats(
-            TotalCasesStats.objects.filter(
-                creation_date__year=year,
-                creation_date__month=month,
-            ).aggregate(total_cases=Sum("total_cases"))
+            month_cases(month, year).filter(reporter=user).aggregate(total_cases=Count("pk"), **outcomes)
         )
 
     @classmethod

@@ -15,7 +15,7 @@ class AcknowledgementEmailService:
         profile=None,
     ) -> None:
         self.config = self._load_config()
-        self.sender = str(sender or self.config.get("smtp", {}).get("username"))
+        self.sender = str(sender or self.config.get("smtp", {}).get("username") or "")
         self.template = self._load_template()
         self.theme_ctx = {
             **THEME_PALETTES["light"],

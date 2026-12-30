@@ -36,7 +36,7 @@ const CONNECTOR: Connector = {
   version: "1.0.0",
   description: "Push to MISP",
   author: "Thales CERT",
-  docs_url: "",
+  docs_url: "", setup_guide: "",
   category: "Threat Intelligence",
   events: [],
   schedules: [],
@@ -62,8 +62,8 @@ describe("ConnectorDrawer", () => {
   it("renders connector identity and config fields", async () => {
     renderDetail("configuration");
     // The drawer is a dialog whose title is the connector name.
-    const dialog = screen.getByRole("dialog", { name: "misp" });
-    expect(within(dialog).getByRole("heading", { level: 2, name: "misp" })).toBeInTheDocument();
+    const dialog = screen.getByRole("dialog", { name: "MISP" });
+    expect(within(dialog).getByRole("heading", { level: 2, name: "MISP" })).toBeInTheDocument();
     expect(await screen.findByLabelText("API Key")).toBeInTheDocument();
   });
 
@@ -249,6 +249,17 @@ describe("ConnectorDrawer", () => {
       );
     });
 
+    it("sends only the fields that were changed, so a stale form cannot overwrite the others", async () => {
+      const { putConnectorConfig, getConnectorConfig } = await import("../connectors");
+      vi.mocked(putConnectorConfig).mockClear().mockResolvedValueOnce({});
+      vi.mocked(getConnectorConfig).mockResolvedValueOnce({ api_key: "********", url: "https://old.example", other: "kept" });
+      renderDetail("configuration");
+      await userEvent.type(await screen.findByLabelText("API Key"), "x");
+      await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      await waitFor(() => expect(putConnectorConfig).toHaveBeenCalled());
+      expect(vi.mocked(putConnectorConfig).mock.calls[0][1]).toEqual({ api_key: "x" });
+    });
+
     it("states why Save is disabled until something changes", async () => {
       renderDetail("configuration");
       const save = await screen.findByRole("button", { name: "Save changes" });
@@ -327,9 +338,9 @@ describe("ConnectorDrawer", () => {
     );
     await screen.findByLabelText("Ollama URL");
     // The dialog is a separate modal subtree: it is its own region, and the page behind it is hidden from assistive technology.
-    const dialog = screen.getByRole("dialog", { name: "misp" });
+    const dialog = screen.getByRole("dialog", { name: "MISP" });
     const levels = within(dialog).getAllByRole("heading").map((h) => [Number(h.tagName[1]), h.textContent]);
-    expect(levels).toEqual([[2, "misp"]]);
+    expect(levels).toEqual([[2, "MISP"]]);
     expect(within(dialog).getByRole("group", { name: "Ollama" })).toBeInTheDocument();
   });
 

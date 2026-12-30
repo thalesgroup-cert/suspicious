@@ -19,18 +19,24 @@ import { useMutation, useQueryClient, type UseMutationResult, type UseQueryResul
 import { setExercise, type InvestigationDetails, type InvestigationListResponse } from "@/features/investigation/api";
 import { AiAssessmentSection } from "@/features/submissions/components/AiAssessmentSection";
 import { AllowListSection } from "@/features/submissions/components/AllowListSection";
+import { CaseNarrationSection } from "@/features/submissions/components/CaseNarrationSection";
 import { WatcherPreview } from "@/features/submissions/components/WatcherPreview";
 import { VerdictExplanation } from "@/features/investigation/VerdictExplanation";
 import { ThreatBadge } from "@/features/investigation/ThreatBadge";
 import { AnalysisHealthBanner } from "@/features/investigation/AnalysisHealthBanner";
+import { plainWords } from "@/features/submissions/utils";
 import { pickClassification, pickConfidence, pickScore } from "@/features/investigation/utils";
 import { CopyIconButton } from "@/shared/components/CopyIconButton";
 import MailPreview from "@/shared/components/MailPreview";
 import { ScreenshotPanel } from "@/shared/components/ScreenshotPanel";
 import { Section, Stat } from "@/shared/components/SheetSection";
 import VerdictHistory from "./VerdictHistory";
+import { CaseQuestionSection } from "./CaseQuestionSection";
+import { FindingsSection } from "./FindingsSection";
+import { WorkflowRunSection } from "./WorkflowRunSection";
 import { humanStatus, normalizeScore } from "@/shared/lib/scoreUtils";
 import { monoStack } from "@/styles/themes";
+import { fmtDateTime } from "@/shared/lib/scoreUtils";
 
 export const classificationOptions = [
   "SAFE", "INCONCLUSIVE", "UNCHALLENGED", "ALLOW_LISTED",
@@ -190,7 +196,7 @@ export function InvestigationOverview({
             </Box>
             {d?.is_reviewed ? (
               <Typography variant="body2" color="text.secondary">
-                {`Reviewed by ${String(ci?.reviewed_by || "an analyst")}${ci?.reviewed_at ? ` on ${new Date(String(ci.reviewed_at)).toLocaleString()}` : ""}.`}
+                {`Reviewed by ${String(ci?.reviewed_by || "an analyst")}${ci?.reviewed_at ? ` on ${fmtDateTime(String(ci.reviewed_at))}` : ""}.`}
               </Typography>
             ) : null}
             {noAnalyzersRan ? (
@@ -268,6 +274,10 @@ export function InvestigationOverview({
         </Section>
       ) : null}
 
+      <CaseNarrationSection narration={d?.narration} />
+
+      <WorkflowRunSection caseId={caseId} />
+
       {d?.verdict_history && d.verdict_history.length > 0 ? <VerdictHistory entries={d.verdict_history} /> : null}
 
       {d?.ai_assessment ? (
@@ -279,10 +289,10 @@ export function InvestigationOverview({
           ) : (
             <Stack direction="row" useFlexGap spacing={0.75} sx={{ flexWrap: "wrap" }}>
               {[
-                classAi || null,
-                `score ${scoreAi ?? "—"}`,
-                `conf ${confAi ?? "—"}%`,
-                ci.category_ai ? `cat ${ci.category_ai}` : null,
+                classAi ? plainWords(String(classAi)) : null,
+                `Score ${scoreAi ?? "—"}`,
+                `Confidence ${confAi ?? "—"}%`,
+                ci.category_ai ? plainWords(String(ci.category_ai)) : null,
               ].filter((l): l is string => !!l).map((label) => (
                 <Chip key={label} size="small" label={label} variant="outlined" sx={{ typography: "caption" }} />
               ))}
@@ -290,6 +300,8 @@ export function InvestigationOverview({
           )}
         </Section>
       ) : null}
+
+      <CaseQuestionSection key={caseId} caseId={caseId} />
 
       {d?.challenge_proposed_result ? (
         <Section title="Reporter's challenge">
@@ -339,6 +351,9 @@ export function InvestigationOverview({
                   ))}
                 </Select>
               </FormControl>
+              <Typography variant="body2" color="text.secondary">
+                Saving replaces the current verdict and clears its explanation. The search index and SIEM are updated, and the reporter may be emailed.
+              </Typography>
               <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap>
                 <Button variant="contained" startIcon={editMutation.isPending ? <CircularProgress size={13} color="inherit" /> : <SaveOutlined />}
                   disabled={!canSave}
@@ -387,6 +402,8 @@ export function InvestigationOverview({
           <ScreenshotPanel src={d.screenshot_url} label="Page screenshot" />
         </Section>
       ) : null}
+
+      <FindingsSection caseId={caseId} canEdit={canEdit} />
     </Stack>
   );
 }

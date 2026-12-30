@@ -19,6 +19,7 @@ import typing
 import uuid
 
 
+from classes.services import mail_limits
 import classes.models.mail
 import classes.models.mail_attachment
 import classes.models.mail_exceptions
@@ -231,12 +232,18 @@ class Mailbox:
                 if attachment.is_msg:
                     # Outlook .msg is OLE, not MIME — convert to an EmailMessage
                     # so the normal .eml pipeline can analyse it.
-                    attached_msg = self._convert_msg_to_email(eml_file_path)
-                else:
-                    with open(eml_file_path, "rb") as f_eml:
-                        attached_msg = email.message_from_binary_file(
-                            f_eml, policy=email.policy.default
+                    headers = self._oversized_msg_headers(eml_file_path)
+                    if headers:  # converting would parse them in full
+                        attached_msg = email.message_from_bytes(
+                            mail_limits.stand_in(headers, keep=("original.msg", eml_file_path.read_bytes())),
+                            policy=email.policy.default,
                         )
+                    else:
+                        attached_msg = self._convert_msg_to_email(eml_file_path)
+                else:
+                    attached_msg = email.message_from_bytes(
+                        mail_limits.guard(eml_file_path.read_bytes()), policy=email.policy.default
+                    )
             except Exception as e:
                 self.__logger.error(
                     f"Failed to process EML attachment "
@@ -290,6 +297,18 @@ class Mailbox:
                 processed_emails.extend(_processed_mails)
 
         return processed_emails
+
+    def _oversized_msg_headers(self, msg_path: pathlib.Path) -> bytes | None:
+        import extract_msg
+
+        try:
+            m = extract_msg.openMsg(str(msg_path))
+        except Exception:  # noqa: BLE001 -- the conversion reports an unreadable file
+            return None
+        try:
+            return mail_limits.oversized_msg_block(m)
+        finally:
+            m.close()
 
     def _convert_msg_to_email(
         self, msg_path: pathlib.Path
@@ -431,7 +450,7 @@ class Mailbox:
             return None
 
         response = typing.cast(list[tuple[bytes, bytes]], response)
-        msg_bytes = response[0][1]
+        msg_bytes = mail_limits.guard_report(response[0][1])
         msg = email.message_from_bytes(msg_bytes, policy=email.policy.default)
 
         from_header_raw = msg.get("From")

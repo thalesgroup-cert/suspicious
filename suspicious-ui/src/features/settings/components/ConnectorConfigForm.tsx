@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId } from "react";
 import { Box, Button, Stack, Typography } from "@mui/material";
 import ExpandMore from "@mui/icons-material/ExpandMore";
 
@@ -17,6 +17,9 @@ type Props = {
   saved: Record<string, unknown>;
   errors: Record<string, string>;
   onChange(field: ConfigField, value: unknown): void;
+  /** Which groups the user opened, held by the drawer so switching tabs does not close them. */
+  showOptional: Record<string, boolean>;
+  onShowOptional(group: string, open: boolean): void;
 };
 
 type FormProps = Omit<Props, "connector">;
@@ -38,8 +41,8 @@ function Group({ group, ...form }: FormProps & { group: FieldGroup }) {
   const { config, saved, errors } = form;
   const regionId = useId();
   const accent = useAccent();
-  // null = the user has not chosen, so edits and server errors keep optional fields in view.
-  const [chosen, setChosen] = useState<boolean | null>(null);
+  // undefined = the user has not chosen, so edits and server errors keep optional fields in view.
+  const chosen = form.showOptional[group.key];
   const hasEdit = (f: ConfigField) => JSON.stringify(dottedGet(config, f.key)) !== JSON.stringify(dottedGet(saved, f.key));
   const needsAttention = group.optional.some((f) => errors[f.key] || hasEdit(f));
   // A group with nothing required would otherwise be a lone collapsed button hiding everything it holds.
@@ -62,7 +65,7 @@ function Group({ group, ...form }: FormProps & { group: FieldGroup }) {
               variant="text"
               aria-expanded={open}
               aria-controls={regionId}
-              onClick={() => setChosen(!open)}
+              onClick={() => form.onShowOptional(group.key, !open)}
               endIcon={<ExpandMore sx={{ transform: open ? "rotate(180deg)" : "none" }} />}
               sx={{ alignSelf: "flex-start", color: accent.text }}
             >

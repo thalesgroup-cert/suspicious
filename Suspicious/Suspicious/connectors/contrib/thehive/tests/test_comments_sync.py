@@ -14,15 +14,15 @@ class SyncCaseCommentToTheHiveTest(TestCase):
         )
 
     def _config_enabled(self):
-        return {"enabled": True, "url": "https://stub", "api_key": "key"}
+        return {"url": "https://stub", "api_key": "key"}
 
     def test_no_op_when_disabled(self):
         case = Case.objects.create(description="", reporter=self.user, thehive_alert_id="~alert-1")
         comment = CaseComment.objects.create(case=case, author=self.user, body="hi")
 
         with patch(
-            "connectors.contrib.thehive.comments._thehive_config",
-            return_value={"enabled": False},
+            "connectors.contrib.thehive.comments.thehive_ready",
+            return_value=False,
         ), patch("connectors.contrib.thehive.comments.add_comment_to_item") as mock_comment:
             sync_case_comment_to_thehive(case, comment)
 
@@ -35,7 +35,7 @@ class SyncCaseCommentToTheHiveTest(TestCase):
         with patch(
             "connectors.contrib.thehive.comments._thehive_config",
             return_value=self._config_enabled(),
-        ), patch("connectors.contrib.thehive.comments.add_comment_to_item") as mock_comment:
+        ), patch("connectors.contrib.thehive.comments.thehive_ready", return_value=True), patch("connectors.contrib.thehive.comments.add_comment_to_item") as mock_comment:
             sync_case_comment_to_thehive(case, comment)
 
         mock_comment.assert_not_called()
@@ -47,7 +47,7 @@ class SyncCaseCommentToTheHiveTest(TestCase):
         with patch(
             "connectors.contrib.thehive.comments._thehive_config",
             return_value=self._config_enabled(),
-        ), patch("connectors.contrib.thehive.comments.add_comment_to_item") as mock_comment:
+        ), patch("connectors.contrib.thehive.comments.thehive_ready", return_value=True), patch("connectors.contrib.thehive.comments.add_comment_to_item") as mock_comment:
             sync_case_comment_to_thehive(case, comment)
 
         mock_comment.assert_called_once_with(
@@ -62,7 +62,7 @@ class SyncCaseCommentToTheHiveTest(TestCase):
         with patch(
             "connectors.contrib.thehive.comments._thehive_config",
             return_value=self._config_enabled(),
-        ), patch("connectors.contrib.thehive.comments.add_comment_to_item") as mock_comment:
+        ), patch("connectors.contrib.thehive.comments.thehive_ready", return_value=True), patch("connectors.contrib.thehive.comments.add_comment_to_item") as mock_comment:
             sync_case_comment_to_thehive(case, comment)
 
         mock_comment.assert_called_once_with(

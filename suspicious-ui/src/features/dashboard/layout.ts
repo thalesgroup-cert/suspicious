@@ -75,6 +75,11 @@ function withDefaults(saved: Record<string, unknown>): ResponsiveLayouts {
   );
 }
 
+/** The positions the grid reports, plus the saved places of panels it is not showing (a hidden panel must not lose its spot). */
+export function keepAbsent(saved: Layout, shown: Layout): Layout {
+  return [...shown, ...saved.filter((s) => !shown.some((x) => x.i === s.i))];
+}
+
 export function loadLayouts(key: string): ResponsiveLayouts {
   try {
     const parsed: unknown = JSON.parse(window.localStorage.getItem(key) ?? "null");

@@ -169,6 +169,7 @@ class MailNotificationService:
 
         def action():
             AcknowledgementEmailService(
+                sender=self.suspicious_email or None,
                 profile=profile,
             )._send_action(
                 user=recipient,

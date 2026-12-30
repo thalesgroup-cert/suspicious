@@ -29,6 +29,7 @@ import {
 import { useNavigate, Link as RouterLink } from "react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useTheme } from "@mui/material/styles";
+import { NoEngineNotice } from "@/features/settings/components/NoEngineNotice";
 import { useThemeMode, type ThemeCapabilities } from "@/styles/ThemeStore";
 import { api } from "@/api/client";
 import { getMe, type Me } from "@/api/auth";
@@ -42,7 +43,7 @@ import {
 import { useResultColors, useStatusColors } from "@/styles/colorStore";
 
 import { StatusChip } from "@/shared/components/StatusChip";
-import { ResultChip } from "@/shared/components/ResultChip";
+import { ResultChip, BADGE_W } from "@/shared/components/ResultChip";
 import FeederHealthBadge from "@/shared/components/FeederHealthBadge";
 
 import { DashboardCard } from "@/features/home/components/DashboardCard";
@@ -55,16 +56,15 @@ import {
   type HomeSummary,
   type SubmissionRow,
 } from "@/features/home/api";
-import { RecentSubmissionsList } from "@/features/home/components/RecentSubmissionsList";
+import { RecentSubmissionsList } from "@/shared/components/RecentSubmissionsList";
 import {
-  DANGER_COLORS,
   DANGER_ORDER,
-  fmtDate,
   short,
   sum,
   type DangerLabel,
 } from "@/features/home/utils";
 import { can } from "@/api/permissions";
+import { fmtDate } from "@/shared/lib/scoreUtils";
 
 // Types
 
@@ -109,7 +109,6 @@ export default function HomePage() {
     Dangerous:    resultColors.dangerous.main,
     Failure:      statusColors.failure.main, // optional if your data includes failures
   }), [resultColors, statusColors]);
-  const BADGE_W = 132;
 
   const now = React.useMemo(() => new Date(), []);
   const currentMonth = now.getMonth() + 1;
@@ -245,10 +244,18 @@ export default function HomePage() {
             </Box>
           </Stack>
 
-          {can(me, "manage_settings") ? (
-            <FeederHealthBadge />
-          ) : null}
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
+            {can(me, "manage_settings") ? <FeederHealthBadge /> : null}
+            <Button variant="contained" onClick={() => navigate("/submit")} sx={{ borderRadius: 3, textTransform: "none" }}>
+              Submit
+            </Button>
+          </Stack>
         </Stack>
+
+        {/* the margin only takes room when there is a notice */}
+        <Box sx={{ "& > *": { mb: 2 } }}>
+          <NoEngineNotice />
+        </Box>
 
         {homeQuery.isError ? (
           <Box sx={{ mb: 2 }}>
@@ -333,9 +340,9 @@ export default function HomePage() {
               ) : !donut.length ? (
                 <Box sx={{ minHeight: 120, flexGrow: 1 }}>
                   {(userItems ?? 0) > 0 ? (
-                    <EmptyState title="No verdicts yet this month" hint="Verdicts appear here once your submissions are analysed." />
+                    <EmptyState title="No verdicts yet this month" hint="Verdicts appear here once your submissions are analyzed." />
                   ) : (
-                    <EmptyState title="No submissions this month" hint="Verdicts appear here once something is analysed this month." />
+                    <EmptyState title="No submissions this month" hint="Verdicts appear here once something is analyzed this month." />
                   )}
                 </Box>
               ) : (
@@ -730,7 +737,7 @@ export default function HomePage() {
                           </TableCell>
 
                           <TableCell>
-                            <ResultChip result={r.result as any} minWidth={BADGE_W} />
+                            <ResultChip result={r.result as any} status={r.status} minWidth={BADGE_W} />
                           </TableCell>
                         </TableRow>
                       ))}

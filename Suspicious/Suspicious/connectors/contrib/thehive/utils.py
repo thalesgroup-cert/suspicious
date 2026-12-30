@@ -204,6 +204,8 @@ def parse_and_decode_defaultdict(s):
 
     decoded_dict = {}
     for key, values in raw_dict.items():
+        if isinstance(values, str):  # ingestion stores one string per header; iterating it gave one item per character
+            values = [values]
         decoded_list = []
         for val in values:
             if isinstance(val, str) and '=?' in val:

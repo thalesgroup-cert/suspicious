@@ -38,6 +38,13 @@ services:
       - "127.0.0.1:3143:3143"
     networks: [suspicious_network]
 
+  # The smoke run drives the feeder from the config.json it generates: no token, so no backend configuration.
+  feeder:
+    environment:
+      FEEDER_API_TOKEN: ""
+    volumes:
+      - "${FEEDER_PATH}/config.json:/app/config.json:ro"
+
   # Publish the S3 API so smoke.py can read the feeder bucket from the host.
   rustfs:
     ports:
@@ -46,16 +53,16 @@ services:
   # No TLS certs are provisioned in CI and the smoke driver talks to services
   # directly (not through the proxy); nothing depends on traefik.
   traefik:
-    profiles: ["disabled"]
+    profiles: !override ["disabled"]
 
   # The Docker policy proxy guards the real Cortex's Docker access. The stub above has none, and the policy
   # service mounts ${CORTEX_PATH}/jobs at the same path inside, which is not possible while CI keeps the
   # .env.example value (a relative ../cortex).
   docker_policy_cortex:
-    profiles: ["disabled"]
+    profiles: !override ["disabled"]
 
   # The smoke chain is backend-only; the React UI is not exercised. Its
   # Dockerfile also expects an npm lockfile this pnpm repo doesn't ship, so
   # building it locally fails. Nothing depends on it -> skip in CI.
   suspicious_ui:
-    profiles: ["disabled"]
+    profiles: !override ["disabled"]

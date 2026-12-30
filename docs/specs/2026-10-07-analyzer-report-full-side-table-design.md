@@ -1,5 +1,10 @@
 # Move `AnalyzerReport.report_full` to a side table
 
+Status 2026-12-26: not built, parked. The two analyzer lists that made up most of the data besides VirusTotal are now
+cut when saved (`connectors/engines.py`, `REPORT_LIST_CAP`). Re-measure production before taking this up. The call-site
+list below is out of date: `connectors/engines.py` also filters on the column, and `api/views/consistency_review.py`
+and `ai_model_campaign_replay` read it.
+
 ## Problem
 `AnalyzerReport.report_full` is the raw Cortex output. On the dev database
 (2,522 reports) it is 99% of the table's bytes:

@@ -10,6 +10,10 @@ updates:
       opentelemetry:
         patterns:
           - "opentelemetry-*"
+    ignore:
+      # pymisp 3 needs python-dateutil 3; celery 5.7.0 pins 2.9.0. Remove when celery allows it.
+      - dependency-name: "pymisp"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: pip
     directory: /email-feeder
     schedule:
@@ -51,6 +55,9 @@ updates:
       - dependency-name: "vitest"
         update-types: ["version-update:semver-major"]
       - dependency-name: "@vitest/*"
+        update-types: ["version-update:semver-major"]
+      # jest-dom 8 needs vitest 5.
+      - dependency-name: "@testing-library/jest-dom"
         update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /Suspicious

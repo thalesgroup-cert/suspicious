@@ -36,6 +36,7 @@ import { useDropzone } from "react-dropzone";
 import { useSnackbar } from "notistack";
 import { useNavigate } from "react-router";
 
+import { NoEngineNotice } from "@/features/settings/components/NoEngineNotice";
 import { env } from "@/lib/runtimeEnv";
 import { getMe, type Me } from "@/api/auth";
 
@@ -107,7 +108,7 @@ export default function SubmitPage() {
   const suspiciousEmail = suspiciousEmailEnv || configQuery.data?.suspiciousEmail || "";
   const emailKnown = !!suspiciousEmail;
 
-  const [mode, setMode] = React.useState<SubmitMode>("indicators");
+  const [mode, setMode] = React.useState<SubmitMode>("file");
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
   const [fallbackCta, setFallbackCta] = React.useState(false);
   const [indicatorsText, setIndicatorsText] = React.useState("");
@@ -143,8 +144,6 @@ export default function SubmitPage() {
       setFileError(
         err.code === "file-too-large"
           ? `${r.file.name} is ${show(r.file.size)}; the limit is ${show(limit)}.`
-          : err.code === "file-invalid-type"
-          ? `${r.file.name} is not an accepted file type.`
           : err.code === "too-many-files"
           ? "Upload one file at a time."
           : err.message
@@ -183,7 +182,7 @@ export default function SubmitPage() {
       );
       enqueueSnackbar(
         `Added ${res.found} indicator(s) from file${
-          res.skipped.length ? `, ${res.skipped.length} token(s) not recognised` : ""
+          res.skipped.length ? `, ${res.skipped.length} token(s) not recognized` : ""
         }. Review below, then submit.`,
         { variant: "success" },
       );
@@ -218,7 +217,7 @@ export default function SubmitPage() {
       );
       if (res.skipped.length) {
         enqueueSnackbar(
-          `${res.skipped.length} line(s) not recognised and skipped`,
+          `${res.skipped.length} line(s) not recognized and skipped`,
           { variant: "warning" }
         );
       }
@@ -244,7 +243,7 @@ export default function SubmitPage() {
   const maxIndicators = configQuery.data?.maxIndicators ?? 100;
   const overLimit = validCount > maxIndicators;
   const hasUrl = indicatorsPreview.some((p) => p.type === "url");
-  // "skipped" counts groups of consecutive unrecognised words, not single words.
+  // "skipped" counts groups of consecutive unrecognized words, not single words.
 
   const loadingOpen =
     fileMutation.isPending ||
@@ -296,6 +295,7 @@ export default function SubmitPage() {
     >
     <Container data-tour="submit-form" maxWidth="lg" sx={{ py: { xs: 2.5, md: 3.5 }, pb: 8 }}>
       <Stack spacing={2}>
+        <NoEngineNotice />
         <SoftCard>
           <CardContent sx={{ p: { xs: 2.25, md: 3 } }}>
             <Stack spacing={2}>
@@ -317,16 +317,16 @@ export default function SubmitPage() {
                 onChange={switchMode}
                 options={[
                   {
+                    value: "file",
+                    title: "Report an email",
+                    subtitle: "Upload an email (.eml, .msg) or any attachment",
+                    icon: <UploadFileOutlined />,
+                  },
+                  {
                     value: "indicators",
                     title: "Indicators",
                     subtitle: "URLs, domains, IPs, hashes, or an IOC-list file",
                     icon: <FormatListBulletedOutlined />,
-                  },
-                  {
-                    value: "file",
-                    title: "File",
-                    subtitle: "An email (.eml, .msg) or any attachment",
-                    icon: <UploadFileOutlined />,
                   },
                 ]}
               />
@@ -478,6 +478,11 @@ export default function SubmitPage() {
                   ) : null}
 
                   <Stack direction="row" sx={{ justifyContent: "flex-end" }} >
+                    {!selectedFile ? (
+                      <Typography variant="body2" color="text.secondary" sx={{ alignSelf: "center", mr: 1.5 }}>
+                        Choose a file to upload.
+                      </Typography>
+                    ) : null}
                     <Button
                       variant="contained"
                       disabled={!selectedFile || fileMutation.isPending}
@@ -572,8 +577,8 @@ export default function SubmitPage() {
                     </Stack>
                   ) : null}
 
-                  {/* Always mounted so screen readers register the live region; no height or gap while empty. */}
-                  <Stack spacing={0.25} sx={indicatorsText.trim() ? undefined : { "&&&": { m: 0 } }}>
+                  {/* Always mounted so screen readers register the live region; says what is missing while empty. */}
+                  <Stack spacing={0.25}>
                     <Typography
                       id="indicators-summary"
                       role="status"
@@ -581,11 +586,11 @@ export default function SubmitPage() {
                       color={overLimit ? "error" : "text.secondary"}
                     >
                       {!indicatorsText.trim()
-                        ? null
+                        ? "Add at least one URL, domain, IP or hash to submit."
                         : overLimit
                           ? `${validCount} indicators; the limit is ${maxIndicators}.`
                           : validCount === 0
-                            ? "Nothing recognisable yet. Add a URL, domain, IP or hash."
+                            ? "Nothing recognizable yet. Add a URL, domain, IP or hash."
                             : `${validCount} ${hasUrl ? "found" : "will be submitted"}${skippedCount ? ` · ${skippedCount} skipped` : ""}`}
                     </Typography>
                     {indicatorsText.trim() && hasUrl && !overLimit && validCount > 0 ? (

@@ -88,6 +88,14 @@ def process_reports(analyzers_reports, mail_part, part_type, is_malicious):
     return score, confidence
 
 
+def _save_scores(obj, weight, update_with_level, is_malicious, fields):
+    """Without a weighted analyzer the 0 is no verdict: keep the label, store only the numbers."""
+    if weight or is_malicious:
+        update_with_level(obj, is_malicious)
+    else:
+        obj.save(update_fields=fields)
+
+
 # ── Mail processing ───────────────────────────────────────────────────────────
 
 def process_mail(mail, reports, total_scores, total_confidences, is_malicious, case_id,
@@ -219,8 +227,9 @@ def process_ioc(ioc, ioc_type, reports, total_scores, total_confidences, is_mali
             reports, analyzer_reports, artifact_value, None
         )
 
+        weight = 0
         try:
-            ioc.ioc_score, ioc.ioc_confidence, _ = compute_weighted_scores(
+            ioc.ioc_score, ioc.ioc_confidence, weight = compute_weighted_scores(
                 [r for r in analyzer_reports if r.status != "Failure"],
                 ioc_type,
             )
@@ -231,7 +240,7 @@ def process_ioc(ioc, ioc_type, reports, total_scores, total_confidences, is_mali
             ioc.ioc_score      = 0
             ioc.ioc_confidence = 0
 
-        update_artifact_with_scores(ioc, is_malicious)
+        _save_scores(ioc, weight, update_artifact_with_scores, is_malicious, ["ioc_score", "ioc_confidence"])
         total_scores.append(ioc.ioc_score)
         total_confidences.append(ioc.ioc_confidence)
         update_cases_logger.debug(
@@ -306,8 +315,8 @@ def _process_file_ioc_base(
 
             file_ioc.linked_hash.ioc_score      = hash_score
             file_ioc.linked_hash.ioc_confidence = hash_confidence
-            update_artifact_with_scores(file_ioc.linked_hash, is_malicious)
-            file_ioc.linked_hash.save(update_fields=["ioc_score", "ioc_confidence"])
+            _save_scores(file_ioc.linked_hash, hash_weight, update_artifact_with_scores, is_malicious,
+                         ["ioc_score", "ioc_confidence"])
 
             combined_weight = file_weight + hash_weight
             if combined_weight > 0:
@@ -317,10 +326,12 @@ def _process_file_ioc_base(
                 combined_score, combined_confidence = file_score, file_confidence
         else:
             combined_score, combined_confidence = file_score, file_confidence
+            combined_weight = file_weight
 
         file_ioc.file_score      = combined_score
         file_ioc.file_confidence = combined_confidence
-        update_file_with_scores(file_ioc, is_malicious)
+        _save_scores(file_ioc, combined_weight, update_file_with_scores, is_malicious,
+                     ["file_score", "file_confidence"])
 
         total_scores.append(file_ioc.file_score)
         total_confidences.append(file_ioc.file_confidence)

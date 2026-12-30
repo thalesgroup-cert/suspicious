@@ -6,7 +6,7 @@ from .email_theme import THEME_PALETTES, resolve_semantic_colors
 from .email_logo import resolve_logo
 from case_handler.models import CaseChallengeToken
 from .social_logos import SOCIAL_LOGOS
-from .utils import load_email_template
+from .utils import load_email_template, portal_case_url
 
 _RESULT_TO_COLOR_KEY = {
     "Dangerous":    "color_dangerous",
@@ -51,8 +51,8 @@ _RESULT_GUIDANCE = {
         "This item is on the organisation allow-list and has been cleared automatically."
     ),
     "Failure": (
-        "The analysis process encountered an error. "
-        "Our team has been notified and will review the case manually."
+        "The analysis could not be completed. "
+        "Treat the item with caution and contact your security team."
     ),
 }
 
@@ -99,7 +99,7 @@ class FinalEmailService:
             company_logo_svg=resolve_logo(self.config.get("logos", {}).get("company-svg")),
             company_logo_png=resolve_logo(self.config.get("logos", {}).get("company-png")),
             final_logo=resolve_logo(self.config.get("logos", {}).get("suspicious")),
-            portal_url=self.config.get("links", {}).get("submissions")+f"?q={self.case.id}&open={self.case.id}",
+            portal_url=portal_case_url(self.config.get("links", {}), self.case.id),
             glossary_url=self.config.get("links", {}).get("glossary"),
             inquiry_url=self.config.get("links", {}).get("inquiry"),
             inquiry_text=self.config.get("links", {}).get("inquiry_text"),

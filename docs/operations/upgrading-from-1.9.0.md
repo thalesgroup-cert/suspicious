@@ -14,6 +14,7 @@ What changes between `v1.9.0` and the next release (about 250 commits), what to 
 
 ```bash
 cd deployment
+# first add COMPOSE_PROFILES to .env: CONFIG.md 1.2a
 make deploy        # pull, migrate, restart in order (docs/operations/deploy.md)
 make status        # every service should say healthy, including the UI, the Docker proxy and ChromaDB now
 ```
@@ -31,7 +32,7 @@ All additive (new tables and columns, choices, nothing rewritten):
 | `connectors` | 0004 | `ConsistencyReview`: the marks of the mail consistency review list (empty at creation) |
 | `mail_feeder` | 0023, 0024 | links that go elsewhere, hidden content flags |
 | `profiles` | 0016 to 0018 | declares the role permissions (no table); `migrate` then creates the `Admin`, `CERT` and `CISO` groups if missing and grants them their permissions. The permissions are not read until the checks are switched; 0017 adds `read_blocklist` and the `BlocklistReader` group, 0018 `grant_all_scope`. Move blocklist pollers to `create_service_token blocklist` when convenient: their Admin or CERT tokens keep working |
-| `settings` | 0015 to 0017 | include-subdomains on allow-lists, pattern watch, stored secrets |
+| `settings` | 0015 to 0018 | include-subdomains on allow-lists, pattern watch (and its grouped conditions), stored secrets |
 
 ## What changes as soon as it is deployed
 

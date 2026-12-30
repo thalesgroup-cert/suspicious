@@ -53,8 +53,9 @@ def _direct_hops(url: str) -> list[str]:
     try:
         parts = urlsplit(url)
         return _safelinks(parts) or _urldefense(url, parts)
-    except Exception:  # noqa: BLE001  # (observable creation must never break here)
-        logger.warning("unwrap_url: failed on %r; fail-open", url, exc_info=True)
+    except Exception as exc:  # noqa: BLE001  # (observable creation must never break here)
+        # the link is the mail's text: the error's type only
+        logger.warning("unwrap_url: a link could not be read (%s); fail-open", type(exc).__name__)
         return []
 
 

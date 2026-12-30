@@ -8,7 +8,7 @@ const make = (name: string, over: Partial<Connector> = {}): Connector => ({
   version: "1.0.0",
   description: `${name} description`,
   author: "",
-  docs_url: "",
+  docs_url: "", setup_guide: "",
   category: "Intel",
   events: [],
   schedules: [],

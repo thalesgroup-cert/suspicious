@@ -11,6 +11,7 @@ from django.core.cache import cache
 from common.storage import FREE_FORM_BUCKET_TAGS, ObjectStore, get_store
 from .utils import safe_execution, load_config, ensure_dir, _safe_object_name
 from mail_feeder.minio_submission.minio import MinioEmailService
+from common.storage.buckets import feeder_bucket
 from tasp.cron.prefix_source import PrefixSource
 from mail_feeder import submission_contract as sc
 
@@ -192,15 +193,6 @@ def _already_ingested(bucket_path: str) -> set[str]:
 
 # Prefix-based contract helpers (portable feeder contract)
 
-def _feeder_bucket_name() -> str:
-    """Return the configured feeder bucket name, or '' if not set / on error."""
-    try:
-        from settings.config import get_section
-        return (get_section("storage.s3") or {}).get("feeder_bucket", "") or ""
-    except Exception:
-        return ""
-
-
 def _process_prefix_submissions(base_path: str, bucket_name: str) -> None:
     """Process submissions written by the portable prefix contract.
 
@@ -213,7 +205,7 @@ def _process_prefix_submissions(base_path: str, bucket_name: str) -> None:
     On any error, rolls back to todo.  Always releases the lock.
     """
     client = _init_store()
-    if not client:
+    if not client or not client.bucket_exists(bucket_name):
         return
     source = PrefixSource(client, bucket_name)
     processor = MinioEmailService()
@@ -229,6 +221,12 @@ def _process_prefix_submissions(base_path: str, bucket_name: str) -> None:
             wrapper = source.download_submission(submission_id, base_path)
             if not wrapper:
                 logger.warning("No wrapper in %s, leaving todo", submission_id)
+                source.set_status(submission_id, sc.STATUS_TODO)
+                continue
+            with os.scandir(os.path.dirname(wrapper)) as entries:
+                has_mail = any(e.is_dir() and EMAIL_DIR_PATTERN.match(e.name) for e in entries)
+            if not has_mail:
+                logger.error("No mail folder in %s, leaving todo", submission_id)
                 source.set_status(submission_id, sc.STATUS_TODO)
                 continue
             status = source.read_status(submission_id)
@@ -273,13 +271,13 @@ def fetch_and_process_emails(config_path: str = CONFIG_PATH) -> None:
     base_temp = cfg.temp_dir
     ensure_dir(base_temp)
     logger.info("Starting email fetch job")
-    try:
-        _process_minio_buckets(base_temp)
-        feeder_bucket = _feeder_bucket_name()
-        if feeder_bucket:
-            _process_prefix_submissions(base_temp, feeder_bucket)
-    except Exception:
-        logger.exception("Error in email fetch job")
+    # one try each: a role that may not list buckets must not stop the feeder's submissions
+    for scan in (lambda: _process_minio_buckets(base_temp),
+                 lambda: _process_prefix_submissions(base_temp, feeder_bucket())):
+        try:
+            scan()
+        except Exception:
+            logger.exception("Error in email fetch job")
     logger.info("Email fetch job completed")
 
 

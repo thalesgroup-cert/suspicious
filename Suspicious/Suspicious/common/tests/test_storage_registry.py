@@ -8,7 +8,7 @@ from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase
 
 from common.storage import (
-    StorageConfigError, configured_provider_name, get_presign_store, get_store, reset_store_cache,
+    StorageConfigError, StoreError, configured_provider_name, get_presign_store, get_store, reset_store_cache,
 )
 from common.storage.checks import check_storage_provider
 
@@ -30,6 +30,11 @@ class RegistryTests(SimpleTestCase):
         sec = patch("settings.config.get_section", return_value=dict(S3))
         sec.start()
         self.addCleanup(sec.stop)
+
+    def test_a_missing_setting_is_named(self):
+        with patch("settings.config.get_section", return_value={"endpoint": "rustfs:9000", "secret_key": "sk"}):
+            with self.assertRaisesRegex(StorageConfigError, r"storage\.s3\.access_key"):
+                get_store()
 
     def test_default_is_s3(self):
         self.assertEqual(configured_provider_name(), "s3")
@@ -166,6 +171,11 @@ class GcsDefaultBucketWarningTests(SimpleTestCase):
         for name in ("suspicious-media", "suspicious-avatars", "mail-previews", "analyzer-screenshots"):
             self.assertIn(name, warnings[0].msg)
 
+    def test_aws_with_a_platform_role_and_default_names_warns_too(self):
+        # S3 bucket names are global as well: the role would write to whoever owns the name
+        self.assertEqual([w.id for w in self._check("s3", {"credentials": "platform"})], ["storage.W001"])
+        self.assertEqual(self._check("s3"), [])
+
     def test_explicit_names_are_not_listed(self):
         msg = self._check("gcs", {"media_bucket": "acme-media", "avatars_bucket": "acme-av"})[0].msg
         self.assertNotIn("suspicious-media", msg)
@@ -195,3 +205,92 @@ class GcsDefaultBucketWarningTests(SimpleTestCase):
 
     def test_s3_does_not_warn(self):
         self.assertEqual(self._check("s3"), [])
+
+
+class SavedStampTests(SimpleTestCase):
+    """A save on the Settings page writes ``storage.saved``: every process then rebuilds its client."""
+
+    def setUp(self):
+        reset_store_cache()
+        self.addCleanup(reset_store_cache)
+        self.stamp = None
+        self.database_down = False
+
+        def stored():
+            if self.database_down:
+                raise OSError("database down")
+            return self.stamp
+
+        for target, side_effect in (("common.storage.registry._stored_stamp", stored),
+                                    ("settings.config.get_config",
+                                     lambda key, default=None: self.stamp if key == "storage.saved" else default),
+                                    ("settings.config.get_section", lambda name: dict(S3))):
+            patcher = patch(target, side_effect=side_effect)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_a_new_stamp_rebuilds_the_clients_once(self):
+        first, links = get_store(), get_presign_store()
+        self.stamp = "one"
+        second = get_store()
+        self.assertIsNot(second, first)
+        self.assertIsNot(get_presign_store(), links)
+        self.assertIs(get_store(), second)
+
+    def test_a_stamp_that_cannot_be_read_keeps_the_client(self):
+        self.stamp = "one"
+        first = get_store()
+        self.stamp = None
+        self.assertIs(get_store(), first)
+        with patch("settings.config.get_config", side_effect=OSError("down")):
+            self.assertIs(get_store(), first)
+
+    def test_with_the_database_down_a_saved_setup_is_never_built_from_the_file(self):
+        first = get_store()
+        self.stamp, self.database_down = "one", True
+        self.assertIs(get_store(), first)  # the one already built stays
+        reset_store_cache()
+        with self.assertRaises(StoreError) as caught:
+            get_store()  # nothing built yet: fail rather than use settings.json
+        self.assertEqual(caught.exception.code, "unavailable")
+        self.database_down = False
+        self.assertIsNotNone(get_store())
+
+    def test_the_sections_are_read_again_before_a_rebuild(self):
+        self.stamp = "one"
+        with patch("settings.config.invalidate_cache") as invalidate:
+            get_store()
+        self.assertEqual({call.args[0] for call in invalidate.call_args_list},
+                         {"storage.provider", "storage.s3", "storage.gcs"})
+
+    def test_a_build_that_fails_keeps_the_old_client_and_is_tried_again(self):
+        first = get_store()
+        self.stamp = "one"
+        with patch("settings.config.get_section", side_effect=RuntimeError("vault")):
+            self.assertIs(get_store(), first)
+        self.assertIsNot(get_store(), first)
+
+    def test_build_makes_a_client_of_given_values_and_keeps_none(self):
+        from common.storage.registry import build
+
+        store = build("s3", {**S3, "endpoint": "other:9000"}, False)
+        self.assertEqual(store._client.meta.endpoint_url, "http://other:9000")
+        self.assertIsNot(get_store(), store)
+        with self.assertRaisesMessage(StorageConfigError, "storage.s3.access_key is not set"):
+            build("s3", {"endpoint": "x:1"}, False)
+
+
+class MediaBucketTests(SimpleTestCase):
+    def test_the_media_storage_follows_a_saved_bucket_and_client(self):
+        from common.storage.fake import FakeObjectStore
+        from suspicious.storage_backends import MinioMediaStorage
+
+        first, second = FakeObjectStore(), FakeObjectStore()
+        storage = MinioMediaStorage()
+        with patch("suspicious.storage_backends.get_store", return_value=first), \
+                patch("common.branding.media_bucket", return_value="one"):
+            self.assertIs(storage.client, first)
+        with patch("suspicious.storage_backends.get_store", return_value=second), \
+                patch("common.branding.media_bucket", return_value="two"):
+            self.assertIs(storage.client, second)
+        self.assertEqual((first.list_buckets(), second.list_buckets()), (["one"], ["two"]))

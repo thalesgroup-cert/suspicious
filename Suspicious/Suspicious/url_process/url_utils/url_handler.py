@@ -1,4 +1,7 @@
+import ipaddress
 import logging
+import re
+import socket
 from urllib.parse import urlparse
 from typing import Optional, Tuple
 
@@ -28,11 +31,14 @@ class URLHandler:
         """
         domain_handler = DomainHandler()
         domain_type = domain_handler.validate_domain(url)
+        # "validators" calls a web link with a bare query ("?token") no URL: it is one all the same
+        if domain_type != "Url" and re.fullmatch(r"https?://\S+", url, re.IGNORECASE) and self.get_domain(url):
+            domain_type = "Url"
 
         if domain_type == "Domain":
             domain_instance = domain_handler.handle_domain(url)
             return None, domain_instance
-        elif domain_type == "Url":
+        elif domain_type == "Url" or self.address_link(url):  # http://760024073/ is no "URL" to validators
             return URLHandler()._create_or_update_url(url)
         else:
             return None, None
@@ -54,6 +60,8 @@ class URLHandler:
                 self._increment_times_sent(url_instance)
 
             domain_str = self.get_domain(url_instance.address)
+            if domain_str is None and self.address_link(url_instance.address):
+                return url_instance, None
             if domain_str is None:
                 logger.error(f"Failed to extract domain from URL: {url}")
                 return None, None
@@ -100,6 +108,26 @@ class URLHandler:
         """
         instance.times_sent = (instance.times_sent or 0) + 1
         instance.save(update_fields=["times_sent"])
+
+    @staticmethod
+    def address_link(url: str) -> Optional[str]:
+        """The public IP address a link points at, when the new IOC extractor is on; else None.
+        Such a link has no domain, and was dropped."""
+        from ioc_extract.store import enabled
+
+        return URLHandler.public_address(url) if enabled() else None
+
+    @staticmethod
+    def public_address(url: str) -> Optional[str]:
+        """The public IP address a link points at, else None."""
+        try:
+            host = (urlparse(url).hostname or "").rstrip(".")
+            if host and all(c in "0123456789abcdefx." for c in host):  # 760024073: a browser opens an address
+                host = socket.inet_ntoa(socket.inet_aton(host))
+            address = ipaddress.ip_address(host)
+        except (OSError, ValueError):
+            return None
+        return address.compressed if address.is_global else None
 
     @staticmethod
     def get_domain(url: str) -> Optional[str]:

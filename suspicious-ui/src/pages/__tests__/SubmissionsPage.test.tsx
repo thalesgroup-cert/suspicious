@@ -1,5 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { describe, it, expect, vi, beforeEach, afterAll } from "vitest";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/utils";
@@ -48,6 +49,7 @@ const stub = (phone: boolean) =>
     dispatchEvent: () => false,
   }));
 
+afterAll(() => vi.unstubAllGlobals());
 
 describe("SubmissionsPage - Test Suite", () => {
   beforeEach(() => {
@@ -106,7 +108,7 @@ describe("SubmissionsPage - Test Suite", () => {
       vi.mocked(listSubmissions).mockResolvedValue({
         ...fixtureSubmissionsList,
         results: [
-          { ...fixtureSubmissionsList.results[0], is_challengeable: true },
+          { ...fixtureSubmissionsList.results[0], result: "SAFE", status: "DONE", is_challengeable: true },
           fixtureSubmissionsList.results[1],
         ],
       } as never);
@@ -120,6 +122,7 @@ describe("SubmissionsPage - Test Suite", () => {
       const confirmButton = await screen.findByRole("button", { name: /confirm/i });
       expect(confirmButton).toBeDisabled();
 
+      expect(screen.queryByRole("button", { name: "Safe" })).toBeNull(); // the verdict it already has
       const dangerousToggle = await screen.findByRole("button", { name: /dangerous/i });
       await user.click(dangerousToggle);
 
@@ -249,7 +252,13 @@ describe("SubmissionsPage - filters, pager, header", () => {
   beforeEach(() => {
     stub(false);
     vi.mocked(getMe).mockResolvedValue(fixtureMe);
-    vi.mocked(listSubmissions).mockResolvedValue(many(99) as never);
+    // the server pages: answer with the slice that page and page_size ask for
+    vi.mocked(listSubmissions).mockImplementation((async (p: { page?: number; page_size?: number }) => {
+      const all = many(99);
+      const size = p?.page_size ?? 10;
+      const from = ((p?.page ?? 1) - 1) * size;
+      return { ...all, results: all.results.slice(from, from + size) };
+    }) as never);
   });
   const open = async () => {
     renderWithProviders(<SubmissionsPage />, { initialPath: "/submissions" });
@@ -312,6 +321,78 @@ describe("SubmissionsPage - filters, pager, header", () => {
     expect(await screen.findByText(/^1–10 of/)).toBeInTheDocument();
   });
 
+  it("sends the filters, the page and the page size to the server", async () => {
+    const btn = await open();
+    await screen.findByRole("table");
+    expect(listSubmissions).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, page_size: 10, status: undefined }));
+    await userEvent.click(screen.getByRole("button", { name: /next page/i }));
+    await waitFor(() => expect(listSubmissions).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, page_size: 10 })));
+    await userEvent.click(btn);
+    await userEvent.click(await screen.findByLabelText("Type"));
+    await userEvent.click(await screen.findByRole("option", { name: "MAIL" }));
+    await userEvent.click(await screen.findByLabelText("Result"));
+    await userEvent.click(await screen.findByRole("option", { name: "SAFE" }));
+    await waitFor(() =>
+      expect(listSubmissions).toHaveBeenLastCalledWith(
+        expect.objectContaining({ page: 1, type: "MAIL", result: "SAFE" })));
+    await userEvent.type(screen.getByLabelText("From"), "2026-03-01");
+    await waitFor(() => expect(listSubmissions).toHaveBeenLastCalledWith(expect.objectContaining({ from_date: "2026-03-01" })));
+  });
+
+  it("rows past the first hundred are reachable", async () => {
+    await open();
+    await screen.findByRole("table");
+    const pager = screen.getByText("1–10 of 99").closest(".MuiTablePagination-root") as HTMLElement;
+    await userEvent.click(within(pager).getByRole("combobox"));
+    await userEvent.click(await screen.findByRole("option", { name: "50" }));
+    await userEvent.click(await screen.findByRole("button", { name: /next page/i }));
+    expect(await screen.findByText("51–99 of 99")).toBeInTheDocument();
+    await waitFor(() => expect(listSubmissions).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, page_size: 50 })));
+    expect(await screen.findByText("row-98@example.com")).toBeInTheDocument(); // a row from the server's second page
+    expect(screen.queryByText("row-0@example.com")).toBeNull();
+  });
+
+  it("a page that no longer exists falls back to page 1 instead of an error", async () => {
+    await open();
+    await screen.findByRole("table");
+    await userEvent.click(screen.getByRole("button", { name: /next page/i }));
+    expect(await screen.findByText("11–20 of 99")).toBeInTheDocument();
+    // the list shrank under the user: the server now answers page 2 with 404
+    vi.mocked(listSubmissions).mockImplementation((async (p: { page?: number }) => {
+      if ((p?.page ?? 1) > 1) throw Object.assign(new Error("Invalid page."), { response: { status: 404 } });
+      const all = many(5);
+      return all;
+    }) as never);
+    await userEvent.click(screen.getByRole("button", { name: /next page/i }));
+    expect(await screen.findByText("1–5 of 5")).toBeInTheDocument();
+    expect(screen.queryByText(/failed to load/i)).toBeNull();
+  });
+
+  it("the Sort box follows a column header, and shows no date order when sorted by another column", async () => {
+    const btn = await open();
+    await screen.findByRole("table");
+    await userEvent.click(btn);
+    const box = await screen.findByRole("combobox", { name: /sort/i });
+    const sortBy = async (name: RegExp) =>
+      userEvent.click(within(screen.getByRole("columnheader", { name })).getByRole("button"));
+    await sortBy(/^id$/i);
+    expect(box).toHaveTextContent("ID (high → low)");
+    await sortBy(/^id$/i);
+    expect(box).toHaveTextContent("ID (low → high)");
+    await sortBy(/^status$/i);
+    expect(box).not.toHaveTextContent(/ID|Date/);
+  });
+
+  it("Artifact and Type are not sortable: the server cannot order by them", async () => {
+    await open();
+    await screen.findByRole("table");
+    for (const name of ["Artifact", "Type"]) {
+      const th = screen.getByRole("columnheader", { name });
+      expect(th).not.toHaveAttribute("aria-sort");
+      expect(within(th).queryByRole("button")).toBeNull();
+    }
+  });
+
   it("header chip says total, then match when searching; no avatar", async () => {
     await open();
     expect(await screen.findByText("99 total")).toBeInTheDocument();
@@ -338,6 +419,14 @@ describe("SubmissionsPage - calmer rows", () => {
     await screen.findByRole("table");
     expect(screen.queryByRole("columnheader", { name: "Challenge" })).toBeNull();
     expect(screen.queryByText("Not available")).toBeNull();
+  });
+
+  it("marks the sorted column with aria-sort so a screen reader hears the order", async () => {
+    vi.mocked(listSubmissions).mockResolvedValue(fixtureSubmissionsList as never);
+    renderWithProviders(<SubmissionsPage />, { initialPath: "/submissions" });
+    await screen.findByRole("table");
+    const sorted = screen.getAllByRole("columnheader").filter((h) => h.getAttribute("aria-sort") === "descending");
+    expect(sorted).toHaveLength(1);
   });
 
   it("shows the Challenge column and button when a row is eligible", async () => {
@@ -511,8 +600,8 @@ describe("SubmissionsPage - honest detail drawer", () => {
   it("shows the AI caption and chip with only score_ai", async () => {
     await open(3, [], "DONE", { ...AI, score_ai: 7 });
     expect(screen.getByText("AI classifier")).toBeInTheDocument();
-    expect(screen.getByText("score 7")).toBeInTheDocument();
-    expect(parseFloat(getComputedStyle(screen.getByText("score 7")).fontSize)).toBeGreaterThanOrEqual(12);
+    expect(screen.getByText("Score 7")).toBeInTheDocument();
+    expect(parseFloat(getComputedStyle(screen.getByText("Score 7")).fontSize)).toBeGreaterThanOrEqual(12);
   });
 });
 
@@ -547,7 +636,7 @@ describe("SubmissionsPage - header count honesty", () => {
   it("uses the server count next to the loaded chip", async () => {
     renderWithProviders(<SubmissionsPage />, { initialPath: "/submissions" });
     expect(await screen.findByText("340 total")).toBeInTheDocument();
-    expect(screen.getByText("Loaded 100 of 340")).toBeInTheDocument();
+    expect(screen.queryByText(/^Loaded/)).toBeNull();
   });
 
   it("search reports the server count as match", async () => {
@@ -557,23 +646,27 @@ describe("SubmissionsPage - header count honesty", () => {
     expect(await screen.findByText("340 match")).toBeInTheDocument();
   });
 
-  // The empty placeholder puts the page on its spinner, so no count (old or 0) is ever labelled match while a search loads.
-  it("while a new search loads, no count is shown as match", async () => {
+  // The page stays up while a search loads: the search box keeps focus and no count is labelled match.
+  it("while a new search loads, the search box keeps focus and no count is shown as match", async () => {
     vi.mocked(listSubmissions).mockImplementation(((p: { search?: string }) =>
       p.search ? new Promise(() => {}) : Promise.resolve(list(340))) as never);
     renderWithProviders(<SubmissionsPage />, { initialPath: "/submissions" });
     await screen.findByText("340 total");
-    await userEvent.type(screen.getByPlaceholderText(/id, status, artifact/i), "row");
-    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    const box = screen.getByPlaceholderText(/id, status, artifact/i);
+    await userEvent.type(box, "row");
+    await waitFor(() => expect(screen.queryByText("340 total")).toBeNull()); // the new search is under way
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(screen.getByPlaceholderText(/id, status, artifact/i)).toBe(box);
+    expect(box).toHaveFocus();
     expect(screen.queryByText(/match/)).toBeNull();
   });
 
-  it("a client-side filter says match in the first N", async () => {
+  it("a filter says match with the server count", async () => {
     renderWithProviders(<SubmissionsPage />, { initialPath: "/submissions" });
     await userEvent.click(await screen.findByRole("button", { name: /^filters/i }));
     await userEvent.click(await screen.findByLabelText("Type"));
     await userEvent.click(await screen.findByRole("option", { name: "MAIL" }));
-    expect(await screen.findByText(/match in the first 100$/)).toBeInTheDocument();
+    expect(await screen.findByText("340 match")).toBeInTheDocument();
   });
 
   it("changing only the sort keeps total", async () => {
@@ -674,12 +767,30 @@ describe("SubmissionsPage - drawer neighbours and challenge", () => {
   const prevNext = () => [screen.getByRole("button", { name: "Previous submission" }), screen.getByRole("button", { name: "Next submission" })];
 
   it("a row that is not on the page has no neighbours: both buttons disabled", async () => {
-    // 100 rows loaded, 10 shown: id 150 is loaded but sits on a later page.
-    const many = Array.from({ length: 100 }, (_, i) => ({ ...fixtureSubmissionsList.results[0], id: 100 + i, artifact: `row-${i}@example.com`, is_challengeable: false }));
+    // The server's page 1 holds ids 100-109: id 150 is on a later page.
+    const many = Array.from({ length: 10 }, (_, i) => ({ ...fixtureSubmissionsList.results[0], id: 100 + i, artifact: `row-${i}@example.com`, is_challengeable: false }));
     vi.mocked(listSubmissions).mockResolvedValue({ ...fixtureSubmissionsList, count: 100, results: many } as never);
+    vi.mocked(getSubmissionDetails).mockResolvedValue({ ...many[0], id: 150, analyzer_reports: [] } as never);
     renderWithProviders(<SubmissionsPage />, { initialPath: "/submissions?open=150" });
     await screen.findByTestId("sheet-header");
     expect(prevNext().map((b) => (b as HTMLButtonElement).disabled)).toEqual([true, true]);
+  });
+
+  it("a deep-linked case from another page fills the drawer from its details and offers only the other verdict", async () => {
+    const page1 = [{ ...fixtureSubmissionsList.results[0], id: 100, is_challengeable: false }];
+    vi.mocked(listSubmissions).mockResolvedValue({ ...fixtureSubmissionsList, count: 50, results: page1 } as never);
+    vi.mocked(getSubmissionDetails).mockResolvedValue({
+      ...page1[0], id: 150, artifact: "from-another-page@example.com", result: "SAFE", status: "DONE",
+      is_challengeable: true, is_challenged: false, analyzer_reports: [],
+    } as never);
+    renderWithProviders(<SubmissionsPage />, { initialPath: "/submissions?open=150" });
+    await screen.findByTestId("sheet-header");
+    expect(await screen.findByText("from-another-page@example.com")).toBeInTheDocument();
+    await userEvent.click(await screen.findByRole("button", { name: "More actions" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Challenge" }));
+    await screen.findByRole("dialog", { name: /challenge/i });
+    expect(screen.queryByRole("button", { name: "Safe" })).toBeNull(); // the verdict it already has
+    expect(screen.getByRole("button", { name: /dangerous/i })).toBeInTheDocument();
   });
 
   it("first row: Previous disabled, Next goes to the second; last row: Next disabled", async () => {
@@ -719,5 +830,40 @@ describe("SubmissionsPage - drawer neighbours and challenge", () => {
     expect(screen.getByRole("tab", { name: "Overview" })).toHaveAttribute("aria-selected", "true");
     await userEvent.click(await screen.findByRole("tab", { name: /^Analysis/ }));
     expect((await groupBtn())).toBeInTheDocument(); // b.example is collapsed again
+  });
+});
+
+describe("SubmissionsPage - drawer and list", () => {
+  const first = (fixtureSubmissionsList as { results: { id: number; artifact: string }[] }).results[0];
+  const list = (status: string) => ({ ...fixtureSubmissionsList, results: [{ ...first, status }] });
+  const search = () => screen.getByPlaceholderText<HTMLInputElement>(/id, status, artifact/i);
+  beforeEach(() => {
+    vi.clearAllMocks();
+    stub(false);
+    vi.mocked(getMe).mockResolvedValue(fixtureMe);
+    vi.mocked(listSubmissions).mockResolvedValue(list("DONE") as never);
+    vi.mocked(getSubmissionDetails).mockResolvedValue({ ...first, analyzer_reports: [], case_infos: {} } as never);
+  });
+
+  it("closing the drawer keeps what was typed over ?q=", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<SubmissionsPage />, { initialPath: `/submissions?q=abc&open=${first.id}` });
+    await screen.findByPlaceholderText(/id, status, artifact/i);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.change(search(), { target: { value: "xyz" } });
+    await user.click(within(dialog).getByRole("button", { name: /^close/i }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(search()).toHaveValue("xyz"));
+  });
+
+  it("reloads the open drawer when its row changes status", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    vi.mocked(listSubmissions).mockResolvedValue(list("IN_PROGRESS") as never);
+    renderWithProviders(<SubmissionsPage />, { initialPath: "/submissions", queryClient });
+    fireEvent.click((await screen.findByText(first.artifact)).closest("tr")!);
+    await waitFor(() => expect(getSubmissionDetails).toHaveBeenCalledTimes(1));
+    vi.mocked(listSubmissions).mockResolvedValue(list("DONE") as never);
+    await queryClient.invalidateQueries({ queryKey: ["submissions"] });
+    await waitFor(() => expect(getSubmissionDetails).toHaveBeenCalledTimes(2));
   });
 });

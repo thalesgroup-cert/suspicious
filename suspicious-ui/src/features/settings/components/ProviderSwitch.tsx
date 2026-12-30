@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import { Box, Button, Stack, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import ExpandMore from "@mui/icons-material/ExpandMore";
 
@@ -18,13 +18,18 @@ type Props = {
   errors: Record<string, string>;
   onChange(field: ConfigField, value: unknown): void;
   renderField(field: ConfigField): ReactNode;
+  showOptional: Record<string, boolean>;
+  onShowOptional(group: string, open: boolean): void;
 };
+
+/** The drawer-held open state of the manual-run section lives under this key, beside the form groups. */
+const PROVIDER_GROUP = "__provider";
 
 /**
  * One segmented control instead of a list of provider fields: only the selected provider's fields are shown, and the other
  * provider's saved values stay in the draft untouched (hidden, never cleared). The raw key stays in the helper text.
  */
-export function ProviderSwitch({ spec, split, config, saved, errors, onChange, renderField }: Props) {
+export function ProviderSwitch({ spec, split, config, saved, errors, onChange, renderField, showOptional, onShowOptional }: Props) {
   const accent = useAccent();
   const muted = useMuted();
   const helpId = useId();
@@ -38,8 +43,8 @@ export function ProviderSwitch({ spec, split, config, saved, errors, onChange, r
         ? `Unknown provider '${raw}' is saved; pick one to replace it`
         : null;
 
-  // null = the user has not chosen, so edits and server errors keep the manual fields in view.
-  const [chosen, setChosen] = useState<boolean | null>(null);
+  // undefined = the user has not chosen, so edits and server errors keep the manual fields in view. Held by the drawer.
+  const chosen = showOptional[PROVIDER_GROUP];
   const hasEdit = (f: ConfigField) => JSON.stringify(dottedGet(config, f.key)) !== JSON.stringify(dottedGet(saved, f.key));
   const needsAttention = split.manual.some((f) => errors[f.key] || hasEdit(f));
   const manualOpen = chosen ?? needsAttention;
@@ -98,7 +103,7 @@ export function ProviderSwitch({ spec, split, config, saved, errors, onChange, r
             variant="text"
             aria-expanded={manualOpen}
             aria-controls={regionId}
-            onClick={() => setChosen(!manualOpen)}
+            onClick={() => onShowOptional(PROVIDER_GROUP, !manualOpen)}
             endIcon={<ExpandMore sx={{ transform: manualOpen ? "rotate(180deg)" : "none" }} />}
             sx={{ color: accent.text, ml: -1 }}
           >

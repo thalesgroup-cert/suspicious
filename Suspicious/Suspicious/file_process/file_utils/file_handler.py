@@ -72,7 +72,7 @@ class FileHandler:
         if file:
             file_path = file.name
             tmp_path_raw = file.temporary_file_path()
-            tmp_path = tmp_path_raw.replace("/tmp/", "")
+            tmp_path = tmp_path_raw.removeprefix("/tmp/")
             hash_value = cls.hash_file(tmp_path_raw)
         elif mail:
             file_path = os.path.basename(mail)

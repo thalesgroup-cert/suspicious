@@ -1,3 +1,4 @@
+import { connectorLabel } from "@/features/settings/labels";
 import { useEffect, useId, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,7 +20,7 @@ import { ConnectorOverview } from "@/features/settings/components/ConnectorOverv
 import { SetupChecklist } from "@/features/settings/components/SetupChecklist";
 import { StatusLabel, connectorStatus } from "@/features/settings/components/StatusLabel";
 import { useConnectorTest } from "@/features/settings/components/useConnectorTest";
-import { dottedSet, stripUnchangedSecrets } from "@/features/settings/components/configHelpers";
+import { changedOnly, dottedSet, stripUnchangedSecrets } from "@/features/settings/components/configHelpers";
 import { type Connector, getConnectorConfig, putConnectorConfig } from "@/features/settings/components/connectors";
 
 const TABS = [
@@ -62,6 +63,8 @@ export function ConnectorDrawer({
   const titleId = `${ids}-title`;
   const hintId = `${ids}-hint`;
   const testHintId = `${ids}-test-hint`;
+  // Groups whose optional settings the user opened: held here, above the tab panels, so switching tabs keeps them open.
+  const [showOptional, setShowOptional] = useState<Record<string, boolean>>({});
   const [draft, setDraft] = useState<Record<string, unknown> | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
@@ -186,7 +189,7 @@ export function ConnectorDrawer({
             <Box sx={{ minWidth: 0, flex: 1 }}>
               <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap", rowGap: 0.5 }}>
                 <Typography id={titleId} variant="h6" component="h2" sx={{ overflowWrap: "anywhere" }}>
-                  {connector.name}
+                  {connectorLabel(connector.name)}
                 </Typography>
                 <Chip size="small" label={connector.version} variant="outlined" />
               </Stack>
@@ -259,6 +262,8 @@ export function ConnectorDrawer({
                         config={config}
                         saved={saved}
                         errors={fieldErrors}
+                        showOptional={showOptional}
+                        onShowOptional={(group, open) => setShowOptional((o) => ({ ...o, [group]: open }))}
                         onChange={(field, value) => {
                           const next = structuredClone(config);
                           dottedSet(next, field.key, value);
@@ -327,7 +332,7 @@ export function ConnectorDrawer({
                 sx={{ "&.Mui-disabled": { bgcolor: disabledFill, color: disabledText, backgroundImage: "none" } }}
                 disabled={!draft || save.isPending}
                 aria-describedby={draft ? undefined : hintId}
-                onClick={() => draft && save.mutate(stripUnchangedSecrets(draft, secretKeys))}
+                onClick={() => draft && save.mutate(changedOnly(stripUnchangedSecrets(draft, secretKeys), saved))}
               >
                 Save changes
               </Button>

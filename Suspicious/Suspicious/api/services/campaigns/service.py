@@ -14,6 +14,7 @@ from django.core.cache import cache
 from .chroma import (
     fetch_records_for_ids,
     get_chroma_collection,
+    deleted_case_ids,
     iter_metadata_dicts,
     select_deterministic_sample_ids,
     stable_id_score,
@@ -110,8 +111,10 @@ def fetch_dominant_sample(collection, limit: int):
     sampled_ids = select_deterministic_sample_ids(collection, min(limit, MAX_PCA_LIMIT))
     if not sampled_ids:
         return [], [], 0, 0
+    records = fetch_records_for_ids(collection, sampled_ids)
+    gone = deleted_case_ids([metadata for _, _, metadata in records])
     selected, skipped_empty, skipped_invalid = select_dominant_dim_vectors(
-        fetch_records_for_ids(collection, sampled_ids)
+        [record for record in records if extract_case_id(record[2]) not in gone]
     )
     return sampled_ids, selected, skipped_empty, skipped_invalid
 

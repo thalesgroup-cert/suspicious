@@ -1,7 +1,7 @@
 import re
 from rest_framework import serializers
 from profiles.models import UserProfile, CISOProfile, Theme, DEFAULT_SEMANTIC_COLORS
-from profiles.profiles_utils.avatar_storage import presigned_avatar_url
+from profiles.profiles_utils.avatar_storage import avatar_url
 from profiles.roles import has_role_permission
 
 
@@ -197,9 +197,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
         rep["semantic_colors"] = instance.get_semantic_colors()
         avatar = rep.get("avatar") or {}
         if avatar.get("style") == "upload" and avatar.get("seed"):
-            url = presigned_avatar_url(avatar["seed"])
-            if url:
-                rep["avatar"] = {**avatar, "url": url}
+            rep["avatar"] = {**avatar, "url": avatar_url(avatar["seed"])}
         return rep
 
 
@@ -275,9 +273,7 @@ class CISOProfileSerializer(serializers.ModelSerializer):
         rep["semantic_colors"] = instance.get_semantic_colors()
         avatar = rep.get("avatar") or {}
         if avatar.get("style") == "upload" and avatar.get("seed"):
-            url = presigned_avatar_url(avatar["seed"])
-            if url:
-                rep["avatar"] = {**avatar, "url": url}
+            rep["avatar"] = {**avatar, "url": avatar_url(avatar["seed"])}
         return rep
 
 

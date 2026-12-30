@@ -73,6 +73,8 @@ class PrefixSource:
         local_root = os.path.join(dest_root, submission_id)
         os.makedirs(local_root, exist_ok=True)
         wrapper_path: str | None = None
+        # what the commit saw; a feeder with its own storage key writes no list
+        committed = self.read_status(submission_id).get("files")
 
         for obj in self._client.list(self._bucket, prefix, True):
             rel = obj.name[len(prefix):]
@@ -84,10 +86,13 @@ class PrefixSource:
                 logger.warning("Unsafe object name %r in %s, skipped",
                                obj.name, submission_id)
                 continue
+            if committed is not None and committed.get(rel) != [obj.size, obj.etag]:
+                logger.warning("%r in %s was not committed as it is, skipped", obj.name, submission_id)
+                continue
             dst = os.path.join(local_root, safe_rel)
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             self._client.download(self._bucket, obj.name, dst)
-            if obj.name.endswith(sc.SUBMISSION_EML_SUFFIX):
+            if "/" not in rel and rel.endswith(sc.SUBMISSION_EML_SUFFIX):
                 wrapper_path = dst
 
         return wrapper_path

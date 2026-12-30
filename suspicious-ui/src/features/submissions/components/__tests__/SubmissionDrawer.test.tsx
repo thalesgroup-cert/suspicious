@@ -82,7 +82,7 @@ describe("SubmissionDrawer - header band", () => {
     expect(within(header).getByRole("heading", { level: 2, name: "#18" })).toBeInTheDocument();
     expect(within(header).getAllByText("DANGEROUS")).toHaveLength(1);
     expect(within(header).queryByText(/unknown/i)).toBeNull();
-    expect(within(header).getByText(/^Done · Indicators · 49 tests · /)).toBeInTheDocument();
+    expect(within(header).getByText(/^Done · Indicators · \d+ analys[ie]s? done · /)).toBeInTheDocument();
   });
 
   it("an email with several report groups stays an Email, not Indicators", async () => {
@@ -92,7 +92,7 @@ describe("SubmissionDrawer - header band", () => {
       details: { data: { ...mailRow, analyzer_reports: [rep(1, "A", 1, "x"), rep(2, "B", 1, "y")], case_infos: ci() }, isLoading: false, isError: false } as never,
     })} />);
     const header = await screen.findByTestId("sheet-header");
-    expect(within(header).getByText(/^Done · Email · 49 tests · /)).toBeInTheDocument();
+    expect(within(header).getByText(/^Done · Email · \d+ analys[ie]s? done · /)).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Summary" })).toBeNull();
   });
 
@@ -181,13 +181,13 @@ describe("SubmissionDrawer - overview", () => {
   it("AI classifier with score 0 and confidence 0 reads Not classified", async () => {
     renderWithProviders(<SubmissionDrawer {...multi()} />);
     expect(await screen.findByText("Not classified")).toBeInTheDocument();
-    expect(screen.queryByText("conf 0%")).toBeNull();
+    expect(screen.queryByText("Confidence 0%")).toBeNull();
   });
 
   it("AI classifier with a score keeps its chips", async () => {
     renderWithProviders(<SubmissionDrawer {...multi({}, { score_ai: 7, confidence_ai: 80 })} />);
-    expect(await screen.findByText("score 7")).toBeInTheDocument();
-    expect(screen.getByText("conf 80%")).toBeInTheDocument();
+    expect(await screen.findByText("Score 7")).toBeInTheDocument();
+    expect(screen.getByText("Confidence 80%")).toBeInTheDocument();
     expect(screen.queryByText("Not classified")).toBeNull();
   });
 
@@ -199,13 +199,49 @@ describe("SubmissionDrawer - overview", () => {
     };
     const { unmount } = renderWithProviders(<SubmissionDrawer {...withData({ result: "Dangerous", sub_class: "CREDENTIAL_PHISHING", tier: "high", runner_up: null, model_version: "v1", analysed_at: "2026-09-21T10:00:00Z", reads: "body only", similar_cases: [], campaign: null, cross_check: { facts: [], disagrees: false } })} />);
     expect(await screen.findByRole("heading", { name: "AI model assessment" })).toBeInTheDocument();
-    expect(screen.queryByText("score 7")).toBeNull();
-    expect(screen.queryByText("conf 80%")).toBeNull();
+    expect(screen.queryByText("Score 7")).toBeNull();
+    expect(screen.queryByText("Confidence 80%")).toBeNull();
     expect(screen.queryByText("AI classifier")).toBeNull();
     unmount();
     renderWithProviders(<SubmissionDrawer {...withData(null)} />);
-    expect(await screen.findByText("score 7")).toBeInTheDocument();
+    expect(await screen.findByText("Score 7")).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "AI model assessment" })).toBeNull();
+  });
+
+  it("shows the AI summary when the submission has one, nothing otherwise", async () => {
+    const p = multi();
+    const data = (p.details as never as { data: Record<string, unknown> }).data;
+    const { unmount } = renderWithProviders(<SubmissionDrawer {...p} />);
+    await screen.findByTestId("sheet-header");
+    expect(screen.queryByRole("heading", { name: "AI-written summary" })).toBeNull();
+    unmount();
+    data.narration = { text: "A short summary.", model: "example-model", generated_at: "2026-12-01T10:00:00Z" };
+    renderWithProviders(<SubmissionDrawer {...p} />);
+    expect(await screen.findByRole("heading", { name: "AI-written summary" })).toBeInTheDocument();
+    expect(screen.getByText("A short summary.")).toBeInTheDocument();
+  });
+
+  it("a reporter's Overview leads with what to do and shows no score, analyzer or classifier detail", async () => {
+    const p = multi({ elevated: false });
+    (p.details as never as { data: Record<string, unknown> }).data.narration =
+      { text: "The link leads to a fake sign-in page.", model: "example-model", generated_at: "2026-12-01T10:00:00Z" };
+    renderWithProviders(<SubmissionDrawer {...p} />);
+    expect(await screen.findByRole("heading", { name: "What to do" })).toBeInTheDocument();
+    expect(screen.getByText(/do not click links or open attachments/i)).toBeInTheDocument();
+    expect(screen.getByText("The link leads to a fake sign-in page.")).toBeInTheDocument();
+    expect(screen.queryByText(/model example-model/)).toBeNull();
+    expect(screen.getByRole("heading", { name: "Summary" })).toBeInTheDocument(); // what the submission is
+    expect(screen.queryByText("Score")).toBeNull();
+    expect(screen.queryByText("Confidence")).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Highest-risk results" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Sources" })).toBeNull();
+    expect(screen.queryByText("AI classifier")).toBeNull();
+  });
+
+  it("an analyst's Overview keeps the scores and has no reporter advice", async () => {
+    renderWithProviders(<SubmissionDrawer {...multi({ elevated: true })} />);
+    expect(await screen.findByText("Score")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "What to do" })).toBeNull();
   });
 
   it("an ai_assessment renders without case_infos", async () => {
@@ -253,7 +289,7 @@ describe("SubmissionDrawer - fix round 1", () => {
   ] as const)("a %s case with two report groups keeps its type, Artifact title and copy", async (type, label, artifact, groups) => {
     renderWithProviders(<SubmissionDrawer {...single(type, artifact, groups as never)} />);
     const header = await screen.findByTestId("sheet-header");
-    expect(within(header).getByText(new RegExp(`^Done · ${label} · 49 tests · `))).toBeInTheDocument();
+    expect(within(header).getByText(new RegExp(`^Done · ${label} · \\d+ analys[ie]s? done · `))).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Artifact" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy artifact" })).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Summary" })).toBeNull();
@@ -285,7 +321,7 @@ describe("SubmissionDrawer - fix round 1", () => {
     renderWithProviders(<SubmissionDrawer {...base({ row: r as never, details: { data: undefined, isLoading: true, isError: false } as never })} />);
     const header = await screen.findByTestId("sheet-header");
     expect(within(header).getByText(/^Done · Indicators · [A-Z]/)).toBeInTheDocument();
-    expect(within(header).queryByText(/tests?/)).toBeNull();
+    expect(within(header).queryByText(/analys[ie]s? done/)).toBeNull();
     expect(screen.queryByText(/observables?$/)).toBeNull();
   });
 
@@ -374,6 +410,24 @@ describe("SubmissionDrawer - analysis tab", () => {
     await userEvent.click(row("HashHigh"));
     expect(await screen.findByText(/High confidence/)).toBeInTheDocument();
     expect(row("HashHigh")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps an expanded analysis when the tab is left and come back to", async () => {
+    renderWithProviders(<SubmissionDrawer {...three()} />);
+    await toAnalysis();
+    await userEvent.click(row("HashHigh"));
+    expect(await screen.findByText(/High confidence/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    await userEvent.click(screen.getByRole("tab", { name: /^Analysis/ }));
+    expect(row("HashHigh")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("the header count is the Analysis tab count, so the two never disagree", async () => {
+    renderWithProviders(<SubmissionDrawer {...multi({ row: { ...multiRow, tests_done: 99 } as never })} />);
+    const tab = await screen.findByRole("tab", { name: /^Analysis \(\d+\)/ });
+    const n = /\((\d+)\)/.exec(tab.textContent ?? "")![1];
+    const word = n === "1" ? "analysis" : "analyses";
+    expect(await within(screen.getByTestId("sheet-header")).findByText(new RegExp(` · ${n} ${word} done · `))).toBeInTheDocument();
   });
 
   it("expand all and collapse all icon buttons", async () => {
@@ -588,19 +642,22 @@ describe("SubmissionDrawer - actions menu and neighbours", () => {
 
   it("Copy link says so when there is no clipboard, and when the write is rejected", async () => {
     wide();
-    Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
-    const { unmount } = renderWithProviders(<SubmissionDrawer {...base()} />);
-    await items();
-    await userEvent.click(screen.getByRole("menuitem", { name: "Copy link" }));
-    expect(await screen.findByText("Could not copy the link. Copy it from the address bar.")).toBeInTheDocument();
-    unmount();
-    Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) }, configurable: true });
-    renderWithProviders(<SubmissionDrawer {...base()} />);
-    await items();
-    await userEvent.click(screen.getByRole("menuitem", { name: "Copy link" }));
-    expect((await screen.findAllByText("Could not copy the link. Copy it from the address bar.")).length).toBeGreaterThan(0);
-    expect(screen.queryByText("Link copied")).toBeNull();
-    delete (navigator as { clipboard?: unknown }).clipboard; // back to the prototype's own clipboard
+    try {
+      Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+      const { unmount } = renderWithProviders(<SubmissionDrawer {...base()} />);
+      await items();
+      await userEvent.click(screen.getByRole("menuitem", { name: "Copy link" }));
+      expect(await screen.findByText("Could not copy the link. Copy it from the address bar.")).toBeInTheDocument();
+      unmount();
+      Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockRejectedValue(new Error("denied")) }, configurable: true });
+      renderWithProviders(<SubmissionDrawer {...base()} />);
+      await items();
+      await userEvent.click(screen.getByRole("menuitem", { name: "Copy link" }));
+      expect((await screen.findAllByText("Could not copy the link. Copy it from the address bar.")).length).toBeGreaterThan(0);
+      expect(screen.queryByText("Link copied")).toBeNull();
+    } finally {
+      delete (navigator as { clipboard?: unknown }).clipboard; // back to the prototype's own clipboard
+    }
   });
 });
 

@@ -1,4 +1,9 @@
-import { Alert, Chip, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
+import { plainWords } from "@/features/submissions/utils";
+import { Alert, Chip, Link, Stack, Table, TableBody, TableCell, TableHead, TableRow, Typography } from "@mui/material";
+import { Link as RouterLink } from "react-router";
+import { useQuery } from "@tanstack/react-query";
+import { getMe } from "@/api/auth";
+import { can } from "@/api/permissions";
 import type { AiAssessment } from "../api";
 import { relativeTime } from "@/features/settings/connectorConfig";
 import { Section } from "@/shared/components/SheetSection";
@@ -11,15 +16,20 @@ const TIER_MEANING = {
 
 const TIER_LABEL = { high: "High", medium: "Medium", low: "Low" } as const;
 
+/** A link only for those the campaign page lets in; a reporter sees the reference as text. */
+function CampaignRef({ id }: { id: string }) {
+  const me = useQuery({ queryKey: ["me"], queryFn: getMe, retry: false });
+  return can(me.data, "view_stats") ? (
+    <Link component={RouterLink} to={`/campaigns/${encodeURIComponent(id)}`}>{id}</Link>
+  ) : (
+    <>{id}</>
+  );
+}
+
 const LABEL_ORDER = ["Dangerous", "Unwanted", "Safe"];
 
 const labelLine = (labels: Record<string, number>) =>
   LABEL_ORDER.filter((c) => labels[c] > 0).map((c) => `${labels[c]} ${c}`).join(", ");
-
-const humanise = (s: string) => {
-  const t = s.toLowerCase().replace(/_/g, " ");
-  return t.charAt(0).toUpperCase() + t.slice(1);
-};
 
 // Similarity is a raw number server-side; never print it, only the rows.
 export function AiAssessmentSection({ assessment: a }: { assessment: AiAssessment }) {
@@ -28,7 +38,7 @@ export function AiAssessmentSection({ assessment: a }: { assessment: AiAssessmen
     <Stack spacing={1}>
       <Stack direction="row" spacing={1} sx={{ alignItems: "center", flexWrap: "wrap" }} useFlexGap>
         <Typography variant="subtitle2">{a.result}</Typography>
-        {a.sub_class && <Chip size="small" variant="outlined" label={humanise(a.sub_class)} />}
+        {a.sub_class && <Chip size="small" variant="outlined" label={plainWords(a.sub_class)} />}
         {a.tier ? (
           <Chip size="small" label={TIER_LABEL[a.tier]} />
         ) : (
@@ -42,10 +52,13 @@ export function AiAssessmentSection({ assessment: a }: { assessment: AiAssessmen
         <Typography variant="body2">Runner-up: {a.runner_up.result}</Typography>
       )}
       <Typography variant="caption" color="text.secondary">
-        Model {a.model_version}{Number.isNaN(Date.parse(a.analysed_at)) ? "" : `, analysed ${relativeTime(a.analysed_at, new Date())}`}. Reads the mail: {a.reads}.
+        Model {a.model_version}{Number.isNaN(Date.parse(a.analysed_at)) ? "" : `, analyzed ${relativeTime(a.analysed_at, new Date())}`}. Reads the mail: {a.reads}.
       </Typography>
       {a.campaign && (
-        <Typography variant="body2">{`Campaign ${a.campaign.ref}, ${a.campaign.size} ${a.campaign.size === 1 ? "mail" : "mails"}`}</Typography>
+        <Typography variant="body2">
+          Campaign <CampaignRef id={a.campaign.ref} />
+          {`, ${a.campaign.size} ${a.campaign.size === 1 ? "mail" : "mails"}`}
+        </Typography>
       )}
       {a.campaign?.labels && labelLine(a.campaign.labels) && (
         <Typography variant="body2">{`Labelled by analysts: ${labelLine(a.campaign.labels)}`}</Typography>

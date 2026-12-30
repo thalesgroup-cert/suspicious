@@ -32,7 +32,7 @@ class ConfigEndpointTest(APITestCase):
             resp = self.client.get(self._url("feeder"))
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.json()["storage"]["s3"]["endpoint"], "e")
-        self.assertEqual(resp.json()["storage"]["s3"]["secret_key"], "SECRET")
+        self.assertNotIn("secret_key", resp.json()["storage"]["s3"])  # the feeder uploads through signed links
         self.assertNotIn("integrations", resp.json())
         self.assertNotIn("authentication", resp.json())
 

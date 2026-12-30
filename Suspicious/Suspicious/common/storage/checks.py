@@ -47,7 +47,8 @@ _SETTING_DEFAULT_BUCKETS = {
 @register()
 def check_gcs_default_buckets(app_configs, **kwargs):
     provider = str(os.environ.get("STORAGE_PROVIDER") or settings_get("storage.provider", None) or "").strip().lower()
-    if provider != "gcs":
+    platform = str(settings_get("storage.s3.credentials", "") or "").strip().lower() == "platform"
+    if provider != "gcs" and not platform:
         return []
     used = [name for key, name in _DEFAULT_BUCKETS.items()
             if (settings_get(f"storage.s3.{key}", None) or name) == name]
@@ -57,7 +58,7 @@ def check_gcs_default_buckets(app_configs, **kwargs):
     if not used:
         return []
     return [Warning(
-        f"storage.provider is gcs but default bucket names are still in use: {', '.join(used)}.",
-        hint="GCS bucket names are global and can be claimed by anyone; set explicit, unique names.",
+        f"Cloud storage with default bucket names still in use: {', '.join(used)}.",
+        hint="AWS and GCS bucket names are global and can be claimed by anyone; set explicit, unique names.",
         id="storage.W001",
     )]

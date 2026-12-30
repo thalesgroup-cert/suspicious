@@ -33,7 +33,7 @@ class HypercareTest(TestCase):
         self.conn = HypercareConnector(config={"reporters": "ceo@x.test"})
 
     def _run(self, case, status="Done"):
-        with patch("tasp.services.challenge._load_thehive_config", return_value={"enabled": True}), \
+        with patch("tasp.services.challenge.thehive_ready", return_value=True), \
                 patch("tasp.tasks.push_challenge_to_thehive.delay") as push:
             self.conn.on_case_finalised(SimpleNamespace(case_id=case.id, status=status))
         return push
@@ -96,7 +96,7 @@ class HypercareTest(TestCase):
         cert = User.objects.create_user(username="c", email="cert@x.test", password="x")
         cert.groups.add(Group.objects.get_or_create(name="CERT")[0])
         case = _case(self.vip)
-        with patch("tasp.services.challenge._load_thehive_config", return_value={"enabled": False}), \
+        with patch("tasp.services.challenge.thehive_ready", return_value=False), \
                 patch("tasp.services.challenge.ChallengeToTheHiveService") as svc:
             run_hypercare_challenge(case, logging.getLogger("t"))
         svc.assert_called_once()

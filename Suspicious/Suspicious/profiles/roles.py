@@ -23,16 +23,19 @@ PERMISSIONS: tuple[tuple[str, str], ...] = (
     ("manage_ai_model", "Retrain, shadow, promote and roll back the AI model"),
     ("read_blocklist", "Read the blocklist feed (confirmed phishing indicators for proxies, DNS and firewalls)"),
     ("grant_all_scope", 'Set a CISO profile\'s scope to "ALL" (no restriction)'),
+    ("manage_workflows", "Edit and publish analysis workflows"),
+    ("manage_feeder", "Configure the email feeder and its mailboxes"),
 )
 
 ROLE_PERMISSIONS: dict[str, tuple[str, ...]] = {
     "Admin": (
         "investigate", "edit_case", "manage_settings", "view_stats", "dashboard_all_scopes",
         "view_all_submissions", "view_ai_model", "manage_ai_model", "read_blocklist", "grant_all_scope",
+        "manage_workflows", "manage_feeder",
     ),
     "CERT": (
         "investigate", "edit_case", "manage_settings", "view_stats", "dashboard_all_scopes", "view_all_submissions",
-        "read_blocklist",
+        "read_blocklist", "manage_workflows",
     ),
     "CISO": ("investigate", "view_stats", "view_scoped_submissions", "view_ai_model"),
     # A service account that polls the blocklist feed, and nothing else.
@@ -74,6 +77,9 @@ def role_permission_codes(user) -> frozenset[str]:
     """The ``profiles`` permission codes the user's groups hold, in one query. Same rules as ``has_role_permission``."""
     if not (user and user.is_authenticated and user.is_active):
         return frozenset()
-    return frozenset(
+    codes = frozenset(
         user.groups.filter(permissions__content_type__app_label=APP_LABEL).values_list("permissions__codename", flat=True)
     )
+    # what a superuser has without any group: the feeder (api.permissions.feeder), and the sign-in settings, which
+    # nobody else gets (api.views.sign_in)
+    return codes | {"manage_feeder", "manage_sign_in"} if user.is_superuser else codes

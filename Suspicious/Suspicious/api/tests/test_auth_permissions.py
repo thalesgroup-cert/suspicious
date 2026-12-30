@@ -37,10 +37,12 @@ class AuthPermissionsTest(TestCase):
         self.assertEqual(data["permissions"], sorted(set(ROLE_PERMISSIONS["CISO"]) | set(ROLE_PERMISSIONS["CERT"])))
 
     def test_nobody_special_gets_none(self):
-        for key, groups, flags in (("plain", [], {}), ("country", ["FR"], {}), ("root", [], {"is_superuser": True}),
-                                   ("staff", [], {"is_staff": True})):
+        for key, groups, flags in (("plain", [], {}), ("country", ["FR"], {}), ("staff", [], {"is_staff": True})):
             with self.subTest(user=key):
                 self.assertEqual(self.me(_user(key, groups, **flags))["permissions"], [])
+
+    def test_a_superuser_without_a_group_gets_the_feeder_configuration_only(self):
+        self.assertEqual(self.me(_user("root", is_superuser=True))["permissions"], ["manage_feeder", "manage_sign_in"])
 
     def test_the_login_user_carries_them_too(self):
         user = _user("login", ["CERT"])

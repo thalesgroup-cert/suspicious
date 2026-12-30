@@ -56,9 +56,14 @@ def month_bounds(month: int, year: int):
     return start, end
 
 
-def _cases(month, year, group_names):
+def month_cases(month, year):
+    """Cases created in that month."""
     start, end = month_bounds(month, year)
-    qs = Case.objects.filter(creation_date__gte=start, creation_date__lt=end)
+    return Case.objects.filter(creation_date__gte=start, creation_date__lt=end)
+
+
+def _cases(month, year, group_names):
+    qs = month_cases(month, year)
     if group_names is None:
         return qs
     # pk__in subquery: the group joins never fan out the aggregates below.

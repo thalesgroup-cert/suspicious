@@ -6,10 +6,10 @@
 # Chromium's sandbox, so this image drops to the image's non-root user and the
 # compose service applies Playwright's seccomp profile (seccomp_profile.json),
 # which is what lets the sandbox work in a container.
-ARG PLAYWRIGHT_VERSION=1.63.0
+ARG PLAYWRIGHT_VERSION=1.66.1
 FROM mcr.microsoft.com/playwright/python:v${PLAYWRIGHT_VERSION}-noble
 
-ARG PLAYWRIGHT_VERSION=1.63.0
+ARG PLAYWRIGHT_VERSION=1.66.1
 ARG HTTP_PROXY
 ARG HTTPS_PROXY
 

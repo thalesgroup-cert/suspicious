@@ -31,9 +31,9 @@ function Summary({ results, verb }: { results: BulkResult[]; verb: string }) {
 export function BulkActionBar({ ids, onClear }: Props) {
   const qc = useQueryClient();
   const [open, setOpen] = React.useState(false);
-  const [classification, setClassification] = React.useState("DANGEROUS");
-  const [score, setScore] = React.useState("9");
-  const [confidence, setConfidence] = React.useState("90");
+  const [classification, setClassification] = React.useState("");
+  const [score, setScore] = React.useState("");
+  const [confidence, setConfidence] = React.useState("");
   const [notifyReporters, setNotifyReporters] = React.useState(false);
   const [summary, setSummary] = React.useState<{ results: BulkResult[]; verb: string } | null>(null);
 
@@ -59,8 +59,19 @@ export function BulkActionBar({ ids, onClear }: Props) {
     },
   });
 
+  // The bar stays mounted, so clear the last verdict (and the email box) on every opening.
+  const openDialog = () => {
+    setClassification("");
+    setScore("");
+    setConfidence("");
+    setNotifyReporters(false);
+    verdict.reset();
+    setOpen(true);
+  };
+
   if (ids.length === 0 && !summary) return null;
-  const valid = inRange(score, 10) && inRange(confidence, 100);
+  const valid = classification !== "" && inRange(score, 10) && inRange(confidence, 100);
+  const outOfRange = (v: string, max: number) => v !== "" && !inRange(v, max);
   const busy = verdict.isPending || redo.isPending;
 
   return (
@@ -76,7 +87,7 @@ export function BulkActionBar({ ids, onClear }: Props) {
       >
         <Stack direction="row" spacing={1.5} sx={{ alignItems: "center" }}>
           {ids.length > 0 ? <Typography sx={{ fontWeight: 700 }}>{ids.length} selected</Typography> : null}
-          <Button variant="contained" disabled={busy || ids.length === 0} onClick={() => setOpen(true)}>
+          <Button variant="contained" disabled={busy || ids.length === 0} onClick={openDialog}>
             Set verdict…
           </Button>
           <Button
@@ -113,12 +124,12 @@ export function BulkActionBar({ ids, onClear }: Props) {
               <TextField
                 label="Score (0-10)" type="number" size="small" fullWidth value={score}
                 onChange={(e) => setScore(e.target.value)}
-                error={!inRange(score, 10)} helperText={inRange(score, 10) ? undefined : "Score must be between 0 and 10."}
+                error={outOfRange(score, 10)} helperText={outOfRange(score, 10) ? "Score must be between 0 and 10." : undefined}
               />
               <TextField
                 label="Confidence (0-100)" type="number" size="small" fullWidth value={confidence}
                 onChange={(e) => setConfidence(e.target.value)}
-                error={!inRange(confidence, 100)} helperText={inRange(confidence, 100) ? undefined : "Confidence must be between 0 and 100."}
+                error={outOfRange(confidence, 100)} helperText={outOfRange(confidence, 100) ? "Confidence must be between 0 and 100." : undefined}
               />
             </Stack>
             <Box>

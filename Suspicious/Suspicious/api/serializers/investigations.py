@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import ast
+import re
 from typing import Any
 
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from api.serializers.submissions import observable_group_label
 from api.utils.ai_assessment import ai_assessment_for
 from case_handler.models import Case
 from cortex_job.models import AnalyzerReport
+from mail_feeder.models import Mail
 
 
 API_RESULT_TO_INTERNAL = {
@@ -120,6 +124,16 @@ def get_case_info_value(obj: Case) -> str:
         return label
 
     return obj.description or ""
+
+
+class CaseFilterQuerySerializer(serializers.Serializer):
+    """The filters both case lists (Investigations, Submissions) share; see api.views.investigations.apply_case_filters."""
+    status = serializers.ChoiceField(
+        choices=("ALL", "NEW", "IN_PROGRESS", "DONE", "CHALLENGED", "UNKNOWN"), required=False, default="ALL")
+    type = serializers.ChoiceField(choices=("ALL",) + INVESTIGATION_TYPE_CHOICES, required=False, default="ALL")
+    result = serializers.ChoiceField(choices=("ALL",) + INVESTIGATION_RESULT_CHOICES, required=False, default="ALL")
+    from_date = serializers.DateField(required=False, input_formats=["%Y-%m-%d"])
+    to_date = serializers.DateField(required=False, input_formats=["%Y-%m-%d"])
 
 
 class InvestigationListQuerySerializer(serializers.Serializer):
@@ -289,7 +303,38 @@ class InvestigationRowSerializer(serializers.ModelSerializer):
         return get_case_info_value(obj)
 
 
+_ADDRESS = re.compile(r"""[^\s<>",;:()\[\]]+@[^\s<>",;:()\[\]]+""")
+
+
+def _header_recipients(mail) -> list[str]:
+    """To and Cc from the stored header. The address columns lose some (a comma in the display name). A header row can
+    be shared by similar mails: one whose mails name different people is not read, or one recipient would show on
+    another's case."""
+    if not getattr(mail, "mail_header_id", None):
+        return []
+    sharing = Mail.objects.filter(mail_header_id=mail.mail_header_id)
+    if sharing.values("to", "reportedBy").distinct().count() > 1:
+        return []
+    try:
+        header = ast.literal_eval(mail.mail_header.header_value)
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        return []
+    if not isinstance(header, dict):
+        return []
+    return [str(v) for k, v in header.items() if str(k).lower() in ("to", "cc", "bcc", "delivered-to")]
+
+
+def private_addresses(case: Case) -> list[str]:
+    """The reporter's and the mail recipients' addresses: what a reader outside Suspicious (the MCP server) removes."""
+    mail = getattr(getattr(case, "fileOrMail", None), "mail", None)
+    values = [getattr(case.reporter, "email", "")]
+    if mail:
+        values += [mail.to, mail.cc, mail.bcc, mail.reportedBy, *_header_recipients(mail)]
+    return sorted({a.strip("'.").lower() for v in values for a in _ADDRESS.findall(v or "")})
+
+
 class InvestigationDetailsSerializer(InvestigationRowSerializer):
+    private_addresses = serializers.SerializerMethodField()
     analyzer_reports = serializers.SerializerMethodField()
     case_infos = serializers.SerializerMethodField()
     raw = serializers.SerializerMethodField()
@@ -300,6 +345,7 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
     analysis_health = serializers.SerializerMethodField()
     ai_assessment = serializers.SerializerMethodField()
     verdict_history = serializers.SerializerMethodField()
+    narration = serializers.SerializerMethodField()
 
     class Meta(InvestigationRowSerializer.Meta):
         fields = InvestigationRowSerializer.Meta.fields + [
@@ -308,8 +354,18 @@ class InvestigationDetailsSerializer(InvestigationRowSerializer):
             "reporter_context", "reporter_note", "thehive_alert_id",
             "is_allowlisted", "is_denylisted", "list_reason",
             "observable_group", "screenshot_url",
-            "threat_classification", "analysis_health", "ai_assessment", "verdict_history",
+            "threat_classification", "analysis_health", "ai_assessment", "verdict_history", "narration",
+            "private_addresses",
         ]
+
+    @extend_schema_field({"type": "object", "nullable": True, "additionalProperties": True})
+    def get_narration(self, obj: Case) -> dict | None:
+        from connectors.contrib.ai_narration.adapters import public_narration
+
+        return public_narration(obj)
+
+    def get_private_addresses(self, obj: Case) -> list[str]:
+        return private_addresses(obj)
 
     def get_verdict_history(self, obj: Case) -> list[dict[str, Any]]:
         """Every verdict the case has had, oldest first. One row (the first analysis) is not a history: the

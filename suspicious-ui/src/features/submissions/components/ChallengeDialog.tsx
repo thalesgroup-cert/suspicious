@@ -23,8 +23,10 @@ export type ChallengeRequest = { id: number; proposed_result: ChallengeVerdict; 
  * The caller owns the request: it passes `pending`/`error` and closes the dialog on success.
  * The form starts empty for each case it is opened on.
  */
-export function ChallengeDialog({ caseId, onClose, onSubmit, pending, error }: {
+export function ChallengeDialog({ caseId, current, onClose, onSubmit, pending, error }: {
   caseId: number | null;
+  /** The case's verdict; challenging means asking for a different one, so it is not offered. */
+  current?: string | null;
   onClose: () => void;
   onSubmit: (request: ChallengeRequest) => void;
   pending: boolean;
@@ -61,8 +63,9 @@ export function ChallengeDialog({ caseId, onClose, onSubmit, pending, error }: {
           What should the verdict be?
         </Typography>
         <ToggleButtonGroup value={verdict} exclusive onChange={(_, v) => v && setVerdict(v)} size="small">
-          <ToggleButton value="Safe">Safe</ToggleButton>
-          <ToggleButton value="Dangerous">Dangerous</ToggleButton>
+          {(["Safe", "Dangerous"] as const).filter((v) => v.toLowerCase() !== (current === "ALLOW_LISTED" ? "safe" : current?.toLowerCase())).map((v) => (
+            <ToggleButton key={v} value={v}>{v}</ToggleButton>
+          ))}
         </ToggleButtonGroup>
         <TextField
           label="Why is the verdict wrong?"

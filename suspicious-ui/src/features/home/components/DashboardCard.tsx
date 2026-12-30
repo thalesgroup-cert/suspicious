@@ -81,7 +81,7 @@ export function DashboardCard(
               </Box>
             ) : null}
 
-            <Typography sx={{ fontWeight: 900, fontSize: 15 }} >
+            <Typography variant="h5" component="h2" sx={{ fontWeight: 900, fontSize: 15 }}>
               {title}
             </Typography>
             {titleBadge}

@@ -86,7 +86,7 @@ class Case(models.Model):
         default=LifecycleState.CREATED, db_index=True,
         verbose_name="Lifecycle State",
     )
-    finalized_at = models.DateTimeField(null=True, blank=True, verbose_name="Finalized At")
+    finalized_at = models.DateTimeField(null=True, blank=True, db_index=True, verbose_name="Finalized At")
     dispatched_at = models.DateTimeField(null=True, blank=True, verbose_name="Dispatched At")
     kpi_counted = models.BooleanField(default=False, verbose_name="KPI Counted")
     challenge_proposed_result = models.CharField(
@@ -128,6 +128,10 @@ class Case(models.Model):
     # None = not computed / old case; every render surface falls back to
     # verdict_rationale / _RESULT_GUIDANCE when null.
     verdict_explanation = models.JSONField(null=True, blank=True, default=None)
+    # AI-written summary of the verdict (ai_narration connector), stored only when it passed the verdict lock:
+    # {"text", "provider", "model", "generated_at", "verdict": [results, final_score]}. Readers show it only while
+    # "verdict" still matches the case (connectors.contrib.ai_narration.adapters.current_narration).
+    narration = models.JSONField(null=True, blank=True, default=None)
 
     class Meta:
         ordering = ['-creation_date']

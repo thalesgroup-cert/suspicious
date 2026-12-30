@@ -33,10 +33,16 @@ ok()   { echo -e "${GREEN}✓ $1${RESET}"; }
 # ── 1. Pre-flight checks ──────────────────────────────────────────────────
 step "Pre-flight checks"
 bash "${SCRIPTS}/check-secrets.sh" .env
+bash "${SCRIPTS}/check-profiles.sh" .env
+# The services COMPOSE_PROFILES turns on. Naming a service on the command line would
+# start it even when its profile is off, so every optional one is asked about first.
+ACTIVE="$($COMPOSE config --services)"
+on() { grep -qx "$1" <<<"$ACTIVE"; }
 bash "${SCRIPTS}/check-mounts.sh"
 bash "${SCRIPTS}/check-network.sh"
 bash "${SCRIPTS}/check-traefik-provider.sh"
 for svc in redis_broker redis_cache elasticsearch chromadb_proxy; do
+  on "$svc" || continue
   [ -n "$($COMPOSE ps -q --status running "$svc" 2>/dev/null)" ] || { echo "Data service $svc is not running: start it (make up) first. Upgrading from 1.6.x? Run make db-auth-migrate once instead."; exit 1; }
 done
 bash "${SCRIPTS}/db-auth-check.sh" || {
@@ -58,6 +64,7 @@ ok "Vault unseal checked"
 step "Pulling latest images"
 to_build=""
 for svc in suspicious suspicious_ui feeder mail_renderer; do
+  on "$svc" || continue
   if $COMPOSE pull "$svc"; then
     ok "pulled $svc"
   else
@@ -71,24 +78,25 @@ if [ -n "${to_build}" ]; then
 fi
 step "Building the Cortex analyzer images and the AI inference server"
 bash "${SCRIPTS}/build-analyzers.sh"
-$COMPOSE --profile ai build ai_inference
+if on ai_inference; then $COMPOSE build ai_inference; fi
 ok "Images ready"
 
 # ── 3. Migrations (before web restart — forward-compatible required) ──────
 step "Running database migrations"
-# Run against the CURRENTLY running container (old version handles old schema)
-$COMPOSE exec -T "${WEB_CONTAINER}" python manage.py migrate --no-input
+# `run`, not `exec`: the running container holds the previous release, without the new migrations.
+$COMPOSE run --rm --no-deps -T "${WEB_CONTAINER}" python manage.py migrate --no-input
 ok "Migrations applied"
 
 # ── 3b. Seed runtime config (idempotent) ─────────────────────────────────
 step "Seeding runtime config"
-$COMPOSE exec -T "${WEB_CONTAINER}" python manage.py seed_config
+$COMPOSE run --rm --no-deps -T "${WEB_CONTAINER}" python manage.py seed_config
 ok "Runtime config seeded"
+$COMPOSE run --rm --no-deps -T "${WEB_CONTAINER}" python manage.py import_logos
+$COMPOSE run --rm --no-deps -T "${WEB_CONTAINER}" python manage.py register_feeder_token
+FEEDER_CONFIG="${FEEDER_PATH:-../email-feeder}/config.json"
+bash "$(dirname "${BASH_SOURCE[0]}")/import-feeder-config.sh" "$FEEDER_CONFIG" $COMPOSE
 
-# ── 4. Collect static files ───────────────────────────────────────────────
-step "Collecting static files"
-$COMPOSE exec -T "${WEB_CONTAINER}" python manage.py collectstatic --no-input --clear
-ok "Static files collected"
+# Static files are collected by the web container itself when it starts (compose_apps.yaml).
 
 # ── 4b. Mail preview renderer (up before the app that calls it) ──────────
 step "Starting mail_renderer"
@@ -97,9 +105,11 @@ bash "${SCRIPTS}/health-wait.sh" "${SVC_PREFIX:-}mail_renderer" 120
 ok "mail_renderer up"
 
 # ── 4c. AI inference server (the ai_model connector calls it) ────────────
-step "Starting ai_inference"
-$COMPOSE --profile ai up -d --no-deps ai_inference
-ok "ai_inference up"
+if on ai_inference; then
+  step "Starting ai_inference"
+  $COMPOSE up -d --no-deps ai_inference
+  ok "ai_inference up"
+fi
 
 # ── 5. Rolling restart: suspicious ───────────────────────────────────────
 # --no-deps: don't restart dependencies (db, cortex, etc.)
@@ -115,9 +125,11 @@ $COMPOSE up -d --no-deps suspicious_celery suspicious_celery_beat
 ok "suspicious_celery restarted"
 
 # ── 7. Restart feeder ────────────────────────────────────────────────────
-step "Restarting feeder"
-$COMPOSE up -d --no-deps feeder
-ok "feeder restarted"
+if on feeder; then
+  step "Restarting feeder"
+  $COMPOSE up -d --no-deps feeder
+  ok "feeder restarted"
+fi
 
 # ── 8. Restart UI ────────────────────────────────────────────────────────
 step "Restarting suspicious_ui"
@@ -134,14 +146,16 @@ $COMPOSE up -d --no-deps db_suspicious rustfs
 # Cortex lost the host Docker socket: start its proxy and the policy service in front of it, then
 # recreate Cortex (compose recreates only what changed, so this is a no-op on an up-to-date stack).
 # --no-deps would skip the policy service, and Cortex's docker-proxy-cortex name belongs to it.
-$COMPOSE up -d --no-deps docker_proxy_cortex docker_policy_cortex
-bash "${SCRIPTS}/health-wait.sh" "${SVC_PREFIX:-}docker_policy_cortex" 60
-$COMPOSE up -d --no-deps cortex
+if on cortex; then
+  $COMPOSE up -d --no-deps docker_proxy_cortex docker_policy_cortex
+  bash "${SCRIPTS}/health-wait.sh" "${SVC_PREFIX:-}docker_policy_cortex" 60
+  $COMPOSE up -d --no-deps cortex
+fi
 if [ -n "$($COMPOSE ps -q traefik 2>/dev/null)" ]; then
   $COMPOSE up -d --no-deps traefik
 fi
 docker rm -f "${SVC_PREFIX:-}docker_proxy_traefik" >/dev/null 2>&1 || true   # retired proxy from earlier versions
-bash "${SCRIPTS}/health-wait.sh" "${SVC_PREFIX:-}cortex" 180
+if on cortex; then bash "${SCRIPTS}/health-wait.sh" "${SVC_PREFIX:-}cortex" 180; fi
 if [ -n "$($COMPOSE ps -q db_suspicious_replica 2>/dev/null)" ]; then
   $COMPOSE --profile replica up -d --no-deps db_suspicious_replica
 fi

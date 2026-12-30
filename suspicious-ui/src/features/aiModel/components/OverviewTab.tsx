@@ -6,10 +6,11 @@ import { ConfirmDialog } from "@/features/settings/components/ConfirmDialog";
 import { useAiModelJobs, useAiModelStatus, useResetBreaker } from "../hooks";
 import { refusalMessage } from "../labels";
 import { RetrainButton } from "./RetrainButton";
+import { fmtDate } from "@/shared/lib/scoreUtils";
 
 // Mirrors stats.AGE_WARNING_DAYS in ai_model/stats.py (the status payload has no age flag).
 const AGE_WARNING_DAYS = 60;
-const day = (iso: string) => new Date(iso).toLocaleDateString();
+const day = fmtDate;
 const ageDays = (iso: string) => Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000);
 
 type Props = { onSeeCandidate(): void; onSeeShadow?(): void; onSeeLedger?(): void };
@@ -97,7 +98,7 @@ export function OverviewTab({ onSeeCandidate, onSeeShadow, onSeeLedger }: Props)
       <Box>
         <Typography variant="subtitle2" component="h4">Training data</Typography>
         <Typography variant="body2">
-          {s.ledger.trainable} labelled mails ready to train on
+          {s.ledger.trainable} labeled mails ready to train on
           {s.ledger.flagged ? `, ${s.ledger.flagged} flagged for your attention` : ", none flagged"}.{" "}
           {onSeeLedger && <Button size="small" onClick={onSeeLedger}>See the labels</Button>}
         </Typography>

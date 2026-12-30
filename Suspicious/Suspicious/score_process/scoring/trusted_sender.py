@@ -17,14 +17,11 @@ from __future__ import annotations
 import email
 import email.policy
 import logging
-import re
 
+from connectors.contrib.mail_signals.signals import parse_authentication_results, worst_result
 from settings.config import get_config
 
 logger = logging.getLogger("tasp.cron.update_ongoing_case_jobs")
-
-_DMARC_PASS = re.compile(r"^dmarc\s*=\s*pass\b", re.IGNORECASE)
-_HEADER_FROM = re.compile(r"\bheader\.from\s*=\s*([^\s;()]+)", re.IGNORECASE)
 
 
 def _from_domain(msg) -> str:
@@ -41,15 +38,28 @@ def _from_domain(msg) -> str:
     return (addresses[0].domain or "").strip().lower().rstrip(".")
 
 
+_warned = False
+
+
+def _check_type(value) -> None:
+    """Log once per process that the setting is not a list: it then names no server, and nothing says why."""
+    global _warned
+    if value is not None and not isinstance(value, (list, tuple, set, frozenset)) and not _warned:
+        _warned = True
+        logger.warning("scoring.trusted_authserv_ids is a %s, not a list: no server is trusted", type(value).__name__)
+
+
 def authenticated_company_sender(raw_headers: str, trusted_ids, company_domains) -> bool:
     """True when the mail's only From is a company domain and a trusted gateway reports dmarc=pass for it.
 
     Only Authentication-Results headers whose authserv-id is in ``trusted_ids`` count: anything
     else in a forwarded mail can be written by the sender.
     """
+    from connectors.contrib.mail_signals.signals import trusted_ids as read_ids
     from connectors.contrib.misp.internal import is_company_domain
 
-    trusted = {str(t).strip().lower() for t in (trusted_ids or []) if str(t).strip()}
+    _check_type(trusted_ids)
+    trusted = read_ids(trusted_ids)  # a list, tuple or set; anything else, a bare string included, trusts no server
     if not trusted or not raw_headers:
         return False
     msg = email.message_from_string(raw_headers, policy=email.policy.default)
@@ -57,16 +67,15 @@ def authenticated_company_sender(raw_headers: str, trusted_ids, company_domains)
     if not domain or not is_company_domain(domain, company_domains):
         return False
     for value in msg.get_all("Authentication-Results", []):
-        parts = [p.strip() for p in str(value).split(";")]
-        authserv = parts[0].split()[0].lower() if parts and parts[0].split() else ""
-        if authserv not in trusted:
+        authserv, methods = parse_authentication_results(value)
+        worst = worst_result(methods, "dmarc")
+        if authserv not in trusted or worst is None or worst["result"] != "pass":
             continue
-        for method in parts[1:]:
-            if not _DMARC_PASS.match(method):
-                continue
-            aligned = _HEADER_FROM.search(method)
-            if aligned is None or aligned.group(1).strip().lower().rstrip(".") == domain:
-                return True
+        for method in methods:
+            if method["method"] == "dmarc":
+                aligned = method["properties"].get("header.from")
+                if aligned is None or aligned.strip().lower().rstrip(".") == domain:
+                    return True
     return False
 
 
@@ -129,6 +138,7 @@ def read_mail_headers(store, mail) -> str:
 def ai_may_be_overruled(case) -> bool:
     """Fails closed: any doubt, error or missing input means the AI is not overruled."""
     trusted = get_config("scoring.trusted_authserv_ids")
+    _check_type(trusted)
     if not trusted or not isinstance(trusted, (list, tuple)):
         return False
     mail = getattr(case.fileOrMail, "mail", None) if case.fileOrMail else None

@@ -47,6 +47,8 @@ export default mergeConfig(
     },
     test: {
       globals: true,
+      // Set in CI: the WebGL map suite must then run, not skip, so a runner without WebGL fails loudly.
+      env: { REQUIRE_WEBGL: process.env.CI ?? "" },
       setupFiles: ["./src/test/setup.ts"],
       include: ["src/**/*.test.{ts,tsx}"],
       exclude: ["e2e/**", "node_modules/**"],
