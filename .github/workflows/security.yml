@@ -213,9 +213,12 @@ jobs:
       - run: pip install pip-audit
       - name: pip-audit Analyzers/AIMailAnalyzer
         # -inference pulls in requirements.txt via `-r`.
+        # CVE-2026-137940 (Pillow ImageMath crash, no fix yet): Pillow comes in through torchvision; the
+        # analyzer reads text only and never uses ImageMath. Same note as the Suspicious job above.
         run: >-
           pip-audit --strict
           -r Analyzers/AIMailAnalyzer/requirements-inference.txt
+          --ignore-vuln CVE-2026-137940
 
   npm-audit:
     needs: changes
