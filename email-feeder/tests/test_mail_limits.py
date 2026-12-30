@@ -1,6 +1,5 @@
 """A fetched mail with headers over the limit reaches the parsers only as the stand-in."""
 import base64
-import email
 import logging
 import pathlib
 import tempfile

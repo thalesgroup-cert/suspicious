@@ -5,7 +5,7 @@ from unittest import mock
 
 from django.test import SimpleTestCase
 
-from suspicious._config_common import load_settings, settings_get
+from suspicious._config_common import load_settings
 from suspicious.config_schema import validate_config
 
 ENV = {"DJANGO_SECRET_KEY": "k" * 64, "MYSQL_USER": "u", "MYSQL_PASSWORD": "pw", "MYSQL_DATABASE": "d",

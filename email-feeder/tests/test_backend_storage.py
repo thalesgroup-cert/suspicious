@@ -1,5 +1,4 @@
 """A feeder configured by the backend uploads through signed links and holds no storage key."""
-import pathlib
 from unittest import mock
 
 import pytest

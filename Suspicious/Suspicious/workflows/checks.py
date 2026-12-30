@@ -21,7 +21,7 @@ from celery.exceptions import SoftTimeLimitExceeded
 
 from common.visible_text import MIN_HIDDEN_CHARS, ai_directed, content_flags, html_to_visible, strip_invisible
 from connectors.contrib.attachment_checks.checks import (EXECUTABLE_EXT, EXECUTABLE_REAL, MAX_ATTACHMENT_BYTES, MAX_ATTACHMENTS, Finding,
-                                                       _ext, _shown, analyse_message, attachments, name_findings,
+                                                       _ext, analyse_message, attachments, name_findings,
                                                        pdf_findings, sniff, type_findings, zip_findings)
 from connectors.contrib.domain_intel.connector import LOOKALIKE, _skipped
 from connectors.contrib.domain_intel.names import find_lookalike, registrable

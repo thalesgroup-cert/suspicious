@@ -285,7 +285,6 @@ class AvatarUploadEndpointTests(APITestCase):
         self.assertEqual(resp.data["avatar"]["style"], "upload")
 
 
-import io
 import os
 from PIL import Image
 

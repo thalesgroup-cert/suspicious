@@ -374,7 +374,7 @@ class ConnectorTestView(APIView):
             health = HealthStatus(ok=False, detail=str(exc))
         try:
             masked = ui_overrides([f"integrations.{name}.{f.key}" for f in cls_schema(name) if f.type == "secret"])
-        except Exception:  # noqa: BLE001: a note must never fail the test button
+        except Exception:  # noqa: BLE001  # a note must never fail the test button
             masked = []
         if masked:
             fields = ", ".join(k.rsplit(".", 1)[-1] for k in masked)

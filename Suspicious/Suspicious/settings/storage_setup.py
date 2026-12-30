@@ -12,8 +12,7 @@ from django.conf import settings as django_settings
 from django.db import transaction
 from django.utils import timezone
 
-from common import branding
-from common.storage.buckets import DEFAULTS, bucket_name, feeder_bucket
+from common.storage.buckets import DEFAULTS
 from common.storage.registry import StorageConfigError, build, configured_provider_name
 from settings import page_values, storage_status
 from settings.config import SECRET_FIELDS, _scope_for_section, get_section, invalidate_cache, plain_section

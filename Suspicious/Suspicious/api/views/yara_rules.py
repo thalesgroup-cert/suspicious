@@ -55,7 +55,8 @@ def _compiled(text: str):
     if len(_STRING.findall(bare)) > MAX_STRINGS:
         _refuse(f"A rule text holds at most {MAX_STRINGS} strings. Split it into several rules.")
     try:
-        trial = subprocess.run([sys.executable, "-I", str(TRIAL)], input=data, capture_output=True, timeout=TRIAL_SECONDS)
+        trial = subprocess.run(  # noqa: S603  # fixed command; the rule text only goes in on stdin
+            [sys.executable, "-I", str(TRIAL)], input=data, capture_output=True, timeout=TRIAL_SECONDS)
     except subprocess.TimeoutExpired:
         trial = None
     if trial is not None and trial.returncode == 2:

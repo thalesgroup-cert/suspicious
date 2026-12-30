@@ -15,7 +15,7 @@ from settings.config import plain_section, _scope_for_section, get_section, inva
 from settings.models import RuntimeConfig, SettingChange
 from suspicious.secrets import set_secret
 
-PASSWORD_KEY = "integrations.smtp.password"
+PASSWORD_KEY = "integrations.smtp.password"  # noqa: S105  # the setting's name, not a password
 SOCIALS = ("facebook", "twitter", "instagram", "linkedin", "youtube")
 # subject line -> the placeholders the code fills in it
 TEMPLATES = {"acknowledgement": (), "review": ("case_id", "result"), "final": ("case_id",),

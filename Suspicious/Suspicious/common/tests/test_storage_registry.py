@@ -289,7 +289,7 @@ class MediaBucketTests(SimpleTestCase):
         storage = MinioMediaStorage()
         with patch("suspicious.storage_backends.get_store", return_value=first), \
                 patch("common.branding.media_bucket", return_value="one"):
-            storage.client
+            self.assertIs(storage.client, first)
         with patch("suspicious.storage_backends.get_store", return_value=second), \
                 patch("common.branding.media_bucket", return_value="two"):
             self.assertIs(storage.client, second)

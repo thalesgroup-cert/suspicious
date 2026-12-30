@@ -2,7 +2,6 @@
 import json
 import logging
 import pathlib
-import tempfile
 from unittest import mock
 
 import pytest

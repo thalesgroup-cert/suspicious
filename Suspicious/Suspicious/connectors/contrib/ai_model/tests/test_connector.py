@@ -11,7 +11,6 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 
-import settings.config as settings_config
 from ai_model.mailinfo import dispatch_mail_ai
 from ai_model.models import AiAssessment
 from ai_model.taxonomy import FOLDERS

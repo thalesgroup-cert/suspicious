@@ -79,8 +79,10 @@ class SeedKeepsPageSettingsTest(TestCase):
         self.assertEqual(self._primary()["url"], "https://later.example")
 
     def test_a_removed_second_server_stays_removed_and_can_be_added_again(self):
-        put = lambda secondary: self.client.put("/api/connectors/misp/config/", {"instances": {
-            "primary": {"url": "http://file.example"}, "secondary": secondary}}, format="json")
+        def put(secondary):
+            return self.client.put("/api/connectors/misp/config/", {"instances": {
+                "primary": {"url": "http://file.example"}, "secondary": secondary}}, format="json")
+
         put(None)
         cache.clear()
         self._seed()
