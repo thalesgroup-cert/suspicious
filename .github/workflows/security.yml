@@ -160,6 +160,11 @@ jobs:
         # PYSEC-2026-4404  GHSA-gxwc-9pfr-x84p  dumps(): heap overflow, str then number
         # PYSEC-2026-4405  GHSA-xx49-6mph-j9xm  loads(): use-after-free on a released memoryview
         # PYSEC-2026-4406  GHSA-x24x-6cph-g679  dumps(): heap overflow closing nested arrays
+        #
+        # Pillow 13.0.0 is the latest release (checked 2026-12-30) and has no fix yet. The crash needs an
+        # ImageMath divide or modulo; nothing in Suspicious/ uses ImageMath. Revisit at the next Pillow release.
+        #
+        # CVE-2026-137940  GHSA-rr9w-vmjp-9cg9  ImageMath: integer overflow crash
         run: |
           pip-audit -r Suspicious/requirements.txt --strict \
             --ignore-vuln GHSA-f4j7-r4q5-qw2c \
@@ -170,7 +175,8 @@ jobs:
             --ignore-vuln PYSEC-2026-4403 \
             --ignore-vuln PYSEC-2026-4404 \
             --ignore-vuln PYSEC-2026-4405 \
-            --ignore-vuln PYSEC-2026-4406
+            --ignore-vuln PYSEC-2026-4406 \
+            --ignore-vuln CVE-2026-137940
 
   pip-audit-email-feeder:
     needs: changes
