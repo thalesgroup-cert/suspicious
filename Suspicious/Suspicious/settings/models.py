@@ -258,7 +258,7 @@ class WatchRule(models.Model):
     # Subset of WATCH_FIELDS; empty means all of them.
     fields = models.JSONField(default=list, blank=True)
     # more patterns for this rule: {"join": "all"|"any", "more": [...]}; {} = the pattern alone
-    conditions = models.JSONField(default=dict, blank=True)
+    conditions = models.JSONField(default=dict, db_default={}, blank=True)
     enabled = models.BooleanField(default=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL)
     creation_date = models.DateTimeField(auto_now_add=True)
