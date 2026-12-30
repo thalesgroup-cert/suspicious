@@ -52,6 +52,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@vitest/*"
         update-types: ["version-update:semver-major"]
+      # jest-dom 8 needs vitest 5.
+      - dependency-name: "@testing-library/jest-dom"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /Suspicious
     schedule:

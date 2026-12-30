@@ -21,7 +21,7 @@ overrides:
   follow-redirects: 1.16.2
   # zod <4.6.6 (also pulled in by eslint-plugin-react-hooks, dev-only): memory
   # exhaustion on oversized constrained collections (GHSA-mrhx-c7xc-m3w5).
-  zod: 4.6.6
+  zod: 4.6.7
   form-data: 4.0.6
   # minimatch (via eslint's @eslint/config-array) pulls brace-expansion
   # 5.0.6 — ReDoS via consecutive non-expanding {} groups (GHSA-3jxr-9vmj-r5cp).
@@ -37,6 +37,8 @@ overrides:
   # parse5 <8.1.1 (via jsdom, dev-only): denial of service through surrogate
   # pairing (GHSA-wp8c-jm64-5g84).
   parse5: 8.1.1
+  # semver 6.x <6.3.2 (via @babel/core, dev-only): slow range parsing (GHSA-rfgr-cjwv-66j6).
+  semver@6: 6.3.2
   # source-map-js <1.2.2 (via postcss/css-tree, dev-only): event-loop DoS
   # through indexed source maps (GHSA-68fv-2mgg-jv7q).
   source-map-js: 1.2.2
