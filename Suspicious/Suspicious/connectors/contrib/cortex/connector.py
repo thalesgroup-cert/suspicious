@@ -186,7 +186,8 @@ class CortexConnector(Connector):
             "dataType": "file" if data_type == "mail_body" else data_type,
             "tlp": 2,
         }
-        from cortex4py.exceptions import InvalidInputError
+        from cortex4py.exceptions import InvalidInputError, ServerError
+        from requests import HTTPError
 
         from common.http_client import get_breaker
 
@@ -195,12 +196,24 @@ class CortexConnector(Connector):
         # towards the "cortex" breaker like fetch does; once it is open, start raises
         # CircuitBreakerError at once instead of costing a timeout per analyzer.
         api = self._api()
-        with get_breaker("cortex").calling():
-            try:
-                report = api.analyzers.run_by_name(analyzer.name, payload, **({"force": 1} if force else {}))
-            except InvalidInputError as exc:  # an answer, not an outage: never counted
-                logger.warning("Analyzer %r rejected %s input: %s", analyzer.name, data_type, type(exc).__name__)
-                return None
+
+        def run():
+            with get_breaker("cortex").calling():
+                try:
+                    return api.analyzers.run_by_name(analyzer.name, payload, **({"force": 1} if force else {}))
+                except InvalidInputError as exc:  # an answer, not an outage: never counted
+                    logger.warning("Analyzer %r rejected %s input: %s", analyzer.name, data_type, type(exc).__name__)
+                    return None
+
+        try:
+            report = run()
+        except (ServerError, HTTPError):  # our timeout, or Cortex's own 5xx
+            if payload["dataType"] != "file":
+                raise
+            # Cortex now and then loses the temporary copy of an upload and hangs until we time out: send it once more.
+            # If the first job did start, Cortex's job cache normally answers with that job.
+            logger.warning("Upload to analyzer %r failed, sent once more", analyzer.name)
+            report = run()
         return StartResult(job_id=report.id) if report else None
 
     def fetch(self, job_id: str) -> FetchResult:
