@@ -282,9 +282,11 @@ describe("ProfilePage - Test Suite", () => {
 
     it("shows the uploaded photo and clears the dirty state after a successful upload", async () => {
       const user = userEvent.setup();
+      // An image that loads: MUI's Avatar removes the <img> once its address fails.
+      const url = "data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
       vi.mocked(uploadAvatar).mockResolvedValue({
         ...fixtureProfile,
-        avatar: { style: "upload", seed: "avatars/1/x.jpg", url: "https://signed" },
+        avatar: { style: "upload", seed: "avatars/1/x.jpg", url },
       });
 
       renderWithProviders(<ProfilePage />, { initialPath: "/profile" });
@@ -298,7 +300,7 @@ describe("ProfilePage - Test Suite", () => {
         expect(uploadAvatar).toHaveBeenCalledWith(file);
       });
       await waitFor(() => {
-        const img = screen.getAllByRole("img").find((el) => el.getAttribute("src") === "https://signed");
+        const img = screen.getAllByRole("img").find((el) => el.getAttribute("src") === url);
         expect(img).toBeTruthy();
       }, { timeout: 5000 });
       await waitFor(() => {
