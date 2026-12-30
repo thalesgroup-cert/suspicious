@@ -125,6 +125,10 @@ def _redo_analysis(case: Case) -> tuple[int, dict]:
     if not targets:
         return status.HTTP_400_BAD_REQUEST, {"detail": "No analyzable artifacts on this case."}
 
+    if any(data_type == "file" and not instance.tmp_path for instance, data_type in targets):
+        return status.HTTP_400_BAD_REQUEST, {
+            "detail": "A file of this case was deleted because it is too old. Submit it again to analyze it."}
+
     try:
         transition(case, LifecycleState.ANALYZING)
     except IllegalTransition:

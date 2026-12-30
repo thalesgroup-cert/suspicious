@@ -128,7 +128,7 @@ The worker executes tasks; the beat container only schedules them. Schedule
 entries are in `suspicious/settings.py` (`CELERY_BEAT_SCHEDULE`) and include
 `update_ongoing_cases` (300 s, webhook fallback), `fail_stale_jobs` (600 s),
 `sync_user_profiles`, `sync_monthly_kpi`, `sweep_missing_mail_previews`,
-`purge_old_mail_previews`, `materialise_dashboard_snapshots` and
+`purge_old_mail_previews`, `delete_old_uploads`, `materialise_dashboard_snapshots` and
 `delete_old_reports`. Connectors register their own entries at startup
 (`connectors/apps.py`), for example per-connector sync and the `ai_model`
 retrain check and registry sync.

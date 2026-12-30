@@ -11,6 +11,7 @@ It is a major version because an existing install cannot be upgraded without the
 3. **Check the TheHive and Watcher switches** in Settings > Connectors. `integrations.thehive.enabled` and `integrations.watcher.enabled` are no longer read: the connector's switch decides.
 4. **Check the MISP address and certificate setting** on the connector page. Values saved there were ignored until now and take effect with this release.
 5. **Plan the backend, the UI, the workers, beat and the feeder together.** An older feeder gets no storage key from the new backend and cannot upload.
+6. **Decide how long uploads are kept.** From the first night, uploaded files and mails older than 30 days are deleted from the server for good. To keep them longer, add `"uploads": {"retention_days": 90}` to `settings.json` before deploying; `0` keeps everything. Afterwards it is "Keep uploads (days)" on Settings > Analysis options.
 
 ## Deploy
 
@@ -55,6 +56,7 @@ In a rehearsal from `v1.11.0` on a nearly empty MariaDB 11.4, the first seventee
 | Mails with very large headers are not analyzed | a `Failure` case to check by hand, with the original attached |
 | An item that no weighted analyzer judged is not labelled safe | it keeps its earlier label; case verdicts are unchanged |
 | Authentication results are read method by method | the DMARC, SPF or DKIM result of a few mails can differ |
+| Uploads older than 30 days are deleted each night | redoing a case whose file is gone is refused; its verdict stays |
 | Web-submitted files reach the file analyzers | more analyzer jobs for web submissions |
 | `settings.json` no longer overwrites what was changed on a connector page | `seed_config` prints the fields it kept |
 | The feeder's `config.json` is imported once, then ignored under Docker Compose | change mailboxes on the Settings page |

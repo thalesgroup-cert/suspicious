@@ -17,4 +17,3 @@ The three detection blocks are built: `base.unpack`, `connector.misp` and `base.
 
 ## File analysis
 - Run the feeder road and production: do attachments reach the file analyzers? Search the Celery logs for `failed to start` with `FileNotFoundError`.
-- Nothing deletes old uploads under `/app/case`; the retention period is not chosen.

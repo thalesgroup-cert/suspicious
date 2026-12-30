@@ -24,5 +24,6 @@
   "domains": [],
   "url_analysis": {"enabled": true, "max_per_domain": 5},
   "analysis": {"reuse_hours": {"url": 0, "domain": 0, "ip": 0, "hash": 0}},
-  "workflows": {"mode": {"mail": "off"}, "yara": {"shipped_rules": true}, "retention_days": 180}
+  "workflows": {"mode": {"mail": "off"}, "yara": {"shipped_rules": true}, "retention_days": 180},
+  "uploads": {"retention_days": 30}
 }

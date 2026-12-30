@@ -10,7 +10,7 @@ from workflows import compare
 
 class OptionTests(SimpleTestCase):
     def test_the_options_are_the_ones_of_the_design(self):
-        self.assertEqual(len(OPTIONS), 17)
+        self.assertEqual(len(OPTIONS), 18)
         self.assertEqual(OPTIONS["scoring.recheck_mode"].confirm, ("enforce",))
         self.assertEqual(OPTIONS["scoring.ai_recovery_mode"].confirm, ("on",))
 
@@ -42,6 +42,14 @@ class OptionTests(SimpleTestCase):
 
     def test_zero_keeps_every_workflow_run(self):
         self.assertEqual(clean(OPTIONS["workflows.retention_days"], 0), 0)
+
+    def test_uploads_are_kept_30_days_and_zero_keeps_them_all(self):
+        option = OPTIONS["uploads.retention_days"]
+        self.assertEqual(option.default, 30)
+        self.assertEqual(clean(option, 0), 0)
+        for value in (-1, 3651, 1.5, True):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                clean(option, value)
 
     def test_missing_reuse_types_are_zero(self):
         self.assertEqual(clean(OPTIONS["analysis.reuse_hours"], {"url": 24}),

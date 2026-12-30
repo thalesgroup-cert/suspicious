@@ -485,6 +485,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "workflows.tasks.delete_old_runs",
         "schedule": crontab(day_of_month=1, hour=0, minute=30),
     },
+    "delete-old-uploads": {
+        "task": "tasp.tasks.delete_old_uploads",
+        "schedule": crontab(hour=3, minute=30),
+    },
     "purge-old-mail-previews": {
         "task": "tasp.tasks.purge_old_mail_previews",
         "schedule": crontab(hour=3, minute=0),

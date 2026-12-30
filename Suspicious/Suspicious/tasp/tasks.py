@@ -165,6 +165,15 @@ def delete_old_reports(self):
 
 
 @shared_task(bind=True, **_RETRY)
+def delete_old_uploads(self):
+    from tasp.cron.cleanup import delete_old_uploads as _run
+    try:
+        _run()
+    except Exception as exc:
+        raise self.retry(exc=exc, countdown=60 * 2 ** self.request.retries)
+
+
+@shared_task(bind=True, **_RETRY)
 def purge_old_mail_previews(self, older_than_days: int = 90):
     """Age-only bucket sweep; see mail_feeder.utils.email_preview.retention
     for why this never touches Mail.preview_object_key. Oversized-but-recent

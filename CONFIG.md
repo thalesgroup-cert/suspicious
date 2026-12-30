@@ -337,7 +337,17 @@ Trade-off: a site that turns bad inside the window is missed until the window en
 
 ### 2.4a Analysis options on the Settings page
 
-CERT and Admin users change these on **Settings > Analysis options**, without a file or a restart: URL grouping (`url_analysis.*`), result reuse (`analysis.reuse_hours`), derived observables, verdict re-checks and AI recovery (`scoring.recheck_*`, `scoring.ai_recovery_*`), trusted mail servers, young-domain handling, the IOC extractor, workflow comparison and retention, and the shipped YARA rules. A value saved on the page wins over `settings.json`, and a deploy keeps it. **Reset** returns to the file or shipped default. The page shows who changed each option and when.
+CERT and Admin users change these on **Settings > Analysis options**, without a file or a restart: URL grouping (`url_analysis.*`), result reuse (`analysis.reuse_hours`), derived observables, upload retention (`uploads.retention_days`), verdict re-checks and AI recovery (`scoring.recheck_*`, `scoring.ai_recovery_*`), trusted mail servers, young-domain handling, the IOC extractor, workflow comparison and retention, and the shipped YARA rules. A value saved on the page wins over `settings.json`, and a deploy keeps it. **Reset** returns to the file or shipped default. The page shows who changed each option and when.
+
+### 2.4b Upload retention
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `uploads.retention_days` | integer | `30` | Days an uploaded file or mail is kept in the work folders, `/app/case` and `/tmp/mail_feeder_global_submission`. The beat task `tasp.tasks.delete_old_uploads` deletes older ones every night at 03:30, for good. `0`, a negative number, a boolean or a value that is not a whole number keeps everything. |
+
+A submission is deleted whole, once nothing in it changed for that long. Cases, verdicts, analyzer reports and the object store are not touched: mails also have a copy there, which this setting does not delete. A file submitted on its own has no other copy. Redoing a case whose file was deleted is refused and its verdict stays; submitting the same file again makes it possible again.
+
+The task runs in the Celery worker and cleans the folders that container sees. Docker Compose shares them with the web container.
 
 ### 2.5 Database
 
