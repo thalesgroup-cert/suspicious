@@ -24,4 +24,7 @@ regexes = [
   '''pw-123456789''',
   '''pw-alice-12345''',
   '''pw-cert-12345''',
+  # test values (2026-12-30): a counting hex string as an API key, and the MD5 of "The quick brown fox..."
+  '''^0123456789abcdef$''',
+  '''^9e107d9d372bb6826bd81d3542a419d6$''',
 ]
