@@ -5,7 +5,7 @@ from django.utils import timezone
 
 from common.mail_limits import NOT_ANALYZED
 from connectors.dispatch import emit as emit_connector_event
-from cortex_job.cortex_utils.aggregate import CaseAggregate, aggregate_case
+from cortex_job.cortex_utils.aggregate import CaseAggregate, aggregate_case, unread_files
 from cortex_job.cortex_utils.cortex_and_job_management import CortexJobManager
 from score_process.scoring.cortex_analyzers.reports import CortexAnalyzerReports
 
@@ -43,6 +43,9 @@ def finalise(case) -> None:
     else:
         CortexAnalyzerReports.get_report(case)
         case.description = _describe(agg, case.analysis_done)
+        if unread := unread_files(case):
+            case.description += (f" {unread} {'file' if unread == 1 else 'files'} could not be sent to the file "
+                                 "analyzers: the content was not analyzed.")
     case.save()
 
 

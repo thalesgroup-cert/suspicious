@@ -57,6 +57,8 @@ In a rehearsal from `v1.11.0` on a nearly empty MariaDB 11.4, the first seventee
 | An item that no weighted analyzer judged is not labelled safe | it keeps its earlier label; case verdicts are unchanged |
 | Authentication results are read method by method | the DMARC, SPF or DKIM result of a few mails can differ |
 | Uploads older than 30 days are deleted each night | redoing a case whose file is gone is refused; its verdict stays |
+| Attachments of feeder mails reach the file analyzers again; 1.11.0 did not analyze them | more analyzer jobs; a mail taken in by 1.11.0 must be submitted again |
+| Redoing a case whose file is no longer on the server is refused | most feeder mails taken in before the upgrade; their verdict stays |
 | Web-submitted files reach the file analyzers | more analyzer jobs for web submissions |
 | `settings.json` no longer overwrites what was changed on a connector page | `seed_config` prints the fields it kept |
 | The feeder's `config.json` is imported once, then ignored under Docker Compose | change mailboxes on the Settings page |

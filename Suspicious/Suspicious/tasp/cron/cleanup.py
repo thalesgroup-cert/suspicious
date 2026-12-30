@@ -14,7 +14,9 @@ logger = logging.getLogger("tasp.cron.cleanup_phishing")
 
 UPLOAD_RETENTION_DAYS = 30
 # Each entry of these folders is one submission or one file. A root inside another root is not an entry of it.
-UPLOAD_ROOTS = (Path("/app/case"), Path("/app/case/files"), Path("/tmp/mail_feeder_global_submission"))  # noqa: S108
+FEEDER_UPLOADS = Path("/app/case/feeder")
+UPLOAD_ROOTS = (Path("/app/case"), Path("/app/case/files"), FEEDER_UPLOADS,
+                Path("/tmp/mail_feeder_global_submission"))  # noqa: S108
 
 
 def delete_old_analyzer_reports(days: int = 30) -> None:

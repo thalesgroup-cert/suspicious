@@ -16,4 +16,4 @@ The three detection blocks are built: `base.unpack`, `connector.misp` and `base.
 - Read each public feed's terms before pulling it into MISP (abuse.ch, OpenPhish and PhishTank restrict use or registration, according to secondary sources).
 
 ## File analysis
-- Run the feeder road and production: do attachments reach the file analyzers? Search the Celery logs for `failed to start` with `FileNotFoundError`.
+- A feeder mail whose files are gone could be redone from its copy in the object store; today the redo is refused.

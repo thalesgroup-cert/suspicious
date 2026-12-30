@@ -48,7 +48,8 @@ class HandoffFailureTests(unittest.TestCase):
             processor.process_emails_from_minio_workdir.side_effect = (
                 lambda workdir, *a, **k: os.path.basename(workdir) != bad_dir
             )
-            failed = fe._handoff_submission(d, wrapper, "b", "u@x", processor)
+            with mock.patch.object(fe, "FEEDER_UPLOADS", os.path.join(d, "kept")):
+                failed = fe._handoff_submission(d, wrapper, "b", "u@x", processor)
             self.assertEqual(failed, [bad_dir])
 
 

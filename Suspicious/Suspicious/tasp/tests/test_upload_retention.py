@@ -32,7 +32,7 @@ class UploadRetentionTests(TestCase):
         self.base = Path(tmp.name)
         self.cases, self.mails = self.base / "case", self.base / "mails"
         self.mails.mkdir()
-        patcher = mock.patch.object(cleanup, "UPLOAD_ROOTS", (self.cases, self.cases / "files", self.mails))
+        patcher = mock.patch.object(cleanup, "UPLOAD_ROOTS", (self.cases, self.cases / "files", self.cases / "feeder", self.mails))
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -66,6 +66,13 @@ class UploadRetentionTests(TestCase):
         age(self.cases / "files", 31)
         cleanup.delete_old_uploads()
         self.assertEqual(list((self.cases / "files").iterdir()), [])
+
+    def test_feeder_mails_go_one_submission_at_a_time(self):
+        old = self.upload("case", "feeder", "sub-1", "m1", "a.eml", days=31)
+        age(self.cases / "feeder" / "sub-1", 31)
+        new = self.upload("case", "feeder", "sub-2", "m1", "a.eml", days=1)
+        cleanup.delete_old_uploads()
+        self.assertEqual((old.exists(), new.exists()), (False, True))
 
     def test_a_folder_with_one_recent_file_stays_whole(self):
         old = self.upload("case", "jo-submission-1", "x", "a.eml", days=40)

@@ -4,6 +4,8 @@ from django.db.models import Count
 
 from cortex_job.models import CaseAnalyzerJob
 
+NOT_STARTED = "not-started-"  # job id of a file analyzer that could not be started
+
 
 @dataclass(frozen=True)
 class CaseAggregate:
@@ -48,3 +50,12 @@ def aggregate_case(case) -> CaseAggregate:
         if field:
             counts[field] = row["n"]
     return CaseAggregate(total=total, **counts)
+
+
+def unread_files(case) -> int:
+    """How many files of the case no file analyzer read, because none could be started on them."""
+    jobs = CaseAnalyzerJob.objects.filter(case=case, analyzer_report__file__isnull=False)
+    unread = set(jobs.filter(cortex_job_id__startswith=NOT_STARTED).values_list("analyzer_report__file_id", flat=True))
+    if unread:
+        unread -= set(jobs.filter(status=CaseAnalyzerJob.STATUS_SUCCESS).values_list("analyzer_report__file_id", flat=True))
+    return len(unread)

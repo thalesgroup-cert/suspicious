@@ -10,6 +10,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 from datetime import timedelta
+from uuid import uuid4
 
 from django.db import transaction
 from django.utils import timezone
@@ -213,6 +214,25 @@ def _failed_start(name, case, analyzer_name, reason) -> None:
     )
 
 
+def _record_unstarted(name, entry, analyzer_id, value, case, reason) -> None:
+    """A failed job for a file analyzer that could not start: without it a case with an unread attachment says every
+    analyzer succeeded. Files only: their content is checked nowhere else."""
+    from cortex_job.cortex_utils.aggregate import NOT_STARTED
+    from cortex_job.cortex_utils.cortex_and_job_management import CortexJob
+    from cortex_job.models import AnalyzerReport, CaseAnalyzerJob
+
+    job_id = NOT_STARTED + uuid4().hex
+    with transaction.atomic():
+        analyzer_db = _analyzer_row(name, entry, analyzer_id)
+        report = AnalyzerReport(
+            cortex_job_id=job_id, type="file", analyzer=analyzer_db, status="Failure", level="info", confidence=0,
+            score=0, report_summary={}, report_full={"error": f"Not started: {reason}"}, report_taxonomy={})
+        CortexJob.set_analyzer_report_data(report, value, "file")
+        CaseAnalyzerJob.objects.create(
+            case=case, cortex_job_id=job_id, analyzer=analyzer_db, analyzer_report=report,
+            status=CaseAnalyzerJob.STATUS_FAILURE, completed_at=timezone.now())
+
+
 REUSE_TYPES = ("url", "domain", "ip", "hash")  # files and mail contents are always analysed again
 
 
@@ -283,6 +303,8 @@ def _start(connector, name, entry, value, data_type, data_value, case, force=Fal
     except Exception as exc:  # noqa: BLE001  # the class name only, never a URL or secret
         logger.warning("Engine %s failed to start %s on %s: %s", name, entry.name, data_type, type(exc).__name__)
         _failed_start(name, case, entry.name, type(exc).__name__)
+        if data_type == "file":
+            _record_unstarted(name, entry, analyzer_id, value, case, type(exc).__name__)
         return None
     if not started:  # a refusal is routine (the engine logs it): no ledger row
         logger.debug("Engine %s refused %s on %s", name, entry.name, data_type)

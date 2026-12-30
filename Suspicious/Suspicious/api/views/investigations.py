@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import os
 
 
 from django.db import transaction
@@ -19,6 +20,7 @@ from case_handler.lifecycle import IllegalTransition, LifecycleState, transition
 from case_handler.models import Case, Result
 from common.mail_limits import NOT_ANALYZED
 from cortex_job.cortex_utils.case_targets import collect_case_targets
+from cortex_job.cortex_utils.cortex_and_job_management import CortexJob
 from tasp.tasks import AI_ARCHIVE_INTENT, dispatch_case_analysis
 from api.permissions.has_perm import HasPerm
 from api.utils.analyzer_reports import reports_for_case
@@ -125,9 +127,10 @@ def _redo_analysis(case: Case) -> tuple[int, dict]:
     if not targets:
         return status.HTTP_400_BAD_REQUEST, {"detail": "No analyzable artifacts on this case."}
 
-    if any(data_type == "file" and not instance.tmp_path for instance, data_type in targets):
+    if any(data_type == "file" and not os.path.isfile(CortexJob.get_data_value(instance, "file"))
+           for instance, data_type in targets):
         return status.HTTP_400_BAD_REQUEST, {
-            "detail": "A file of this case was deleted because it is too old. Submit it again to analyze it."}
+            "detail": "A file of this case is no longer on the server. Submit it again to analyze it."}
 
     try:
         transition(case, LifecycleState.ANALYZING)

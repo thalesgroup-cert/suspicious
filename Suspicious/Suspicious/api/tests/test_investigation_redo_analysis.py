@@ -1,3 +1,5 @@
+import os
+import tempfile
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -63,18 +65,35 @@ class InvestigationRedoAnalysisTest(TestCase):
         self.assertEqual(case.lifecycle_state, LifecycleState.ANALYZING)
 
     @patch("api.views.investigations.dispatch_case_analysis")
-    def test_a_case_whose_file_was_deleted_keeps_its_verdict(self, mock_dispatch):
+    def test_a_case_whose_file_is_gone_keeps_its_verdict(self, mock_dispatch):
+        for path in ("", "/app/case/feeder/gone/invoice.pdf", "emailAnalysis/gone/invoice.pdf"):
+            with self.subTest(path=path):
+                self._refused_for_its_file(path, mock_dispatch)
+
+    @patch("api.views.investigations.dispatch_case_analysis")
+    def test_a_case_whose_file_is_there_is_redone(self, mock_dispatch):
+        with tempfile.NamedTemporaryFile() as stored:
+            case = self._file_case(stored.name)
+            self.client.force_authenticate(self.analyst)
+            self.assertEqual(self.client.post(self._redo_url(case)).status_code, 202)
+        mock_dispatch.delay.assert_called_once()
+
+    def _file_case(self, path):
         case = self._make_case(LifecycleState.FINALIZED)
         stored = File.objects.create(
-            linked_hash=Hash.objects.create(value="a" * 64), file_path="invoice.pdf", tmp_path="", other_names="")
+            linked_hash=Hash.objects.create(value=os.urandom(32).hex()), file_path="invoice.pdf", tmp_path=path,
+            other_names="")
         link = CaseHasFileOrMail.objects.create(case=case, file=stored)
         Case.objects.filter(pk=case.pk).update(fileOrMail=link, results=Result.DANGEROUS, final_score=9)
+        return case
 
+    def _refused_for_its_file(self, path, mock_dispatch):
+        case = self._file_case(path)
         self.client.force_authenticate(self.analyst)
         resp = self.client.post(self._redo_url(case))
 
         self.assertEqual(resp.status_code, 400)
-        self.assertIn("deleted", resp.data["detail"])
+        self.assertIn("no longer on the server", resp.data["detail"])
         mock_dispatch.delay.assert_not_called()
         case.refresh_from_db()
         self.assertEqual((case.results, case.final_score, case.lifecycle_state),

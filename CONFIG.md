@@ -343,11 +343,11 @@ CERT and Admin users change these on **Settings > Analysis options**, without a 
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
-| `uploads.retention_days` | integer | `30` | Days an uploaded file or mail is kept in the work folders, `/app/case` and `/tmp/mail_feeder_global_submission`. The beat task `tasp.tasks.delete_old_uploads` deletes older ones every night at 03:30, for good. `0`, a negative number, a boolean or a value that is not a whole number keeps everything. |
+| `uploads.retention_days` | integer | `30` | Days an uploaded file or mail is kept in the work folders, `/app/case` (web uploads and feeder mails) and `/tmp/mail_feeder_global_submission`. The beat task `tasp.tasks.delete_old_uploads` deletes older ones every night at 03:30, for good. `0`, a negative number, a boolean or a value that is not a whole number keeps everything. |
 
 A submission is deleted whole, once nothing in it changed for that long. Cases, verdicts, analyzer reports and the object store are not touched: mails also have a copy there, which this setting does not delete. A file submitted on its own has no other copy. Redoing a case whose file was deleted is refused and its verdict stays; submitting the same file again makes it possible again.
 
-The task runs in the Celery worker and cleans the folders that container sees. Docker Compose shares them with the web container.
+The task runs in the Celery worker and cleans the folders that container sees. Docker Compose shares them with the web container. Elsewhere, share `/app/case` between the web and worker containers: the file analyzers and a redo read the files there.
 
 ### 2.5 Database
 

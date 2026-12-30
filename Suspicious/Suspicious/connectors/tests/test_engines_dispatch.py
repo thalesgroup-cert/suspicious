@@ -25,6 +25,8 @@ from connectors.models import ConnectorDelivery, ConnectorState
 from connectors.registry import ConnectorRegistry
 from cortex_job.cortex_utils.cortex_and_job_management import CortexJob
 from cortex_job.models import Analyzer, AnalyzerReport, CaseAnalyzerJob
+from file_process.models import File
+from hash_process.models import Hash
 from mail_feeder.models import MailHeader
 from url_process.models import URL
 
@@ -262,6 +264,19 @@ class DispatchTest(TestCase):
         # A refusal is routine: no ledger row. Only the raising start is a failed delivery.
         self.assertEqual(list(failed.values_list("error", flat=True)), ["Boom: ConnectionError"])
         self.assertEqual(set(failed.values_list("case_id", flat=True)), {self.case.id})
+
+    def test_a_file_analyzer_that_cannot_start_is_a_failed_job_of_the_case(self):
+        self.only("fake_a")
+        self.fake_a.offered, self.fake_a.raise_on = [e("Yara", "file"), e("FileInfo", "file")], {"Yara"}
+        stored = File.objects.create(linked_hash=Hash.objects.create(value="a" * 64), file_path="x.pdf",
+                                     tmp_path="/app/case/feeder/gone/x.pdf", other_names="")
+        with mock.patch("connectors.engines._roles", return_value=ROLES):
+            engines.dispatch(stored, "file", self.case)
+        row = CaseAnalyzerJob.objects.get(case=self.case, analyzer__name="Yara")
+        self.assertEqual((row.status, row.analyzer_report.status, row.analyzer_report.file), ("Failure", "Failure", stored))
+        self.assertIsNotNone(row.completed_at)
+        self.assertNotIn("pw@", str(row.analyzer_report.report_full))
+        self.assertEqual(CaseAnalyzerJob.objects.get(case=self.case, analyzer__name="FileInfo").status, "InProgress")
 
     def test_disabled_engine_starts_nothing(self):
         self.only("fake_b")
