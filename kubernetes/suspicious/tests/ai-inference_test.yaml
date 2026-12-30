@@ -40,7 +40,7 @@ tests:
       - contains:
           path: "spec.template.spec.containers[0].env"
           content: {name: AI_BUNDLE_HOSTS, value: "storage.example:443"}
-      - equal: {path: "spec.template.spec.containers[0].image", value: "aimailanalyzer-inference:1.9.0"}
+      - equal: {path: "spec.template.spec.containers[0].image", value: "aimailanalyzer-inference:2.0.0"}
   - it: runs as the image's uid 10001 with every capability dropped and no API token
     set: {aiInference.enabled: true, aiInference.bundleHosts: "storage.example:443"}
     template: ai-inference/deployment.yaml

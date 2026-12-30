@@ -22,7 +22,7 @@ tests:
             - python manage.py migrate --no-input && { python manage.py import_logos || echo "import_logos failed"; }
       - equal:
           path: spec.template.spec.containers[0].image
-          value: "ghcr.io/thalesgroup-cert/suspicious:1.9.0"
+          value: "ghcr.io/thalesgroup-cert/suspicious:2.0.0"
       - equal:
           path: spec.template.spec.restartPolicy
           value: Never
