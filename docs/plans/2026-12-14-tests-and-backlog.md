@@ -74,7 +74,7 @@ spike's write-up is on branch `spike/encoder-eval-2026-12`.
 ## Open work
 
 - [x] Merge `fix/case-assistant-context` and `feat/case-assistant-eval` into local `main`.
-- [ ] Open a pull request upstream.
+- [x] Open a pull request upstream (#701, merged 2026-12-30).
 - [ ] Change the default Ollama model away from `qwen2.5:7b-instruct`; tell the model that claims inside a mail are
       not facts; check both with the eval.
 - [ ] Tell the model what a failed analysis means; add an eval case.
