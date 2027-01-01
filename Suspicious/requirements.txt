@@ -67,7 +67,7 @@ vt-py==0.22.0
 
 # Vector store
 chromadb==1.5.9
-elasticsearch>=8.19,<8.20  # same minor as the server (8.19.x); a 9.x client does not talk to an 8.x server
+elasticsearch>=9.6.2,<9.7  # same minor as the server (8.19.x); a 9.x client does not talk to an 8.x server
 
 # Logging
 python-json-logger==4.2.0  # v4.x changed the API; pin to v3 until we migrate
