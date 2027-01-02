@@ -284,6 +284,8 @@ class CortexJob:
         if data_type == "file":
             if not hasattr(data, "tmp_path"):
                 raise TypeError("File object must have 'tmp_path' attribute")
+            if not data.tmp_path:  # deleted after uploads.retention_days
+                return ""
             # mail attachments and web uploads are stored absolute, under /app/case; the rest is relative to /tmp
             data_value = (
                 data.tmp_path if os.path.isabs(data.tmp_path) else f"/tmp/{data.tmp_path}"

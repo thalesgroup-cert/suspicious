@@ -12,6 +12,7 @@ from common.storage import FREE_FORM_BUCKET_TAGS, ObjectStore, get_store
 from .utils import safe_execution, load_config, ensure_dir, _safe_object_name
 from mail_feeder.minio_submission.minio import MinioEmailService
 from common.storage.buckets import feeder_bucket
+from tasp.cron.cleanup import FEEDER_UPLOADS
 from tasp.cron.prefix_source import PrefixSource
 from mail_feeder import submission_contract as sc
 
@@ -140,8 +141,24 @@ def _write_manifest(
         logger.warning("Could not write local manifest copy to %s", local_path, exc_info=True)
 
 
+def _kept_copy(email_dir: str, identifier: str) -> str:
+    """Copy a mail's folder to where the web and worker containers keep uploads, and return the copy.
+
+    The analyzers start in a later task and a redo comes days later: both open the paths recorded here, after the download
+    folder is deleted. ``tasp.cron.cleanup`` removes the copy after ``uploads.retention_days``. When it cannot be written
+    the mail is still taken in, from the download folder: its attachments then show as not analyzed.
+    """
+    kept = os.path.join(FEEDER_UPLOADS, identifier, os.path.basename(email_dir))
+    try:
+        shutil.rmtree(kept, ignore_errors=True)  # left by a try that failed
+        return shutil.copytree(email_dir, kept)
+    except OSError as exc:
+        logger.error("Mail files not kept, attachments will not be analyzed: %s", type(exc).__name__)
+        return email_dir
+
+
 def _handoff_submission(bucket_path: str, submission_path: str, identifier: str, reported_by: str, processor, reporter_note: str = "", done_emails=frozenset(), on_email_done=None) -> list[str]:
-    """Copy the wrapper into each email dir, archive it, hand to the processor.
+    """Copy the wrapper into each email dir, keep a copy, archive it, hand it to the processor.
 
     Shared by the legacy bucket path and the new prefix path.
 
@@ -162,9 +179,10 @@ def _handoff_submission(bucket_path: str, submission_path: str, identifier: str,
             logger.info("Skipping already-ingested email %s/%s", identifier, entry.name)
             continue
         shutil.copy(submission_path, os.path.join(entry.path, "user_submission.eml"))
-        shutil.make_archive(entry.path, "gztar", entry.path)
+        workdir = _kept_copy(entry.path, identifier)
+        shutil.make_archive(workdir, "gztar", workdir)
         ok = processor.process_emails_from_minio_workdir(
-            entry.path, identifier, reported_by=reported_by,
+            workdir, identifier, reported_by=reported_by,
             reporter_note=reporter_note,
         )
         if ok is False:

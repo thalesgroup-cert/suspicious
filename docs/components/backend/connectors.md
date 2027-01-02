@@ -277,6 +277,8 @@ the default, or `openai_compatible`; the `openai`, `anthropic` and `gemini` prov
 but the OpenAI-compatible URL may point anywhere, hosted services included), `ollama_url` (default
 `http://localhost:11434`), `ollama_model`, `openai_compatible_base_url` (with its version prefix, no
 default), `openai_compatible_api_key` (secret, optional) and `openai_compatible_model`.
+The default model is `qwen3.5:4b`. The model is told when the analysis failed or is incomplete, and that what a mail
+claims is not a fact; it can still get this wrong, so check an answer that reassures you.
 With Ollama, thinking is turned off; for a thinking model behind an OpenAI-compatible server, turn it off on that server.
 
 The caller must be an investigator with the analyst view of the case (a CISO: in scope and not their
@@ -286,7 +288,7 @@ pending question at a time (429 for a second one). Errors are
 holds the error type only). Each question sent writes a `CASE_QUESTION` audit line (user, case,
 outcome, client IP) to `cert_downloads.log`, never its text.
 
-**Comparing models or prompt changes.** `python manage.py case_assistant_eval` asks 22 fixed
+**Comparing models or prompt changes.** `python manage.py case_assistant_eval` asks 28 fixed
 questions about synthetic mails (hidden instructions and non-English mail included) and scores the
 answers by keyword. It uses the connector's settings; `--model`, `--provider` and `--url` override
 them, `--out results.json` saves a run and `--baseline results.json` lists what changed since. Read

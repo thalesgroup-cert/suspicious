@@ -37,7 +37,7 @@ tests:
   - it: defaults the image tag to the chart appVersion and states resources
     template: mail-renderer/deployment.yaml
     asserts:
-      - equal: {path: "spec.template.spec.containers[0].image", value: "ghcr.io/thalesgroup-cert/suspicious-mail-renderer:1.9.0"}
+      - equal: {path: "spec.template.spec.containers[0].image", value: "ghcr.io/thalesgroup-cert/suspicious-mail-renderer:2.0.0"}
       - isNotNull: {path: "spec.template.spec.containers[0].resources.limits.memory"}
   - it: the Service selects the renderer pods on 8080
     template: mail-renderer/service.yaml

@@ -43,6 +43,7 @@ step | PASS/FAIL | seen | screenshot
 - [YARA rules check](yara-block.md)
 - [YARA rules page](yara-rules-page.md)
 - [Analysis options](analysis-options.md)
+- [Redo when a file is gone](redo-missing-file.md)
 - [Mail images](branding-images.md)
 - [Feeder mailboxes](feeder-mailboxes.md)
 - [Outgoing mail](outgoing-mail.md)

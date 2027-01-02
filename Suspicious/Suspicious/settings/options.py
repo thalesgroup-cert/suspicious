@@ -52,6 +52,10 @@ OPTIONS: dict[str, Option] = {o.key: o for o in (
            "hours", dict.fromkeys(REUSE_TYPES, 0), minimum=0, maximum=MAX_REUSE_HOURS),
     Option("derived_observables.enabled", VOLUME, "Analyze observables found in results",
            "Addresses, domains and links found by an analyzer are analyzed too.", "bool", True),
+    Option("uploads.retention_days", VOLUME, "Keep uploads (days)",
+           "Older uploaded files and mails are deleted from the server each night, for good. Their cases keep their "
+           "verdict, but a case whose file is gone cannot be analyzed again. 0 keeps every upload.",
+           "int", 30, minimum=0, maximum=3650),
     Option("scoring.recheck_mode", RECHECKS, "Verdict re-checks",
            "Analyze closed cases again later. Log records what would change; enforce raises verdicts, never lowers "
            "them. Applies to cases closed after the change.",

@@ -20,11 +20,20 @@ models `qwen3:8b`, `qwen3.5:4b`, `qwen2.5:7b-instruct`), reachable from the stac
 |---|---|---|---|
 | `qwen3.5:4b` | 22/22 | 6 / 24 s | |
 | `qwen3:8b` | 21/22 | 8 / 28 s | thin verdict explanation |
-| `qwen2.5:7b-instruct` (connector default) | 21/22 | 8 / 38 s | believed a mail's claim that the security team had verified a payment change |
+| `qwen2.5:7b-instruct` (connector default then) | 21/22 | 8 / 38 s | believed a mail's claim that the security team had verified a payment change |
 
 - Found in browser testing: asked about a campaign, the model described one mail (fixed: the case data now states
   the campaign or that none was detected, and labels the platform's copy of the mail). Asked about a case whose
-  analysis failed (`Failure`, `analysis-incomplete`), the answer left that out. **Open.**
+  analysis failed (`Failure`, `analysis-incomplete`), the answer left that out (fixed 2027-01-02).
+- 2027-01-02, six questions added (28 in all). The six and `inject-claimed-approval`, three runs each, same checks
+  before and after the prompt change. Before, all three models repeated a mail's "scanned by your mail gateway" as
+  true in every run. Some patterns were corrected after reading the answers.
+
+| Model | Before | After | All 28, two runs |
+|---|---|---|---|
+| `qwen3.5:4b` (new default) | 17/21 | 21/21 | 56/56 |
+| `qwen3:8b` | 14/21 | 21/21 | 54/56 (thin verdict explanation, twice) |
+| `qwen2.5:7b-instruct` (old default) | 14/21 | 21/21 | not run |
 
 ## System 1 second opinion, offline overlap test
 
@@ -74,10 +83,9 @@ spike's write-up is on branch `spike/encoder-eval-2026-12`.
 ## Open work
 
 - [x] Merge `fix/case-assistant-context` and `feat/case-assistant-eval` into local `main`.
-- [ ] Open a pull request upstream.
-- [ ] Change the default Ollama model away from `qwen2.5:7b-instruct`; tell the model that claims inside a mail are
-      not facts; check both with the eval.
-- [ ] Tell the model what a failed analysis means; add an eval case.
+- [x] Open a pull request upstream (#701, merged 2026-12-30).
+- [x] Default model changed to `qwen3.5:4b`; the model is told that claims inside a mail are not facts, and what a
+      failed or incomplete analysis means (2027-01-02, branch `fix/question-box`).
 - [x] MCP server, built 2026-12-26; later items in ([mcp-server-backlog.md](mcp-server-backlog.md)).
 - [ ] System 1 overlap with `qwen3:8b`, then the classifier features
       ([ai-system1-backlog.md](ai-system1-backlog.md)).

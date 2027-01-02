@@ -99,7 +99,7 @@ python manage.py createsuperuser
 | `dashboard` | KPI metrics |
 | `mail_feeder` | Outbound SMTP notification templates |
 | `settings` | DB-backed config (blacklists, whitelists, campaign settings) |
-| `tasp` | Celery beat schedule + task wrappers (`fetch_emails`, `sync_cortex`, `update_ongoing_cases`, `reconcile_case`, `fail_stale_jobs`, `sync_user_profiles`, `delete_old_reports`, `materialise_dashboard_snapshots`); per-connector sync (e.g. Watcher) is scheduled separately by `connectors/apps.py` as `connectors.tasks.run_connector_sync`, not a `tasp` task |
+| `tasp` | Celery beat schedule + task wrappers (`fetch_emails`, `sync_cortex`, `update_ongoing_cases`, `reconcile_case`, `fail_stale_jobs`, `sync_user_profiles`, `delete_old_reports`, `delete_old_uploads`, `materialise_dashboard_snapshots`); per-connector sync (e.g. Watcher) is scheduled separately by `connectors/apps.py` as `connectors.tasks.run_connector_sync`, not a `tasp` task |
 | `profiles` | User profile management |
 
 ### Frontend (`suspicious-ui/`)

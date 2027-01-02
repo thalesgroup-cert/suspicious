@@ -62,4 +62,6 @@ overrides:
   cross-spawn: 7.1.2
   # ws <8.23.0 (via @vitest/browser, dev-only): memory exhaustion through
   # unbounded automatic pong responses (GHSA-37g9-w4hg-h9qr).
-  ws: 8.23.1
+  # <8.23.4: four more DoS (GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr,
+  # GHSA-8862-65x6-997w, GHSA-25qv-j4h4-x525).
+  ws: 8.23.4

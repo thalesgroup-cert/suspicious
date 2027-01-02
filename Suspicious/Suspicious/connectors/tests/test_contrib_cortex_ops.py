@@ -113,6 +113,28 @@ class StartTest(ClosedBreaker):
                     conn().start(ENTRY, "file", "v")
 
 
+    def test_a_lost_upload_is_sent_once_more(self):
+        import requests
+        for data_type, exc in (("file", ServerError("timeout")), ("mail_body", ServerError("timeout")),
+                               ("file", requests.HTTPError("500"))):
+            with mock.patch(API) as api, self.subTest(data_type=data_type, exc=type(exc).__name__):
+                run = api.return_value.analyzers.run_by_name
+                run.side_effect = [exc, SimpleNamespace(id="j1")]
+                self.assertEqual(conn().start(ENTRY, data_type, "/tmp/x"), StartResult(job_id="j1"))
+                self.assertEqual(run.call_count, 2)
+
+    def test_an_upload_is_sent_at_most_twice_and_nothing_else_is_repeated(self):
+        for data_type, exc, calls in (("file", ServerError("timeout"), 2), ("url", ServerError("timeout"), 1),
+                                      ("file", ServiceUnavailableError("down"), 1), ("file", AuthenticationError("401"), 1)):
+            with mock.patch(API) as api, self.subTest(data_type=data_type, exc=type(exc).__name__):
+                self.breaker.close()
+                run = api.return_value.analyzers.run_by_name
+                run.side_effect = exc
+                with self.assertRaises(type(exc)):
+                    conn().start(ENTRY, data_type, "v")
+                self.assertEqual(run.call_count, calls)
+
+
 class BreakerTest(ClosedBreaker):
     """start and the filtered catalogue lookups talk to Cortex, so they run under its breaker like
     fetch does: an outage stops costing a timeout per analyzer once the breaker is open, and an answer

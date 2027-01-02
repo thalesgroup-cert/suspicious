@@ -8,7 +8,7 @@ For a model that stays local, run Ollama. The development extras file has one, w
 
 ```
 docker compose --env-file .env -f docker-compose.yml -f docker-compose.dev-extras.yml up -d ollama
-docker compose --env-file .env -f docker-compose.yml -f docker-compose.dev-extras.yml exec ollama ollama pull qwen2.5:7b-instruct
+docker compose --env-file .env -f docker-compose.yml -f docker-compose.dev-extras.yml exec ollama ollama pull qwen3.5:4b
 ```
 
 In production, run Ollama on a host of your own, or use an OpenAI-compatible endpoint.
@@ -25,3 +25,5 @@ In production, run Ollama on a host of your own, or use an OpenAI-compatible end
 Press Test connection, then open a case in Investigation and ask a question about it.
 
 A slow first answer is normal while the model loads.
+
+To compare models on a fixed set of questions, run `python manage.py case_assistant_eval --model <name>`.

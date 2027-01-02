@@ -57,6 +57,7 @@ tasp/
 | `sync-monthly-kpi` | `tasp.tasks.sync_monthly_kpi` | every 300 s | Roll the monthly KPI snapshots |
 | `delete-old-reports` | `tasp.tasks.delete_old_reports` | monthly day 1 | GC ageing `AnalyzerReport` rows |
 | `purge-old-mail-previews` | `tasp.tasks.purge_old_mail_previews` | daily 03:00 | Deletes mail preview images older than 90 days from the bucket (age only; oversized recent previews are a manual `purge_mail_previews --min-size-mb`) |
+| `delete-old-uploads` | `tasp.tasks.delete_old_uploads` | daily 03:30 | Deletes uploads older than `uploads.retention_days` (30) from the work folders |
 | `materialise-dashboard-snapshots` | `tasp.tasks.materialise_dashboard_snapshots` | daily 02:00 | Materialise the dashboard summary tables |
 
 ### Connector-registered entries
