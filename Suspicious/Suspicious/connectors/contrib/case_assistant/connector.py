@@ -5,9 +5,10 @@ from __future__ import annotations
 
 from connectors.base import Connector, ConnectorManifest, ConfigField, HealthStatus
 from connectors.contrib.ai_narration.connector import AiNarrationConnector
-from connectors.contrib.ai_narration.providers.ollama import DEFAULT_MODEL as OLLAMA_MODEL
 from connectors.contrib.ai_narration.select import AUTO_PROVIDERS, PROVIDERS
 
+# Not the narration's default: that model repeats a mail's claims as facts (see ``evaluation``).
+DEFAULT_MODEL = "qwen3.5:4b"
 TIMEOUT_SECONDS = 90  # gunicorn and nginx cut the request at 120 s
 
 
@@ -20,12 +21,13 @@ def answer(config: dict, prompt: str) -> tuple[str, str, str]:
     name = _provider(config)
     if name not in AUTO_PROVIDERS:
         raise ValueError(f"provider {name!r} is not allowed (allowed: {', '.join(AUTO_PROVIDERS)})")
+    if name == "ollama":
+        config = {**config, "ollama_model": config.get("ollama_model") or DEFAULT_MODEL}
     # think=False: thinking models otherwise miss the timeout. Only the Ollama provider reads it.
     text = (PROVIDERS[name](prompt, {**config, "timeout": TIMEOUT_SECONDS, "think": False}) or "").strip()
     if not text:
         raise ValueError(f"{name} returned an empty answer")
-    model = config.get(f"{name}_model") or (OLLAMA_MODEL if name == "ollama" else "")
-    return text, name, model
+    return text, name, config.get(f"{name}_model") or ""
 
 
 class CaseAssistantConnector(Connector):
@@ -42,7 +44,7 @@ class CaseAssistantConnector(Connector):
         config_schema=(
             ConfigField("provider", type="str", default="ollama", help="'ollama' or 'openai_compatible'."),
             ConfigField("ollama_url", type="url", default="http://localhost:11434"),
-            ConfigField("ollama_model", type="str", default=OLLAMA_MODEL),
+            ConfigField("ollama_model", type="str", default=DEFAULT_MODEL),
             ConfigField(
                 "openai_compatible_base_url", type="url",
                 help="Base URL including version prefix, e.g. https://gw.internal/v1. "
