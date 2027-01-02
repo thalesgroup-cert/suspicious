@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+# One build record per image build buried the useful files among the run's artifacts.
+env:
+  DOCKER_BUILD_RECORD_UPLOAD: false
+
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
@@ -89,11 +93,8 @@ jobs:
           image: ${{ matrix.image }}@${{ steps.build.outputs.digest }}
           format: spdx-json
           output-file: sbom-${{ matrix.name }}.spdx.json
-          # Job only has contents:read; release-asset upload needs
-          # contents:write and fails with "Resource not accessible by
-          # integration". SBOM is already uploaded as a workflow artifact
-          # below, so skip the redundant release attach instead of widening
-          # permissions.
+          # Uploaded below under a readable name; release-sboms attaches it to the release.
+          upload-artifact: false
           upload-release-assets: false
 
       - name: Upload SBOM artifact
@@ -113,3 +114,25 @@ jobs:
           subject-name: ${{ matrix.image }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
+
+  # Workflow artifacts expire after 90 days; files on the release do not. A job of its own, so that the
+  # builds do not get contents:write. Publishing the release creates the tag, so the release exists by now;
+  # after a bare tag push this fails until the release is created, and can then be re-run.
+  release-sboms:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build-push
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: sbom-*
+          merge-multiple: true
+      - name: Attach the SBOMs to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release upload "$TAG" sbom-*.spdx.json --clobber

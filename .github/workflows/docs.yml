@@ -20,6 +20,10 @@ on:
 permissions:
   contents: read
 
+# One build record per image build buried the useful files among the run's artifacts.
+env:
+  DOCKER_BUILD_RECORD_UPLOAD: false
+
 concurrency:
   group: docs-${{ github.ref }}
   cancel-in-progress: true

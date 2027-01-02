@@ -230,7 +230,7 @@ GitHub Actions runs six workflows plus Dependabot under `.github/`.
 | `ci.yml` | PRs and pushes to `main`/`test` | commit-lint, `ruff`, migration-drift check, Django tests, feeder tests, frontend (eslint + tsc + vitest + build), image builds |
 | `e2e-deploy.yml` | PRs, pushes to `main`/`feature/frontweb` | full-stack deploy smoke test against a stubbed Cortex |
 | `docs.yml` | PRs and pushes to `main` | builds the MkDocs site and deploys it to GitHub Pages |
-| `release.yml` | pushes to `main`/`test`, `v*` tags | builds and pushes images to GHCR with SBOM and provenance |
+| `release.yml` | pushes to `main`/`test`, `v*` tags | builds and pushes images to GHCR with SBOM and provenance; on a `v*` tag, attaches the SBOMs to the release |
 | `codeql.yml` | PRs, pushes to `main`, weekly | CodeQL for Python and JS/TS |
 | `security.yml` | PRs, weekly | Trivy, gitleaks, `pip-audit`, `pnpm audit` |
 
