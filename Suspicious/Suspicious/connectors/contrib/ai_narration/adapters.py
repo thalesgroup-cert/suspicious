@@ -75,6 +75,8 @@ def analyzer_reports_for_prompt(case: Case) -> list[dict]:
             "level": _no_email(r.level),
             "category": _category(r),
             "summary": _no_email(_taxonomy_summary(r.report_taxonomy)),
+            # Its level reads "info", like a clean result. Only the case question box shows this key.
+            **({"status": "failed, gave no result"} if r.status == "Failure" else {}),
         }
         for r in deduped
     ]

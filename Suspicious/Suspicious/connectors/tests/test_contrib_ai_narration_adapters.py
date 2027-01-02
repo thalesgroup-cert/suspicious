@@ -106,6 +106,12 @@ class AnalyzerReportsForPromptTest(TestCase):
             )
             self.assertEqual(len(analyzer_reports_for_prompt(self.case)), 1)
 
+    def test_a_failed_analyzer_is_marked_as_failed(self):
+        self._one()
+        AnalyzerReport.objects.update(status="Failure")
+        (row,) = analyzer_reports_for_prompt(self.case)
+        self.assertEqual(row["status"], "failed, gave no result")
+
     def _one(self, name="GTI_Lookup", **fields):
         AnalyzerReport.objects.all().delete()
         analyzer, _ = Analyzer.objects.get_or_create(name=name, defaults={"analyzer_cortex_id": name, "tier": 1})

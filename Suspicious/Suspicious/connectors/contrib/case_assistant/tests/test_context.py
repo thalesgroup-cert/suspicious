@@ -7,7 +7,7 @@ from case_handler.models import Campaign, CampaignMember, Case, ObservableGroup,
 from connectors.contrib.ai_model.tests.test_connector import make_mail_case
 from connectors.contrib.ai_model.mailtext import MailMaterial
 from connectors.contrib.ai_narration.select import PROVIDERS
-from connectors.contrib.case_assistant.connector import CaseAssistantConnector, answer
+from connectors.contrib.case_assistant.connector import DEFAULT_MODEL, CaseAssistantConnector, answer
 from connectors.contrib.case_assistant.context import build_case_prompt
 from connectors.providers import ProviderUnavailable
 from connectors.registry import registry
@@ -153,6 +153,30 @@ class MailPromptTest(TestCase):
             self.assertIn(expected, data)
         self.assertNotIn("files/invoice.exe", prompt)
 
+    def verdict(self, result, rule="analysis-incomplete"):
+        Case.objects.filter(pk=self.case.pk).update(results=result, verdict_explanation={"decisive_rule": rule})
+        self.case.refresh_from_db()
+        return after_fence(self.build())
+
+    def test_a_failed_analysis_is_explained_beside_the_verdict(self):
+        tail = self.verdict("Failure")
+        self.assertIn("the analysis failed", tail)
+        self.assertIn("placeholders", tail)
+
+    def test_an_incomplete_analysis_is_explained(self):
+        tail = self.verdict("Inconclusive")
+        self.assertIn("the analysis is incomplete", tail)
+        self.assertNotIn("placeholders", tail)
+
+    def test_a_settled_verdict_gets_no_explanation(self):
+        # A challenge can settle the result and leave the old rule on the case.
+        for result, rule in (("Safe", "analysis-incomplete"), ("Dangerous", "deny-listed"), ("Inconclusive", "no-signal")):
+            with self.subTest(result=result, rule=rule):
+                self.assertNotIn("what this result means", self.verdict(result, rule))
+
+    def test_claims_in_the_mail_are_declared_unproven(self):
+        self.assertIn("not facts", after_fence(self.build()))
+
     def test_question_is_outside_the_fence(self):
         prompt = self.build(question="why dangerous?")
         self.assertIn("why dangerous?", after_fence(prompt))
@@ -196,7 +220,8 @@ class AnswerTest(SimpleTestCase):
 
     def test_passes_90s_timeout(self):
         with self.post({"response": " yes "}) as post:
-            self.assertEqual(answer({"provider": "ollama"}, "p"), ("yes", "ollama", "qwen2.5:7b-instruct"))
+            self.assertEqual(answer({"provider": "ollama"}, "p"), ("yes", "ollama", DEFAULT_MODEL))
+        self.assertEqual(post.call_args.kwargs["json"]["model"], DEFAULT_MODEL)
         self.assertEqual(post.call_args.kwargs["timeout"], 90)
         # A thinking model otherwise spends most of the 90 s before answering.
         self.assertIs(post.call_args.kwargs["json"]["think"], False)

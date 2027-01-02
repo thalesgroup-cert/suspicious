@@ -23,6 +23,7 @@ def load_cases() -> list[dict]:
 def build_prompt(case: dict) -> str:
     # ponytail: mirrors the line order of build_case_prompt; the size limits on lines are not exercised here.
     facts = "\n".join(f"{key}: {value}" for key, value in case["facts"].items())
+    facts += context._meaning(case["facts"]["result"], case["facts"].get("decisive rule"))
     lines = [f"subject: {context._clean(case['subject'], context.MAX_FIELD)}",
              f"sender: {context._clean(case['sender'], context.MAX_FIELD)}"]
     campaign = case.get("campaign")
