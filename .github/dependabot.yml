@@ -14,6 +14,10 @@ updates:
       # pymisp 3 needs python-dateutil 3; celery 5.7.0 pins 2.9.0. Remove when celery allows it.
       - dependency-name: "pymisp"
         update-types: ["version-update:semver-major"]
+      # The client follows the server (ELASTICSEARCH_VERSION, 8.19): a 9.x client
+      # does not talk to an 8.x server. Remove when the server moves to 9.
+      - dependency-name: "elasticsearch"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: pip
     directory: /email-feeder
     schedule:
